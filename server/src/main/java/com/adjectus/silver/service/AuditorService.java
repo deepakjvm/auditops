@@ -1,7 +1,10 @@
 package com.adjectus.silver.service;
 
 import java.util.List;
+import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.adjectus.silver.entity.Auditor;
@@ -15,7 +18,27 @@ public class AuditorService {
     this.repo = auditorRepository;
   }
 
-  public List<Auditor> getAll() {
-    return repo.findAll();
+  public Page<Auditor> getAll(Pageable pageable) {
+    return repo.findAll(pageable);
+  }
+
+  public Optional<Auditor> getOne(long id) {
+    return repo.findById(id);
+  }
+
+  public List<Auditor> getMany(List<Long> ids) {
+    return repo.findAllById(ids);
+  }
+
+  public Auditor create(Auditor auditor) {
+    return repo.save(auditor);
+  }
+
+  public Auditor update(Auditor auditor) {
+    return repo.save(auditor);
+  }
+
+  public void delete(Auditor auditor) {
+    repo.delete(auditor);
   }
 }

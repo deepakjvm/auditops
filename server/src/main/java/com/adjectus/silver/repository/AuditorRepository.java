@@ -1,14 +1,8 @@
 package com.adjectus.silver.repository;
 
-import java.util.List;
-
-import org.springframework.data.repository.CrudRepository;
-
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.adjectus.silver.entity.Auditor;
 
-@RestController
-public interface AuditorRepository extends CrudRepository<Auditor, Long> {
-  List<Auditor> findAll();
+public interface AuditorRepository extends JpaRepository<Auditor, Long> {
 }

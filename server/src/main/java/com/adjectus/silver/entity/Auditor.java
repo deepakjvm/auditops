@@ -15,10 +15,15 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "auditors")
+@Table(name = "internal_employees")
 public class Auditor {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
-  private String name;
+  private String firstName;
+  private String lastName;
+  private String maidenName;
+  private Integer age;
+  private String gender;
+  private String email;
 }

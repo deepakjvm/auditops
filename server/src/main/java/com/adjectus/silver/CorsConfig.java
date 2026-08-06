@@ -18,7 +18,8 @@ public class CorsConfig {
       public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
           .allowedOrigins(allowedOrigin)
-          .allowedMethods("*");
+          .allowedMethods("*")
+          .exposedHeaders("Content-Range");
       }
     };
   }

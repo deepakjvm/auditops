@@ -29,19 +29,34 @@ Insert Into stores (id,
 (25, 'yyyyy', 'Srinagar', 'Orient'),
 (26, 'zzzzz', 'Srinagar', 'Orient');
 
-Insert Into auditors (id,
-  name) Values
-(1, 'Suprendra Prada'),
-(2, 'Whasim Gujjar'),
-(3, 'Dakhshit Hangdesh'),
-(4, 'Fali Nathin'),
-(5, 'Hunda Sarkari'),
-(6, 'Vishwendra Nath Jain'),
-(7, 'Vyaktitva Verma'),
-(8, 'Mukti Pratha'),
-(9, 'Shyam Jain'),
-(10, 'Eknath Shima'),
-(11, 'Mohammed Afzal');
+ALTER TABLE stores
+ALTER COLUMN id RESTART WITH 27;
+
+Insert Into internal_employees (id,
+  first_name,
+  last_name,
+  maiden_name,
+  age,
+  gender,
+  email) Values
+(1,'Emily','Johnson','Smith',29,'female','emily.johnson@x.dummyjson.com'),
+(2,'Michael','Williams','',36,'male','michael.williams@x.dummyjson.com'),
+(3,'Sophia','Brown','',43,'female','sophia.brown@x.dummyjson.com'),
+(4,'James','Davis','',46,'male','james.davis@x.dummyjson.com'),
+(5,'Emma','Miller','Johnson',31,'female','emma.miller@x.dummyjson.com'),
+(6,'Olivia','Wilson','',23,'female','olivia.wilson@x.dummyjson.com'),
+(7,'Alexander','Jones','',39,'male','alexander.jones@x.dummyjson.com'),
+(8,'Ava','Taylor','',28,'female','ava.taylor@x.dummyjson.com'),
+(9,'Ethan','Martinez','',34,'male','ethan.martinez@x.dummyjson.com'),
+(10,'Isabella','Anderson','Davis',32,'female','isabella.anderson@x.dummyjson.com'),
+(11,'Liam','Garcia','',30,'male','liam.garcia@x.dummyjson.com'),
+(12,'Mia','Rodriguez','',25,'female','mia.rodriguez@x.dummyjson.com'),
+(13,'Noah','Hernandez','',41,'male','noah.hernandez@x.dummyjson.com'),
+(14,'Charlotte','Lopez','Martinez',37,'female','charlotte.lopez@x.dummyjson.com'),
+(15,'William','Gonzalez','',33,'male','william.gonzalez@x.dummyjson.com');
+
+ALTER TABLE internal_employees
+ALTER COLUMN id RESTART WITH 16;
 
 Insert Into vendors (id,
   name) Values
@@ -50,6 +65,9 @@ Insert Into vendors (id,
 (3, 'Nandijan Enterprises'),
 (4, 'Smarttech Enterprises'),
 (5, 'Facade Enterprises');
+
+ALTER TABLE vendors
+ALTER COLUMN id RESTART WITH 6;
 
 Insert Into vendor_employees (vendor_id,
   name) Values
@@ -74,3 +92,6 @@ Insert Into vendor_employees (vendor_id,
   (5, 'Topiyan Ji'),
   (5, 'Umarnath Unla'),
   (5, 'Vyakti Singh');
+
+ALTER TABLE vendor_employees
+ALTER COLUMN id RESTART WITH 22;

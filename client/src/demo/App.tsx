@@ -9,6 +9,7 @@ import { categories } from "./categories";
 import { orders } from "./orders";
 import { customers } from "./customers";
 import { reviews } from "./reviews";
+import { internalEmployees } from "./internalEmployees";
 import { Dashboard } from "./dashboard/Dashboard";
 
 function App() {
@@ -19,11 +20,13 @@ function App() {
       i18nProvider={i18nProvider}
       dashboard={Dashboard}
     >
-      <Resource {...orders} />
-      <Resource {...products} />
-      <Resource {...categories} />
-      <Resource {...customers} />
-      <Resource {...reviews} />
+      {/* <Resource {...orders} /> */}
+      {/* <Resource {...products} /> */}
+      {/* <Resource {...categories} /> */}
+      {/* <Resource {...customers} /> */}
+      {/* <Resource {...reviews} /> */}
+
+      <Resource {...internalEmployees} />
     </Admin>
   );
 }
