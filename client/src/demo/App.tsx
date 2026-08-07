@@ -10,6 +10,7 @@ import { orders } from "./orders";
 import { customers } from "./customers";
 import { reviews } from "./reviews";
 import { internalEmployees } from "./internalEmployees";
+import { audits } from "./audits";
 import { Dashboard } from "./dashboard/Dashboard";
 
 function App() {
@@ -26,6 +27,7 @@ function App() {
       {/* <Resource {...customers} /> */}
       {/* <Resource {...reviews} /> */}
 
+      <Resource {...audits} />
       <Resource {...internalEmployees} />
     </Admin>
   );

@@ -5,10 +5,11 @@ import { CustomerCreate } from "./CustomerCreate";
 import { Users } from "lucide-react";
 
 export const internalEmployees: ResourceProps = {
-  name: "auditors",
+  name: "internalEmployees",
   list: CustomerList,
   edit: CustomerEdit,
   create: CustomerCreate,
   recordRepresentation: (record) => `${record.firstName} ${record.lastName}`,
   icon: Users,
+  options: { label: "Internal employees"}
 };

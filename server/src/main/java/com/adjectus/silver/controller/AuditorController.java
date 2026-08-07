@@ -40,7 +40,7 @@ public class AuditorController {
     this.svc = auditorService;
   }
 
-  @GetMapping("/api/auditors")
+  @GetMapping("/api/internalEmployees")
   public ResponseEntity<List<Auditor>> getAll(@RequestParam(required = false) String range,
       @RequestParam(required = false) String sort, @RequestParam(required = false) String filter) throws Exception {
     if (!filter.equals("{}")) {
@@ -80,7 +80,7 @@ public class AuditorController {
         .body(page.getContent());
   }
 
-  @GetMapping("/api/auditors/{id}")
+  @GetMapping("/api/internalEmployees/{id}")
   public ResponseEntity<Auditor> getOne(@PathVariable long id) {
     Optional<Auditor> optional = svc.getOne(id);
     if (!optional.isPresent()) {
@@ -93,7 +93,7 @@ public class AuditorController {
         .body(optional.get());
   }
 
-  @PostMapping("/api/auditors")
+  @PostMapping("/api/internalEmployees")
   public ResponseEntity<Auditor> create(@RequestBody AuditorRequest reqBody) throws URISyntaxException {
     Auditor createdAuditor = svc.create(new Auditor(
         null,
@@ -103,11 +103,11 @@ public class AuditorController {
         reqBody.age(),
         reqBody.gender(),
         reqBody.email()));
-    return ResponseEntity.created(new URI("/api/auditors/" + createdAuditor.getId()))
+    return ResponseEntity.created(new URI("/api/internalEmployees/" + createdAuditor.getId()))
         .body(createdAuditor);
   }
 
-  @PutMapping("/api/auditors/{id}")
+  @PutMapping("/api/internalEmployees/{id}")
   public ResponseEntity<Auditor> update(@PathVariable long id, @RequestBody AuditorRequest reqBody)
       throws URISyntaxException {
     Optional<Auditor> optional = svc.getOne(id);
@@ -127,7 +127,7 @@ public class AuditorController {
     return ResponseEntity.ok().body(updatedAuditor);
   }
 
-  @DeleteMapping("/api/auditors/{id}")
+  @DeleteMapping("/api/internalEmployees/{id}")
   public ResponseEntity<Auditor> delete(@PathVariable long id) {
     Optional<Auditor> optional = svc.getOne(id);
     if (!optional.isPresent()) {
