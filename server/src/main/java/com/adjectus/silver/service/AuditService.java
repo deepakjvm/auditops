@@ -18,6 +18,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.adjectus.silver.dto.PendingAuditsClient;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Client;
 import com.adjectus.silver.repository.AuditRepository;
@@ -31,6 +32,10 @@ public class AuditService {
   public AuditService(AuditRepository auditRepository, ClientService clientService) {
     this.repo = auditRepository;
     this.clientSvc = clientService;
+  }
+
+  public Page<Audit> getAll(Pageable pageable) {
+    return repo.findAll(pageable);
   }
 
   public Page<Audit> getAllWithFilter(Pageable pageable, String filterProp, Object filterVal) {
@@ -108,5 +113,9 @@ public class AuditService {
       return null;
     }
     return ssDataFormatter.formatCellValue(cell);
+  }
+
+  public Page<PendingAuditsClient> getPendingAuditsClients(Pageable pageable) {
+    return repo.getPendingAuditsClients(pageable);
   }
 }

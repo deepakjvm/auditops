@@ -3,21 +3,17 @@ import {
   ExportButton,
   List,
   ListPagination,
-  CreateButton,
 } from "@/components/admin";
-
 import ImportButton from "./ImportButton";
 
-export const CustomerList = () => {
+export const PendingAuditList = () => {
   return (
     <List
       perPage={25}
-      sort={{ field: "partyName", order: "ASC" }}
-      filter={{ isPending: true }}
+      sort={{ field: "client.name", order: "ASC" }}
       pagination={false}
       actions={
         <div className="flex items-center gap-2">
-          <CreateButton />
           <ImportButton />
           <ExportButton />
         </div>
@@ -27,22 +23,20 @@ export const CustomerList = () => {
         <div className="lg:w-4xl">
           <DataTable>
             <DataTable.Col
-              label="Store"
-              source="partyName"
-            />
-            <DataTable.Col
               label="Client"
-              source="client.name"
+              source="clientName"
             />
             <DataTable.Col
-              label="Id"
-              source="distributorId"
+              label="Pending audits"
+              source="auditsCnt"
             />
             <DataTable.Col
-              source="type"
+              label="Regional Biz. Manager"
+              source="clientRbm"
             />
             <DataTable.Col
-              source="city"
+              label="RBM number"
+              source="clientRbmNum"
             />
           </DataTable>
           <ListPagination className="justify-start mt-2" />

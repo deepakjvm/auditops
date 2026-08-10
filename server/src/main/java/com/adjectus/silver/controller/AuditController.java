@@ -34,6 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Client;
 import com.adjectus.silver.dto.AuditRequest;
+import com.adjectus.silver.dto.PendingAuditsClient;
 
 @RestController
 public class AuditController {
@@ -49,14 +50,6 @@ public class AuditController {
   @GetMapping("/api/audits")
   public ResponseEntity<List<Audit>> getAll(@RequestParam(required = false) String range,
       @RequestParam(required = false) String sort, @RequestParam(required = false) String filter) throws Exception {
-    JsonNode root = mapper.readTree(filter);
-    Map.Entry<String, JsonNode> entry = root.properties().iterator().next();
-    if (entry.getKey().equals("id")) {
-      List<Long> ids = mapper.convertValue(entry.getValue(), new TypeReference<List<Long>>() {
-      });
-      return ResponseEntity.ok().body(svc.getMany(ids));
-    }
-
     long[] rangeValues = RaQueryParser.parseRange(range);
     Sort sorting = RaQueryParser.parseSort(sort);
 
@@ -68,8 +61,22 @@ public class AuditController {
         limit,
         sorting);
 
-    Page<Audit> page = svc.getAllWithFilter(pageable, entry.getKey(),
-        mapper.convertValue(entry.getValue(), Object.class));
+    Page<Audit> page;
+
+    if (!filter.equals("{}")) {
+      JsonNode root = mapper.readTree(filter);
+      Map.Entry<String, JsonNode> entry = root.properties().iterator().next();
+      if (entry.getKey().equals("id")) {
+        List<Long> ids = mapper.convertValue(entry.getValue(), new TypeReference<List<Long>>() {
+        });
+        return ResponseEntity.ok().body(svc.getMany(ids));
+      }
+
+      page = svc.getAllWithFilter(pageable, entry.getKey(),
+          mapper.convertValue(entry.getValue(), Object.class));
+    } else {
+      page = svc.getAll(pageable);
+    }
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
@@ -159,5 +166,34 @@ public class AuditController {
   @PostMapping("/api/audits/import")
   public List<Audit> importExcel(@RequestParam("excel") MultipartFile excel) throws IOException {
     return svc.createFromExcel(excel);
+  }
+
+  @GetMapping("/api/audits/groupByClient")
+  public ResponseEntity<List<PendingAuditsClient>> getPendingAuditsClients(@RequestParam String range,
+      @RequestParam String sort) throws Exception {
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Sort sorting = RaQueryParser.parseSort(sort);
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+
+    Pageable pageable = PageRequest.of(
+        (int) (offset / limit),
+        limit,
+        sorting);
+
+    Page<PendingAuditsClient> page = svc.getPendingAuditsClients(pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.add(
+        "Content-Range",
+        "audits " + rangeValues[0] + "-" +
+            (rangeValues[0] + page.getNumberOfElements() - 1) +
+            "/" + page.getTotalElements());
+
+    return ResponseEntity
+        .ok()
+        .headers(headers)
+        .body(page.getContent());
   }
 }
