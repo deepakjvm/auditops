@@ -3,7 +3,6 @@ package com.adjectus.silver.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.apache.poi.ss.usermodel.Cell;
@@ -18,7 +17,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.adjectus.silver.dto.PendingAuditsClient;
+import com.adjectus.silver.dto.PendingClientLi;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Client;
 import com.adjectus.silver.repository.AuditRepository;
@@ -115,7 +114,14 @@ public class AuditService {
     return ssDataFormatter.formatCellValue(cell);
   }
 
-  public Page<PendingAuditsClient> getPendingAuditsClients(Pageable pageable) {
-    return repo.getPendingAuditsClients(pageable);
+  public Page<PendingClientLi> getPendingClientsLi(Pageable pageable) {
+    return repo.getPendingClientsLi(pageable);
+  }
+
+  public List<Audit> findByClientId(Long id) {
+    return repo.findByClientId(id);
+  }
+  public Page<Audit> findByClientId(Pageable pageable, Long id) {
+    return repo.findByClientId(pageable, id);
   }
 }

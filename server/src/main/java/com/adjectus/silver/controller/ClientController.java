@@ -44,7 +44,6 @@ public class ClientController {
   public ResponseEntity<List<Client>> getAll(@RequestParam(required = false) String range,
       @RequestParam(required = false) String sort, @RequestParam(required = false) String filter) throws Exception {
     if (!filter.equals("{}")) {
-      System.out.println(filter);
       JsonNode root = mapper.readTree(filter);
       Map.Entry<String, JsonNode> entry = root.properties().iterator().next();
       if (entry.getKey().equals("id")) {

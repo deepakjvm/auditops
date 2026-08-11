@@ -34,7 +34,9 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Client;
 import com.adjectus.silver.dto.AuditRequest;
-import com.adjectus.silver.dto.PendingAuditsClient;
+import com.adjectus.silver.dto.PendingClientAudit;
+import com.adjectus.silver.dto.PendingClientLi;
+import com.adjectus.silver.dto.PendingClientShow;
 
 @RestController
 public class AuditController {
@@ -66,14 +68,14 @@ public class AuditController {
     if (!filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       Map.Entry<String, JsonNode> entry = root.properties().iterator().next();
-      if (entry.getKey().equals("id")) {
-        List<Long> ids = mapper.convertValue(entry.getValue(), new TypeReference<List<Long>>() {
-        });
-        return ResponseEntity.ok().body(svc.getMany(ids));
-      }
 
-      page = svc.getAllWithFilter(pageable, entry.getKey(),
-          mapper.convertValue(entry.getValue(), Object.class));
+      if (entry.getKey().equals("client_id")) {
+        long clientId = mapper.convertValue(entry.getValue(), Long.class);
+        page = svc.findByClientId(pageable, clientId);
+      } else {
+        page = svc.getAllWithFilter(pageable, entry.getKey(),
+            mapper.convertValue(entry.getValue(), Object.class));
+      }
     } else {
       page = svc.getAll(pageable);
     }
@@ -168,8 +170,8 @@ public class AuditController {
     return svc.createFromExcel(excel);
   }
 
-  @GetMapping("/api/audits/groupByClient")
-  public ResponseEntity<List<PendingAuditsClient>> getPendingAuditsClients(@RequestParam String range,
+  @GetMapping("/api/audits/pendingGroupByClient")
+  public ResponseEntity<List<PendingClientLi>> getPendingAuditsClients(@RequestParam String range,
       @RequestParam String sort) throws Exception {
     long[] rangeValues = RaQueryParser.parseRange(range);
     Sort sorting = RaQueryParser.parseSort(sort);
@@ -182,7 +184,7 @@ public class AuditController {
         limit,
         sorting);
 
-    Page<PendingAuditsClient> page = svc.getPendingAuditsClients(pageable);
+    Page<PendingClientLi> page = svc.getPendingClientsLi(pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
@@ -195,5 +197,32 @@ public class AuditController {
         .ok()
         .headers(headers)
         .body(page.getContent());
+  }
+
+  @GetMapping("/api/audits/pendingGroupByClient/{id}")
+  public ResponseEntity<PendingClientShow> getClientAudits(@PathVariable long id) {
+    Optional<Client> optional = clientSvc.getOne(id);
+    if (!optional.isPresent()) {
+      return ResponseEntity
+          .notFound()
+          .build();
+    }
+    Client client = optional.get();
+    List<Audit> audits = svc.findByClientId(client.getId());
+    List<PendingClientAudit> auditsDto = audits.stream().map((audit) -> new PendingClientAudit(audit.getId(),
+      audit.getPartyName(),
+      audit.getDistributorId(),
+      audit.getContactNum(),
+      audit.getEmail(),
+      audit.getType(),
+      audit.getState(),
+      audit.getCity(),
+      audit.getZone(),
+      audit.getAddress())).toList();
+    PendingClientShow pendingClientShow = new PendingClientShow(client.getId(), client.getName(),
+        client.getRegionalBizMgr(), client.getRbmNum(), auditsDto);
+    return ResponseEntity
+        .ok()
+        .body(pendingClientShow);
   }
 }

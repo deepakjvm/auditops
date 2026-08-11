@@ -1,6 +1,6 @@
 package com.adjectus.silver.dto;
 
-public record PendingAuditsClient(
+public record PendingClientLi(
     Long id,
     String clientName,
     String clientRbm,

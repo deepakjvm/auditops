@@ -8,14 +8,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 
-import com.adjectus.silver.dto.PendingAuditsClient;
+import com.adjectus.silver.dto.PendingClientLi;
 import com.adjectus.silver.entity.Audit;
 
 public interface AuditRepository extends JpaRepository<Audit, Long>, JpaSpecificationExecutor<Audit> {
   List<Audit> findByIsPending(Boolean isPending);
 
   @Query("""
-      Select new com.adjectus.silver.dto.PendingAuditsClient(
+      Select new com.adjectus.silver.dto.PendingClientLi(
         a.client.id,
         a.client.name,
         a.client.regionalBizMgr,
@@ -26,5 +26,8 @@ public interface AuditRepository extends JpaRepository<Audit, Long>, JpaSpecific
       Where a.isPending = True
       Group By a.client.id, a.client.name, a.client.regionalBizMgr, a.client.rbmNum
       """)
-  Page<PendingAuditsClient> getPendingAuditsClients(Pageable pageable);
+  Page<PendingClientLi> getPendingClientsLi(Pageable pageable);
+
+  List<Audit> findByClientId(Long id);
+  Page<Audit> findByClientId(Pageable pageable, Long id);
 }
