@@ -36,4 +36,7 @@ public class Audit {
   @ManyToOne
   @JoinColumn(name = "client_id")
   private Client client;
+  @ManyToOne
+  @JoinColumn(name = "vendor_id")
+  private Vendor vendor;
 }

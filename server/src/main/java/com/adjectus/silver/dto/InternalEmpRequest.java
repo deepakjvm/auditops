@@ -1,6 +1,6 @@
 package com.adjectus.silver.dto;
 
-public record AuditorRequest(String firstName,
+public record InternalEmpRequest(String firstName,
     String lastName,
     String maidenName,
     Integer age,

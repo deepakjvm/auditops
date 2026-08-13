@@ -21,27 +21,27 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.adjectus.silver.service.AuditorService;
+import com.adjectus.silver.service.InternalEmpService;
 import com.adjectus.silver.util.RaQueryParser;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import com.adjectus.silver.entity.Auditor;
-import com.adjectus.silver.dto.AuditorRequest;
+import com.adjectus.silver.entity.InternalEmployee;
+import com.adjectus.silver.dto.InternalEmpRequest;
 
 @RestController
-public class AuditorController {
-  private final AuditorService svc;
+public class InternalEmpController {
+  private final InternalEmpService svc;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public AuditorController(AuditorService auditorService) {
-    this.svc = auditorService;
+  public InternalEmpController(InternalEmpService internalEmpService) {
+    this.svc = internalEmpService;
   }
 
   @GetMapping("/api/internalEmployees")
-  public ResponseEntity<List<Auditor>> getAll(@RequestParam(required = false) String range,
+  public ResponseEntity<List<InternalEmployee>> getAll(@RequestParam(required = false) String range,
       @RequestParam(required = false) String sort, @RequestParam(required = false) String filter) throws Exception {
     if (!filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -64,12 +64,12 @@ public class AuditorController {
         limit,
         sorting);
 
-    Page<Auditor> page = svc.getAll(pageable);
+    Page<InternalEmployee> page = svc.getAll(pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
         "Content-Range",
-        "auditors " + rangeValues[0] + "-" +
+        "internal employees " + rangeValues[0] + "-" +
             (rangeValues[0] + page.getNumberOfElements() - 1) +
             "/" + page.getTotalElements());
 
@@ -80,8 +80,8 @@ public class AuditorController {
   }
 
   @GetMapping("/api/internalEmployees/{id}")
-  public ResponseEntity<Auditor> getOne(@PathVariable long id) {
-    Optional<Auditor> optional = svc.getOne(id);
+  public ResponseEntity<InternalEmployee> getOne(@PathVariable long id) {
+    Optional<InternalEmployee> optional = svc.getOne(id);
     if (!optional.isPresent()) {
       return ResponseEntity
           .notFound()
@@ -93,8 +93,8 @@ public class AuditorController {
   }
 
   @PostMapping("/api/internalEmployees")
-  public ResponseEntity<Auditor> create(@RequestBody AuditorRequest reqBody) throws URISyntaxException {
-    Auditor createdAuditor = svc.create(new Auditor(
+  public ResponseEntity<InternalEmployee> create(@RequestBody InternalEmpRequest reqBody) throws URISyntaxException {
+    InternalEmployee createdEmployee = svc.create(new InternalEmployee(
         null,
         reqBody.firstName(),
         reqBody.lastName(),
@@ -102,20 +102,20 @@ public class AuditorController {
         reqBody.age(),
         reqBody.gender(),
         reqBody.email()));
-    return ResponseEntity.created(new URI("/api/internalEmployees/" + createdAuditor.getId()))
-        .body(createdAuditor);
+    return ResponseEntity.created(new URI("/api/internalEmployees/" + createdEmployee.getId()))
+        .body(createdEmployee);
   }
 
   @PutMapping("/api/internalEmployees/{id}")
-  public ResponseEntity<Auditor> update(@PathVariable long id, @RequestBody AuditorRequest reqBody)
+  public ResponseEntity<InternalEmployee> update(@PathVariable long id, @RequestBody InternalEmpRequest reqBody)
       throws URISyntaxException {
-    Optional<Auditor> optional = svc.getOne(id);
+    Optional<InternalEmployee> optional = svc.getOne(id);
 
     if (!optional.isPresent()) {
       return ResponseEntity.notFound().build();
     }
 
-    Auditor updatedAuditor = svc.update(new Auditor(
+    InternalEmployee updatedAuditor = svc.update(new InternalEmployee(
         id,
         reqBody.firstName(),
         reqBody.lastName(),
@@ -127,8 +127,8 @@ public class AuditorController {
   }
 
   @DeleteMapping("/api/internalEmployees/{id}")
-  public ResponseEntity<Auditor> delete(@PathVariable long id) {
-    Optional<Auditor> optional = svc.getOne(id);
+  public ResponseEntity<InternalEmployee> delete(@PathVariable long id) {
+    Optional<InternalEmployee> optional = svc.getOne(id);
     if (!optional.isPresent()) {
       ResponseEntity.notFound().build();
     }

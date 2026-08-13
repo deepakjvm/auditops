@@ -42,7 +42,7 @@ public class AuditService {
     return repo.findAll(spec, pageable);
   }
 
-  public Optional<Audit> getOne(long id) {
+  public Optional<Audit> findById(long id) {
     return repo.findById(id);
   }
 
@@ -50,16 +50,16 @@ public class AuditService {
     return repo.findAllById(ids);
   }
 
-  public Audit create(Audit auditor) {
-    return repo.save(auditor);
+  public Audit create(Audit audit) {
+    return repo.save(audit);
   }
 
-  public Audit update(Audit auditor) {
-    return repo.save(auditor);
+  public Audit update(Audit audit) {
+    return repo.save(audit);
   }
 
-  public void delete(Audit auditor) {
-    repo.delete(auditor);
+  public void delete(Audit audit) {
+    repo.delete(audit);
   }
 
   public List<Audit> createFromExcel(MultipartFile excel) throws IOException {

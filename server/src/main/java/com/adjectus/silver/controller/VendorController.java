@@ -4,9 +4,10 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 
 import com.adjectus.silver.service.VendorService;
-import com.adjectus.silver.service.VendorEmpService;
 import com.adjectus.silver.entity.Vendor;
 
 @RestController
@@ -18,7 +19,16 @@ public class VendorController {
   }
 
   @GetMapping("/api/vendors")
-  public List<Vendor> getAll() {
-    return svc.getAll();
+  public ResponseEntity<List<Vendor>> getAll() {
+    List<Vendor> vendors = svc.getAll();
+
+    HttpHeaders headers = new org.springframework.http.HttpHeaders();
+    headers.add(
+      "Content-Range",
+      "vendors " + "1" + "-" +
+          vendors.size() +
+          "/" + vendors.size());
+
+    return ResponseEntity.ok().headers(headers).body(vendors);
   }
 }

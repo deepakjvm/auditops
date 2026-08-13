@@ -13,6 +13,7 @@ import { reviews } from "./reviews";
 import { internalEmployees } from "./internalEmployees";
 import { pendingAudits } from "./pendingAudits";
 import { Dashboard } from "./dashboard/Dashboard";
+import { AssignAuditors } from "./pendingAudits/AssignAuditors";
 
 function App() {
   return (
@@ -22,14 +23,14 @@ function App() {
       i18nProvider={i18nProvider}
       dashboard={Dashboard}
     >
-      <Resource {...orders} />
-      <Resource {...products} />
-      <Resource {...categories} />
-      <Resource {...customers} />
-      <Resource {...reviews} />
+      {/* <Resource {...orders} /> */}
+      {/* <Resource {...products} /> */}
+      {/* <Resource {...categories} /> */}
+      {/* <Resource {...customers} /> */}
+      {/* <Resource {...reviews} /> */}
 
       <Resource {...pendingAudits}>
-        {/* <Route path=":auditId/assignAuditors" element={<AssignAuditors />} /> */}
+        <Route path=":auditId/assignAuditors" element={<AssignAuditors />} />
       </Resource>
       <Resource {...internalEmployees} />
     </Admin>

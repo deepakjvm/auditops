@@ -4,10 +4,10 @@ import { ClipboardCheck } from "lucide-react";
 import { PendingAuditShow } from "./PendingAuditShow";
 
 export const pendingAudits: ResourceProps = {
-  name: "audits/pendingGroupByClient",
+  name: "pendingAudits",
   list: PendingAuditList,
   show: PendingAuditShow,
-  recordRepresentation: (record) => record.client.name,
+  recordRepresentation: (record) => record.name,
   icon: ClipboardCheck,
   options: { label : "Pending audits" }
 };

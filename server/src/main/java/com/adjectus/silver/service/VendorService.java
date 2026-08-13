@@ -1,9 +1,9 @@
 package com.adjectus.silver.service;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RestController;
 
 import com.adjectus.silver.entity.Vendor;
 import com.adjectus.silver.repository.VendorRepository;
@@ -18,5 +18,9 @@ public class VendorService {
 
   public List<Vendor> getAll() {
     return repo.findAll();
+  }
+  
+  public Optional<Vendor> findById(long id) {
+    return repo.findById(id);
   }
 }

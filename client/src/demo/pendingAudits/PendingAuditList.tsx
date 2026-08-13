@@ -18,6 +18,7 @@ export const PendingAuditList = () => {
           <ExportButton />
         </div>
       }
+      disableSyncWithLocation
     >
       <div className="flex flex-row gap-4 mb-4">
         <div className="lg:w-4xl">

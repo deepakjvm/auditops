@@ -4,6 +4,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -15,15 +18,17 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "internal_employees")
-public class Auditor {
+@Table(name = "assigned_internal_employees")
+public class AssignedInternalEmployee {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
-  private String firstName;
-  private String lastName;
-  private String maidenName;
-  private Integer age;
-  private String gender;
-  private String email;
+
+  @ManyToOne
+  @JoinColumn(name = "audit_id")
+  private Audit audit;
+
+  @OneToOne
+  @JoinColumn(name = "internal_emp_id")
+  private InternalEmployee internalEmp;
 }
