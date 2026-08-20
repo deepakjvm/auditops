@@ -18,7 +18,7 @@ public class RaQueryParser {
     String direction = values[1];
 
     return direction.equalsIgnoreCase("DESC")
-      ? Sort.by(field).descending()
-      : Sort.by(field).ascending();
+        ? Sort.by(field).descending()
+        : Sort.by(field).ascending();
   }
 }

@@ -2,7 +2,6 @@ package com.adjectus.silver.controller;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -15,10 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.adjectus.silver.service.AssignedIntEmpService;
 import com.adjectus.silver.service.AuditService;
-import com.adjectus.silver.service.ClientService;
-import com.adjectus.silver.service.InternalEmpService;
 import com.adjectus.silver.util.RaQueryParser;
 
 import tools.jackson.databind.JsonNode;
@@ -31,9 +27,8 @@ public class AuditController {
   private final AuditService svc;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public AuditController(AuditService auditorService, ClientService clientService,
-      AssignedIntEmpService assignedIntEmpService, InternalEmpService internalEmpService) {
-    this.svc = auditorService;
+  public AuditController(AuditService auditService) {
+    this.svc = auditService;
   }
 
   @GetMapping("/api/audits")
@@ -58,7 +53,7 @@ public class AuditController {
 
       if (entry.getKey().equals("client_id")) {
         long clientId = mapper.convertValue(entry.getValue(), Long.class);
-        page = svc.findByClientId(pageable, clientId);
+        page = svc.findByClientId(clientId, pageable);
       } else {
         page = svc.getAllWithFilter(pageable, entry.getKey(),
             mapper.convertValue(entry.getValue(), Object.class));
@@ -70,7 +65,7 @@ public class AuditController {
     HttpHeaders headers = new HttpHeaders();
     headers.add(
         "Content-Range",
-        "auditors " + rangeValues[0] + "-" +
+        "audits " + rangeValues[0] + "-" +
             (rangeValues[0] + page.getNumberOfElements() - 1) +
             "/" + page.getTotalElements());
 
@@ -82,14 +77,7 @@ public class AuditController {
 
   @GetMapping("/api/audits/{id}")
   public ResponseEntity<Audit> getOne(@PathVariable long id) {
-    Optional<Audit> optional = svc.findById(id);
-    if (!optional.isPresent()) {
-      return ResponseEntity
-          .notFound()
-          .build();
-    }
-    return ResponseEntity
-        .ok()
-        .body(optional.get());
+    return svc.getOne(id).map((audit) -> ResponseEntity.ok().body(audit))
+        .orElseGet(() -> ResponseEntity.notFound().build());
   }
 }

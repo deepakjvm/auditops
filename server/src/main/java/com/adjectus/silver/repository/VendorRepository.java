@@ -1,14 +1,8 @@
 package com.adjectus.silver.repository;
 
-import java.util.List;
-
-import org.springframework.data.repository.CrudRepository;
-
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.adjectus.silver.entity.Vendor;
 
-@RestController
-public interface VendorRepository extends CrudRepository<Vendor, Long> {
-  List<Vendor> findAll();
+public interface VendorRepository extends JpaRepository<Vendor, Long> {
 }

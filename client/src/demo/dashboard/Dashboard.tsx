@@ -70,36 +70,38 @@ export const Dashboard = () => {
   }, [orders]);
 
   const { nbNewOrders, pendingOrders, revenue, recentOrders } = aggregation;
-  return (
-    <>
-      <Breadcrumb>
-        <BreadcrumbPage>
-          <Translate i18nKey="ra.page.dashboard">Home</Translate>
-        </BreadcrumbPage>
-      </Breadcrumb>
-      <Welcome />
-      <div className="flex flex-col md:flex-row gap-4 mb-4">
-        <div className="flex flex-col gap-4 md:basis-1/2">
-          <div className="flex flex-col md:flex-row gap-4">
-            <MonthlyRevenue value={revenue} />
-            <NbNewOrders value={nbNewOrders} />
-          </div>
-          <div>
-            <OrderChart orders={recentOrders} />
-          </div>
-          <div>
-            <PendingOrders orders={pendingOrders} />
-          </div>
-        </div>
-        <div className="md:basis-1/2">
-          <div className="flex flex-col md:flex-row gap-4">
-            <PendingReviews />
-            <NewCustomers />
-          </div>
-        </div>
-      </div>
-    </>
-  );
+  // return (
+  //   <>
+  //     <Breadcrumb>
+  //       <BreadcrumbPage>
+  //         <Translate i18nKey="ra.page.dashboard">Home</Translate>
+  //       </BreadcrumbPage>
+  //     </Breadcrumb>
+  //     <Welcome />
+  //     <div className="flex flex-col md:flex-row gap-4 mb-4">
+  //       <div className="flex flex-col gap-4 md:basis-1/2">
+  //         <div className="flex flex-col md:flex-row gap-4">
+  //           <MonthlyRevenue value={revenue} />
+  //           <NbNewOrders value={nbNewOrders} />
+  //         </div>
+  //         <div>
+  //           <OrderChart orders={recentOrders} />
+  //         </div>
+  //         <div>
+  //           <PendingOrders orders={pendingOrders} />
+  //         </div>
+  //       </div>
+  //       <div className="md:basis-1/2">
+  //         <div className="flex flex-col md:flex-row gap-4">
+  //           <PendingReviews />
+  //           <NewCustomers />
+  //         </div>
+  //       </div>
+  //     </div>
+  //   </>
+  // );
+
+  return <></>;
 };
 
 export default Dashboard;

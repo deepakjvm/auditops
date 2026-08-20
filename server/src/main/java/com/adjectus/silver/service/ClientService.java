@@ -6,7 +6,6 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.RestController;
 
 import com.adjectus.silver.entity.Client;
 import com.adjectus.silver.repository.ClientRepository;
@@ -31,19 +30,15 @@ public class ClientService {
     return repo.findAllById(ids);
   }
 
-  public Client create(Client auditor) {
-    return repo.save(auditor);
+  public Client create(Client client) {
+    return repo.save(client);
   }
 
-  public Client update(Client auditor) {
-    return repo.save(auditor);
+  public Client update(Client client) {
+    return repo.save(client);
   }
 
-  public void delete(Client auditor) {
-    repo.delete(auditor);
-  }
-
-  public Optional<Client> findByName(String name) {
-    return repo.findByName(name);
+  public void delete(Client client) {
+    repo.delete(client);
   }
 }

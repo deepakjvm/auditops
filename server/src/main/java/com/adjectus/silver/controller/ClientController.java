@@ -36,8 +36,8 @@ public class ClientController {
   private final ClientService svc;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public ClientController(ClientService auditorService) {
-    this.svc = auditorService;
+  public ClientController(ClientService clientService) {
+    this.svc = clientService;
   }
 
   @GetMapping("/api/clients")
@@ -69,7 +69,7 @@ public class ClientController {
     HttpHeaders headers = new HttpHeaders();
     headers.add(
         "Content-Range",
-        "auditors " + rangeValues[0] + "-" +
+        "clients " + rangeValues[0] + "-" +
             (rangeValues[0] + page.getNumberOfElements() - 1) +
             "/" + page.getTotalElements());
 

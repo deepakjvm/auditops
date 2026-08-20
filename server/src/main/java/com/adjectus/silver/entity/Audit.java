@@ -1,11 +1,14 @@
 package com.adjectus.silver.entity;
 
+import java.time.LocalDate;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,21 +25,22 @@ public class Audit {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
-  private String partyName;
-  private String distributorId;
-  private String contactNum;
-  private String email;
-  private String type;
-  private String state;
-  private String city;
-  private String zone;
-  private String address;
-  private Boolean isPending;
+  private LocalDate requestDate;
+  private String status;
 
-  @ManyToOne
-  @JoinColumn(name = "client_id")
-  private Client client;
+  @OneToOne
+  @JoinColumn(name = "store_id")
+  private Store store;
   @ManyToOne
   @JoinColumn(name = "vendor_id")
   private Vendor vendor;
+  @OneToOne
+  @JoinColumn(name = "ongoing_id")
+  private Ongoing ongoing;
+  @OneToOne
+  @JoinColumn(name = "completed_id")
+  private Completed completed;
+  @OneToOne
+  @JoinColumn(name = "cancelled_id")
+  private Cancelled cancelled;
 }

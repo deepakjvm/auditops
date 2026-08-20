@@ -10,10 +10,14 @@ import { categories } from "./categories";
 import { orders } from "./orders";
 import { customers } from "./customers";
 import { reviews } from "./reviews";
-import { internalEmployees } from "./internalEmployees";
 import { pendingAudits } from "./pendingAudits";
+import { scheduledAudits } from "./scheduledAudits";
+import { assigned } from "./assigned";
+import { employees } from "./employees";
+import { vendors } from "./vendors";
 import { Dashboard } from "./dashboard/Dashboard";
-import { AssignAuditors } from "./pendingAudits/AssignAuditors";
+import ScheduledShow from "./scheduledAudits/ScheduledShow";
+import AssignedShow from "./assigned/AssignedShow";
 
 function App() {
   return (
@@ -23,16 +27,23 @@ function App() {
       i18nProvider={i18nProvider}
       dashboard={Dashboard}
     >
-      {/* <Resource {...orders} /> */}
-      {/* <Resource {...products} /> */}
-      {/* <Resource {...categories} /> */}
-      {/* <Resource {...customers} /> */}
-      {/* <Resource {...reviews} /> */}
+      <Resource {...orders} />
+      <Resource {...products} />
+      <Resource {...categories} />
+      <Resource {...customers} />
+      <Resource {...reviews} />
 
-      <Resource {...pendingAudits}>
-        <Route path=":auditId/assignAuditors" element={<AssignAuditors />} />
+      <Resource {...pendingAudits} />
+      <Resource {...scheduledAudits}>
+        <Route path="forClient/:clientId" element={<ScheduledShow />} />
+        <Route path="forClient/:clientId/audit/:auditId" element={<ScheduledShow />} />
       </Resource>
-      <Resource {...internalEmployees} />
+      <Resource {...assigned}>
+        <Route path="forClient/:clientId" element={<AssignedShow />} />
+        <Route path="forClient/:clientId/audit/:auditId" element={<AssignedShow />} />
+      </Resource>
+      <Resource {...employees} />
+      <Resource {...vendors} />
     </Admin>
   );
 }
