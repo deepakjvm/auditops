@@ -25,6 +25,8 @@ import com.adjectus.silver.exception.EmployeeNotFoundException;
 import com.adjectus.silver.exception.VariableBadRequestException;
 import com.adjectus.silver.exception.EmployeeBadRequestException;
 import com.adjectus.silver.exception.VendorNotFoundException;
+import com.adjectus.silver.exception.VariableNotFoundException;
+import com.adjectus.silver.exception.VendorBadRequestException;
 import com.adjectus.silver.repository.AuditRepository;
 import com.adjectus.silver.repository.EmployeeRepository;
 import com.adjectus.silver.repository.VendorRepository;
@@ -57,10 +59,10 @@ public class ScheduledService {
 
   public Page<Audit> getAll(Long cityId, Long clientId, Pageable pageable) {
     Specification<Audit> spec = Specification.where(isScheduled())
-      .and(hasCityId(cityId))
-      .and(hasClientId(clientId))
-      .and(hasNoAssignedEmployees())
-      .and(hasNoAssignedVendor());
+        .and(hasCityId(cityId))
+        .and(hasClientId(clientId))
+        .and(hasNoAssignedEmployees())
+        .and(hasNoAssignedVendor());
     return repo.findAll(spec, pageable);
   }
 
@@ -78,7 +80,7 @@ public class ScheduledService {
   }
 
   private Specification<Audit> isScheduled() {
-    return (root, query, cb) -> cb.isNotNull(root.get("ongoing").get("scheduledDate"));
+    return (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
   }
 
   private Specification<Audit> hasClientId(Long clientId) {
@@ -86,7 +88,7 @@ public class ScheduledService {
       if (clientId == null) {
         return null;
       }
-      return cb.equal(root.get("store").get("client").get("id"), clientId);
+      return cb.equal(root.get("client").get("id"), clientId);
     };
   }
 
@@ -104,7 +106,7 @@ public class ScheduledService {
       if (cityId == null) {
         return null;
       }
-      return cb.equal(root.get("store").get("city").get("id"), cityId);
+      return cb.equal(root.get("city").get("id"), cityId);
     };
   }
 
@@ -125,7 +127,8 @@ public class ScheduledService {
   }
 
   public List<Employee> getFreeEmployees() {
-    List<Employee> alreadyAssigned = assignedEmpRepo.findAll().stream().map((assiEmp) -> assiEmp.getEmployee())
+    List<Employee> alreadyAssigned = assignedEmpRepo.findAllByAuditCompletedIsNull().stream()
+        .map((assiEmp) -> assiEmp.getEmployee())
         .toList();
     List<Employee> all = employeeRepo.findAll();
 
@@ -145,7 +148,7 @@ public class ScheduledService {
     }
 
     List<Variable> vendorVariables = variableRepo.findAllByVendorId(vendorId);
-    List<Variable> busyVariables = assignedVarRepo.findAllByVariableIn(vendorVariables)
+    List<Variable> busyVariables = assignedVarRepo.findAllByVariableInAndAuditCompletedIsNull(vendorVariables)
         .stream().map((assiVar) -> assiVar.getVariable()).toList();
 
     List<Variable> freeVariables = new ArrayList<>();
@@ -153,7 +156,7 @@ public class ScheduledService {
       Variable variable = vendorVariables.get(i);
       boolean isBusy = false;
       for (int j = 0; j < busyVariables.size(); j++) {
-        if (variable.getId() == busyVariables.get(j).getId()) {
+        if (variable.getId().equals(busyVariables.get(j).getId())) {
           isBusy = true;
         }
       }
@@ -169,8 +172,9 @@ public class ScheduledService {
     if (optAudit.isEmpty()) {
       throw new AuditNotFoundException("Audit not found");
     }
+
     Audit audit = optAudit.get();
-    if (audit.getOngoing() == null || audit.getOngoing().getScheduledDate() == null) {
+    if (audit.getScheduledDate() == null) {
       throw new AuditBadRequestException("Audits without a scheduled date cannot be assigned auditors.");
     }
 
@@ -189,15 +193,25 @@ public class ScheduledService {
     }
     Vendor vendor = optVendor.get();
 
+    if (variableIds.isEmpty()) {
+      throw new VendorBadRequestException("Please select a variable if choosing a vendor.");
+    }
+
     List<Variable> variables = variableRepo.findAllByIdIn(variableIds);
     if (variables.size() < variableIds.size()) {
-      throw new VendorNotFoundException("Some of these vendors do not exist.");
+      throw new VariableNotFoundException("Some of these variables do not exist.");
+    }
+
+    if (!variables.stream().allMatch((vari) -> vari.getVendor().getId().equals(vendor.getId()))) {
+      throw new VariableBadRequestException(
+          "At least one of these variables does not belong to the vendor '" + vendor.getName() + "'.");
     }
     List<Variable> freeVariables = getFreeVariables(vendor.getId());
+
     for (int i = 0; i < variables.size(); i++) {
       boolean isFree = false;
       for (int j = 0; j < freeVariables.size(); j++) {
-        if (variables.get(i).getId() == freeVariables.get(j).getId()) {
+        if (variables.get(i).getId().equals(freeVariables.get(j).getId())) {
           isFree = true;
           break;
         }
@@ -207,19 +221,25 @@ public class ScheduledService {
       }
     }
 
-    employees.forEach((emp) -> {
+    List<AssignedEmployee> assignedEmps = new ArrayList<>();
+    for (int i = 0; i < employees.size(); i++) {
       AssignedEmployee assignedEmployee = new AssignedEmployee();
       assignedEmployee.setAudit(audit);
-      assignedEmployee.setEmployee(emp);
-    });
+      assignedEmployee.setEmployee(employees.get(i));
+      assignedEmps.add(assignedEmployee);
+    }
+    assignedEmpRepo.saveAll(assignedEmps);
 
     audit.setVendor(vendor);
 
-    variables.forEach((vari) -> {
+    List<AssignedVariable> assignedVars = new ArrayList<>();
+    for (int i = 0; i < variables.size(); i++) {
       AssignedVariable assignedVariable = new AssignedVariable();
       assignedVariable.setAudit(audit);
-      assignedVariable.setVariable(vari);
-    });
+      assignedVariable.setVariable(variables.get(i));
+      assignedVars.add(assignedVariable);
+    }
+    assignedVarRepo.saveAll(assignedVars);
 
     return repo.save(audit);
   }

@@ -2,13 +2,10 @@ package com.adjectus.silver.repository;
 
 import java.util.List;
 
-import org.springframework.data.repository.CrudRepository;
-
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.adjectus.silver.entity.Store;
 
-@RestController
-public interface StoreRepository extends CrudRepository<Store, Long> {
+public interface StoreRepository extends JpaRepository<Store, Long> {
   List<Store> findAll();
 }

@@ -8,7 +8,7 @@ import { Aggregates } from "./Aggregates";
 const AssignedList = () => (
   <List
     perPage={25}
-    sort={{ field: "store.client.name", order: "ASC" }}
+    sort={{ field: "client.name", order: "ASC" }}
     pagination={false}
     disableSyncWithLocation
   >
@@ -18,7 +18,7 @@ const AssignedList = () => (
       <div className="lg:w-4xl">
         <DataTable rowClick={(id) => `/audits/assigned/forClient/${id}`}>
           <DataTable.Col label="Client" source="clientName" />
-          <DataTable.Col label="Scheduled audits" source="auditsCnt" />
+          <DataTable.Col label="Assigned audits" source="auditsCnt" />
           <DataTable.Col label="Regional Biz. Manager" source="clientRbm" />
           <DataTable.Col label="RBM number" source="clientRbmNum" />
         </DataTable>

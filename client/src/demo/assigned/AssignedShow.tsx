@@ -110,17 +110,20 @@ const AssignedShow = () => {
               }
             >
               <DataTable.Col source="store.name" label="Party name" />
-              <DataTable.Col source="store.phoneNum" label="Phone no." />
+              <DataTable.Col source="city.name" label="City" />
+              <DataTable.Col source="scheduledDate" label="Scheduled date" />
               <DataTable.Col
-                source="store.stockistType"
-                label="Stockist type"
+                label="Internal employees"
+                render={(record) =>
+                  record.assignedEmps.map((ae) => ae.employee.name).join(", ")
+                }
               />
-              <DataTable.Col source="store.city.name" label="City" />
-              <DataTable.Col source="store.city.state" label="State" />
-              <DataTable.Col source="store.city.zone" label="Zone" />
+              <DataTable.Col label="Vendor" source="vendor.name" />
               <DataTable.Col
-                source="ongoing.scheduledDate"
-                label="Scheduled date"
+                label="Vendor employees"
+                render={(record) =>
+                  record.assignedVars.map((av) => av.variable.name).join(", ")
+                }
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />

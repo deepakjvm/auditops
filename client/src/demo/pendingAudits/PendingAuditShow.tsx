@@ -54,13 +54,13 @@ export const PendingAuditShow = () => {
       </Show>
 
       <List
+        resource="audits/pending/forClient"
         perPage={25}
-        sort={{ field: "store.name", order: "ASC" }}
+        sort={{ field: "scheduledDate", order: "ASC" }}
         filter={{ clientId: clientId }}
         filters={filters}
         pagination={false}
         actions={<ExportButton />}
-        resource="audits/pending/forClient"
         title="Pending audits"
         disableBreadcrumb
         disableSyncWithLocation
@@ -77,10 +77,10 @@ export const PendingAuditShow = () => {
             >
               <DataTable.Col source="store.name" label="Party name"/>
               <DataTable.Col source="store.phoneNum" label="Phone no." />
-              <DataTable.Col source="store.stockistType" label="Stockist type"/>
-              <DataTable.Col source="store.city.name" label="City" />
-              <DataTable.Col source="store.city.state" label="State" />
-              <DataTable.Col source="store.city.zone" label="Zone" />
+              <DataTable.Col source="stockQty" label="Soh"/>
+              <DataTable.Col source="city.name" label="City" />
+              <DataTable.Col source="city.state" label="State" />
+              <DataTable.Col source="city.zone" label="Zone" />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
           </div>

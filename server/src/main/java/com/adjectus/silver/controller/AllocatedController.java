@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.adjectus.silver.dto.AllocatedClientLi;
+import com.adjectus.silver.dto.AuditWithAuditors;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.service.AllocatedService;
 import com.adjectus.silver.util.RaQueryParser;
@@ -58,7 +59,7 @@ public class AllocatedController {
   }
 
   @GetMapping("/api/audits/assigned/forClient")
-  public ResponseEntity<List<Audit>> getForClient(@RequestParam String range,
+  public ResponseEntity<List<AuditWithAuditors>> getForClient(@RequestParam String range,
       @RequestParam String sort, @RequestParam String filter) throws Exception {
     long[] rangeValues = RaQueryParser.parseRange(range);
     Sort sorting = RaQueryParser.parseSort(sort);
@@ -72,7 +73,8 @@ public class AllocatedController {
         sorting);
 
     AllocatedFilter filters = mapper.readValue(filter, AllocatedFilter.class);
-    Page<Audit> page = svc.findAllocatedByClientId(filters.clientId(), filters.q(), filters.cityId(), pageable);
+    Page<AuditWithAuditors> page = svc.findAllocatedByClientId(filters.clientId(), filters.q(), filters.cityId(),
+        pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(

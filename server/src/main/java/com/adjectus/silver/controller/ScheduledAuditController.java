@@ -22,9 +22,6 @@ import com.adjectus.silver.dto.AssignAuditorsRequest;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Employee;
 import com.adjectus.silver.entity.Variable;
-import com.adjectus.silver.repository.EmployeeRepository;
-import com.adjectus.silver.repository.VendorRepository;
-import com.adjectus.silver.repository.AssignedVarRepository;
 import com.adjectus.silver.service.ScheduledService;
 import com.adjectus.silver.util.RaQueryParser;
 

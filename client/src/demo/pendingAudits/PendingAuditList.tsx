@@ -10,7 +10,7 @@ import { Aggregates } from "./Aggregates";
 export const PendingAuditList = () => (
   <List
     perPage={25}
-    sort={{ field: "store.client.name", order: "ASC" }}
+    sort={{ field: "client.name", order: "ASC" }}
     pagination={false}
     actions={
       <div className="flex items-center gap-2">

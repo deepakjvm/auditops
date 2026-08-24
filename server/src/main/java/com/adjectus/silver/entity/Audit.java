@@ -26,17 +26,23 @@ public class Audit {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
   private LocalDate requestDate;
-  private String status;
+  private Integer stockQty;
+  private Integer stockValue;
+  private LocalDate scheduledDate;
 
   @OneToOne
   @JoinColumn(name = "store_id")
   private Store store;
+  @OneToOne
+  @JoinColumn(name = "client_id")
+  private Client client;
+  @OneToOne
+  @JoinColumn(name = "city_id")
+  private City city;
   @ManyToOne
   @JoinColumn(name = "vendor_id")
   private Vendor vendor;
-  @OneToOne
-  @JoinColumn(name = "ongoing_id")
-  private Ongoing ongoing;
+
   @OneToOne
   @JoinColumn(name = "completed_id")
   private Completed completed;

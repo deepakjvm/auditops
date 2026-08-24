@@ -25,7 +25,7 @@ export const Aggregates = () => {
             icon={BriefcaseBusiness}
             title="Clients"
             subtitle={
-              [...new Set(data.map((audit) => audit.store.client.name))].length
+              [...new Set(data.map((audit) => audit.client.name))].length
             }
           />
         </div>
@@ -35,7 +35,7 @@ export const Aggregates = () => {
             icon={MapPin}
             title="Cities"
             subtitle={
-              [...new Set(data.map((audit) => audit.store.city.name))].length
+              [...new Set(data.map((audit) => audit.city.name))].length
             }
           />
         </div>

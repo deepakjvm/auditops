@@ -14,53 +14,53 @@ import com.adjectus.silver.entity.Audit;
 public interface AuditRepository extends JpaRepository<Audit, Long>, JpaSpecificationExecutor<Audit> {
   @Query("""
       Select new com.adjectus.silver.dto.PendingClientLi(
-        a.store.client.id,
-        a.store.client.name,
-        a.store.client.regionalBizMgr,
-        a.store.client.rbmNum,
+        a.client.id,
+        a.client.name,
+        a.client.regionalBizMgr,
+        a.client.rbmNum,
         Count(a)
       )
       From Audit a
-      Where a.ongoing Is Null
-      Group By a.store.client.id, a.store.client.name, a.store.client.regionalBizMgr, a.store.client.rbmNum
+      Where a.scheduledDate Is Null
+      Group By a.client.id, a.client.name, a.client.regionalBizMgr, a.client.rbmNum
       """)
   Page<PendingClientLi> getPendingClientsLi(Pageable pageable);
 
   @Query("""
       Select new com.adjectus.silver.dto.ScheduledClientLi(
-        a.store.client.id,
-        a.store.client.name,
-        a.store.client.regionalBizMgr,
-        a.store.client.rbmNum,
+        a.client.id,
+        a.client.name,
+        a.client.regionalBizMgr,
+        a.client.rbmNum,
         Count(a)
       )
       From Audit a
-      Where a.ongoing Is Not Null And a.vendor Is Null And Not Exists (
+      Where a.scheduledDate Is Not Null And a.vendor Is Null And Not Exists (
         Select ae
         From AssignedEmployee ae
         Where ae.audit = a
       )
-      Group By a.store.client.id, a.store.client.name, a.store.client.regionalBizMgr, a.store.client.rbmNum
+      Group By a.client.id, a.client.name, a.client.regionalBizMgr, a.client.rbmNum
       """)
   Page<ScheduledClientLi> getScheduledClientsLi(Pageable pageable);
 
   @Query("""
       Select new com.adjectus.silver.dto.AllocatedClientLi(
-        a.store.client.id,
-        a.store.client.name,
-        a.store.client.regionalBizMgr,
-        a.store.client.rbmNum,
+        a.client.id,
+        a.client.name,
+        a.client.regionalBizMgr,
+        a.client.rbmNum,
         Count(a)
       )
       From Audit a
-      Where a.status = 'Pending' And (a.vendor Is Not Null Or Exists (
+      Where a.scheduledDate > Current_date And (a.vendor Is Not Null Or Exists (
         Select ae
         From AssignedEmployee ae
         Where ae.audit = a
       ))
-      Group By a.store.client.id, a.store.client.name, a.store.client.regionalBizMgr, a.store.client.rbmNum
+      Group By a.client.id, a.client.name, a.client.regionalBizMgr, a.client.rbmNum
       """)
   Page<AllocatedClientLi> getAllocatedClientsLi(Pageable pageable);
 
-  Page<Audit> findByStoreClientId(Long id, Pageable pageable);
+  Page<Audit> findByClientId(Long id, Pageable pageable);
 }

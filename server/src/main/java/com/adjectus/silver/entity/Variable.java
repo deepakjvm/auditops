@@ -23,7 +23,6 @@ public class Variable {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
   private String name;
-  private String contactDetails;
   private String phoneNum;
 
   @ManyToOne

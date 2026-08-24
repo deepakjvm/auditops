@@ -4,7 +4,6 @@ import { useGetList } from "ra-core";
 import {
   AutocompleteArrayInput,
   AutocompleteInput,
-  RecordField,
   ReferenceArrayInput,
   ReferenceInput,
   SimpleForm,
@@ -12,29 +11,21 @@ import {
 import { EditBase } from "ra-core";
 
 const ScheduledEdit = ({ id }: any) => (
-  <EditBase resource="audits/scheduled" id={id} transform={(data) => ({
-    employeeIds: data.employeeIds,
-    vendorId: data.vendorId,
-    variableIds: data.variableIds
-  })}>
+  <EditBase
+    resource="audits/scheduled"
+    id={id}
+    transform={(data) => ({
+      employeeIds: data.employeeIds,
+      vendorId: data.vendorId,
+      variableIds: data.variableIds,
+    })}
+  >
     <SimpleForm>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-3">
-        <RecordField source="store.name" label="Store" />
-        <RecordField source="store.client.name" label="Client" />
-        <RecordField source="store.city.name" label="City" />
-        <RecordField source="ongoing.scheduledDate" label="Scheduled date" />
-      </div>
-
       <ReferenceArrayInput
         source="employeeIds"
         reference="audits/scheduled/getAvailableEmployees"
       >
-        <AutocompleteArrayInput
-          label="Employees"
-          optionText={(choice) =>
-            choice ? `${choice.firstName} ${choice.lastName}` : ""
-          }
-        />
+        <AutocompleteArrayInput label="Employees" />
       </ReferenceArrayInput>
 
       <ReferenceInput source="vendorId" reference="vendors">

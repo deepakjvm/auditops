@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
-import ScheduledEdit from "./ScheduledEdit";
+import ScheduledEdit from "./AssignAuditors";
 import { useCallback, useState } from "react";
 import { CalendarIcon, X } from "lucide-react";
 import {
@@ -159,11 +159,11 @@ const ScheduledShow = () => {
                 source="store.stockistType"
                 label="Stockist type"
               />
-              <DataTable.Col source="store.city.name" label="City" />
-              <DataTable.Col source="store.city.state" label="State" />
-              <DataTable.Col source="store.city.zone" label="Zone" />
+              <DataTable.Col source="city.name" label="City" />
+              <DataTable.Col source="city.state" label="State" />
+              <DataTable.Col source="city.zone" label="Zone" />
               <DataTable.Col
-                source="ongoing.scheduledDate"
+                source="scheduledDate"
                 label="Scheduled date"
               />
             </DataTable>

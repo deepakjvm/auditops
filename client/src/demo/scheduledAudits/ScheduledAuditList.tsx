@@ -34,7 +34,7 @@ export const ScheduledAuditList = () => (
         resource="audits/scheduled/filteredByClient"
         title="Filtered by client"
         perPage={25}
-        sort={{ field: "store.client.name", order: "ASC" }}
+        sort={{ field: "client.name", order: "ASC" }}
         pagination={false}
         disableSyncWithLocation
       >
@@ -68,8 +68,8 @@ export const ScheduledAuditList = () => (
           <div className="lg:w-4xl">
             <DataTable>
               <DataTable.Col label="Store" source="store.name" />
-              <DataTable.Col label="Client" source="store.client.name" />
-              <DataTable.Col label="City" source="store.city.name" />
+              <DataTable.Col label="Client" source="client.name" />
+              <DataTable.Col label="City" source="city.name" />
               <DataTable.Col label="Scheduled date" source="ongoing.scheduledDate" />
             </DataTable>
             <ListPagination className="justify-start mt-2" />

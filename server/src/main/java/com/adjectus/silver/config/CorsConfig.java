@@ -1,4 +1,4 @@
-package com.adjectus.silver;
+package com.adjectus.silver.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

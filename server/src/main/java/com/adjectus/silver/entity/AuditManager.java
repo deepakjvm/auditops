@@ -1,11 +1,12 @@
 package com.adjectus.silver.entity;
 
-import java.time.LocalDate;
-
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -17,12 +18,17 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Table(name = "ongoing")
-public class Ongoing {
+@Table(name = "audit_managers")
+public class AuditManager {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
-  private LocalDate scheduledDate;
-  private Integer stockQty;
-  private Integer stockValue;
+
+  @OneToOne
+  @JoinColumn(name = "audit_id")
+  private Audit audit;
+
+  @ManyToOne
+  @JoinColumn(name = "project_manager_id")
+  private ProjectManager projectManager;
 }

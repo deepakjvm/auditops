@@ -8,5 +8,8 @@ import com.adjectus.silver.entity.AssignedVariable;
 import com.adjectus.silver.entity.Variable;
 
 public interface AssignedVarRepository extends JpaRepository<AssignedVariable, Long> {
-  List<AssignedVariable> findAllByVariableIn(List<Variable> variables);
+  // get free variables to assign auditors
+  List<AssignedVariable> findAllByVariableInAndAuditCompletedIsNull(List<Variable> variables);
+  // for seeder
+  List<AssignedVariable> findAllByAuditIdIn(List<Long> id);
 }

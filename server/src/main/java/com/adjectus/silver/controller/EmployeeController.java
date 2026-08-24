@@ -3,7 +3,6 @@ package com.adjectus.silver.controller;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -74,11 +73,7 @@ public class EmployeeController {
   public ResponseEntity<Employee> create(@RequestBody EmployeeRequest reqBody) throws URISyntaxException {
     Employee createdEmployee = svc.create(new Employee(
         null,
-        reqBody.firstName(),
-        reqBody.lastName(),
-        reqBody.age(),
-        reqBody.gender(),
-        reqBody.email()));
+        reqBody.name()));
     return ResponseEntity.created(new URI("/api/employees/" + createdEmployee.getId()))
         .body(createdEmployee);
   }
@@ -94,11 +89,7 @@ public class EmployeeController {
 
     Employee updatedAuditor = svc.update(new Employee(
         id,
-        reqBody.firstName(),
-        reqBody.lastName(),
-        reqBody.age(),
-        reqBody.gender(),
-        reqBody.email()));
+        reqBody.name()));
     return ResponseEntity.ok().body(updatedAuditor);
   }
 
