@@ -32,7 +32,7 @@ export const ScheduledAuditList = () => (
     <TabsContent value="clients">
       <List
         resource="audits/scheduled/filteredByClient"
-        title="Filtered by client"
+        title="Clients with scheduled audits"
         perPage={25}
         sort={{ field: "client.name", order: "ASC" }}
         pagination={false}
@@ -42,7 +42,7 @@ export const ScheduledAuditList = () => (
 
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
-            <DataTable rowClick={(id) => `/audits/scheduled/forClient/${id}`} >
+            <DataTable rowClick={(id) => `/audits/scheduled/forClient/${id}`}>
               <DataTable.Col label="Client" source="clientName" />
               <DataTable.Col label="Scheduled audits" source="auditsCnt" />
               <DataTable.Col label="Regional Biz. Manager" source="clientRbm" />

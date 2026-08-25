@@ -114,6 +114,7 @@ const AssignedShow = () => {
               <DataTable.Col source="scheduledDate" label="Scheduled date" />
               <DataTable.Col
                 label="Internal employees"
+                source="assignedEmps"
                 render={(record) =>
                   record.assignedEmps.map((ae) => ae.employee.name).join(", ")
                 }
@@ -121,6 +122,7 @@ const AssignedShow = () => {
               <DataTable.Col label="Vendor" source="vendor.name" />
               <DataTable.Col
                 label="Vendor employees"
+                source="assignedVars"
                 render={(record) =>
                   record.assignedVars.map((av) => av.variable.name).join(", ")
                 }

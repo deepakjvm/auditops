@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   useListContext,
-  useUpdateMany,
+  useUpdate,
   useRefresh,
   useNotify,
   useUnselectAll,
@@ -16,22 +16,24 @@ import { Button } from "@/components/ui/button";
 import { ChevronDownIcon } from "lucide-react";
 import { format } from "date-fns";
 
-const ScheduleButton = () => {
-  const { selectedIds } = useListContext();
+interface ScheduleButtonProps {
+  id: number
+};
+
+const ScheduleButton = ({ id }: ScheduleButtonProps) => {
   const refresh = useRefresh();
   const notify = useNotify();
-  const unselectAll = useUnselectAll("posts");
-  const [updateMany, { isPending }] = useUpdateMany();
+  const [update, { isPending }] = useUpdate();
   const [date, setDate] = useState<Date>();
 
   const handleSelect = (date: Date | undefined) => {
-    updateMany(
+    update(
       "audits/pending/scheduleDate",
-      { ids: selectedIds, data: { scheduledDate: date } },
+      { id, data: { scheduledDate: date } },
       {
         onSuccess: () => {
           notify("Audit scheduled");
-          unselectAll();
+          refresh();
         },
         onError: () => {
           refresh();

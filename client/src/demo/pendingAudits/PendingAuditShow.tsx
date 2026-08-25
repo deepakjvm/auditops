@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   AutocompleteInput,
   Breadcrumb,
@@ -19,15 +20,13 @@ import { RecordRepresentation } from "ra-core";
 const filters = [
   <SearchInput source="q" alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput
-      placeholder="Filter by city"
-      label={false}
-    />
+    <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
 ];
 
 export const PendingAuditShow = () => {
   const { id: clientId } = useParams();
+  const [date, setDate] = useState<Date>();
 
   return (
     <div>
@@ -70,17 +69,21 @@ export const PendingAuditShow = () => {
             <DataTable
               bulkActionButtons={
                 <>
-                  <ScheduleButton />
                   <BulkExportButton />
                 </>
               }
             >
-              <DataTable.Col source="store.name" label="Party name"/>
+              <DataTable.Col source="store.name" label="Party name" />
               <DataTable.Col source="store.phoneNum" label="Phone no." />
-              <DataTable.Col source="stockQty" label="Soh"/>
+              <DataTable.Col source="stockQty" label="Soh" />
               <DataTable.Col source="city.name" label="City" />
               <DataTable.Col source="city.state" label="State" />
               <DataTable.Col source="city.zone" label="Zone" />
+              <DataTable.Col
+                source="schedule"
+                label="Scheduled date"
+                render={(record) => <ScheduleButton id={Number(record.id)} />}
+              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
           </div>

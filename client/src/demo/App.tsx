@@ -27,11 +27,11 @@ function App() {
       i18nProvider={i18nProvider}
       dashboard={Dashboard}
     >
-      <Resource {...orders} />
-      <Resource {...products} />
-      <Resource {...categories} />
-      <Resource {...customers} />
-      <Resource {...reviews} />
+      {/* <Resource {...orders} /> */}
+      {/* <Resource {...products} /> */}
+      {/* <Resource {...categories} /> */}
+      {/* <Resource {...customers} /> */}
+      {/* <Resource {...reviews} /> */}
 
       <Resource {...pendingAudits} />
       <Resource {...scheduledAudits}>
