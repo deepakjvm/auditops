@@ -26,7 +26,6 @@ const filters = [
 
 export const PendingAuditShow = () => {
   const { id: clientId } = useParams();
-  const [date, setDate] = useState<Date>();
 
   return (
     <div>

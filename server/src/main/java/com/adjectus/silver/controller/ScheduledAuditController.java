@@ -2,7 +2,6 @@ package com.adjectus.silver.controller;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -28,6 +27,9 @@ import com.adjectus.silver.util.RaQueryParser;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import com.adjectus.silver.dto.ScheduledOverviewFilters;
+import com.adjectus.silver.dto.ScheduledClientFilters;
+
 @RestController
 public class ScheduledAuditController {
   private final ScheduledService svc;
@@ -51,8 +53,8 @@ public class ScheduledAuditController {
         limit,
         sorting);
 
-    OverviewFilters filters = mapper.readValue(filter, OverviewFilters.class);
-    Page<Audit> page = svc.getAll(filters.cityId(), filters.clientId(), pageable);
+    ScheduledOverviewFilters filters = mapper.readValue(filter, ScheduledOverviewFilters.class);
+    Page<Audit> page = svc.getAll(filters, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
@@ -112,7 +114,7 @@ public class ScheduledAuditController {
         sorting);
 
     ScheduledClientFilters filters = mapper.readValue(filter, ScheduledClientFilters.class);
-    Page<Audit> page = svc.findScheduledByClientId(filters.clientId(), filters.q(), filters.cityId(), pageable);
+    Page<Audit> page = svc.findScheduledForClient(filters, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
@@ -167,11 +169,4 @@ public class ScheduledAuditController {
   public Audit assignAuditors(@PathVariable Long id, @RequestBody AssignAuditorsRequest reqBody) {
     return svc.assignAuditors(id, reqBody.employeeIds(), reqBody.vendorId(), reqBody.variableIds());
   }
-}
-
-record OverviewFilters(Long clientId, Long cityId) {
-
-}
-
-record ScheduledClientFilters(Long clientId, Long cityId, String q) {
 }

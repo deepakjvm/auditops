@@ -1,41 +1,59 @@
 import { useWatch } from "react-hook-form";
-import { useGetList } from "ra-core";
+import { useGetList, useNotify, useRedirect, useRefresh } from "ra-core";
 
 import {
   AutocompleteArrayInput,
   AutocompleteInput,
+  Edit,
   ReferenceArrayInput,
   ReferenceInput,
   SimpleForm,
 } from "@/components/admin";
-import { EditBase } from "ra-core";
 
-const ScheduledEdit = ({ id }: any) => (
-  <EditBase
-    resource="audits/scheduled"
-    id={id}
-    transform={(data) => ({
-      employeeIds: data.employeeIds,
-      vendorId: data.vendorId,
-      variableIds: data.variableIds,
-    })}
-  >
-    <SimpleForm>
-      <ReferenceArrayInput
-        source="employeeIds"
-        reference="audits/scheduled/getAvailableEmployees"
-      >
-        <AutocompleteArrayInput label="Employees" />
-      </ReferenceArrayInput>
+export const AssignAuditors = ({ id, redirectLocation }: any) => {
+  const notify = useNotify();
+  const redirect = useRedirect();
+  const refresh = useRefresh();
 
-      <ReferenceInput source="vendorId" reference="vendors">
-        <AutocompleteInput label="Vendors" />
-      </ReferenceInput>
+  const onSuccess = (data) => {
+    notify("Auditors assigned");
+    if (redirectLocation === "forClient") {
+      redirect(`audits/scheduled/forClient/${data.client.id}`);
+    } else {
+      redirect("audits/scheduled");
+    }
+    refresh();
+  };
 
-      <VariablesInput />
-    </SimpleForm>
-  </EditBase>
-);
+  return (
+    <Edit
+      resource="audits/scheduled"
+      id={id}
+      transform={(data) => ({
+        employeeIds: data.employeeIds,
+        vendorId: data.vendorId,
+        variableIds: data.variableIds,
+      })}
+      mutationOptions={{ onSuccess }}
+      mutationMode="pessimistic"
+    >
+      <SimpleForm>
+        <ReferenceArrayInput
+          source="employeeIds"
+          reference="audits/scheduled/getAvailableEmployees"
+        >
+          <AutocompleteArrayInput label="Employees" />
+        </ReferenceArrayInput>
+
+        <ReferenceInput source="vendorId" reference="vendors">
+          <AutocompleteInput label="Vendors" />
+        </ReferenceInput>
+
+        <VariablesInput />
+      </SimpleForm>
+    </Edit>
+  );
+};
 
 const VariablesInput = () => {
   const vendorId = useWatch({ name: "vendorId" });
@@ -53,5 +71,3 @@ const VariablesInput = () => {
     />
   );
 };
-
-export default ScheduledEdit;

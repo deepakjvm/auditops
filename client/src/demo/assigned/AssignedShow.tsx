@@ -27,6 +27,8 @@ import {
 } from "react-router";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DateRangeInput } from "./DateRangeInput";
+import { format } from "date-fns";
 
 import AssignedEdit from "./AssignedEdit";
 
@@ -45,6 +47,21 @@ const AssignedShow = () => {
     <ReferenceInput source="cityId" reference="cities" alwaysOn>
       <AutocompleteInput placeholder="Filter by city" label={false} />
     </ReferenceInput>,
+    <DateRangeInput
+      source="scheduledDateRange"
+      format={(v) => {
+        if (v) {
+          return { from: new Date(v.from), to: new Date(v.to) };
+        }
+      }}
+      parse={(v) => {
+        return {
+          from: format(v.from, "yyyy-MM-dd"),
+          to: format(v.to, "yyyy-MM-dd")
+        };
+      }}
+      alwaysOn
+    />,
   ];
 
   const handleClose = useCallback(() => {

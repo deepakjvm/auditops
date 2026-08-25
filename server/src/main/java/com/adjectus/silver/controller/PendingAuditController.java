@@ -25,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.dto.PendingClientLi;
+import com.adjectus.silver.dto.PendingFilters;
 
 @RestController
 public class PendingAuditController {
@@ -84,8 +85,8 @@ public class PendingAuditController {
         limit,
         sorting);
 
-    PendingAuditsFilters filters = mapper.readValue(filter, PendingAuditsFilters.class);
-    Page<Audit> page = svc.findPendingByClientId(filters.clientId(), filters.q(), filters.cityId(), pageable);
+    PendingFilters filters = mapper.readValue(filter, PendingFilters.class);
+    Page<Audit> page = svc.findPendingForClient(filters, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
@@ -114,7 +115,4 @@ public class PendingAuditController {
 
     return ResponseEntity.ok().body(audit);
   }
-}
-
-record PendingAuditsFilters(Long clientId, Long cityId, String q) {
 }

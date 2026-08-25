@@ -1,8 +1,7 @@
-import { RecordField, SimpleForm } from "@/components/admin";
-import { EditBase } from "ra-core";
+import { Edit, RecordField, SimpleForm } from "@/components/admin";
 
 const AssignedEdit = ({ id }: any) => (
-  <EditBase resource="audits" id={id}>
+  <Edit resource="audits" id={id}>
     <SimpleForm>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-3">
         <RecordField source="store.name" label="Store" />
@@ -12,7 +11,7 @@ const AssignedEdit = ({ id }: any) => (
       </div>
 
     </SimpleForm>
-  </EditBase>
+  </Edit>
 );
 
 export default AssignedEdit;

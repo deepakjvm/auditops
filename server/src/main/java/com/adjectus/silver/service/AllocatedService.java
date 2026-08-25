@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import com.adjectus.silver.dto.AllocatedClientLi;
+import com.adjectus.silver.dto.AllocatedFilters;
 import com.adjectus.silver.dto.AuditWithAuditors;
 import com.adjectus.silver.entity.AssignedEmployee;
 import com.adjectus.silver.entity.AssignedVariable;
@@ -17,6 +18,7 @@ import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.repository.AssignedEmpRepository;
 import com.adjectus.silver.repository.AssignedVarRepository;
 import com.adjectus.silver.repository.AuditRepository;
+import com.adjectus.silver.util.AuditSpecifications;
 
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -38,13 +40,14 @@ public class AllocatedService {
     return repo.getAllocatedClientsLi(pageable);
   }
 
-  public Page<AuditWithAuditors> findAllocatedByClientId(Long clientId, String query, Long cityId, Pageable pageable) {
-    Specification<Audit> spec = Specification.where(isNotOngoing())
-        .and(hasClientId(clientId))
-        .and(hasStoreNameLike(query))
-        .and(hasCityId(cityId))
-        .and(hasAssignedEmployees()
-          .or(hasAssignedVendor()));
+  public Page<AuditWithAuditors> findAllocatedForClient(AllocatedFilters filters, Pageable pageable) {
+    Specification<Audit> spec = Specification.where(AuditSpecifications.isNotOngoing())
+        .and(AuditSpecifications.hasAssignedEmployees()
+            .or(AuditSpecifications.hasAssignedVendor()))
+        .and(AuditSpecifications.hasClientId(filters.clientId()))
+        .and(AuditSpecifications.hasStoreNameLike(filters.q()))
+        .and(AuditSpecifications.hasCityId(filters.cityId()))
+        .and(AuditSpecifications.hasScheduledDateBetween(filters.scheduledDateRange()));
     Page<Audit> audits = repo.findAll(spec, pageable);
     List<Long> auditIds = audits.getContent().stream().map((aud) -> aud.getId()).toList();
     List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findAllByAuditIdIn(auditIds);
@@ -67,47 +70,5 @@ public class AllocatedService {
         .toList(),
         audits.getPageable(),
         audits.getTotalElements());
-  }
-
-  private Specification<Audit> isNotOngoing() {
-    return (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
-  }
-
-  private Specification<Audit> hasClientId(Long clientId) {
-    return (root, query, cb) -> cb.equal(root.get("client").get("id"), clientId);
-  }
-
-  private Specification<Audit> hasStoreNameLike(String search) {
-    return (root, query, cb) -> {
-      if (search == null) {
-        return null;
-      }
-      return cb.like(cb.lower(root.get("store").get("name")), "%" + search.toLowerCase() + "%");
-    };
-  }
-
-  private Specification<Audit> hasCityId(Long cityId) {
-    return (root, query, cb) -> {
-      if (cityId == null) {
-        return null;
-      }
-      return cb.equal(root.get("city").get("id"), cityId);
-    };
-  }
-
-  private Specification<Audit> hasAssignedEmployees() {
-    return (root, query, cb) -> {
-      Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
-      Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
-
-      subquery.select(assignedEmployee)
-          .where(cb.equal(assignedEmployee.get("audit"), root));
-
-      return cb.exists(subquery);
-    };
-  }
-
-  private Specification<Audit> hasAssignedVendor() {
-    return (root, query, cb) -> cb.isNotNull(root.get("vendor"));
   }
 }

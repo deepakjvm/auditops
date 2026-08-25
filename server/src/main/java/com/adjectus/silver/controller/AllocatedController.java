@@ -13,8 +13,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.adjectus.silver.dto.AllocatedClientLi;
+import com.adjectus.silver.dto.AllocatedFilters;
 import com.adjectus.silver.dto.AuditWithAuditors;
-import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.service.AllocatedService;
 import com.adjectus.silver.util.RaQueryParser;
 
@@ -72,9 +72,8 @@ public class AllocatedController {
         limit,
         sorting);
 
-    AllocatedFilter filters = mapper.readValue(filter, AllocatedFilter.class);
-    Page<AuditWithAuditors> page = svc.findAllocatedByClientId(filters.clientId(), filters.q(), filters.cityId(),
-        pageable);
+    AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
+    Page<AuditWithAuditors> page = svc.findAllocatedForClient(filters,  pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
@@ -88,7 +87,4 @@ public class AllocatedController {
         .headers(headers)
         .body(page.getContent());
   }
-}
-
-record AllocatedFilter(Long clientId, Long cityId, String q) {
 }

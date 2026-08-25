@@ -10,7 +10,7 @@ import {
   SearchInput,
   Show,
 } from "@/components/admin";
-import { RecordRepresentation, useCreatePath, FilterLiveForm } from "ra-core";
+import { RecordRepresentation, useCreatePath } from "ra-core";
 import {
   Link,
   matchPath,
@@ -26,17 +26,33 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
-import ScheduledEdit from "./AssignAuditors";
-import { useCallback, useState } from "react";
-import { CalendarIcon, X } from "lucide-react";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
-import { addDays, format } from "date-fns";
-import { DateRange } from "react-day-picker";
+import { AssignAuditors } from "./AssignAuditors";
+import { useCallback } from "react";
+import { X } from "lucide-react";
+import { DateRangeInput } from "./DateRangeInput";
+import { format } from "date-fns";
+
+const filters = [
+  <SearchInput source="q" alwaysOn />,
+  <ReferenceInput source="cityId" reference="cities" alwaysOn>
+    <AutocompleteInput placeholder="Filter by city" label={false} />
+  </ReferenceInput>,
+  <DateRangeInput
+    source="scheduledDateRange"
+    format={(v) => {
+      if (v) {
+        return { from: new Date(v.from), to: new Date(v.to) };
+      }
+    }}
+    parse={(v) => {
+      return {
+        from: format(v.from, "yyyy-MM-dd"),
+        to: format(v.to, "yyyy-MM-dd"),
+      };
+    }}
+    alwaysOn
+  />,
+];
 
 const ScheduledShow = () => {
   const { clientId: clientId } = useParams();
@@ -47,10 +63,6 @@ const ScheduledShow = () => {
     location.pathname,
   );
   const createPath = useCreatePath();
-  const [date, setDate] = useState<DateRange | undefined>({
-    from: new Date(),
-    to: addDays(new Date(), 7)
-  });
 
   const handleClose = useCallback(() => {
     navigate(`/audits/scheduled/forClient/${clientId}`);
@@ -85,46 +97,7 @@ const ScheduledShow = () => {
         perPage={25}
         sort={{ field: "store.name", order: "ASC" }}
         filter={{ clientId: clientId }}
-        filters={[
-          <SearchInput source="q" alwaysOn />,
-          <ReferenceInput source="cityId" reference="cities" alwaysOn>
-            <AutocompleteInput placeholder="Filter by city" label={false} />
-          </ReferenceInput>,
-          <FilterLiveForm>
-            <Popover>
-              <PopoverTrigger>
-                <Button
-                  variant={"outline"}
-                  data-empty={!date}
-                  className="justify-start px-2.5 font-normal"
-                >
-                  <CalendarIcon data-icon="inline-start" />
-                  {date?.from ? (
-                    date.to ? (
-                      <>
-                        {format(date.from, "LLL dd, y")} - {" "}
-                        {format(date.to, "LLL dd, y")}
-                      </>
-                    ) : (
-                      format(date.from, "LLL dd, y")
-                    )
-                  ) : (
-                    <span>Pick a date</span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="range"
-                  defaultMonth={date?.from}
-                  selected={date}
-                  onSelect={setDate}
-                  numberOfMonths={2}
-                />
-              </PopoverContent>
-            </Popover>,
-          </FilterLiveForm>
-        ]}
+        filters={filters}
         pagination={false}
         resource="audits/scheduled/forClient"
         title="Scheduled audits"
@@ -145,7 +118,9 @@ const ScheduledShow = () => {
                 return false;
               }}
               rowClassName={(record) => {
-                return match && match.params.id === record.id ? "bg-input" : "";
+                return match && match.params.id === record.id.toString()
+                  ? "bg-input"
+                  : "";
               }}
               bulkActionButtons={
                 <>
@@ -162,10 +137,7 @@ const ScheduledShow = () => {
               <DataTable.Col source="city.name" label="City" />
               <DataTable.Col source="city.state" label="State" />
               <DataTable.Col source="city.zone" label="Zone" />
-              <DataTable.Col
-                source="scheduledDate"
-                label="Scheduled date"
-              />
+              <DataTable.Col source="scheduledDate" label="Scheduled date" />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
           </div>
@@ -198,8 +170,13 @@ const ScheduledShow = () => {
                 </h3>
               </SidebarHeader>
               <SidebarContent className="px-4 pt-1 pb-4">
-                <ScheduledEdit
+                <AssignAuditors
                   id={(match as any).params.id}
+                  redirectLocation={
+                    match.pathname.includes("forClient")
+                      ? "forClient"
+                      : "overview"
+                  }
                   onCancel={handleClose}
                 />
               </SidebarContent>

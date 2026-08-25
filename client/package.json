@@ -74,7 +74,6 @@
     "ra-language-french": "^5.14.0",
     "radix-ui": "^1.6.7",
     "react": "^19.0.0",
-    "react-day-picker": "^10.0.1",
     "react-dom": "^19.0.0",
     "react-dropzone": "^14.3.8",
     "react-hook-form": "^7.71.1",
