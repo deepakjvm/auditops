@@ -1,12 +1,14 @@
-import { UserCheck } from "lucide-react"
 import { ResourceProps } from "ra-core"
+import { UserCheck } from "lucide-react"
 
-import AssignedList from "./AssignedList"
+import { AssignedList } from "./AssignedList"
+import { AssignedShow } from "./AssignedShow"
 
 export const assigned: ResourceProps = {
   name: "audits/assigned",
   list: AssignedList,
-  recordRepresentation: (record) => record.name,
+  show: AssignedShow,
+  recordRepresentation: "name",
   icon: UserCheck,
   options: { label: "Assigned audits" }
 }

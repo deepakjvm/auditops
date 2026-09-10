@@ -37,7 +37,7 @@ import { House, List, Shell } from "lucide-react";
  * @see layout.tsx
  */
 export function AppSidebar() {
-  const hasDashboard = false;
+  const hasDashboard = useHasDashboard();
   const resources = useResourceDefinitions();
   const { openMobile, setOpenMobile } = useSidebar();
   const handleClick = () => {

@@ -1,11 +1,9 @@
 package com.adjectus.silver.service;
 
-import java.util.List;
-
-import org.springframework.stereotype.Service;
-
 import com.adjectus.silver.entity.City;
 import com.adjectus.silver.repository.CityRepository;
+import java.util.List;
+import org.springframework.stereotype.Service;
 
 @Service
 public class CityService {

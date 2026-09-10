@@ -1,7 +1,6 @@
 package com.adjectus.silver.util;
 
 import org.springframework.data.domain.Sort;
-
 import tools.jackson.databind.ObjectMapper;
 
 public class RaQueryParser {
@@ -17,8 +16,12 @@ public class RaQueryParser {
     String field = values[0];
     String direction = values[1];
 
-    return direction.equalsIgnoreCase("DESC")
-        ? Sort.by(field).descending()
-        : Sort.by(field).ascending();
+    return direction.equalsIgnoreCase("ASC")
+        ? Sort.by(field).ascending()
+        : Sort.by(field).descending();
+  }
+
+  public static String[] parseSort2(String sort) {
+    return mapper.readValue(sort, String[].class);
   }
 }

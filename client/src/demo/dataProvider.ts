@@ -7,4 +7,6 @@ import { fetchUtils } from "ra-core";
 const data = generateData();
 // export const dataProvider = fakeRestDataProvider(data, true, 500);
 
-export const dataProvider = simpleRestProvider("http://localhost:8080/api");
+export const apiUrl = process.env.NODE_ENV === "development" ? "http://localhost:8081/api" : "/api";
+
+export const dataProvider = simpleRestProvider(apiUrl);

@@ -1,15 +1,38 @@
 package com.adjectus.silver.repository;
 
-import java.util.List;
-
-import org.springframework.data.jpa.repository.JpaRepository;
-
+import com.adjectus.silver.dto.response.VendorWorkload;
 import com.adjectus.silver.entity.AssignedVariable;
+import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Variable;
+import java.util.List;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface AssignedVarRepository extends JpaRepository<AssignedVariable, Long> {
   // get free variables to assign auditors
-  List<AssignedVariable> findAllByVariableInAndAuditCompletedIsNull(List<Variable> variables);
-  // for seeder
-  List<AssignedVariable> findAllByAuditIdIn(List<Long> id);
+  List<AssignedVariable> findByVariableInAndAuditCompletedIsNull(List<Variable> variables);
+
+  // for AuditService
+  List<AssignedVariable> findByAuditIn(List<Audit> audits);
+
+  @Query(
+      """
+      Select new com.adjectus.silver.dto.response.VendorWorkload(
+        var.vendor.id,
+        var.vendor.name,
+        Count(*),
+        Count(*),
+        Count(*),
+        Count(Distinct av.audit.completed),
+        Count(Distinct av.audit)
+      )
+      From Variable var
+      Join AssignedVariable av
+      On av.variable = var
+      Where av.variable = var And av.audit.cancelled Is Null
+      Group By var.vendor.id, var.vendor.name
+      Order By Count(*) Filter (Where av.audit.vendor = var.vendor) Desc
+        """)
+  List<VendorWorkload> getVendorWorkload(Pageable pageable);
 }

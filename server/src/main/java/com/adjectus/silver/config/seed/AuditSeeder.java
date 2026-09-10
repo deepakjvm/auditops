@@ -1,5 +1,12 @@
 package com.adjectus.silver.config.seed;
 
+import com.adjectus.silver.entity.Audit;
+import com.adjectus.silver.entity.Cancelled;
+import com.adjectus.silver.entity.Completed;
+import com.adjectus.silver.entity.ProformaInvoice;
+import com.adjectus.silver.entity.Store;
+import com.adjectus.silver.entity.Vendor;
+import com.adjectus.silver.repository.AuditRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -8,82 +15,95 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
-
-import org.springframework.stereotype.Component;
-
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.Cancelled;
-import com.adjectus.silver.entity.City;
-import com.adjectus.silver.entity.Client;
-import com.adjectus.silver.entity.Completed;
-import com.adjectus.silver.entity.Store;
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.AuditRepository;
-
+import java.util.concurrent.ThreadLocalRandom;
 import net.datafaker.Faker;
+import org.springframework.stereotype.Component;
 
 @Component
 public class AuditSeeder {
   private final AuditRepository auditRepo;
-  private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(0));
+  private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(10));
 
   public AuditSeeder(AuditRepository auditRepository) {
     this.auditRepo = auditRepository;
   }
 
-  public List<Audit> seed(int count, List<Completed> completeds, List<Cancelled> cancelleds, List<Vendor> vendors,
-      List<City> cities, List<Client> clients, List<Store> stores) {
+  public List<Audit> seed(
+      List<Completed> completeds,
+      List<Cancelled> cancelleds,
+      List<Vendor> vendors,
+      List<ProformaInvoice> proformas,
+      List<Store> stores) {
     List<Audit> audits = new ArrayList<>();
 
-    for (int i = 0; i < count; i++) {
+    // completed
+    for (int i = 0; i < completeds.size(); i++) {
       Audit audit = new Audit();
 
-      audit.setStore(stores.get(i));
-      audit.setClient(clients.get(i % clients.size()));
-      audit.setCity(cities.get(i % cities.size()));
-      if (i < 375) {
-        audit.setVendor(vendors.get(i % vendors.size()));
-      }
-      if (i < 125) {
-        audit.setCompleted(completeds.get(i));
-      }
-      if (i >= 247 && i <= 249) {
-        audit.setCancelled(cancelleds.get(i - 247));
-      } else if (i >= 371 && i <= 374) {
-        audit.setCancelled(cancelleds.get(i + 3 - 371));
-      } else if (i >= 496 && i <= 499) {
-        audit.setCancelled(cancelleds.get(i + 6 - 496));
+      // around half the employees have variables assigned
+      int auditorType = ThreadLocalRandom.current().nextInt(1, 2 + 1);
+      if (auditorType == 1) {
+        audit.setVendor(faker.options().nextElement(vendors));
       }
 
-      Instant from1;
-      Instant to1;
-      from1 = LocalDate.of(2026, 7, 11).atStartOfDay(ZoneOffset.UTC).toInstant();
-      to1 = LocalDate.of(2026, 7, 20).atStartOfDay(ZoneOffset.UTC).toInstant();
-      audit.setRequestDate(faker.timeAndDate()
-          .between(from1, to1)
-          .atZone(ZoneId.of("UTC"))
-          .toLocalDate());
+      audit.setCompleted(completeds.get(i));
 
-      audit.setStockQty(faker.number().numberBetween(10, 50) * 10);
-      audit.setStockValue(faker.number().numberBetween(20, 200) * 10);
+      Instant from = LocalDate.of(2026, 8, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant to = LocalDate.of(2026, 8, 10 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
 
-      if (i < 375) {
-        Instant from2;
-        Instant to2;
-        if (i < 250) {
-          from2 = LocalDate.of(2026, 8, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-          to2 = LocalDate.of(2026, 8, 10).atStartOfDay(ZoneOffset.UTC).toInstant();
-        } else {
-          from2 = LocalDate.of(2026, 10, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-          to2 = LocalDate.of(2026, 10, 10).atStartOfDay(ZoneOffset.UTC).toInstant();
-        }
-        audit.setScheduledDate(faker.timeAndDate()
-            .between(from2, to2)
-            .atZone(ZoneId.of("UTC"))
-            .toLocalDate());
+      audit.setScheduledDate(
+          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+
+      audits.add(audit);
+    }
+
+    // auditors assigned but scheduled date has not arrived
+    for (int i = 0; i < 500; i++) {
+      Audit audit = new Audit();
+
+      // around half the employees have variables assigned
+      int auditorType = ThreadLocalRandom.current().nextInt(1, 2 + 1);
+      if (auditorType == 1) {
+        audit.setVendor(faker.options().nextElement(vendors));
       }
 
-        audits.add(audit);
+      Instant from = LocalDate.of(2026, 10, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant to = LocalDate.of(2026, 10, 30 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      audit.setScheduledDate(
+          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+
+      audits.add(audit);
+    }
+    audits.get(audits.size() - 1).setCancelled(cancelleds.get(0));
+    audits.get(audits.size() - 2).setCancelled(cancelleds.get(1));
+    audits.get(audits.size() - 3).setCancelled(cancelleds.get(2));
+
+    // audit has been scheduled but auditors have not been assigned
+    for (int i = 0; i < 500; i++) {
+      Audit audit = new Audit();
+
+      Instant from = LocalDate.of(2026, 10, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant to = LocalDate.of(2026, 10, 30 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      audit.setScheduledDate(
+          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+
+      audits.add(audit);
+    }
+    audits.get(audits.size() - 1).setCancelled(cancelleds.get(3));
+    audits.get(audits.size() - 2).setCancelled(cancelleds.get(4));
+    audits.get(audits.size() - 3).setCancelled(cancelleds.get(5));
+
+    // audit is pending to be scheduled
+    for (int i = 0; i < 500; i++) {
+      audits.add(new Audit());
+    }
+    audits.get(audits.size() - 1).setCancelled(cancelleds.get(6));
+    audits.get(audits.size() - 2).setCancelled(cancelleds.get(7));
+    audits.get(audits.size() - 3).setCancelled(cancelleds.get(8));
+
+    for (int i = 0; i < audits.size(); i++) {
+      audits.get(i).setStore(faker.options().nextElement(stores));
+      audits.get(i).setProforma(proformas.get(i / 14));
     }
 
     return auditRepo.saveAll(audits);

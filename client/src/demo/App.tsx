@@ -10,14 +10,20 @@ import { categories } from "./categories";
 import { orders } from "./orders";
 import { customers } from "./customers";
 import { reviews } from "./reviews";
-import { pendingAudits } from "./pendingAudits";
-import { scheduledAudits } from "./scheduledAudits";
+
+import { pending } from "./pending";
+import { scheduled } from "./scheduled";
 import { assigned } from "./assigned";
+import { completed } from "./completed";
+import { proformas } from "./proformas";
 import { employees } from "./employees";
 import { vendors } from "./vendors";
 import { Dashboard } from "./dashboard/Dashboard";
-import ScheduledShow from "./scheduledAudits/ScheduledShow";
-import AssignedShow from "./assigned/AssignedShow";
+import { ProformaShow } from "./proformas/ProformaShow";
+import { PendingShow } from "./pending/PendingShow";
+import { ScheduledShow } from "./scheduled/ScheduledShow";
+import { AssignedShow } from "./assigned/AssignedShow";
+import { CompletedShow } from "./completed/CompletedShow";
 
 function App() {
   return (
@@ -33,15 +39,23 @@ function App() {
       {/* <Resource {...customers} /> */}
       {/* <Resource {...reviews} /> */}
 
-      <Resource {...pendingAudits} />
-      <Resource {...scheduledAudits}>
+      <Resource {...proformas}>
+        <Route path="forClient/:clientId" element={<ProformaShow />} />
+      </Resource>
+      <Resource {...pending}>
+        <Route path="forClient/:clientId" element={<PendingShow />} />
+      </Resource>
+      <Resource {...scheduled}>
         <Route path="forClient/:clientId" element={<ScheduledShow />} />
-        <Route path="forClient/:clientId/audit/:auditId" element={<ScheduledShow />} />
+        <Route path="forClient/:clientId/assignAuditors" element={<ScheduledShow />} />
       </Resource>
       <Resource {...assigned}>
         <Route path="forClient/:clientId" element={<AssignedShow />} />
-        <Route path="forClient/:clientId/audit/:auditId" element={<AssignedShow />} />
       </Resource>
+      <Resource {...completed}>
+        <Route path="forClient/:clientId" element={<CompletedShow />} />
+      </Resource>
+
       <Resource {...employees} />
       <Resource {...vendors} />
     </Admin>

@@ -1,13 +1,13 @@
 package com.adjectus.silver.repository;
 
-import java.util.List;
-
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import com.adjectus.silver.entity.Variable;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface VariableRepository extends JpaRepository<Variable, Long> {
   List<Variable> findAll();
-  List<Variable> findAllByVendorId(Long vendorId);
-  List<Variable> findAllByIdIn(List<Long> variableIds);
+
+  List<Variable> findByVendorId(Long vendorId);
+
+  List<Variable> findByIdIn(List<Long> variableIds);
 }

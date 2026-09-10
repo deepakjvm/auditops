@@ -23,6 +23,7 @@ export const EmployeeList = () => {
         <div className="lg:w-4xl">
           <DataTable>
             <DataTable.Col source="name" />
+            <DataTable.Col source="phoneNum" label="Phone no."/>
           </DataTable>
           <ListPagination className="justify-start mt-2" />
         </div>

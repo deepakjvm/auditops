@@ -1,18 +1,14 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.entity.City;
+import com.adjectus.silver.service.CityService;
 import java.util.List;
-
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import com.adjectus.silver.service.CityService;
-
 import tools.jackson.databind.ObjectMapper;
-
-import com.adjectus.silver.entity.City;
 
 @RestController
 public class CityController {
@@ -30,15 +26,10 @@ public class CityController {
     List<City> cities = svc.getAllWithFilters(filters.q());
 
     HttpHeaders headers = new HttpHeaders();
-    headers.add(
-      "Content-Range",
-      "cities " + "1" + "-" +
-          cities.size() +
-          "/" + cities.size());
+    headers.add("Content-Range", "cities " + "1" + "-" + cities.size() + "/" + cities.size());
 
     return ResponseEntity.ok().headers(headers).body(cities);
   }
-}
 
-record Filter(String q) {
+  public record Filter(String q) {}
 }

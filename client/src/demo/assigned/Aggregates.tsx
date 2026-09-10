@@ -21,7 +21,7 @@ export const Aggregates = () => {
           <CardWithIcon
             to="#"
             icon={Clock3}
-            title="Pending audits"
+            title="Assigned audits"
             subtitle={data
               .map((cl) => cl.auditsCnt)
               .reduce((acc, curr) => {

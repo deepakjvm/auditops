@@ -9,6 +9,6 @@ export const vendors: ResourceProps = {
   list: VendorList,
   edit: VendorEdit,
   create: VendorCreate,
-  recordRepresentation: (record) => record.name,
+  recordRepresentation: "name",
   icon: Store
 };

@@ -1,11 +1,14 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.dto.request.ClientRequest;
+import com.adjectus.silver.entity.Client;
+import com.adjectus.silver.service.ClientService;
+import com.adjectus.silver.util.RaQueryParser;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -20,16 +23,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import com.adjectus.silver.service.ClientService;
-import com.adjectus.silver.util.RaQueryParser;
-
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-
-import com.adjectus.silver.entity.Client;
-import com.adjectus.silver.dto.ClientRequest;
 
 @RestController
 public class ClientController {
@@ -41,14 +37,16 @@ public class ClientController {
   }
 
   @GetMapping("/api/clients")
-  public ResponseEntity<List<Client>> getAll(@RequestParam(required = false) String range,
-      @RequestParam(required = false) String sort, @RequestParam(required = false) String filter) throws Exception {
+  public ResponseEntity<List<Client>> getAll(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
     if (!filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       Map.Entry<String, JsonNode> entry = root.properties().iterator().next();
       if (entry.getKey().equals("id")) {
-        List<Long> ids = mapper.convertValue(entry.getValue(), new TypeReference<List<Long>>() {
-        });
+        List<Long> ids = mapper.convertValue(entry.getValue(), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
     }
@@ -59,46 +57,37 @@ public class ClientController {
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
 
-    Pageable pageable = PageRequest.of(
-        (int) (offset / limit),
-        limit,
-        sorting);
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Client> page = svc.getAll(pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
         "Content-Range",
-        "clients " + rangeValues[0] + "-" +
-            (rangeValues[0] + page.getNumberOfElements() - 1) +
-            "/" + page.getTotalElements());
+        "clients "
+            + rangeValues[0]
+            + "-"
+            + (rangeValues[0] + page.getNumberOfElements() - 1)
+            + "/"
+            + page.getTotalElements());
 
-    return ResponseEntity
-        .ok()
-        .headers(headers)
-        .body(page.getContent());
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
   @GetMapping("/api/clients/{id}")
   public ResponseEntity<Client> getOne(@PathVariable long id) {
     Optional<Client> optional = svc.getOne(id);
     if (!optional.isPresent()) {
-      return ResponseEntity
-          .notFound()
-          .build();
+      return ResponseEntity.notFound().build();
     }
-    return ResponseEntity
-        .ok()
-        .body(optional.get());
+    return ResponseEntity.ok().body(optional.get());
   }
 
   @PostMapping("/api/clients")
-  public ResponseEntity<Client> create(@RequestBody ClientRequest reqBody) throws URISyntaxException {
-    Client createdClient = svc.create(new Client(
-        null,
-        reqBody.name(),
-        reqBody.regionalBizMgr(),
-        reqBody.rbmNum()));
+  public ResponseEntity<Client> create(@RequestBody ClientRequest reqBody)
+      throws URISyntaxException {
+    Client createdClient =
+        svc.create(new Client(null, reqBody.name(), reqBody.regionalBizMgr(), reqBody.rbmNum()));
     return ResponseEntity.created(new URI("/api/clients/" + createdClient.getId()))
         .body(createdClient);
   }
@@ -112,11 +101,8 @@ public class ClientController {
       return ResponseEntity.notFound().build();
     }
 
-    Client updatedClient = svc.update(new Client(
-        id,
-        reqBody.name(),
-        reqBody.regionalBizMgr(),
-        reqBody.rbmNum()));
+    Client updatedClient =
+        svc.update(new Client(id, reqBody.name(), reqBody.regionalBizMgr(), reqBody.rbmNum()));
     return ResponseEntity.ok().body(updatedClient);
   }
 

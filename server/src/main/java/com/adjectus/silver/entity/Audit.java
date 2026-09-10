@@ -1,7 +1,5 @@
 package com.adjectus.silver.entity;
 
-import java.time.LocalDate;
-
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -10,6 +8,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -25,7 +24,7 @@ public class Audit {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
-  private LocalDate requestDate;
+
   private Integer stockQty;
   private Integer stockValue;
   private LocalDate scheduledDate;
@@ -33,19 +32,19 @@ public class Audit {
   @OneToOne
   @JoinColumn(name = "store_id")
   private Store store;
-  @OneToOne
-  @JoinColumn(name = "client_id")
-  private Client client;
-  @OneToOne
-  @JoinColumn(name = "city_id")
-  private City city;
+
   @ManyToOne
   @JoinColumn(name = "vendor_id")
   private Vendor vendor;
 
+  @ManyToOne
+  @JoinColumn(name = "proforma_id")
+  private ProformaInvoice proforma;
+
   @OneToOne
   @JoinColumn(name = "completed_id")
   private Completed completed;
+
   @OneToOne
   @JoinColumn(name = "cancelled_id")
   private Cancelled cancelled;

@@ -1,15 +1,14 @@
 package com.adjectus.silver.util;
 
-import java.time.LocalDate;
-
-import org.springframework.data.jpa.domain.Specification;
-
-import com.adjectus.silver.dto.ScheduledDateRange;
+import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.entity.AssignedEmployee;
 import com.adjectus.silver.entity.Audit;
-
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import org.springframework.data.jpa.domain.Specification;
 
 public class AuditSpecifications {
   public static Specification<Audit> hasClientId(Long clientId) {
@@ -17,8 +16,7 @@ public class AuditSpecifications {
       if (clientId == null) {
         return null;
       }
-
-      return cb.equal(root.get("client").get("id"), clientId);
+      return cb.equal(root.get("store").get("brand").get("client").get("id"), clientId);
     };
   }
 
@@ -36,61 +34,116 @@ public class AuditSpecifications {
       if (cityId == null) {
         return null;
       }
-      return cb.equal(root.get("city").get("id"), cityId);
+      return cb.equal(root.get("store").get("city").get("id"), cityId);
     };
   }
 
-  public static Specification<Audit> hasScheduledDateBetween(ScheduledDateRange scheduledDate) {
+  public static Specification<Audit> hasScheduledDateBetween(DateRange scheduledDate) {
     return (root, query, cb) -> {
       if (scheduledDate == null) {
         return null;
       }
-
       return cb.between(root.get("scheduledDate"), scheduledDate.from(), scheduledDate.to());
     };
   }
 
-  public static Specification<Audit> isUnscheduled() {
-    return (root, query, cb) -> cb.isNull(root.get("scheduledDate"));
+  public static Specification<Audit> isPending() {
+    Specification<Audit> unscheduled = (root, query, cb) -> cb.isNull(root.get("scheduledDate"));
+    return unscheduled.and(isNotCancelled());
+  }
+
+  private static Specification<Audit> isNotCancelled() {
+    return (root, query, cb) -> cb.isNull(root.get("cancelled"));
   }
 
   public static Specification<Audit> isScheduled() {
-    return (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
+    Specification<Audit> scheduled = (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
+    Specification<Audit> hasNoAssignedEmployee =
+        (root, query, cb) -> {
+          Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
+          Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
+
+          subquery.select(assignedEmployee).where(cb.equal(assignedEmployee.get("audit"), root));
+
+          return cb.not(cb.exists(subquery));
+        };
+    Specification<Audit> hasNoAssignedVendor =
+        (root, query, cb) -> {
+          return cb.isNull(root.get("vendor"));
+        };
+    return scheduled.and(hasNoAssignedEmployee).and(hasNoAssignedVendor).and(isNotCancelled());
   }
 
-  public static Specification<Audit> isNotOngoing() {
-    return (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
+  public static Specification<Audit> isAllocated() {
+    Specification<Audit> hasAssignedEmployees =
+        (root, query, cb) -> {
+          Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
+          Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
+
+          subquery.select(assignedEmployee).where(cb.equal(assignedEmployee.get("audit"), root));
+
+          return cb.exists(subquery);
+        };
+    Specification<Audit> hasAssignedVendor =
+        (root, query, cb) -> {
+          return cb.isNotNull(root.get("vendor"));
+        };
+    Specification<Audit> hasNotStarted =
+        (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
+    return Specification.where(hasAssignedEmployees.or(hasAssignedVendor))
+        .and(hasNotStarted)
+        .and(isNotCancelled());
   }
 
-  public static Specification<Audit> hasNoAssignedEmployees() {
-    return (root, query, cb) -> {
-      Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
-      Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
-
-      subquery.select(assignedEmployee)
-          .where(cb.equal(assignedEmployee.get("audit"), root));
-
-      return cb.not(cb.exists(subquery));
-    };
+  public static Specification<Audit> isCompleted() {
+    return (root, query, cb) -> cb.isNotNull(root.get("completed"));
   }
 
-  public static Specification<Audit> hasAssignedEmployees() {
-    return (root, query, cb) -> {
-      Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
-      Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
-
-      subquery.select(assignedEmployee)
-          .where(cb.equal(assignedEmployee.get("audit"), root));
-
-      return cb.exists(subquery);
-    };
+  public static Specification<Audit> isUpcoming() {
+    Specification<Audit> hasScheduledDate =
+        (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
+    Specification<Audit> hasNotStarted =
+        (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
+    return hasScheduledDate.and(hasNotStarted).and(isNotCancelled());
   }
 
-  public static Specification<Audit> hasNoAssignedVendor() {
-    return (root, query, cb) -> cb.isNull(root.get("vendor"));
+  public static Specification<Audit> isScheduledToday() {
+    Specification<Audit> isScheduledToday =
+        (root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now());
+    Specification<Audit> hasAssignedEmployees =
+        (root, query, cb) -> {
+          Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
+          Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
+
+          subquery.select(assignedEmployee).where(cb.equal(assignedEmployee.get("audit"), root));
+
+          return cb.exists(subquery);
+        };
+    Specification<Audit> hasAssignedVendor =
+        (root, query, cb) -> {
+          return cb.isNotNull(root.get("vendor"));
+        };
+    return isScheduledToday.and(hasAssignedEmployees.or(hasAssignedVendor)).and(isNotCancelled());
   }
 
-  public static Specification<Audit> hasAssignedVendor() {
-    return (root, query, cb) -> cb.isNotNull(root.get("vendor"));
+  public static Specification<Audit> isScheduledThisWeek() {
+    Specification<Audit> isScheduledThisWeek =
+        (root, query, cb) ->
+            cb.between(
+                root.get("scheduledDate"),
+                LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                LocalDate.now().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)));
+    return isScheduledThisWeek.and(isNotCancelled());
+  }
+
+  public static Specification<Audit> isScheduledWithin2Days() {
+    return (root, query, cb) ->
+        cb.between(
+            root.get("scheduledDate"), LocalDate.now().plusDays(1), LocalDate.now().plusDays(2));
+  }
+
+  public static Specification<Audit> wasRequested7DaysAgo() {
+    return (root, query, cb) ->
+        cb.lessThan(root.get("proforma").get("creationDate"), LocalDate.now().minusDays(7));
   }
 }

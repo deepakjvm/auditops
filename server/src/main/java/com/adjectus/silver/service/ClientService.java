@@ -1,14 +1,12 @@
 package com.adjectus.silver.service;
 
+import com.adjectus.silver.entity.Client;
+import com.adjectus.silver.repository.ClientRepository;
 import java.util.List;
 import java.util.Optional;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-
-import com.adjectus.silver.entity.Client;
-import com.adjectus.silver.repository.ClientRepository;
 
 @Service
 public class ClientService {
@@ -27,7 +25,7 @@ public class ClientService {
   }
 
   public List<Client> getMany(List<Long> ids) {
-    return repo.findAllById(ids);
+    return repo.findByIdIn(ids);
   }
 
   public Client create(Client client) {

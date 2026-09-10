@@ -1,14 +1,13 @@
 package com.adjectus.silver.config.seed;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import org.springframework.stereotype.Component;
-
 import com.adjectus.silver.entity.AssignedEmployee;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Employee;
 import com.adjectus.silver.repository.AssignedEmpRepository;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.stereotype.Component;
 
 @Component
 public class AssignedEmpSeeder {
@@ -20,16 +19,13 @@ public class AssignedEmpSeeder {
 
   public List<AssignedEmployee> seed(List<Audit> audits, List<Employee> employees) {
     List<AssignedEmployee> assignedEmps = new ArrayList<>();
-
-    for (int i = 0; i < 300; i++) {
+    // 2000 completed + 500 assigned
+    for (int i = 0; i < 2500; i++) {
       AssignedEmployee assignedEmp = new AssignedEmployee();
-
       assignedEmp.setAudit(audits.get(i));
-      assignedEmp.setEmployee(employees.get(i));
-
+      assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
       assignedEmps.add(assignedEmp);
     }
-
     return assignedEmpRepo.saveAll(assignedEmps);
   }
 }

@@ -9,7 +9,7 @@ export const employees: ResourceProps = {
   list: EmployeeList,
   edit: EmployeeEdit,
   create: EmployeeCreate,
-  recordRepresentation: (record) => `${record.firstName} ${record.lastName}`,
+  recordRepresentation: "name",
   icon: Users,
   options: { label: "Internal employees"}
 };

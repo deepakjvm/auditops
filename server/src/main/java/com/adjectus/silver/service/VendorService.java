@@ -1,27 +1,31 @@
 package com.adjectus.silver.service;
 
+import com.adjectus.silver.dto.response.VendorWorkload;
+import com.adjectus.silver.entity.Vendor;
+import com.adjectus.silver.repository.AssignedVarRepository;
+import com.adjectus.silver.repository.VendorRepository;
 import java.util.List;
 import java.util.Optional;
-
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.VendorRepository;
 
 @Service
 public class VendorService {
   private final VendorRepository repo;
+  private final AssignedVarRepository assignedVarRepo;
 
-  public VendorService(VendorRepository vendorRepository) {
+  public VendorService(
+      VendorRepository vendorRepository, AssignedVarRepository assignedVarRepository) {
     this.repo = vendorRepository;
+    this.assignedVarRepo = assignedVarRepository;
   }
 
   public Page<Vendor> getAll(Pageable pageable) {
     return repo.findAll(pageable);
   }
-  
+
   public Optional<Vendor> getOne(long id) {
     return repo.findById(id);
   }
@@ -36,5 +40,9 @@ public class VendorService {
 
   public void delete(Vendor vendor) {
     repo.delete(vendor);
+  }
+
+  public List<VendorWorkload> getVendorWorkload() {
+    return assignedVarRepo.getVendorWorkload(PageRequest.of(0, 20));
   }
 }

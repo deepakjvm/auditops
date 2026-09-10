@@ -1,12 +1,10 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.entity.Variable;
+import com.adjectus.silver.service.VariableService;
 import java.util.List;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import com.adjectus.silver.service.VariableService;
-import com.adjectus.silver.entity.Variable;
 
 @RestController
 public class VariableController {

@@ -1,13 +1,39 @@
 package com.adjectus.silver.repository;
 
-import java.util.List;
-
-import org.springframework.data.jpa.repository.JpaRepository;
-
+import com.adjectus.silver.dto.response.EmployeeWorkload;
 import com.adjectus.silver.entity.AssignedEmployee;
+import com.adjectus.silver.entity.Audit;
+import java.util.List;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, Long> {
-  List<AssignedEmployee> findAllByAuditCompletedIsNull();
-  // for seeder
-  List<AssignedEmployee> findAllByAuditIdIn(List<Long> id);
+  // ScheduledService
+  List<AssignedEmployee> findByAuditCompletedIsNull();
+
+  AssignedEmployee findByAuditId(Long id);
+
+  // AllocatedService
+  List<AssignedEmployee> findByAuditIdIn(List<Long> id);
+
+  // AuditService
+  List<AssignedEmployee> findByAuditIn(List<Audit> audits);
+
+  @Query(
+      """
+      Select new com.adjectus.silver.dto.response.EmployeeWorkload(
+        ae.employee.id,
+        ae.employee.name,
+        Count(*) Filter (Where ae.audit.scheduledDate = Current_date),
+        Count(*) Filter (Where ae.audit.scheduledDate < Current_date),
+        Count(*) Filter (Where ae.audit.completed Is Not Null),
+        Count(*)
+      )
+      From AssignedEmployee ae
+      Where ae.audit.cancelled Is Null
+      Group By ae.employee.id, ae.employee.name
+      Order By Count(*) Desc
+        """)
+  List<EmployeeWorkload> getEmployeeWorkload(Pageable pageable);
 }
