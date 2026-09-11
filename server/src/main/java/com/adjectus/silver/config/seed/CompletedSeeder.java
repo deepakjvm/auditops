@@ -33,8 +33,8 @@ public class CompletedSeeder {
       completed.setDate(
           faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
 
-      completed.setStockQty(faker.number().numberBetween(10, 50) * 10);
-      completed.setStockValue(faker.number().numberBetween(20, 200) * 10);
+      completed.setStockQty(faker.number().numberBetween(10, 50 + 1) * 10);
+      completed.setStockValue(faker.number().numberBetween(20, 200 + 1) * 10);
 
       completeds.add(completed);
     }

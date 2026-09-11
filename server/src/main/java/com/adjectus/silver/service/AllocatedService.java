@@ -38,11 +38,11 @@ public class AllocatedService {
     return repo.getAllocatedClientLi(pageable);
   }
 
-  public Page<AuditWithAuditors> findAllocatedForClient(
-      AllocatedFilters filters, Pageable pageable) {
+  public Page<AuditWithAuditors> getForClient(
+      Long clientId, AllocatedFilters filters, Pageable pageable) {
     Specification<Audit> spec =
         AuditSpecifications.isAllocated()
-            .and(AuditSpecifications.hasClientId(filters.clientId()))
+            .and(AuditSpecifications.hasClientId(clientId))
             .and(AuditSpecifications.hasStoreNameLike(filters.q()))
             .and(AuditSpecifications.hasCityId(filters.cityId()))
             .and(AuditSpecifications.hasScheduledDateBetween(filters.scheduledDateRange()));

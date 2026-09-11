@@ -70,10 +70,10 @@ export const AssignedShow = () => {
       <List
         disableBreadcrumb
         disableSyncWithLocation
-        filter={{ clientId }}
         filters={filters}
         pagination={false}
         perPage={25}
+        resource={`audits/assigned/forClient/${clientId}`}
         sort={{ field: "scheduledDate", order: "ASC" }}
         title="Assigned audits for client"
       >

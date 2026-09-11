@@ -27,8 +27,8 @@ class ProformaSeeder {
     for (int i = 0; i < 251; i++) {
       ProformaInvoice proforma = new ProformaInvoice();
       proforma.setNumber(
-          String.valueOf(faker.number().numberBetween(1_000_000_000L, 9_999_999_999L)));
-      int amount = faker.number().numberBetween(1_00_000, 10_00_00_000);
+          String.valueOf(faker.number().numberBetween(1_000_000_000L, 9_999_999_999L + 1)));
+      int amount = faker.number().numberBetween(1_00_000, 10_00_00_000 + 1);
       proforma.setAmount(amount);
       proforma.setGst((int) (amount * (18f / 100)));
       proforma.setProjectManager(projectManagers.get(i % projectManagers.size()));

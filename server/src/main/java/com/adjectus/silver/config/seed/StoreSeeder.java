@@ -29,7 +29,7 @@ public class StoreSeeder {
     for (int i = 0; i < count; i++) {
       Store store = new Store();
       store.setName(faker.company().name());
-      store.setCode(Long.toString(faker.number().numberBetween(1L, 9999999999L)));
+      store.setCode(Long.toString(faker.number().numberBetween(1L, 9999999999L + 1)));
       store.setPhoneNum(faker.phoneNumber().phoneNumber());
       store.setEmail(faker.internet().emailAddress());
       store.setStockistType(i % 2 == 0 ? StockistType.SUB_STOCKIST : StockistType.SUPER_STOCKIST);

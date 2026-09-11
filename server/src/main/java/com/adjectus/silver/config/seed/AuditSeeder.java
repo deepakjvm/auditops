@@ -106,6 +106,13 @@ public class AuditSeeder {
       audits.get(i).setProforma(proformas.get(i / 14));
     }
 
+    audits.stream()
+        .forEach(
+            aud -> {
+              aud.setStockQty(faker.number().numberBetween(4, 20 + 1) * 25);
+              aud.setStockValue(faker.number().numberBetween(8, 80 + 1) * 25);
+            });
+
     return auditRepo.saveAll(audits);
   }
 }

@@ -81,18 +81,6 @@ export const ScheduledShow = () => {
         </Breadcrumb.Item>
       </Breadcrumb>
 
-        <Breadcrumb>
-          <Breadcrumb.Item>
-            <Link to="/">Dashboard</Link>
-          </Breadcrumb.Item>
-          <Breadcrumb.Item>
-            <Link to="/audits/scheduled">Scheduled audits</Link>
-          </Breadcrumb.Item>
-          <Breadcrumb.Item>
-            Client "<RecordRepresentation />"
-          </Breadcrumb.Item>
-        </Breadcrumb>
-
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-4 mb-4">
           <RecordField label="Client" source="name" />
@@ -136,7 +124,6 @@ export const ScheduledShow = () => {
               <DataTable.Col source="id" />
               <DataTable.Col label="Party name" source="store.name" />
               <DataTable.Col source="store.code" />
-              <DataTable.Col label="Phone no." source="store.phoneNum" />
               <DataTable.Col label="Stockist type" source="store.stockistType" />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col label="Zone" source="store.city.zone" />

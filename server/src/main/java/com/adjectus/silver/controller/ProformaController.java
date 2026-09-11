@@ -1,7 +1,10 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.dto.filter.PiAuditFilters;
 import com.adjectus.silver.dto.filter.ProformaFilters;
 import com.adjectus.silver.dto.request.ProformaCreateRequest;
+import com.adjectus.silver.dto.response.PiAuditLi;
+import com.adjectus.silver.dto.response.PiShow;
 import com.adjectus.silver.dto.response.ProformaClientLi;
 import com.adjectus.silver.dto.response.ProformaCreateResponse;
 import com.adjectus.silver.dto.response.ProformaShow;
@@ -111,7 +114,6 @@ public class ProformaController {
     Pageable pageable = getPageable(rangeValues, sorting);
 
     ProformaFilters filters = mapper.readValue(filter, ProformaFilters.class);
-
     Page<ProformaShow> page = svc.getProformasForClient(clientId, filters, pageable);
 
     HttpHeaders headers = new HttpHeaders();
@@ -126,17 +128,38 @@ public class ProformaController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  // @GetMapping("/api/proformas/{id}/audits")
-  // ResponseEntity<List<Audit>> getProformaAudits(@PathVariable Long id,
-  // @RequestParam String range,
-  // @RequestParam String sort,
-  // @RequestParam String filter) throws Exception {
-  // String[] parsedSort = RaQueryParser.parseSort2(sort);
-  // Sort sorting = parsedSort[1].equals("ASC")
-  // ? Sort.by(parsedSort[0]).ascending()
-  // : Sort.by(parsedSort[0]).descending();
+  @GetMapping("/api/proformas/{id}/audits")
+  ResponseEntity<List<PiAuditLi>> getProformaAudits(
+      @PathVariable Long id,
+      @RequestParam String range,
+      @RequestParam String sort,
+      @RequestParam String filter)
+      throws Exception {
+    String[] parsedSort = RaQueryParser.parseSort2(sort);
+    Sort sorting =
+        parsedSort[1].equals("ASC")
+            ? Sort.by(parsedSort[0]).ascending()
+            : Sort.by(parsedSort[0]).descending();
 
-  // long[] rangeValues = RaQueryParser.parseRange(range);
-  // Pageable pageable = getPageable(rangeValues, sorting);
-  // }
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Pageable pageable = getPageable(rangeValues, sorting);
+
+    PiAuditFilters filters = mapper.readValue(filter, PiAuditFilters.class);
+
+    Page<PiAuditLi> page = svc.getProformaAudits(id, filters, pageable);
+
+    String contentRange =
+        "proformaAudits "
+            + rangeValues[0]
+            + "-"
+            + page.getNumberOfElements()
+            + "/"
+            + page.getTotalElements();
+    return ResponseEntity.ok().header("Content-Range", contentRange).body(page.getContent());
+  }
+
+  @GetMapping("/api/proformas/{id}")
+  PiShow getPi(@PathVariable Long id) {
+    return svc.getPi(id);
+  }
 }

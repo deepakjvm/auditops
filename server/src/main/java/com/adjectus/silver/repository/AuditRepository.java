@@ -2,12 +2,14 @@ package com.adjectus.silver.repository;
 
 import com.adjectus.silver.dto.response.CityCount;
 import com.adjectus.silver.dto.response.ClientListItem;
+import com.adjectus.silver.dto.response.PiAuditLi;
 import com.adjectus.silver.dto.response.ProformaClientLi;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.ProformaInvoice;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -131,4 +133,8 @@ public interface AuditRepository
   List<CityCount> getAuditsByCity(Pageable pageable);
 
   List<Audit> findByProformaIn(List<ProformaInvoice> proformas);
+
+  default Page<PiAuditLi> findBy(Specification<Audit> spec, Pageable pageable) {
+    return findBy(spec, q -> q.as(PiAuditLi.class).page(pageable));
+  }
 }

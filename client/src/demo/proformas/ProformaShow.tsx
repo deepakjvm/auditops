@@ -93,7 +93,10 @@ export const ProformaShow = () => {
       >
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
-            <DataTable hasBulkActions={false} rowClick="">
+            <DataTable
+              hasBulkActions={false}
+              rowClick={(id) => `/proformas/${id}/audits`}
+            >
               <DataTable.Col label="PI No." source="proformaNum" />
               <DataTable.Col
                 source="proformaAmt"

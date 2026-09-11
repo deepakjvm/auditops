@@ -3,6 +3,7 @@ package com.adjectus.silver.util;
 import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.entity.AssignedEmployee;
 import com.adjectus.silver.entity.Audit;
+import com.adjectus.silver.exception.ProformaException;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.DayOfWeek;
@@ -45,6 +46,21 @@ public class AuditSpecifications {
       }
       return cb.between(root.get("scheduledDate"), scheduledDate.from(), scheduledDate.to());
     };
+  }
+
+  public static Specification<Audit> hasStatus(String status) {
+    return switch (status) {
+      case null -> (root, query, cb) -> null;
+      case "pending" -> isPending();
+      case "scheduled" -> isScheduled();
+      case "assigned" -> isAllocated();
+      case "completed" -> isCompleted();
+      default -> throw new ProformaException(status + " is not a valid audit status");
+    };
+  }
+
+  public static Specification<Audit> hasProformaId(Long proformaId) {
+    return (root, query, cb) -> cb.equal(root.get("proforma").get("id"), proformaId);
   }
 
   public static Specification<Audit> isPending() {

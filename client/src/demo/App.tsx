@@ -20,6 +20,7 @@ import { employees } from "./employees";
 import { vendors } from "./vendors";
 import { Dashboard } from "./dashboard/Dashboard";
 import { ProformaShow } from "./proformas/ProformaShow";
+import { ProformaAudits } from "./proformas/ProformaAudits";
 import { PendingShow } from "./pending/PendingShow";
 import { ScheduledShow } from "./scheduled/ScheduledShow";
 import { AssignedShow } from "./assigned/AssignedShow";
@@ -41,6 +42,7 @@ function App() {
 
       <Resource {...proformas}>
         <Route path="forClient/:clientId" element={<ProformaShow />} />
+        <Route path=":proformaId/audits" element={<ProformaAudits />} />
       </Resource>
       <Resource {...pending}>
         <Route path="forClient/:clientId" element={<PendingShow />} />

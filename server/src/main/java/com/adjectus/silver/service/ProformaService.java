@@ -1,6 +1,9 @@
 package com.adjectus.silver.service;
 
+import com.adjectus.silver.dto.filter.PiAuditFilters;
 import com.adjectus.silver.dto.filter.ProformaFilters;
+import com.adjectus.silver.dto.response.PiAuditLi;
+import com.adjectus.silver.dto.response.PiShow;
 import com.adjectus.silver.dto.response.ProformaClientLi;
 import com.adjectus.silver.dto.response.ProformaCreateResponse;
 import com.adjectus.silver.dto.response.ProformaShow;
@@ -17,6 +20,7 @@ import com.adjectus.silver.repository.CityRepository;
 import com.adjectus.silver.repository.ClientRepository;
 import com.adjectus.silver.repository.ProformaRepository;
 import com.adjectus.silver.repository.StoreRepository;
+import com.adjectus.silver.util.AuditSpecifications;
 import com.adjectus.silver.util.ProformaSpecifications;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -270,5 +274,19 @@ public class ProformaService {
             .toList(),
         proformasPage.getPageable(),
         proformasPage.getTotalElements());
+  }
+
+  public Page<PiAuditLi> getProformaAudits(Long id, PiAuditFilters filters, Pageable pageable) {
+    Specification<Audit> spec =
+        AuditSpecifications.hasProformaId(id)
+            .and(AuditSpecifications.hasStoreNameLike(filters.q()))
+            .and(AuditSpecifications.hasCityId(filters.cityId()))
+            .and(AuditSpecifications.hasScheduledDateBetween(filters.scheduledRange()))
+            .and(AuditSpecifications.hasStatus(filters.status()));
+    return auditRepo.findBy(spec, pageable);
+  }
+
+  public PiShow getPi(Long id) {
+    return repo.findProjectedById(id);
   }
 }
