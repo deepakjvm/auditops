@@ -1,5 +1,7 @@
 package com.adjectus.silver.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -27,5 +29,11 @@ public class Brand {
 
   @ManyToOne
   @JoinColumn(name = "client_id")
+  @JsonIgnoreProperties("brands")
   private Client client;
+
+  @JsonProperty("clientId")
+  public Long getClientId() {
+    return client != null ? client.getId() : null;
+  }
 }

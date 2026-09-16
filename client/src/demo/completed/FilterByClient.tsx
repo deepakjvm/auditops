@@ -1,8 +1,12 @@
-import { Breadcrumb, DataTable, List, ListPagination } from "@/components/admin";
+import { Breadcrumb, DataTable, List, ListPagination, SearchInput } from "@/components/admin";
 
 import { Link } from "react-router";
 
 import { Aggregates } from "./Aggregates";
+
+const filters = [
+  <SearchInput source="q" alwaysOn />,
+];
 
 export const FilterByClient = () => (
   <div>
@@ -11,13 +15,14 @@ export const FilterByClient = () => (
         <Link to="/">Dashboard</Link>
       </Breadcrumb.Item>
       <Breadcrumb.Item>
-        <Link to="/audit/completed">Completed audits</Link>
+        <Link to="/audits/completed">Completed audits</Link>
       </Breadcrumb.Item>
     </Breadcrumb>
 
     <List
       disableBreadcrumb
       disableSyncWithLocation
+      filters={filters}
       pagination={false}
       perPage={25}
       resource="audits/completed/groupedByClient"
@@ -30,7 +35,7 @@ export const FilterByClient = () => (
         <div className="lg:w-4xl">
           <DataTable
             hasBulkActions={false}
-            rowClick={(clientId) => `forClient/${clientId}`}
+            rowClick={(clientId) => `/audits/completed/forClient/${clientId}`}
           >
             <DataTable.Col label="Client" source="clientName" />
             <DataTable.Col label="Completed audits" source="auditsCnt" />

@@ -10,4 +10,27 @@ public record ProformaCreateResponse(
     Integer amount,
     Integer gst,
     LocalDate creationDate,
-    List<Audit> audits) {}
+    List<Audit> audits,
+    String invoiceDocumentUrl,
+    String purchaseOrderDocumentUrl) {
+  public ProformaCreateResponse(
+      Long id,
+      String number,
+      Integer amount,
+      Integer gst,
+      LocalDate creationDate,
+      List<Audit> audits) {
+    this(id, number, amount, gst, creationDate, audits, null, null);
+  }
+
+  public ProformaCreateResponse(
+      Long id,
+      String number,
+      Integer amount,
+      Integer gst,
+      LocalDate creationDate,
+      List<Audit> audits,
+      String invoiceDocumentUrl) {
+    this(id, number, amount, gst, creationDate, audits, invoiceDocumentUrl, null);
+  }
+}

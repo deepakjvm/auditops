@@ -1,15 +1,21 @@
 import { ListBase } from "ra-core";
 import { DataTable } from "@/components/admin";
 import { Card, CardContent } from "@/components/ui/card";
+import { Users } from "lucide-react";
 
-const AuditsByCity = () => {
+const EmployeeWorkload = () => {
   return (
     <Card>
       <CardContent>
-        <ListBase resource="employees/workload" >
-          <h2 className="text-xl mb-2">Auditor work summary</h2>
-          <DataTable hasBulkActions={false} className="max-h-[305px] overflow-y-auto">
-            <DataTable.Col source="name" />
+        <ListBase resource="employees/workload">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="p-1.5 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+              <Users className="size-5" />
+            </div>
+            <h2 className="text-xl font-semibold">Auditor work summary</h2>
+          </div>
+          <DataTable hasBulkActions={false} striped className="max-h-[305px] overflow-y-auto">
+            <DataTable.Col source="name" className="font-medium" />
             <DataTable.Col source="today" />
             <DataTable.Col source="assigned" />
             <DataTable.Col source="completed" />
@@ -20,4 +26,5 @@ const AuditsByCity = () => {
   );
 };
 
-export default AuditsByCity;
+export default EmployeeWorkload;
+

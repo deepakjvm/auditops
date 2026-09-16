@@ -26,8 +26,21 @@ public class VendorService {
     return repo.findAll(pageable);
   }
 
+  public Page<Vendor> getAllWithFilter(String q, Pageable pageable) {
+    if (q == null || q.isBlank()) {
+      return repo.findAll(pageable);
+    }
+    String search = q.trim();
+    return repo.findByNameContainingIgnoreCaseOrPhoneNumContainingIgnoreCase(
+        search, search, pageable);
+  }
+
   public Optional<Vendor> getOne(long id) {
     return repo.findById(id);
+  }
+
+  public List<Vendor> getMany(List<Long> ids) {
+    return repo.findByIdIn(ids);
   }
 
   public Vendor create(Vendor vendor) {

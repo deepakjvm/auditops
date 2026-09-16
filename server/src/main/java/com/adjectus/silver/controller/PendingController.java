@@ -2,6 +2,7 @@ package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.filter.PendingFilters;
 import com.adjectus.silver.dto.request.PendingRequest;
+import com.adjectus.silver.dto.response.AuditSummaryResponse;
 import com.adjectus.silver.dto.response.ClientListItem;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.service.PendingService;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
@@ -63,39 +65,40 @@ public class PendingController {
   public ResponseEntity<List<ClientListItem>> getAllGroupedByClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
-    long[] rangeValues = RaQueryParser.parseRange(range);
     Map<String, String> fieldMap =
-        Map.of(
-            "id",
-            "a.store.brand.client.id",
-            "clientName",
-            "a.store.brand.client.name",
-            "auditsCnt",
-            "Count(*)",
-            "clientRbmNum",
-            "a.store.brand.client.regionalBizMgr",
-            "clientRbm",
-            "a.store.brand.client.rbmNum");
-    String[] parsedSort = RaQueryParser.parseSort2(sort);
-    Sort sorting =
-        parsedSort[1].equals("ASC")
-            ? Sort.by(fieldMap.get(parsedSort[0])).ascending()
-            : Sort.by(fieldMap.get(parsedSort[0])).descending();
-    long pageSize = rangeValues[1] - rangeValues[0] + 1;
-    long pageNumber = rangeValues[0] / pageSize;
-    Pageable pageable = PageRequest.of((int) pageNumber, (int) pageSize, sorting);
-    Page<ClientListItem> page = svc.getClientLi(pageable);
+        Map.of("id", "a.store.brand.client.id", "clientName", "a.store.brand.client.name",
+            "auditsCnt", "Count(*)", "totalAmount", "Sum(a.proforma.amount))");
+    Sort sorting = getSorting(sort, fieldMap);
+
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Pageable pageable = getPageable(rangeValues, sorting);
+
+    Map<String, String> filterMap = mapper.readValue(filter, new TypeReference<>() {});
+    Page<ClientListItem> page = svc.getClientLi(filterMap.get("q"), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
         "Content-Range",
-        "pendingAudits "
+        "clientsWithPendingAudits "
             + rangeValues[0]
             + "-"
             + page.getNumberOfElements()
             + "/"
             + page.getTotalElements());
     return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  private Pageable getPageable(long[] rangeValues, Sort sorting) {
+    long pageSize = rangeValues[1] - rangeValues[0] + 1;
+    long pageNumber = rangeValues[0] / pageSize;
+    return PageRequest.of((int) pageNumber, (int) pageSize, sorting);
+  }
+
+  private Sort getSorting(String sort, Map<String, String> fieldMap) {
+    String[] parsedSort = RaQueryParser.parseSort2(sort);
+    return parsedSort[1].equals("ASC")
+        ? Sort.by(fieldMap.get(parsedSort[0])).ascending()
+        : Sort.by(fieldMap.get(parsedSort[0])).descending();
   }
 
   @PutMapping("/api/audits/pending/{id}")
@@ -106,6 +109,19 @@ public class PendingController {
   @GetMapping("/api/audits/pending/count")
   public Long getPendingCount() {
     return svc.getPendingCount();
+  }
+
+  @GetMapping({"/api/audits/pending/aggregates", "/api/audits/pending/summary"})
+  public ResponseEntity<AuditSummaryResponse> getAggregates(
+      @RequestParam(required = false) String filter) {
+    PendingFilters filters = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        filters = mapper.readValue(filter, PendingFilters.class);
+      } catch (Exception ignored) {
+      }
+    }
+    return ResponseEntity.ok(svc.getAggregates(filters));
   }
 
   @GetMapping("/api/audits/pending/for7Days")

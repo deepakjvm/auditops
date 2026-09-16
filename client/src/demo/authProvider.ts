@@ -1,52 +1,132 @@
 import { AuthProvider, HttpError } from "ra-core";
-import data from "./users.json";
+import { apiUrl } from "./dataProvider";
 
-const DEFAULT_IDENTITY = data.users[0];
-
-/**
- * This authProvider is only for test purposes. Don't use it in production.
- */
 export const authProvider: AuthProvider = {
-  login: async ({ email, password }) => {
-    const user = data.users.find(
-      (u) => u.email === email && u.password === password,
-    );
+  login: async ({ email, username, password }) => {
+    const userEmail = email || username;
+    const response = await fetch(`${apiUrl}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: userEmail, password }),
+    });
 
-    // simulate login delay
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    if (user) {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { password, ...userToPersist } = user;
-      localStorage.setItem("user", JSON.stringify(userToPersist));
-      localStorage.removeItem("not_authenticated");
-      return Promise.resolve();
+    if (!response.ok) {
+      let message = "Invalid email or password";
+      try {
+        const errorData = await response.json();
+        if (errorData.message) {
+          message = errorData.message;
+        }
+      } catch {
+        // use default message
+      }
+      return Promise.reject(new HttpError(message, response.status, { message }));
     }
 
-    localStorage.setItem("not_authenticated", "true");
-    return Promise.reject(
-      new HttpError("Unauthorized", 401, {
-        message: "Invalid email or password",
+    const auth = await response.json();
+    localStorage.setItem("token", auth.token);
+    localStorage.setItem(
+      "user",
+      JSON.stringify({
+        id: auth.id,
+        fullName: auth.name,
+        email: auth.email,
+        avatar: auth.avatar,
+        role: auth.role,
       }),
     );
-  },
-  logout: () => {
-    localStorage.removeItem("user");
-    localStorage.setItem("not_authenticated", "true");
     return Promise.resolve();
   },
-  checkError: () => Promise.resolve(),
+
+  logout: () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    return Promise.resolve();
+  },
+
+  checkError: (error) => {
+    const status = error?.status;
+    if (status === 401) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      return Promise.reject();
+    }
+    return Promise.resolve();
+  },
+
   checkAuth: () => {
-    return localStorage.getItem("not_authenticated")
-      ? Promise.reject()
-      : Promise.resolve();
+    return localStorage.getItem("token") ? Promise.resolve() : Promise.reject();
   },
+
   getPermissions: () => {
-    return Promise.resolve(undefined);
+    const persistedUser = localStorage.getItem("user");
+    if (!persistedUser) return Promise.resolve(undefined);
+    try {
+      const user = JSON.parse(persistedUser);
+      return Promise.resolve(user.role);
+    } catch {
+      return Promise.resolve(undefined);
+    }
   },
+
   getIdentity: () => {
     const persistedUser = localStorage.getItem("user");
-    const user = persistedUser ? JSON.parse(persistedUser) : DEFAULT_IDENTITY;
+    if (!persistedUser) {
+      return Promise.reject();
+    }
+    try {
+      const user = JSON.parse(persistedUser);
+      return Promise.resolve({
+        id: user.id,
+        fullName: user.fullName || user.email,
+        avatar: user.avatar,
+        email: user.email,
+      });
+    } catch {
+      return Promise.reject();
+    }
+  },
 
-    return Promise.resolve(user);
+  canAccess: async ({ resource, action }) => {
+    const persistedUser = localStorage.getItem("user");
+    if (!persistedUser) return false;
+    try {
+      const user = JSON.parse(persistedUser);
+      const role = user.role;
+      if (role === "ROLE_ADMIN") {
+        return (
+          resource === "employees" ||
+          resource === "vendors" ||
+          resource === "variables" ||
+          resource === "cities" ||
+          resource === "clients" ||
+          resource === "brands"
+        );
+      }
+      if (role === "ROLE_PROJECT_MANAGER") {
+        if (resource === "employees") {
+          return false;
+        }
+        if (
+          resource === "vendors" ||
+          resource === "variables" ||
+          resource === "cities" ||
+          resource === "clients" ||
+          resource === "brands"
+        ) {
+          return (
+            action === "read" ||
+            action === "list" ||
+            action === "show" ||
+            action === "export" ||
+            !action
+          );
+        }
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
   },
 };

@@ -12,6 +12,7 @@ import {
 
 import { RecordRepresentation } from "ra-core";
 import { Link, useParams } from "react-router";
+import { format, parseISO } from "date-fns";
 import {
   Tooltip,
   TooltipContent,
@@ -136,7 +137,15 @@ export const ProformaShow = () => {
                 }
               />
 
-              <DataTable.Col label="Creation date" source="creationDate" />
+              <DataTable.Col
+                label="Created"
+                source="creationDate"
+                render={(record) =>
+                  record.creationDate
+                    ? format(parseISO(record.creationDate), "MMMM yyyy")
+                    : null
+                }
+              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
           </div>

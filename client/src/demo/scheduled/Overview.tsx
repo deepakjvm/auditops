@@ -9,6 +9,7 @@ import {
 import { useCallback } from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { UserPlus, X } from "lucide-react";
+import { format } from "date-fns";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -30,12 +31,12 @@ const overviewFilters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
-    format={(v) => {
+    format={(v: any) => {
       if (v) {
         return { from: new Date(v.from), to: new Date(v.to) };
       }
     }}
-    parse={(v) => {
+    parse={(v: any) => {
       return {
         from: format(v.from, "yyyy-MM-dd"),
         to: format(v.to, "yyyy-MM-dd"),
@@ -43,12 +44,17 @@ const overviewFilters = [
     }}
     alwaysOn
   />,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} />
+  </ReferenceInput>,
 ];
 
 export const Overview = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const match = matchPath("audits/scheduled/:id", location.pathname);
+  const match =
+    matchPath("/audits/scheduled/assignAuditors", location.pathname) ||
+    matchPath("audits/scheduled/:id", location.pathname);
 
   const handleClose = useCallback(() => {
     navigate(`/audits/scheduled`);
@@ -57,6 +63,7 @@ export const Overview = () => {
   return (
     <div>
       <List
+        resource="audits/scheduled"
         disableSyncWithLocation
         filters={overviewFilters}
         pagination={false}
@@ -88,6 +95,7 @@ export const Overview = () => {
               <DataTable.Col source="id" />
               <DataTable.Col label="Store" source="store.name" />
               <DataTable.Col label="Client" source="store.brand.client.name" />
+              <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col
                 label="Scheduled date"
@@ -126,12 +134,7 @@ export const Overview = () => {
               </SidebarHeader>
               <SidebarContent className="px-4 pt-1 pb-4">
                 <AssignAuditors
-                  id={(match as any).params.id}
-                  redirectLocation={
-                    match.pathname.includes("forClient")
-                      ? "forClient"
-                      : "overview"
-                  }
+                  redirectLocation="overview"
                   onCancel={handleClose}
                 />
               </SidebarContent>

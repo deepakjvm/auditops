@@ -2,6 +2,7 @@ package com.adjectus.silver.util;
 
 import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.entity.AssignedEmployee;
+import com.adjectus.silver.entity.AssignedVariable;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.exception.ProformaException;
 import jakarta.persistence.criteria.Root;
@@ -30,12 +31,73 @@ public class AuditSpecifications {
     };
   }
 
+  public static Specification<Audit> hasClientNameLike(String search) {
+    return (root, query, cb) -> {
+      if (search == null || search.isBlank()) {
+        return null;
+      }
+      return cb.like(
+          cb.lower(root.get("store").get("brand").get("client").get("name")),
+          "%" + search.toLowerCase().trim() + "%");
+    };
+  }
+
   public static Specification<Audit> hasCityId(Long cityId) {
     return (root, query, cb) -> {
       if (cityId == null) {
         return null;
       }
       return cb.equal(root.get("store").get("city").get("id"), cityId);
+    };
+  }
+
+  public static Specification<Audit> hasBrandId(Long brandId) {
+    return (root, query, cb) -> {
+      if (brandId == null) {
+        return null;
+      }
+      return cb.equal(root.get("store").get("brand").get("id"), brandId);
+    };
+  }
+
+  public static Specification<Audit> hasVendorId(Long vendorId) {
+    return (root, query, cb) -> {
+      if (vendorId == null) {
+        return null;
+      }
+      return cb.equal(root.get("vendor").get("id"), vendorId);
+    };
+  }
+
+  public static Specification<Audit> hasEmployeeId(Long employeeId) {
+    return (root, query, cb) -> {
+      if (employeeId == null) {
+        return null;
+      }
+      Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
+      Root<AssignedEmployee> ae = subquery.from(AssignedEmployee.class);
+      subquery
+          .select(ae)
+          .where(
+              cb.equal(ae.get("audit"), root),
+              cb.equal(ae.get("employee").get("id"), employeeId));
+      return cb.exists(subquery);
+    };
+  }
+
+  public static Specification<Audit> hasVariableId(Long variableId) {
+    return (root, query, cb) -> {
+      if (variableId == null) {
+        return null;
+      }
+      Subquery<AssignedVariable> subquery = query.subquery(AssignedVariable.class);
+      Root<AssignedVariable> av = subquery.from(AssignedVariable.class);
+      subquery
+          .select(av)
+          .where(
+              cb.equal(av.get("audit"), root),
+              cb.equal(av.get("variable").get("id"), variableId));
+      return cb.exists(subquery);
     };
   }
 
@@ -49,12 +111,15 @@ public class AuditSpecifications {
   }
 
   public static Specification<Audit> hasStatus(String status) {
-    return switch (status) {
-      case null -> (root, query, cb) -> null;
+    if (status == null || status.isBlank() || "all".equalsIgnoreCase(status.trim())) {
+      return (root, query, cb) -> null;
+    }
+    return switch (status.toLowerCase().trim()) {
       case "pending" -> isPending();
       case "scheduled" -> isScheduled();
       case "assigned" -> isAllocated();
       case "completed" -> isCompleted();
+      case "cancelled" -> (root, query, cb) -> cb.isNotNull(root.get("cancelled"));
       default -> throw new ProformaException(status + " is not a valid audit status");
     };
   }

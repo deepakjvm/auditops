@@ -20,6 +20,15 @@ public class ClientService {
     return repo.findAll(pageable);
   }
 
+  public Page<Client> getAllWithFilter(String q, Pageable pageable) {
+    if (q == null || q.isBlank()) {
+      return repo.findAll(pageable);
+    }
+    String search = q.trim();
+    return repo.findByNameContainingIgnoreCaseOrRegionalBizMgrContainingIgnoreCase(
+        search, search, pageable);
+  }
+
   public Optional<Client> getOne(long id) {
     return repo.findById(id);
   }

@@ -15,11 +15,15 @@ const overviewFilters = [
   </ReferenceInput>,
   <ReferenceInput source="clientId" reference="clients" alwaysOn>
     <AutocompleteInput placeholder="Filter by clients" label={false} />
-  </ReferenceInput>
+  </ReferenceInput>,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} />
+  </ReferenceInput>,
 ];
 
 export const Overview = () => (
   <List
+    disableSyncWithLocation
     filters={overviewFilters}
     perPage={25}
     pagination={false}
@@ -32,9 +36,10 @@ export const Overview = () => (
       <div className="lg:w-4xl">
         <DataTable rowClick="" bulkActionButtons="false">
           <DataTable.Col source="id" />
-              <DataTable.Col source="store.name" label="Party name" />
-              <DataTable.Col source="store.code" />
-              <DataTable.Col source="store.phoneNum" label="Phone no." />
+          <DataTable.Col source="store.name" label="Party name" />
+          <DataTable.Col source="store.code" />
+          <DataTable.Col label="Brand" source="store.brand.name" />
+          <DataTable.Col source="store.phoneNum" label="Phone no." />
               <DataTable.Col source="stockQty" label="Soh" />
               <DataTable.Col source="store.city.name" label="City" />
               <DataTable.Col source="store.city.zone" label="Zone" />

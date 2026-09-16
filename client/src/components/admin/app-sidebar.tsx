@@ -4,6 +4,7 @@ import {
   useCreatePath,
   useGetResourceLabel,
   useHasDashboard,
+  usePermissions,
   useResourceDefinitions,
   useTranslate,
   LinkBase,
@@ -38,6 +39,7 @@ import { House, List, Shell } from "lucide-react";
  */
 export function AppSidebar() {
   const hasDashboard = useHasDashboard();
+  const { permissions } = usePermissions();
   const resources = useResourceDefinitions();
   const { openMobile, setOpenMobile } = useSidebar();
   const handleClick = () => {
@@ -66,7 +68,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {hasDashboard ? (
+              {hasDashboard && permissions !== "ROLE_ADMIN" ? (
                 <DashboardMenuItem onClick={handleClick} />
               ) : null}
               {Object.keys(resources)

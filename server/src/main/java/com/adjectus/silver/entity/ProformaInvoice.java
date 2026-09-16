@@ -32,4 +32,7 @@ public class ProformaInvoice {
   @ManyToOne
   @JoinColumn(name = "project_manager_id")
   private ProjectManager projectManager;
+
+  private String invoiceDocumentUrl;
+  private String purchaseOrderDocumentUrl;
 }

@@ -9,6 +9,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,6 +29,8 @@ public class Audit {
   private Integer stockQty;
   private Integer stockValue;
   private LocalDate scheduledDate;
+  private LocalDateTime scheduledAt;
+  private LocalDateTime assignedAt;
 
   @OneToOne
   @JoinColumn(name = "store_id")

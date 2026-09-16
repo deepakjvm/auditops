@@ -26,12 +26,12 @@ const filters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
-    format={(v) => {
+    format={(v: any) => {
       if (v) {
         return { from: new Date(v.from), to: new Date(v.to) };
       }
     }}
-    parse={(v) => {
+    parse={(v: any) => {
       return {
         from: format(v.from, "yyyy-MM-dd"),
         to: format(v.to, "yyyy-MM-dd"),
@@ -39,6 +39,18 @@ const filters = [
     }}
     alwaysOn
   />,
+  <ReferenceInput source="employeeId" reference="employees" alwaysOn>
+    <AutocompleteInput placeholder="Filter by employee" label={false} />
+  </ReferenceInput>,
+  <ReferenceInput source="vendorId" reference="vendors" alwaysOn>
+    <AutocompleteInput placeholder="Filter by vendor" label={false} />
+  </ReferenceInput>,
+  <ReferenceInput source="variableId" reference="variables" alwaysOn>
+    <AutocompleteInput placeholder="Filter by variable" label={false} />
+  </ReferenceInput>,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} />
+  </ReferenceInput>,
 ];
 
 export const CompletedShow = () => {
@@ -72,24 +84,54 @@ export const CompletedShow = () => {
       <List
         disableBreadcrumb
         disableSyncWithLocation
-        filter={{ clientId }}
         filters={filters}
         pagination={false}
         perPage={25}
-        sort={{ field: "scheduledDate", order: "ASC" }}
+        resource={`audits/completed/forClient/${clientId}`}
+        sort={{ field: "scheduledDate", order: "DESC" }}
         title="Completed audits for client"
       >
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
-            <DataTable>
+            <DataTable hasBulkActions={false} rowClick="">
               <DataTable.Col source="id" />
-              <DataTable.Col label="Party name" source="store.name" />
+              <DataTable.Col source="store.name" label="Party name" />
               <DataTable.Col source="store.code" />
-              <DataTable.Col label="Phone no." source="store.phoneNum" />
-              <DataTable.Col label="Stockist type" source="store.stockistType" />
-              <DataTable.Col label="City" source="store.city.name" />
-              <DataTable.Col label="Zone" source="store.city.zone" />
-              <DataTable.Col label="Scheduled date" source="scheduledDate" />
+              <DataTable.Col label="Brand" source="store.brand.name" />
+              <DataTable.Col source="store.city.name" label="City" />
+              <DataTable.Col source="scheduledDate" label="Scheduled date" />
+
+              <DataTable.Col
+                label="Internal employees"
+                source="assignedEmps"
+                render={(record: any) => (
+                  <>
+                    {record.assignedEmps?.map((av: any, i: number) => (
+                      <span key={av.employee?.id ?? i} title={av.employee?.phoneNum}>
+                        {i > 0 && ", "}
+                        {av.employee?.name}
+                      </span>
+                    ))}
+                  </>
+                )}
+              />
+
+              <DataTable.Col label="Vendor" source="vendor.name" />
+
+              <DataTable.Col
+                label="Variables"
+                source="assignedVars"
+                render={(record: any) => (
+                  <>
+                    {record.assignedVars?.map((av: any, i: number) => (
+                      <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
+                        {i > 0 && ", "}
+                        {av.variable?.name}
+                      </span>
+                    ))}
+                  </>
+                )}
+              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
           </div>

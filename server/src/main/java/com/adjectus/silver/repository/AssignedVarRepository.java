@@ -16,6 +16,8 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
   // for AuditService
   List<AssignedVariable> findByAuditIn(List<Audit> audits);
 
+  void deleteByAudit(Audit audit);
+
   @Query(
       """
       Select new com.adjectus.silver.dto.response.VendorWorkload(

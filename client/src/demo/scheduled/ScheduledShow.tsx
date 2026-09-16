@@ -39,12 +39,12 @@ const filters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
-    format={(v) => {
+    format={(v: any) => {
       if (v) {
         return { from: new Date(v.from), to: new Date(v.to) };
       }
     }}
-    parse={(v) => {
+    parse={(v: any) => {
       return {
         from: format(v.from, "yyyy-MM-dd"),
         to: format(v.to, "yyyy-MM-dd"),
@@ -52,6 +52,9 @@ const filters = [
     }}
     alwaysOn
   />,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} />
+  </ReferenceInput>,
 ];
 
 export const ScheduledShow = () => {
@@ -64,7 +67,7 @@ export const ScheduledShow = () => {
   );
 
   const handleClose = useCallback(() => {
-    navigate(`forClient/${clientId}`);
+    navigate(`/audits/scheduled/forClient/${clientId}`);
   }, [navigate, clientId]);
 
   return (
@@ -93,6 +96,7 @@ export const ScheduledShow = () => {
       </Show>
 
       <List
+        resource="audits/scheduled"
         disableBreadcrumb
         disableSyncWithLocation
         filter={{ clientId }}
@@ -124,6 +128,7 @@ export const ScheduledShow = () => {
               <DataTable.Col source="id" />
               <DataTable.Col label="Party name" source="store.name" />
               <DataTable.Col source="store.code" />
+              <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col label="Stockist type" source="store.stockistType" />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col label="Zone" source="store.city.zone" />
@@ -161,11 +166,7 @@ export const ScheduledShow = () => {
               </SidebarHeader>
               <SidebarContent className="px-4 pt-1 pb-4">
                 <AssignAuditors
-                  redirectLocation={
-                    match.pathname.includes("forClient")
-                      ? "forClient"
-                      : "overview"
-                  }
+                  redirectLocation="forClient"
                   onCancel={handleClose}
                 />
               </SidebarContent>

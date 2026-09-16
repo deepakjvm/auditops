@@ -1,6 +1,7 @@
 package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.response.CityCount;
+import com.adjectus.silver.dto.response.ClientCount;
 import com.adjectus.silver.dto.response.Upcoming;
 import com.adjectus.silver.service.AuditService;
 import java.util.List;
@@ -36,5 +37,14 @@ public class AuditController {
     headers.add("Content-Range", "auditsByCity 0-20/20");
 
     return ResponseEntity.ok().headers(headers).body(svc.getAuditsByCity());
+  }
+
+  @GetMapping("/api/audits/byClient")
+  public ResponseEntity<List<ClientCount>> getAuditsByClient() {
+    List<ClientCount> clients = svc.getAuditsByClient();
+    HttpHeaders headers = new HttpHeaders();
+    headers.add("Content-Range", "auditsByClient 0-" + clients.size() + "/" + clients.size());
+
+    return ResponseEntity.ok().headers(headers).body(clients);
   }
 }

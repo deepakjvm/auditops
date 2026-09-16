@@ -9,7 +9,7 @@ import {
 import { Calendar as CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
 
-export const DateRangeInput = (props) => {
+export const DateRangeInput = (props: any) => {
   const { field } = useInput(props);
 
   return (

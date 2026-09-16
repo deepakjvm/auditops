@@ -3,11 +3,16 @@ import {
   DataTable,
   List,
   ListPagination,
+  SearchInput,
 } from "@/components/admin";
 
 import { Link } from "react-router";
 
 import { Aggregates } from "./Aggregates";
+
+const filters = [
+  <SearchInput source="q" alwaysOn />,
+];
 
 export const FilterByClient = () => (
   <div>
@@ -16,13 +21,14 @@ export const FilterByClient = () => (
         <Link to="/">Dashboard</Link>
       </Breadcrumb.Item>
       <Breadcrumb.Item>
-        <Link to="/audit/pending">Pending audits</Link>
+        <Link to="/audits/pending">Pending audits</Link>
       </Breadcrumb.Item>
     </Breadcrumb>
 
     <List
       disableBreadcrumb
       disableSyncWithLocation
+      filters={filters}
       pagination={false}
       perPage={25}
       resource="audits/pending/groupedByClient"
@@ -33,7 +39,7 @@ export const FilterByClient = () => (
     
       <div className="flex flex-row gap-4 mb-4">
         <div className="lg:w-4xl">
-          <DataTable hasBulkActions={false} rowClick={(id) => `forClient/${id}`}>
+          <DataTable hasBulkActions={false} rowClick={(id) => `/audits/pending/forClient/${id}`}>
             <DataTable.Col source="id" />
             <DataTable.Col label="Client" source="clientName" />
             <DataTable.Col label="Pending audits" source="auditsCnt" />

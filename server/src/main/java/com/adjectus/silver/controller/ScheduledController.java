@@ -2,6 +2,7 @@ package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.filter.ScheduledFilters;
 import com.adjectus.silver.dto.request.AssignAuditorsRequest;
+import com.adjectus.silver.dto.response.AuditSummaryResponse;
 import com.adjectus.silver.dto.response.ClientListItem;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Employee;
@@ -66,33 +67,25 @@ public class ScheduledController {
   public ResponseEntity<List<ClientListItem>> getAllGroupedByClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
-    long[] rangeValues = RaQueryParser.parseRange(range);
     Map<String, String> fieldMap =
         Map.of(
-            "id",
-            "a.store.brand.client.id",
-            "clientName",
-            "a.store.brand.client.name",
-            "auditsCnt",
-            "Count(*)",
-            "clientRbmNum",
-            "a.store.brand.client.regionalBizMgr",
-            "clientRbm",
-            "a.store.brand.client.rbmNum");
-    String[] parsedSort = RaQueryParser.parseSort2(sort);
-    Sort sorting =
-        parsedSort[1].equals("ASC")
-            ? Sort.by(fieldMap.get(parsedSort[0])).ascending()
-            : Sort.by(fieldMap.get(parsedSort[0])).descending();
-    long pageSize = rangeValues[1] - rangeValues[0] + 1;
-    long pageNumber = rangeValues[0] / pageSize;
-    Pageable pageable = PageRequest.of((int) pageNumber, (int) pageSize, sorting);
-    Page<ClientListItem> page = svc.getClientLi(pageable);
+            "id", "a.store.brand.client.id",
+            "clientName", "a.store.brand.client.name",
+            "auditsCnt", "Count(*)",
+            "totalAmount", "Sum(a.proforma.amount)",
+            "latestScheduledAt", "Max(a.scheduledAt)");
+    Sort sorting = getSorting(sort, fieldMap);
+
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Pageable pageable = getPageable(rangeValues, sorting);
+
+    Map<String, String> filterMap = mapper.readValue(filter, new TypeReference<>() {});
+    Page<ClientListItem> page = svc.getClientLi(filterMap.get("q"), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     headers.add(
         "Content-Range",
-        "scheduledAudits "
+        "clientsWithScheduledAudits "
             + rangeValues[0]
             + "-"
             + page.getNumberOfElements()
@@ -101,6 +94,18 @@ public class ScheduledController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
+  private Sort getSorting(String sort, Map<String, String> fieldMap) {
+    String[] parsedSort = RaQueryParser.parseSort2(sort);
+    return parsedSort[1].equals("ASC")
+        ? Sort.by(fieldMap.get(parsedSort[0])).ascending()
+        : Sort.by(fieldMap.get(parsedSort[0])).descending();
+  }
+
+  private Pageable getPageable(long[] rangeValues, Sort sorting) {
+    long pageSize = rangeValues[1] - rangeValues[0] + 1;
+    long pageNumber = rangeValues[0] / pageSize;
+    return PageRequest.of((int) pageNumber, (int) pageSize, sorting);
+  }
   @GetMapping("/api/audits/scheduled/forClient")
   public ResponseEntity<List<Audit>> getForClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
@@ -175,6 +180,19 @@ public class ScheduledController {
   @GetMapping("/api/audits/scheduled/count")
   public Long getScheduledCount() {
     return svc.getScheduledCount();
+  }
+
+  @GetMapping({"/api/audits/scheduled/aggregates", "/api/audits/scheduled/summary"})
+  public ResponseEntity<AuditSummaryResponse> getAggregates(
+      @RequestParam(required = false) String filter) {
+    ScheduledFilters filters = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        filters = mapper.readValue(filter, ScheduledFilters.class);
+      } catch (Exception ignored) {
+      }
+    }
+    return ResponseEntity.ok(svc.getAggregates(filters));
   }
 
   @GetMapping("/api/audits/scheduled/within2Days")

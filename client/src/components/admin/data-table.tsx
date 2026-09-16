@@ -95,6 +95,7 @@ export function DataTable<RecordType extends RaRecord = RaRecord>(
     rowClassName,
     bulkActionButtons = defaultBulkActionButtons,
     bulkActionsToolbar,
+    striped = false,
     ...rest
   } = props;
   const hasBulkActions = !!bulkActionsToolbar || bulkActionButtons !== false;
@@ -117,7 +118,10 @@ export function DataTable<RecordType extends RaRecord = RaRecord>(
           <DataTableRenderContext.Provider value="header">
             <DataTableHead>{columns}</DataTableHead>
           </DataTableRenderContext.Provider>
-          <DataTableBody<RecordType> rowClassName={rowClassName}>
+          <DataTableBody<RecordType>
+            rowClassName={rowClassName}
+            striped={striped}
+          >
             {columns}
           </DataTableBody>
         </Table>
@@ -187,9 +191,11 @@ const DataTableHead = ({ children }: { children: ReactNode }) => {
 const DataTableBody = <RecordType extends RaRecord = RaRecord>({
   children,
   rowClassName,
+  striped = false,
 }: {
   children: ReactNode;
   rowClassName?: (record: RecordType) => string | undefined;
+  striped?: boolean;
 }) => {
   const data = useDataTableDataContext();
   return (
@@ -199,7 +205,12 @@ const DataTableBody = <RecordType extends RaRecord = RaRecord>({
           value={record}
           key={record.id ?? `row${rowIndex}`}
         >
-          <DataTableRow className={rowClassName?.(record)}>
+          <DataTableRow
+            className={cn(
+              striped && (rowIndex % 2 === 1 ? "bg-muted/50 hover:bg-muted/80" : ""),
+              rowClassName?.(record),
+            )}
+          >
             {children}
           </DataTableRow>
         </RecordContextProvider>
@@ -301,6 +312,7 @@ export interface DataTableProps<
   rowClassName?: (record: RecordType) => string | undefined;
   bulkActionButtons?: ReactNode;
   bulkActionsToolbar?: ReactNode;
+  striped?: boolean;
 }
 
 export function DataTableColumn<

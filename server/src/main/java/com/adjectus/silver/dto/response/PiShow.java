@@ -10,4 +10,8 @@ public interface PiShow {
   Integer getAmount();
 
   LocalDate getCreationDate();
+
+  String getInvoiceDocumentUrl();
+
+  String getPurchaseOrderDocumentUrl();
 }

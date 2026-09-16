@@ -24,12 +24,12 @@ const filters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
-    format={(v) => {
+    format={(v: any) => {
       if (v) {
         return { from: new Date(v.from), to: new Date(v.to) };
       }
     }}
-    parse={(v) => {
+    parse={(v: any) => {
       return {
         from: format(v.from, "yyyy-MM-dd"),
         to: format(v.to, "yyyy-MM-dd"),
@@ -37,6 +37,18 @@ const filters = [
     }}
     alwaysOn
   />,
+  <ReferenceInput source="employeeId" reference="employees" alwaysOn>
+    <AutocompleteInput placeholder="Filter by employee" label={false} />
+  </ReferenceInput>,
+  <ReferenceInput source="vendorId" reference="vendors" alwaysOn>
+    <AutocompleteInput placeholder="Filter by vendor" label={false} />
+  </ReferenceInput>,
+  <ReferenceInput source="variableId" reference="variables" alwaysOn>
+    <AutocompleteInput placeholder="Filter by variable" label={false} />
+  </ReferenceInput>,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} />
+  </ReferenceInput>,
 ];
 
 export const AssignedShow = () => {
@@ -83,15 +95,16 @@ export const AssignedShow = () => {
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
               <DataTable.Col source="store.code" />
+              <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col source="store.city.name" label="City" />
               <DataTable.Col source="scheduledDate" label="Scheduled date" />
 
               <DataTable.Col
                 label="Internal employees"
                 source="assignedEmps"
-                render={(record) => (
+                render={(record: any) => (
                   <>
-                    {record.assignedEmps.map((av, i) => (
+                    {record.assignedEmps?.map((av: any, i: number) => (
                       <span key={av.employee.id} title={av.employee.phoneNum}>
                         {i > 0 && ", "}
                         {av.employee.name}
@@ -104,11 +117,11 @@ export const AssignedShow = () => {
               <DataTable.Col label="Vendor" source="vendor.name" />
 
               <DataTable.Col
-                label="Vendor employees"
+                label="Variables"
                 source="assignedVars"
-                render={(record) => (
+                render={(record: any) => (
                   <>
-                    {record.assignedVars.map((av, i) => (
+                    {record.assignedVars?.map((av: any, i: number) => (
                       <span key={av.variable.id} title={av.variable.phoneNum}>
                         {i > 0 && ", "}
                         {av.variable.name}

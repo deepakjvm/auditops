@@ -1,72 +1,101 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRightIcon } from "lucide-react";
+import { Link } from "react-router";
+import { usePermissions } from "ra-core";
+import {
+  AlertTriangle,
+  CalendarClock,
+  Clock,
+  ChevronRight,
+  CheckCircle2,
+} from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemTitle,
-} from "@/components/ui/item";
-
-import { apiUrl } from "../dataProvider";
+import { apiUrl, httpClient } from "../dataProvider";
 
 const NeedsAttention = () => {
+  const { permissions, isPending: isPermissionsPending } = usePermissions();
+  const isPm = !isPermissionsPending && permissions !== "ROLE_PROJECT_MANAGER" ? false : !isPermissionsPending;
+
   const scheduled2Qry = useQuery({
     queryKey: ["scheduledWithin2Days"],
-    queryFn: async () => {
-      const response = await fetch(
+    enabled: isPm,
+    queryFn: async (): Promise<number> => {
+      const { json } = await httpClient(
         `${apiUrl}/audits/scheduled/within2Days`,
       );
-      return await response.json();
+      return json;
     },
   });
   const pending7Qry = useQuery({
     queryKey: ["pendingFor7Days"],
-    queryFn: async () => {
-      const response = await fetch(
+    enabled: isPm,
+    queryFn: async (): Promise<number> => {
+      const { json } = await httpClient(
         `${apiUrl}/audits/pending/for7Days`,
       );
-      return await response.json();
+      return json;
     },
   });
+
+  const scheduledCount = scheduled2Qry.data ?? 0;
+  const pendingCount = pending7Qry.data ?? 0;
+  const isLoading = scheduled2Qry.isPending || pending7Qry.isPending;
+  const hasAlerts = scheduledCount > 0 || pendingCount > 0;
 
   return (
     <Card>
       <CardContent>
-        <h2 className="text-xl mb-2">Needs attention</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+            <AlertTriangle className="size-5" />
+          </div>
+          <h2 className="text-xl font-semibold">Needs Attention</h2>
+        </div>
 
-        {!scheduled2Qry.isPending && scheduled2Qry.data > 0 && (
-          <Item className="mb-1" variant="outline" size="sm" asChild>
-            <a href="#">
-              <ItemContent>
-                <ItemTitle>
-                  {scheduled2Qry.data} audits scheduled to be in the next two
-                  days have not been assigned auditors.
-                </ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <ChevronRightIcon className="size-4" />
-              </ItemActions>
-            </a>
-          </Item>
-        )}
+        <div className="flex flex-col gap-2.5">
+          {!scheduled2Qry.isPending && scheduledCount > 0 && (
+            <Link
+              to="/audits/scheduled"
+              className="flex items-center justify-between p-3 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/60 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 text-amber-950 dark:text-amber-200 transition-colors group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-1.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300">
+                  <CalendarClock className="size-4" />
+                </div>
+                <div className="text-sm font-medium">
+                  {scheduledCount}{" "}
+                  {scheduledCount === 1 ? "audit" : "audits"} scheduled within the next 2 days without assigned auditors
+                </div>
+              </div>
+              <ChevronRight className="size-4 text-amber-600 group-hover:translate-x-0.5 transition-transform" />
+            </Link>
+          )}
 
-        {!pending7Qry.isPending && pending7Qry.data > 0 && (
-          <Item variant="outline" size="sm" asChild>
-            <a href="#">
-              <ItemContent>
-                <ItemTitle>
-                  {pending7Qry.data} audits have been pending for more than a
-                  week now.
-                </ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <ChevronRightIcon className="size-4" />
-              </ItemActions>
-            </a>
-          </Item>
-        )}
+          {!pending7Qry.isPending && pendingCount > 0 && (
+            <Link
+              to="/audits/pending"
+              className="flex items-center justify-between p-3 rounded-lg border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/60 dark:border-rose-900/50 dark:bg-rose-950/20 dark:hover:bg-rose-950/40 text-rose-950 dark:text-rose-200 transition-colors group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-1.5 rounded-md bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
+                  <Clock className="size-4" />
+                </div>
+                <div className="text-sm font-medium">
+                  {pendingCount}{" "}
+                  {pendingCount === 1 ? "audit has" : "audits have"} been pending for over a week
+                </div>
+              </div>
+              <ChevronRight className="size-4 text-rose-600 group-hover:translate-x-0.5 transition-transform" />
+            </Link>
+          )}
+
+          {!isLoading && !hasAlerts && (
+            <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground border border-dashed rounded-lg">
+              <CheckCircle2 className="size-4 text-emerald-500 shrink-0" />
+              <span>All audits are on track. No immediate attention needed.</span>
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

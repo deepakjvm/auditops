@@ -1,5 +1,19 @@
-import { Breadcrumb, DataTable, List, ListPagination } from "@/components/admin";
+import {
+  Breadcrumb,
+  CreateButton,
+  DataTable,
+  ExportButton,
+  List,
+  ListPagination,
+  SearchInput,
+} from "@/components/admin";
 import { Link } from "react-router";
+
+import { Aggregates } from "./Aggregates";
+
+const filters = [
+  <SearchInput source="q" alwaysOn />,
+];
 
 export const ProformaList = () => {
   return (
@@ -14,16 +28,26 @@ export const ProformaList = () => {
       </Breadcrumb>
 
       <List
+        actions={
+          <div className="flex items-center gap-2">
+            <CreateButton resource="proformas" label="Create PI" />
+            <ExportButton />
+          </div>
+        }
         disableBreadcrumb
+        disableSyncWithLocation
+        filters={filters}
         perPage={25}
         pagination={false}
         resource="proformas/groupedByClient"
         sort={{ field: "clientName", order: "ASC" }}
-        title="Proforamas by client"
+        title="Proformas by client"
       >
+        <Aggregates />
+
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
-            <DataTable hasBulkActions={false} rowClick={(id) => `forClient/${id}`}>
+            <DataTable hasBulkActions={false} rowClick={(id) => `/proformas/forClient/${id}`}>
               <DataTable.Col label="Client" source="clientName" />
               <DataTable.Col label="Audits" source="auditsCnt" />
               <DataTable.Col

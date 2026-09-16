@@ -20,6 +20,9 @@ const filters = [
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
     <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} />
+  </ReferenceInput>,
 ];
 
 export const PendingShow = () => {
@@ -66,11 +69,13 @@ export const PendingShow = () => {
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
               <DataTable.Col source="store.code" />
+              <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col source="store.phoneNum" label="Phone no." />
               <DataTable.Col source="stockQty" label="Soh" />
               <DataTable.Col source="store.city.name" label="City" />
               <DataTable.Col source="store.city.zone" label="Zone" />
               <DataTable.Col
+                disableSort
                 source="schedule"
                 label="Scheduled date"
                 render={(record) => <ScheduleButton id={Number(record.id)} />}

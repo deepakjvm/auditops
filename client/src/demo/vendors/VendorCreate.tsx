@@ -1,51 +1,45 @@
-import { Create, SimpleForm, TextInput, FormToolbar } from "@/components/admin";
-import { required, email, Translate } from "ra-core";
+import {
+  Breadcrumb,
+  Create,
+  SimpleForm,
+  TextInput,
+  ArrayInput,
+  SimpleFormIterator,
+} from "@/components/admin";
+import { Link } from "react-router";
+import { required } from "ra-core";
 
-export const VendorCreate = () => (
-  <Create>
-    <SimpleForm
-      defaultValues={{ last_seen: new Date().toISOString() }}
-      toolbar={
-        <FormToolbar className="md:pl-36 pt-4 pb-4 sticky bottom-0 bg-linear-to-b from-transparent to-background to-10%" />
-      }
-    >
-      <div className="flex flex-col md:flex-row gap-4 mb-2">
-        <h3 className="min-w-32 text-sm font-semibold">
-          <Translate i18nKey="resources.customers.fieldGroups.identity" />
-        </h3>
-        <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
-          <div className="flex flex-col md:flex-row gap-4">
-            <TextInput
-              source="firstName"
-              validate={required()}
-              className="[&>input]:bg-white"
-            />
-            <TextInput
-              source="lastName"
-              validate={required()}
-              className="[&>input]:bg-white"
-            />
+export const VendorCreate = () => {
+  return (
+    <div className="space-y-4 max-w-2xl">
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/vendors">Vendors</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>Create Vendor</Breadcrumb.Item>
+      </Breadcrumb>
+
+      <Create disableBreadcrumb redirect="show">
+        <SimpleForm className="max-w-xl">
+          <TextInput source="name" label="Vendor Name" validate={required()} />
+          <TextInput source="phoneNum" label="Phone Number" />
+
+          <div className="pt-2 border-t mt-2">
+            <ArrayInput
+              source="variables"
+              label="Initial Variable Auditors (optional)"
+            >
+              <SimpleFormIterator
+                inline
+                getItemLabel={(index) => `Auditor #${index + 1}`}
+              >
+                <TextInput source="name" label="Auditor Name" />
+                <TextInput source="phoneNum" label="Phone Number" />
+              </SimpleFormIterator>
+            </ArrayInput>
           </div>
-          <TextInput
-            source="email"
-            validate={[required(), email()]}
-            className="[&>input]:bg-white"
-          />
-        </div>
-      </div>
-      <div className="flex flex-col md:flex-row gap-4 mb-2">
-        <h3 className="min-w-32 text-sm font-semibold">
-          <Translate i18nKey="resources.customers.fieldGroups.address" />
-        </h3>
-        <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
-          <TextInput source="address" className="[&>input]:bg-white" />
-          <TextInput source="zipcode" className="[&>input]:bg-white" />
-          <div className="flex flex-col md:flex-row gap-4">
-            <TextInput source="city" className="[&>input]:bg-white" />
-            <TextInput source="stateAbbr" className="[&>input]:bg-white" />
-          </div>
-        </div>
-      </div>
-    </SimpleForm>
-  </Create>
-);
+        </SimpleForm>
+      </Create>
+    </div>
+  );
+};

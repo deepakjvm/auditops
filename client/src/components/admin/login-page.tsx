@@ -67,16 +67,13 @@ export const LoginPage = (props: { redirectTo?: string }) => {
             >
               <path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" />
             </svg>
-            Acme Inc
+            Adjectus
           </div>
           <div className="relative z-20 mt-auto">
             <blockquote className="space-y-2">
               <p className="text-lg">
-                &ldquo;Shadcn Admin Kit has allowed us to quickly create and
-                evolve a powerful tool that otherwise would have taken months of
-                time and effort to develop.&rdquo;
+                &ldquo;Adjectus Audit & Operations Platform&rdquo;
               </p>
-              <footer className="text-sm">John Doe</footer>
             </blockquote>
           </div>
         </div>
@@ -85,7 +82,7 @@ export const LoginPage = (props: { redirectTo?: string }) => {
             <div className="flex flex-col space-y-2 text-center">
               <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
               <p className="text-sm leading-none text-muted-foreground">
-                Try janedoe@acme.com / password
+                Try admin@adjectus.com or pm@adjectus.com / password
               </p>
             </div>
             <Form className="space-y-8" onSubmit={handleSubmit}>

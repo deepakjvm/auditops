@@ -20,6 +20,8 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
   // AuditService
   List<AssignedEmployee> findByAuditIn(List<Audit> audits);
 
+  void deleteByAudit(Audit audit);
+
   @Query(
       """
       Select new com.adjectus.silver.dto.response.EmployeeWorkload(

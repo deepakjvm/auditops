@@ -1,12 +1,86 @@
-import fakeRestDataProvider from "ra-data-fakerest";
-import generateData from "data-generator-retail";
 import simpleRestProvider from "ra-data-simple-rest";
-import queryString from "query-string";
-import { fetchUtils } from "ra-core";
+import { fetchUtils, type DataProvider } from "ra-core";
 
-const data = generateData();
-// export const dataProvider = fakeRestDataProvider(data, true, 500);
+export const apiUrl =
+  import.meta.env.DEV || (typeof process !== "undefined" && process.env?.NODE_ENV === "development")
+    ? "http://localhost:8081/api"
+    : "/api";
 
-export const apiUrl = process.env.NODE_ENV === "development" ? "http://localhost:8081/api" : "/api";
+export const httpClient = (url: string, options: fetchUtils.Options = {}) => {
+  const token = localStorage.getItem("token");
+  const headers =
+    options.headers instanceof Headers
+      ? options.headers
+      : new Headers(options.headers || {});
 
-export const dataProvider = simpleRestProvider(apiUrl);
+  if (!headers.has("Accept")) {
+    headers.set("Accept", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (options.body instanceof FormData) {
+    headers.delete("Content-Type");
+  }
+  return fetchUtils.fetchJson(url, { ...options, headers });
+};
+
+const baseDataProvider = simpleRestProvider(apiUrl, httpClient);
+
+const hasFile = (obj: unknown): boolean => {
+  if (!obj || typeof obj !== "object") return false;
+  return Object.values(obj).some(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (value: any) =>
+      value instanceof File ||
+      value instanceof Blob ||
+      (value &&
+        typeof value === "object" &&
+        "rawFile" in value &&
+        value.rawFile instanceof File)
+  );
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const createFormData = (data: Record<string, any>): FormData => {
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) continue;
+    if (
+      typeof value === "object" &&
+      "rawFile" in value &&
+      value.rawFile instanceof File
+    ) {
+      formData.append(key, value.rawFile);
+    } else if (value instanceof File || value instanceof Blob) {
+      formData.append(key, value);
+    } else {
+      formData.append(key, String(value));
+    }
+  }
+  return formData;
+};
+
+export const dataProvider: DataProvider = {
+  ...baseDataProvider,
+  create: (resource, params) => {
+    if (hasFile(params.data)) {
+      const formData = createFormData(params.data);
+      return httpClient(`${apiUrl}/${resource}`, {
+        method: "POST",
+        body: formData,
+      }).then(({ json }) => ({ data: json }));
+    }
+    return baseDataProvider.create(resource, params);
+  },
+  update: (resource, params) => {
+    if (hasFile(params.data)) {
+      const formData = createFormData(params.data);
+      return httpClient(`${apiUrl}/${resource}/${encodeURIComponent(params.id)}`, {
+        method: "PUT",
+        body: formData,
+      }).then(({ json }) => ({ data: json }));
+    }
+    return baseDataProvider.update(resource, params);
+  },
+};
