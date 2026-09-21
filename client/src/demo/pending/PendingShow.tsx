@@ -10,16 +10,39 @@ import {
   SearchInput,
 } from "@/components/admin";
 
+import { useState } from "react";
 import { RecordRepresentation } from "ra-core";
 import { Link, useParams } from "react-router";
+import { format } from "date-fns";
 
+import { DateRangeInput } from "./DateRangeInput";
 import { ScheduleButton } from "./ScheduleButton";
+import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search party" alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
     <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
+  <DateRangeInput
+    source="createdDateRange"
+    format={(v: any) => {
+      if (v) {
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
+      }
+    }}
+    parse={(v: any) => {
+      if (!v) return undefined;
+      return {
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
+      };
+    }}
+    alwaysOn
+  />,
   <ReferenceInput source="brandId" reference="brands" alwaysOn>
     <AutocompleteInput placeholder="Filter by brand" label={false} />
   </ReferenceInput>,
@@ -27,6 +50,7 @@ const filters = [
 
 export const PendingShow = () => {
   const { clientId } = useParams();
+  const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
 
   return (
     <div>
@@ -65,7 +89,13 @@ export const PendingShow = () => {
       >
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
-            <DataTable hasBulkActions={false} rowClick="">
+            <DataTable
+              hasBulkActions={false}
+              rowClick={(id) => {
+                setSelectedAuditId(id);
+                return false;
+              }}
+            >
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
               <DataTable.Col source="store.code" />
@@ -74,6 +104,7 @@ export const PendingShow = () => {
               <DataTable.Col source="stockQty" label="Soh" />
               <DataTable.Col source="store.city.name" label="City" />
               <DataTable.Col source="store.city.zone" label="Zone" />
+              <DataTable.Col source="proforma.creationDate" label="Requested on" />
               <DataTable.Col
                 disableSort
                 source="schedule"
@@ -85,6 +116,11 @@ export const PendingShow = () => {
           </div>
         </div>
       </List>
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={!!selectedAuditId}
+        onClose={() => setSelectedAuditId(null)}
+      />
     </div>
   );
 };

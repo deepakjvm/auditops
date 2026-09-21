@@ -21,14 +21,14 @@ const AuditStatusChart = ({ items }: { items: Record<string, number> }) => {
         chartInstance.current = echarts.init(chartRef.current);
       }
 
-      const keys = Object.keys(items);
-      const data = keys.map((key) => {
-        const [startColor, endColor] = statusColorGradients[key] || [
+      const categories = Object.keys(items);
+      const data = categories.map((cat) => {
+        const [startColor, endColor] = statusColorGradients[cat] || [
           "#94a3b8",
           "#64748b",
         ];
         return {
-          value: items[key],
+          value: items[cat] ?? 0,
           itemStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
               { offset: 0, color: startColor },
@@ -65,7 +65,8 @@ const AuditStatusChart = ({ items }: { items: Record<string, number> }) => {
         },
         yAxis: {
           type: "category",
-          data: keys,
+          inverse: true,
+          data: categories,
           axisLine: { show: false },
           axisTick: { show: false },
           axisLabel: {

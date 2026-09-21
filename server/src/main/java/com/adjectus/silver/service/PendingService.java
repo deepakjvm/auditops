@@ -38,6 +38,9 @@ public class PendingService {
       if (filters.brandId() != null) {
         spec = spec.and(AuditSpecifications.hasBrandId(filters.brandId()));
       }
+      if (filters.effectiveDateRange() != null) {
+        spec = spec.and(AuditSpecifications.hasCreationDateBetween(filters.effectiveDateRange()));
+      }
       if (filters.q() != null && !filters.q().isBlank()) {
         String q = filters.q().trim();
         spec =
@@ -61,7 +64,17 @@ public class PendingService {
             .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(AuditSpecifications.hasClientId(filters != null ? filters.clientId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null))
-            .and(AuditSpecifications.hasStoreNameLike(filters != null ? filters.q() : null));
+            .and(
+                AuditSpecifications.hasCreationDateBetween(
+                    filters != null ? filters.effectiveDateRange() : null));
+
+    if (filters != null && filters.q() != null && !filters.q().isBlank()) {
+      String q = filters.q().trim();
+      spec =
+          spec.and(
+              Specification.where(AuditSpecifications.hasStoreNameLike(q))
+                  .or(AuditSpecifications.hasClientNameLike(q)));
+    }
     return repo.findAll(spec, pageable);
   }
 

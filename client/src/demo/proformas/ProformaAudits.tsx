@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   AutocompleteInput,
   Breadcrumb,
@@ -16,6 +17,7 @@ import { Link, useParams } from "react-router";
 import { format } from "date-fns";
 
 import { DateRangeInput } from "./DateRangeInput";
+import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 
 const statusChoices = [
   { id: "pending", name: "Pending" },
@@ -25,7 +27,7 @@ const statusChoices = [
 ];
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search party" alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
     <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
@@ -55,6 +57,7 @@ const filters = [
 
 export const ProformaAudits = () => {
   const { proformaId } = useParams();
+  const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
 
   return (
     <div>
@@ -76,7 +79,7 @@ export const ProformaAudits = () => {
       <Show resource="proformas" id={proformaId} disableBreadcrumb>
         <div className="flex flex-col gap-4 mb-4">
           <RecordField label="PI No." source="number" />
-          <RecordField source="amount" />
+          <RecordField label="PI Amount" source="amount" />
           <RecordField source="creationDate" />
           <RecordField
             label="Invoice Document"
@@ -131,7 +134,10 @@ export const ProformaAudits = () => {
           <div className="lg:w-4xl">
             <DataTable
               hasBulkActions={false}
-              rowClick=""
+              rowClick={(id) => {
+                setSelectedAuditId(id);
+                return false;
+              }}
             >
               <DataTable.Col source="id" />
               <DataTable.Col label="Party name" source="store.name" />
@@ -208,6 +214,11 @@ export const ProformaAudits = () => {
           </div>
         </div>
       </List>
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={!!selectedAuditId}
+        onClose={() => setSelectedAuditId(null)}
+      />
     </div>
   );
 };

@@ -1,5 +1,6 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.dto.request.EmployeeRequest;
 import com.adjectus.silver.dto.response.EmployeeWorkload;
 import com.adjectus.silver.entity.Employee;
@@ -23,38 +24,72 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class EmployeeController {
   private final EmployeeService svc;
+  private final PasswordEncoder passwordEncoder;
+  private static final ObjectMapper mapper = new ObjectMapper();
 
-  public EmployeeController(EmployeeService employeeService) {
+  public EmployeeController(EmployeeService employeeService, PasswordEncoder passwordEncoder) {
     this.svc = employeeService;
+    this.passwordEncoder = passwordEncoder;
   }
 
   @GetMapping("/api/employees")
   public ResponseEntity<List<Employee>> getAll(
-      @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
       throws Exception {
-    long[] rangeValues = RaQueryParser.parseRange(range);
-    Sort sorting = RaQueryParser.parseSort(sort);
+
+    String q = null;
+
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      JsonNode root = mapper.readTree(filter);
+      if (root.has("id")) {
+        List<Long> ids =
+            mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
+        return ResponseEntity.ok().body(svc.getMany(ids));
+      }
+      if (root.has("q")) {
+        q = root.get("q").asText(null);
+      } else if (root.has("name")) {
+        q = root.get("name").asText(null);
+      }
+    }
+
+    long[] rangeValues =
+        (range != null && !range.isBlank())
+            ? RaQueryParser.parseRange(range)
+            : new long[] {0, 24};
+
+    Sort sorting =
+        (sort != null && !sort.isBlank())
+            ? RaQueryParser.parseSort(sort)
+            : Sort.by("id").ascending();
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) {
+      limit = 25;
+    }
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
-    Page<Employee> page = svc.getAll(pageable);
+    Page<Employee> page =
+        (q != null && !q.isBlank())
+            ? svc.getAllWithFilter(q, pageable)
+            : svc.getAll(pageable);
 
     HttpHeaders headers = new HttpHeaders();
-    headers.add(
-        "Content-Range",
-        "employees "
-            + rangeValues[0]
-            + "-"
-            + (rangeValues[0] + page.getNumberOfElements() - 1)
-            + "/"
-            + page.getTotalElements());
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add("Content-Range", "employees " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
@@ -69,7 +104,17 @@ public class EmployeeController {
   @PostMapping("/api/employees")
   public ResponseEntity<Employee> create(@RequestBody EmployeeRequest reqBody)
       throws URISyntaxException {
-    Employee createdEmployee = svc.create(new Employee(null, reqBody.name(), reqBody.phoneNum()));
+    Employee employee = new Employee();
+    employee.setName(reqBody.name());
+    employee.setPhoneNum(reqBody.phoneNum());
+    employee.setEmail(reqBody.email());
+    employee.setDesignation(reqBody.designation());
+    employee.setVehicle(reqBody.vehicle());
+    employee.setRole("ROLE_AUDITOR");
+    if (passwordEncoder != null) {
+      employee.setPassword(passwordEncoder.encode("password"));
+    }
+    Employee createdEmployee = svc.create(employee);
     return ResponseEntity.created(new URI("/api/employees/" + createdEmployee.getId()))
         .body(createdEmployee);
   }
@@ -83,7 +128,16 @@ public class EmployeeController {
       return ResponseEntity.notFound().build();
     }
 
-    Employee updatedAuditor = svc.update(new Employee(id, reqBody.name(), reqBody.phoneNum()));
+    Employee emp = optional.get();
+    emp.setName(reqBody.name());
+    emp.setPhoneNum(reqBody.phoneNum());
+    if (reqBody.email() != null) {
+      emp.setEmail(reqBody.email());
+    }
+    emp.setDesignation(reqBody.designation());
+    emp.setVehicle(reqBody.vehicle());
+
+    Employee updatedAuditor = svc.update(emp);
     return ResponseEntity.ok().body(updatedAuditor);
   }
 
@@ -97,11 +151,58 @@ public class EmployeeController {
     return ResponseEntity.ok().body(optional.get());
   }
 
-  @GetMapping("/api/employees/workload")
-  public ResponseEntity<List<EmployeeWorkload>> getEmployeeWorkload() {
-    HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "employeeWorkloads 0-20/20");
+  private DateRange parseDateRangeFilter(String filter) {
+    if (filter == null || filter.isBlank() || filter.equals("{}")) {
+      return null;
+    }
+    try {
+      JsonNode node = mapper.readTree(filter);
+      if (node.has("dateRange")) {
+        return mapper.treeToValue(node.get("dateRange"), DateRange.class);
+      }
+      if (node.has("scheduledDateRange")) {
+        return mapper.treeToValue(node.get("scheduledDateRange"), DateRange.class);
+      }
+      if (node.has("createdDateRange")) {
+        return mapper.treeToValue(node.get("createdDateRange"), DateRange.class);
+      }
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
 
-    return ResponseEntity.ok().headers(headers).body(svc.getEmployeeWorkload());
+  @GetMapping("/api/employees/workload")
+  public ResponseEntity<List<EmployeeWorkload>> getEmployeeWorkload(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    DateRange dateRange = parseDateRangeFilter(filter);
+    List<EmployeeWorkload> list = svc.getEmployeeWorkload(sorting, dateRange);
+    int total = list.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          list = list.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    HttpHeaders headers = new HttpHeaders();
+    headers.add("Content-Range", "employeeWorkloads " + from + "-" + to + "/" + total);
+
+    return ResponseEntity.ok().headers(headers).body(list);
   }
 }

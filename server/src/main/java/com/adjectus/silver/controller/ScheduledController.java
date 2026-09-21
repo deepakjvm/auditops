@@ -23,16 +23,23 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
+import com.adjectus.silver.service.AuditService;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class ScheduledController {
   private final ScheduledService svc;
+  private final AuditService auditService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public ScheduledController(ScheduledService scheduledService) {
+  public ScheduledController(ScheduledService scheduledService, AuditService auditService) {
     this.svc = scheduledService;
+    this.auditService = auditService;
   }
 
   @GetMapping("/api/audits/scheduled")
@@ -134,51 +141,182 @@ public class ScheduledController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/api/audits/scheduled/getAvailableEmployees")
-  public ResponseEntity<List<Employee>> getFreeEmployees() {
-    List<Employee> freeEmployees = svc.getFreeEmployees();
+  private List<Long> parseLongList(JsonNode node) {
+    List<Long> list = new ArrayList<>();
+    if (node == null || node.isNull()) return list;
+    if (node.isArray()) {
+      for (JsonNode item : node) {
+        if (item.isNumber()) {
+          list.add(item.asLong());
+        } else if (item.isTextual() && !item.asText().isBlank()) {
+          try {
+            list.add(Long.parseLong(item.asText().trim()));
+          } catch (NumberFormatException ignored) {}
+        }
+      }
+    } else if (node.isNumber()) {
+      list.add(node.asLong());
+    } else if (node.isTextual() && !node.asText().isBlank()) {
+      for (String s : node.asText().split(",")) {
+        if (!s.isBlank()) {
+          try {
+            list.add(Long.parseLong(s.trim()));
+          } catch (NumberFormatException ignored) {}
+        }
+      }
+    }
+    return list;
+  }
+
+  @GetMapping({"/api/audits/scheduled/getAvailableEmployees", "/api/audits/assigned/getAvailableEmployees"})
+  public ResponseEntity<List<Employee>> getFreeEmployees(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) List<Long> auditIds,
+      @RequestParam(required = false) LocalDate scheduledDate) {
+    List<Long> effectiveAuditIds = new ArrayList<>();
+    if (auditIds != null) {
+      effectiveAuditIds.addAll(auditIds);
+    }
+    LocalDate effectiveDate = scheduledDate;
+
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode root = mapper.readTree(filter);
+        if (root.has("id")) {
+          List<Long> ids = parseLongList(root.get("id"));
+          List<Employee> emps = svc.getEmployeesByIds(ids);
+          HttpHeaders headers = new HttpHeaders();
+          int size = emps.size();
+          long end = size > 0 ? size - 1 : 0;
+          headers.add("Content-Range", "availableEmployees 0-" + end + "/" + size);
+          return ResponseEntity.ok().headers(headers).body(emps);
+        }
+        if (root.has("auditIds")) {
+          effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
+        }
+        if (root.has("scheduledDate") && effectiveDate == null) {
+          effectiveDate = LocalDate.parse(root.get("scheduledDate").asText());
+        }
+      } catch (Exception ignored) {
+      }
+    }
+
+    List<Employee> freeEmployees = svc.getFreeEmployees(effectiveAuditIds, effectiveDate);
 
     HttpHeaders headers = new HttpHeaders();
-    headers.add(
-        "Content-Range",
-        "availableEmployees " + "1" + "-" + freeEmployees.size() + "/" + freeEmployees.size());
+    int size = freeEmployees.size();
+    long end = size > 0 ? size - 1 : 0;
+    headers.add("Content-Range", "availableEmployees 0-" + end + "/" + size);
 
     return ResponseEntity.ok().headers(headers).body(freeEmployees);
   }
 
-  @GetMapping("/api/audits/scheduled/getAvailableVariables")
-  public ResponseEntity<List<Variable>> getFreeVariables(@RequestParam String filter) {
-    Long vendorId =
-        mapper.readValue(filter, new TypeReference<Map<String, Long>>() {}).get("vendorId");
-    List<Variable> freeVariables = svc.getFreeVariables(vendorId);
+  @GetMapping({"/api/audits/scheduled/getAvailableEmployees/{id}", "/api/audits/assigned/getAvailableEmployees/{id}"})
+  public ResponseEntity<Employee> getOneAvailableEmployee(@PathVariable Long id) {
+    return svc.getEmployee(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  @GetMapping({"/api/audits/scheduled/getAvailableVariables", "/api/audits/assigned/getAvailableVariables"})
+  public ResponseEntity<List<Variable>> getFreeVariables(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long vendorId,
+      @RequestParam(required = false) List<Long> auditIds,
+      @RequestParam(required = false) LocalDate scheduledDate) {
+    Long effectiveVendorId = vendorId;
+    List<Long> effectiveAuditIds = new ArrayList<>();
+    if (auditIds != null) {
+      effectiveAuditIds.addAll(auditIds);
+    }
+    LocalDate effectiveDate = scheduledDate;
+
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode root = mapper.readTree(filter);
+        if (root.has("id")) {
+          List<Long> ids = parseLongList(root.get("id"));
+          List<Variable> vars = svc.getVariablesByIds(ids);
+          HttpHeaders headers = new HttpHeaders();
+          int size = vars.size();
+          long end = size > 0 ? size - 1 : 0;
+          headers.add("Content-Range", "availableVariables 0-" + end + "/" + size);
+          return ResponseEntity.ok().headers(headers).body(vars);
+        }
+        if (root.has("vendorId") && effectiveVendorId == null) {
+          effectiveVendorId = root.get("vendorId").asLong();
+        }
+        if (root.has("auditIds")) {
+          effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
+        }
+        if (root.has("scheduledDate") && effectiveDate == null) {
+          effectiveDate = LocalDate.parse(root.get("scheduledDate").asText());
+        }
+      } catch (Exception ignored) {
+      }
+    }
+
+    if (effectiveVendorId == null) {
+      HttpHeaders headers = new HttpHeaders();
+      headers.add("Content-Range", "availableVariables 0-0/0");
+      return ResponseEntity.ok().headers(headers).body(List.of());
+    }
+
+    List<Variable> freeVariables =
+        svc.getFreeVariables(effectiveVendorId, effectiveAuditIds, effectiveDate);
 
     HttpHeaders headers = new HttpHeaders();
-    headers.add(
-        "Content-Range",
-        "availableVariables " + "1" + "-" + freeVariables.size() + "/" + freeVariables.size());
+    int size = freeVariables.size();
+    long end = size > 0 ? size - 1 : 0;
+    headers.add("Content-Range", "availableVariables 0-" + end + "/" + size);
 
     return ResponseEntity.ok().headers(headers).body(freeVariables);
   }
 
+  @GetMapping({"/api/audits/scheduled/getAvailableVariables/{id}", "/api/audits/assigned/getAvailableVariables/{id}"})
+  public ResponseEntity<Variable> getOneAvailableVariable(@PathVariable Long id) {
+    return svc.getVariable(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
   @GetMapping("/api/audits/scheduled/{id}")
-  public ResponseEntity<Audit> getOne(@PathVariable long id) {
-    return svc.getOne(id)
-        .map((audit) -> ResponseEntity.ok().body(audit))
+  public ResponseEntity<AuditDetailResponse> getOne(@PathVariable long id) {
+    return auditService.getAuditDetails(id)
+        .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PutMapping("/api/audits/scheduled/{id}")
-  public Audit assignAuditors(@PathVariable Long id, @RequestBody AssignAuditorsRequest reqBody) {
-    return svc.assignAuditors(id, reqBody.employeeIds(), reqBody.vendorId(), reqBody.variableIds());
+  public Audit assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
+    if (reqBody.containsKey("scheduledDate") && !reqBody.containsKey("employeeIds") && !reqBody.containsKey("vendorId")) {
+      Object dateVal = reqBody.get("scheduledDate");
+      LocalDate date = dateVal != null ? LocalDate.parse(dateVal.toString()) : null;
+      return svc.setScheduledDate(id, date);
+    }
+    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
+    return svc.assignAuditors(id, assignReq.employeeIds(), assignReq.vendorId(), assignReq.variableIds());
   }
 
-  @GetMapping("/api/audits/scheduled/thisWeekCnt")
-  public Long getWeekCount() {
-    return svc.getWeekCount();
+  @GetMapping({"/api/audits/scheduled/next7DaysCnt", "/api/audits/scheduled/thisWeekCnt"})
+  public Long getNext7DaysCount() {
+    return svc.getNext7DaysCount();
+  }
+
+  @GetMapping("/api/audits/scheduled/missedCount")
+  public Long getMissedCount() {
+    return svc.getMissedCount();
   }
 
   @GetMapping("/api/audits/scheduled/count")
-  public Long getScheduledCount() {
+  public Long getScheduledCount(@RequestParam(required = false) String filter) {
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        ScheduledFilters filters = mapper.readValue(filter, ScheduledFilters.class);
+        return svc.getAggregates(filters).auditsCount();
+      } catch (Exception ignored) {
+      }
+    }
     return svc.getScheduledCount();
   }
 

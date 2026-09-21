@@ -29,7 +29,7 @@ export const Aggregates = () => {
     <div className="mb-4 flex gap-4">
       <div className="w-1/4">
         <CardWithIcon
-          to="#"
+          to="/audits/pending?tab=clients"
           icon={BriefcaseBusiness}
           title="Clients"
           subtitle={data.clientsCount}
@@ -37,7 +37,7 @@ export const Aggregates = () => {
       </div>
       <div className="w-1/4">
         <CardWithIcon
-          to="#"
+          to="/audits/pending?tab=overview"
           icon={Clock3}
           title="Pending audits"
           subtitle={data.auditsCount}

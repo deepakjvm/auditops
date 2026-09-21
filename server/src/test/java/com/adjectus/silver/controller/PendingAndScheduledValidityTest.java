@@ -273,4 +273,91 @@ public class PendingAndScheduledValidityTest {
                 .param("filter", "{\"brandId\":1}"))
         .andExpect(status().isOk());
   }
+
+  @Test
+  void testScheduledAuditsSeparationAndMissedTab() throws Exception {
+    String token = getPmToken();
+
+    // 1. Check missed count endpoint
+    MvcResult missedCountResult =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled/missedCount")
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andReturn();
+    long missedCount = Long.parseLong(missedCountResult.getResponse().getContentAsString());
+    assertThat(missedCount).isGreaterThan(0);
+
+    // 2. Scheduled overview (future scheduled audits only)
+    MvcResult futureResult =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled")
+                    .header("Authorization", "Bearer " + token)
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"scheduledDate\",\"ASC\"]")
+                    .param("filter", "{}"))
+            .andExpect(status().isOk())
+            .andExpect(header().exists("Content-Range"))
+            .andReturn();
+    var futureNodes = objectMapper.readTree(futureResult.getResponse().getContentAsString());
+    assertThat(futureNodes.isArray()).isTrue();
+    for (var node : futureNodes) {
+      if (node.hasNonNull("scheduledDate")) {
+        LocalDate sDate = LocalDate.parse(node.get("scheduledDate").asText());
+        assertThat(sDate).isAfter(LocalDate.now());
+      }
+    }
+
+    // 3. Missed audits endpoint (?filter={"missed":true})
+    MvcResult missedResult =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled")
+                    .header("Authorization", "Bearer " + token)
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"scheduledDate\",\"DESC\"]")
+                    .param("filter", "{\"missed\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(header().exists("Content-Range"))
+            .andReturn();
+    var missedNodes = objectMapper.readTree(missedResult.getResponse().getContentAsString());
+    assertThat(missedNodes.isArray()).isTrue();
+    assertThat(missedNodes.size()).isGreaterThan(0);
+    for (var node : missedNodes) {
+      if (node.hasNonNull("scheduledDate")) {
+        LocalDate sDate = LocalDate.parse(node.get("scheduledDate").asText());
+        assertThat(sDate).isBeforeOrEqualTo(LocalDate.now());
+      }
+    }
+
+    // 4. Attempting to assign auditors to a missed audit must fail
+    long missedAuditId = missedNodes.get(0).get("id").asLong();
+    Employee employee = employeeRepo.findAll().get(0);
+    AssignAuditorsRequest assignReq =
+        new AssignAuditorsRequest(List.of(missedAuditId), List.of(employee.getId()), null, null);
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + missedAuditId)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Cannot assign auditors to an audit whose scheduled date has arrived or passed."));
+
+    // 5. Grouped by client endpoint only returns future audits
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled/groupedByClient")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{}"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"));
+  }
 }

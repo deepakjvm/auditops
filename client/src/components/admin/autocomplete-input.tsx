@@ -129,7 +129,9 @@ export const AutocompleteInput = (
 
   const [open, setOpen] = React.useState(false);
   const selectedChoice = allChoices.find(
-    (choice) => getChoiceValue(choice) === field.value,
+    (choice) =>
+      field.value != null &&
+      String(getChoiceValue(choice)) === String(field.value),
   );
 
   const getInputText = useCallback(
@@ -149,13 +151,18 @@ export const AutocompleteInput = (
     setOpen(isOpen);
     // Reset the filter when the popover is closed
     if (!isOpen) {
+      setFilterValue("");
       setFilters(filterToQuery(""));
     }
   });
 
   const handleChange = useCallback(
     (choice: any) => {
-      if (field.value === getChoiceValue(choice) && !isRequired) {
+      if (
+        field.value != null &&
+        String(field.value) === String(getChoiceValue(choice)) &&
+        !isRequired
+      ) {
         field.onChange("");
         setFilterValue("");
         if (isFromReference) {
@@ -288,7 +295,9 @@ export const AutocompleteInput = (
                           <Check
                             className={cn(
                               "mr-2 h-4 w-4",
-                              field.value === getChoiceValue(choice)
+                              field.value != null &&
+                                String(field.value) ===
+                                  String(getChoiceValue(choice))
                                 ? "opacity-100"
                                 : "opacity-0",
                             )}

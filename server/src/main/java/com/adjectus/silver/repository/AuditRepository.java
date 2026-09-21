@@ -7,6 +7,7 @@ import com.adjectus.silver.dto.response.PiAuditLi;
 import com.adjectus.silver.dto.response.ProformaClientLi;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.ProformaInvoice;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,14 @@ public interface AuditRepository
       And (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
   """)
   Long countProformaClients(@Param("clientQry") String clientQry);
+
+  @Query("""
+    Select Count(Distinct a.proforma.id)
+    From Audit a
+    Where a.proforma Is Not Null
+      And (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
+  """)
+  Long countProformas(@Param("clientQry") String clientQry);
 
   @Query("""
     Select Count(a)
@@ -102,7 +111,7 @@ public interface AuditRepository
       )
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And a.scheduledDate Is Not Null
+        And a.scheduledDate > Current_date
         And a.vendor Is Null And Not Exists (
           Select ae
           From AssignedEmployee ae
@@ -120,7 +129,7 @@ public interface AuditRepository
       Select Count(Distinct a.store.brand.client.id)
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And a.scheduledDate Is Not Null
+        And a.scheduledDate > Current_date
         And a.vendor Is Null And Not Exists (
           Select ae
           From AssignedEmployee ae
@@ -202,26 +211,46 @@ public interface AuditRepository
   Page<Audit> findByStoreBrandClientId(Long id, Pageable pageable);
 
   @Query(
-      """
-        Select new com.adjectus.silver.dto.response.CityCount(
-          a.store.city.id,
-          a.store.city.name,
-          Count(*) Filter (Where a.scheduledDate Is Null),
-          Count(*) Filter (
-            Where a.scheduledDate Is Not Null And a.vendor Is Null And ae.audit != a),
-          Count(*) Filter (
-            Where (a.vendor Is Not Null Or ae.audit = a) And a.scheduledDate > Current_date),
-          Count(Distinct a.completed),
-          Count(Distinct a)
-        )
-        From Audit a
-        Join AssignedEmployee ae
-        On ae.audit = a
-        Where a.cancelled Is Null
-        Group by a.store.city.id, a.store.city.name
-        Order By Count(Distinct a.store.city) Desc
-      """)
-  List<CityCount> getAuditsByCity(Pageable pageable);
+      value = """
+      Select
+        ci.id as id,
+        ci.name as city,
+        Count(a.id) Filter (Where a.scheduled_date Is Null And a.cancelled_id Is Null) As pending,
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null) As scheduled,
+        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null) As completed,
+        Count(a.id) As total
+      From cities ci
+      Left Join stores s On s.city_id = ci.id
+      Left Join audits a On a.store_id = s.id
+      Group By ci.id, ci.name
+      Order By Count(a.id) Desc
+      """,
+      nativeQuery = true)
+  List<CityCount> getAuditsByCity();
+
+  @Query(
+      value = """
+      Select
+        ci.id as id,
+        ci.name as city,
+        0 As pending,
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
+        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
+        Count(a.id) Filter (Where
+          (a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
+          Or (a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
+          Or (a.completed_id Is Not Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
+        ) As total
+      From cities ci
+      Left Join stores s On s.city_id = ci.id
+      Left Join audits a On a.store_id = s.id
+      Group By ci.id, ci.name
+      Order By Count(a.id) Desc
+      """,
+      nativeQuery = true)
+  List<CityCount> getAuditsByCity(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
   @Query(
       value = """
@@ -242,6 +271,30 @@ public interface AuditRepository
       """,
       nativeQuery = true)
   List<ClientCount> getAuditsByClient();
+
+  @Query(
+      value = """
+      Select
+        c.id as id,
+        c.name as client,
+        0 As pending,
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
+        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
+        Count(a.id) Filter (Where
+          (a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
+          Or (a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
+          Or (a.completed_id Is Not Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
+        ) As total
+      From clients c
+      Left Join brands b On b.client_id = c.id
+      Left Join stores s On s.brand_id = b.id
+      Left Join audits a On a.store_id = s.id
+      Group By c.id, c.name
+      Order By Count(a.id) Desc
+      """,
+      nativeQuery = true)
+  List<ClientCount> getAuditsByClient(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
   List<Audit> findByProformaIn(List<ProformaInvoice> proformas);
 

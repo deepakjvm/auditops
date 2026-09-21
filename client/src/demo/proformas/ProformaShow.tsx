@@ -25,7 +25,7 @@ interface TruncatedListCellProps {
 }
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search PI no." alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
     <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
@@ -63,7 +63,7 @@ export const ProformaShow = () => {
           <Link to="/">Dashboard</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
-          <Link to="/audits/pending">Pending audits</Link>
+          <Link to="/proformas">Proforma invoices</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
           Client "<RecordRepresentation />"
@@ -98,10 +98,10 @@ export const ProformaShow = () => {
               hasBulkActions={false}
               rowClick={(id) => `/proformas/${id}/audits`}
             >
-              <DataTable.Col label="PI No." source="proformaNum" />
+              <DataTable.Col label="PI no." source="proformaNum" />
               <DataTable.Col
                 source="proformaAmt"
-                label="PI Amount"
+                label="PI amount"
                 render={(record) =>
                   new Intl.NumberFormat("en-IN", {
                     style: "currency",

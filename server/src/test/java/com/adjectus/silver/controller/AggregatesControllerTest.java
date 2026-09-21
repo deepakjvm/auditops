@@ -119,4 +119,74 @@ public class AggregatesControllerTest {
         .andExpect(jsonPath("$.auditsCount").isNumber())
         .andExpect(jsonPath("$.totalAmount").isNumber());
   }
+
+  @Test
+  void testFilteredCounts() throws Exception {
+    String token = getPmToken();
+
+    String filter = "{\"dateRange\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"}}";
+
+    mockMvc
+        .perform(
+            get("/api/audits/pending/count")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled/count")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/assigned/count")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/completed/count")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void testDashboardFilteredTables() throws Exception {
+    String token = getPmToken();
+
+    String filter = "{\"dateRange\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"}}";
+
+    mockMvc
+        .perform(
+            get("/api/audits/byCity")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/byClient")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/employees/workload")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/vendors/workload")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", filter))
+        .andExpect(status().isOk());
+  }
 }

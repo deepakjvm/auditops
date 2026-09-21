@@ -2,6 +2,7 @@ package com.adjectus.silver.config.seed;
 
 import com.adjectus.silver.entity.Brand;
 import com.adjectus.silver.entity.City;
+import com.adjectus.silver.entity.Shift;
 import com.adjectus.silver.entity.StockistType;
 import com.adjectus.silver.entity.Store;
 import com.adjectus.silver.entity.StoreType;
@@ -35,6 +36,7 @@ public class StoreSeeder {
       store.setStockistType(i % 2 == 0 ? StockistType.SUB_STOCKIST : StockistType.SUPER_STOCKIST);
       store.setStoreType(faker.options().nextElement(storeTypes));
       store.setAddress(faker.address().fullAddress());
+      store.setShift(i % 2 != 0 ? Shift.DAY_SHIFT : Shift.NIGHT_SHIFT);
       store.setCity(faker.options().nextElement(cities));
       store.setBrand(faker.options().nextElement(brands));
 

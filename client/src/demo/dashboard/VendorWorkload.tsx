@@ -1,13 +1,38 @@
+import { useMemo } from "react";
 import { ListBase } from "ra-core";
 import { DataTable } from "@/components/admin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Truck } from "lucide-react";
+import type { DateRange } from "react-day-picker";
+import { format } from "date-fns";
 
-const VendorWorkload = () => {
+interface VendorWorkloadProps {
+  dateRange?: DateRange;
+}
+
+const VendorWorkload = ({ dateRange }: VendorWorkloadProps) => {
+  const filter = useMemo(() => {
+    if (!dateRange?.from) return undefined;
+    return {
+      dateRange: {
+        from: format(dateRange.from, "yyyy-MM-dd"),
+        to: format(dateRange.to ?? dateRange.from, "yyyy-MM-dd"),
+      },
+    };
+  }, [dateRange]);
+
   return (
     <Card>
       <CardContent>
-        <ListBase resource="vendors/workload">
+        <ListBase
+          key={filter ? JSON.stringify(filter) : "all"}
+          resource="vendors/workload"
+          filter={filter}
+          disableSyncWithLocation
+          storeKey={false}
+          perPage={1000}
+          sort={{ field: "name", order: "ASC" }}
+        >
           <div className="flex items-center gap-2 mb-3">
             <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
               <Truck className="size-5" />
@@ -28,4 +53,5 @@ const VendorWorkload = () => {
 };
 
 export default VendorWorkload;
+
 

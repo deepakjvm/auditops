@@ -1,32 +1,183 @@
+import { useEffect, useRef, useState } from "react";
+import { useFormContext, useWatch } from "react-hook-form";
 import {
+  AutocompleteInput,
   Breadcrumb,
   Create,
   FileField,
   FileInput,
   ImageField,
   NumberInput,
+  ReferenceInput,
   SimpleForm,
   TextInput,
 } from "@/components/admin";
 import { Link } from "react-router";
-import { required } from "ra-core";
+import { required, useDataProvider, useGetOne } from "ra-core";
+import { Download } from "lucide-react";
+import { apiUrl } from "../dataProvider";
 
-export const ProformaCreate = () => (
-  <div>
-    <Breadcrumb>
-      <Breadcrumb.Item>
-        <Link to="/">Dashboard</Link>
-      </Breadcrumb.Item>
-      <Breadcrumb.Item>
-        <Link to="/proformas">Proforma invoices</Link>
-      </Breadcrumb.Item>
-      <Breadcrumb.Item>Create PI</Breadcrumb.Item>
-    </Breadcrumb>
+const ClientSection = () => {
+  const [isNewClient, setIsNewClient] = useState(false);
+  const clientId = useWatch({ name: "clientId" });
+  const { data: client } = useGetOne(
+    "clients",
+    { id: clientId },
+    { enabled: !!clientId && !isNewClient }
+  );
+  const { setValue } = useFormContext();
+  const prevClientIdRef = useRef<any>(null);
 
-    <Create disableBreadcrumb title="Create proforma invoice" redirect="list">
+  useEffect(() => {
+    if (!isNewClient) {
+      if (clientId && client) {
+        setValue("client", client.name || "");
+        setValue("regionalBizMgr", client.regionalBizMgr || "");
+        setValue("rbmNum", client.rbmNum || "");
+        prevClientIdRef.current = clientId;
+      } else if (!clientId && prevClientIdRef.current) {
+        setValue("client", "");
+        setValue("regionalBizMgr", "");
+        setValue("rbmNum", "");
+        prevClientIdRef.current = null;
+      }
+    }
+  }, [client, clientId, isNewClient, setValue]);
+
+  const handleToggleMode = () => {
+    const nextMode = !isNewClient;
+    setIsNewClient(nextMode);
+    setValue("isNewClient", nextMode);
+    setValue("clientId", null);
+    setValue("client", "");
+    setValue("regionalBizMgr", "");
+    setValue("rbmNum", "");
+    prevClientIdRef.current = null;
+  };
+
+  return (
+    <div className="flex flex-col gap-4 border-t pt-4">
+      <div className="flex items-center justify-between">
+        <div className="text-sm font-semibold text-foreground">
+          Client Details
+        </div>
+        <button
+          type="button"
+          className="text-xs font-medium text-primary hover:underline cursor-pointer"
+          onClick={handleToggleMode}
+        >
+          {isNewClient ? "Select existing client" : "+ Add new client"}
+        </button>
+      </div>
+
+      {isNewClient ? (
+        <TextInput
+          source="client"
+          label="Client"
+          placeholder="Enter new client name"
+          validate={required()}
+        />
+      ) : (
+        <ReferenceInput source="clientId" reference="clients">
+          <AutocompleteInput
+            label="Client"
+            validate={required()}
+            onCreate={(filter) => {
+              setIsNewClient(true);
+              setValue("isNewClient", true);
+              setValue("client", filter);
+              setValue("clientId", null);
+              setValue("regionalBizMgr", "");
+              setValue("rbmNum", "");
+              prevClientIdRef.current = null;
+              return { id: "new", name: filter };
+            }}
+          />
+        </ReferenceInput>
+      )}
+
+      <TextInput
+        source="regionalBizMgr"
+        label="Regional business manager (rbm)"
+      />
+      <TextInput source="rbmNum" label="RBM no." />
+    </div>
+  );
+};
+
+export const ProformaCreate = () => {
+  const dataProvider = useDataProvider();
+
+  const transform = async (data: any) => {
+    if (data.isNewClient && data.client) {
+      try {
+        const res = await dataProvider.create("clients", {
+          data: {
+            name: data.client,
+            regionalBizMgr: data.regionalBizMgr || "",
+            rbmNum: data.rbmNum || "",
+          },
+        });
+        return {
+          ...data,
+          clientId: res.data.id,
+          client: data.client,
+        };
+      } catch (err) {
+        console.error("Error creating client:", err);
+        return data;
+      }
+    }
+    return data;
+  };
+
+  const handleDownloadTemplate = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const res = await fetch(`${apiUrl}/proformas/audits-template`, { headers });
+      if (!res.ok) throw new Error("Failed to download template");
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", "audits_template.xlsx");
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Failed to download audits template:", err);
+    }
+  };
+
+  return (
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Dashboard</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Link to="/proformas">Proforma invoices</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>Create PI</Breadcrumb.Item>
+      </Breadcrumb>
+
+      <Create
+        disableBreadcrumb
+        title="Create proforma invoice"
+        redirect="list"
+        transform={transform}
+      >
       <SimpleForm>
         <TextInput source="number" label="PI No." validate={required()} />
         <NumberInput source="amount" label="PI Amount" validate={required()} />
+        <ClientSection />
         <FileInput
           source="invoiceDocument"
           label="Invoice Document"
@@ -48,7 +199,22 @@ export const ProformaCreate = () => (
         </FileInput>
         <FileInput
           source="auditsFile"
-          label="Audits file"
+          label={
+            <span className="flex items-center justify-between w-full">
+              <span>
+                Audits file <span className="text-destructive">*</span>
+              </span>
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={handleDownloadTemplate}
+                className="text-xs font-normal text-primary hover:underline cursor-pointer inline-flex items-center gap-1 normal-case"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download Excel format
+              </span>
+            </span>
+          }
           validate={required()}
           accept={{
             "application/vnd.ms-excel": [".xls"],
@@ -62,3 +228,4 @@ export const ProformaCreate = () => (
     </Create>
   </div>
 );
+};

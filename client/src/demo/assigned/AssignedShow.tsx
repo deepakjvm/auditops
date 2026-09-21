@@ -1,4 +1,5 @@
-import { RecordRepresentation } from "ra-core";
+import { useState } from "react";
+import { RecordRepresentation, useListContext } from "ra-core";
 import {
   AutocompleteInput,
   Breadcrumb,
@@ -10,49 +11,106 @@ import {
   SearchInput,
   Show,
 } from "@/components/admin";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { CalendarClock, UserCheck } from "lucide-react";
 import {
   Link,
   useParams,
 } from "react-router";
 import { DateRangeInput } from "./DateRangeInput";
 import { format } from "date-fns";
+import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
+import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search party" alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput placeholder="Filter by city" label={false} />
+    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
     format={(v: any) => {
       if (v) {
-        return { from: new Date(v.from), to: new Date(v.to) };
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
       }
     }}
     parse={(v: any) => {
+      if (!v) return undefined;
       return {
-        from: format(v.from, "yyyy-MM-dd"),
-        to: format(v.to, "yyyy-MM-dd"),
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
       };
     }}
     alwaysOn
   />,
   <ReferenceInput source="employeeId" reference="employees" alwaysOn>
-    <AutocompleteInput placeholder="Filter by employee" label={false} />
+    <AutocompleteInput placeholder="Filter by employee" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="vendorId" reference="vendors" alwaysOn>
-    <AutocompleteInput placeholder="Filter by vendor" label={false} />
+    <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="variableId" reference="variables" alwaysOn>
-    <AutocompleteInput placeholder="Filter by variable" label={false} />
+    <AutocompleteInput placeholder="Filter by variable" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="brandId" reference="brands" alwaysOn>
-    <AutocompleteInput placeholder="Filter by brand" label={false} />
+    <AutocompleteInput placeholder="Filter by brand" label={false} optionText="name" />
   </ReferenceInput>,
 ];
 
+const BulkReassignButton = ({
+  onReassign,
+}: {
+  onReassign: (ids: (number | string)[], records: any[]) => void;
+}) => {
+  const { selectedIds, data } = useListContext();
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="cursor-pointer"
+      onClick={() => {
+        const selectedRecords = (data || []).filter((r: any) =>
+          selectedIds.includes(r.id)
+        );
+        onReassign(selectedIds, selectedRecords);
+      }}
+    >
+      <UserCheck className="h-4 w-4 mr-1" />
+      Reassign auditors
+    </Button>
+  );
+};
+
 export const AssignedShow = () => {
   const { clientId } = useParams();
+  const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
+  const [reassignAuditIds, setReassignAuditIds] = useState<(number | string)[] | null>(null);
+  const [reassignInitialValues, setReassignInitialValues] = useState<any>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<{
+    audit?: any;
+    auditIds?: (number | string)[];
+    audits?: any[];
+  } | null>(null);
+
+  const handleOpenReassign = (ids: (number | string)[], records?: any[]) => {
+    setReassignAuditIds(ids);
+    setReassignInitialValues(getReassignInitialValues(records || []));
+  };
+
+  const handleCloseReassign = () => {
+    setReassignAuditIds(null);
+    setReassignInitialValues(null);
+  };
 
   return (
     <div>
@@ -91,7 +149,24 @@ export const AssignedShow = () => {
       >
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
-            <DataTable hasBulkActions={false} rowClick="" >
+            <DataTable
+              rowClick={(id) => {
+                setSelectedAuditId(id);
+                return false;
+              }}
+              bulkActionButtons={
+                <div className="flex items-center gap-2">
+                  <BulkReassignButton
+                    onReassign={(ids, records) => handleOpenReassign(ids, records)}
+                  />
+                  <BulkRescheduleButton
+                    onReschedule={(ids, records) =>
+                      setRescheduleTarget({ auditIds: ids, audits: records })
+                    }
+                  />
+                </div>
+              }
+            >
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
               <DataTable.Col source="store.code" />
@@ -105,9 +180,9 @@ export const AssignedShow = () => {
                 render={(record: any) => (
                   <>
                     {record.assignedEmps?.map((av: any, i: number) => (
-                      <span key={av.employee.id} title={av.employee.phoneNum}>
+                      <span key={av.employee?.id ?? i} title={av.employee?.phoneNum}>
                         {i > 0 && ", "}
-                        {av.employee.name}
+                        {av.employee?.name}
                       </span>
                     ))}
                   </>
@@ -122,12 +197,33 @@ export const AssignedShow = () => {
                 render={(record: any) => (
                   <>
                     {record.assignedVars?.map((av: any, i: number) => (
-                      <span key={av.variable.id} title={av.variable.phoneNum}>
+                      <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
                         {i > 0 && ", "}
-                        {av.variable.name}
+                        {av.variable?.name}
                       </span>
                     ))}
                   </>
+                )}
+              />
+
+              <DataTable.Col
+                label="Actions"
+                className="text-right"
+                render={(record: any) => (
+                  <div
+                    className="flex items-center justify-end gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer h-7 text-xs px-2"
+                      onClick={() => setRescheduleTarget({ audit: record })}
+                    >
+                      <CalendarClock className="h-3.5 w-3.5 mr-1" />
+                      Reschedule
+                    </Button>
+                  </div>
                 )}
               />
             </DataTable>
@@ -135,6 +231,41 @@ export const AssignedShow = () => {
           </div>
         </div>
       </List>
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={!!selectedAuditId}
+        onClose={() => setSelectedAuditId(null)}
+      />
+      <RescheduleDialog
+        open={!!rescheduleTarget}
+        onClose={() => setRescheduleTarget(null)}
+        audit={rescheduleTarget?.audit}
+        auditIds={rescheduleTarget?.auditIds}
+        audits={rescheduleTarget?.audits}
+      />
+      <Sheet
+        open={!!reassignAuditIds}
+        onOpenChange={(open) => {
+          if (!open) handleCloseReassign();
+        }}
+      >
+        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">
+          <SheetHeader className="p-4 border-b">
+            <SheetTitle className="text-lg font-semibold">
+              Reassign auditors
+            </SheetTitle>
+          </SheetHeader>
+          <div className="p-4 flex-1 overflow-y-auto">
+            <AssignAuditors
+              resource="audits/assigned"
+              auditIds={reassignAuditIds}
+              initialValues={reassignInitialValues}
+              submitLabel="Reassign"
+              onCancel={handleCloseReassign}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

@@ -2,6 +2,7 @@ import {
   AutocompleteInput,
   Breadcrumb,
   DataTable,
+  EditButton,
   List,
   ListPagination,
   RecordField,
@@ -10,7 +11,7 @@ import {
   Show,
 } from "@/components/admin";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   Link,
   matchPath,
@@ -22,6 +23,7 @@ import { RecordRepresentation } from "ra-core";
 import { UserPlus, X } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
+import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import {
   Sidebar,
   SidebarContent,
@@ -33,7 +35,7 @@ import { AssignAuditors } from "./AssignAuditors";
 import { DateRangeInput } from "./DateRangeInput";
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search party" alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
     <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
@@ -61,6 +63,7 @@ export const ScheduledShow = () => {
   const { clientId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
   const match = matchPath(
     "/audits/scheduled/forClient/:clientId/assignAuditors",
     location.pathname,
@@ -123,16 +126,31 @@ export const ScheduledShow = () => {
                   </Button>
                 </>
               }
-              rowClick="edit"
+              rowClick={(id) => {
+                setSelectedAuditId(id);
+                return false;
+              }}
             >
               <DataTable.Col source="id" />
-              <DataTable.Col label="Party name" source="store.name" />
+              <DataTable.Col label="Store" source="store.name" />
               <DataTable.Col source="store.code" />
               <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col label="Stockist type" source="store.stockistType" />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col label="Zone" source="store.city.zone" />
               <DataTable.Col label="Scheduled date" source="scheduledDate" />
+              <DataTable.Col
+                label="Actions"
+                className="text-right"
+                render={(record) => (
+                  <div
+                    className="flex items-center justify-end gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <EditButton record={record} />
+                  </div>
+                )}
+              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
           </div>
@@ -174,6 +192,11 @@ export const ScheduledShow = () => {
           )}
         </Sidebar>
       </SidebarProvider>
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={!!selectedAuditId}
+        onClose={() => setSelectedAuditId(null)}
+      />
     </div>
   );
 };

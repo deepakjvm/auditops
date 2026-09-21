@@ -1,13 +1,16 @@
+import * as React from "react";
 import {
   AutocompleteInput,
   DataTable,
+  EditButton,
   List,
   ListPagination,
   ReferenceInput,
+  SearchInput,
 } from "@/components/admin";
 
 import { useCallback } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router";
+import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router";
 import { UserPlus, X } from "lucide-react";
 import { format } from "date-fns";
 
@@ -21,8 +24,10 @@ import {
 import { Aggregates } from "./Aggregates";
 import { AssignAuditors } from "./AssignAuditors";
 import { DateRangeInput } from "./DateRangeInput";
+import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 
 const overviewFilters = [
+  <SearchInput source="q" placeholder="Search party" alwaysOn />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
     <AutocompleteInput placeholder="Filter by city" label={false} />
   </ReferenceInput>,
@@ -33,13 +38,17 @@ const overviewFilters = [
     source="scheduledDateRange"
     format={(v: any) => {
       if (v) {
-        return { from: new Date(v.from), to: new Date(v.to) };
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
       }
     }}
     parse={(v: any) => {
+      if (!v) return undefined;
       return {
-        from: format(v.from, "yyyy-MM-dd"),
-        to: format(v.to, "yyyy-MM-dd"),
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
       };
     }}
     alwaysOn
@@ -52,6 +61,18 @@ const overviewFilters = [
 export const Overview = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
+  const [searchParams] = useSearchParams();
+  const filterParam = searchParams.get("filter");
+  const filterDefaultValues = React.useMemo(() => {
+    if (!filterParam) return undefined;
+    try {
+      return JSON.parse(filterParam);
+    } catch {
+      return undefined;
+    }
+  }, [filterParam]);
+
   const match =
     matchPath("/audits/scheduled/assignAuditors", location.pathname) ||
     matchPath("audits/scheduled/:id", location.pathname);
@@ -63,9 +84,11 @@ export const Overview = () => {
   return (
     <div>
       <List
+        key={filterParam || "default"}
         resource="audits/scheduled"
         disableSyncWithLocation
         filters={overviewFilters}
+        filterDefaultValues={filterDefaultValues}
         pagination={false}
         perPage={25}
         sort={{ field: "store.name", order: "ASC" }}
@@ -76,7 +99,10 @@ export const Overview = () => {
         <div className="flex flex-row gap-4 mb-4">
           <div className="lg:w-4xl">
             <DataTable
-              rowClick=""
+              rowClick={(id) => {
+                setSelectedAuditId(id);
+                return false;
+              }}
               bulkActionButtons={
                 <>
                   <Button
@@ -100,6 +126,18 @@ export const Overview = () => {
               <DataTable.Col
                 label="Scheduled date"
                 source="scheduledDate"
+              />
+              <DataTable.Col
+                label="Actions"
+                className="text-right"
+                render={(record) => (
+                  <div
+                    className="flex items-center justify-end gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <EditButton record={record} />
+                  </div>
+                )}
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
@@ -142,6 +180,11 @@ export const Overview = () => {
           )}
         </Sidebar>
       </SidebarProvider>
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={!!selectedAuditId}
+        onClose={() => setSelectedAuditId(null)}
+      />
     </div>
   );
 };

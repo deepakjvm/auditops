@@ -22,16 +22,23 @@ public class AssignedVarSeeder {
 
     for (Audit audit : audits) {
       if (audit.getVendor() != null) {
-        AssignedVariable assignedVariable = new AssignedVariable();
         int variablesCnt = ThreadLocalRandom.current().nextInt(2, 4 + 1);
         List<Variable> vendorVars =
             variables.stream().filter(vari -> vari.getVendor().equals(audit.getVendor())).toList();
-        for (int i = 0; i < variablesCnt; i++) {
+        for (int i = 0; i < Math.min(variablesCnt, vendorVars.size()); i++) {
+          AssignedVariable assignedVariable = new AssignedVariable();
           assignedVariable.setAudit(audit);
           assignedVariable.setVariable(vendorVars.get(i));
+          assignedVars.add(assignedVariable);
         }
-        assignedVars.add(assignedVariable);
       }
+    }
+
+    if (!variables.isEmpty() && audits.size() >= 2500) {
+      Variable primaryVar = variables.get(0);
+      assignedVars.add(new AssignedVariable(null, audits.get(1), primaryVar));
+      assignedVars.add(new AssignedVariable(null, audits.get(2002), primaryVar));
+      assignedVars.add(new AssignedVariable(null, audits.get(2003), primaryVar));
     }
 
     return assignedVarRepo.saveAll(assignedVars);

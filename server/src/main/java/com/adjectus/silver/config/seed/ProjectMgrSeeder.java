@@ -26,14 +26,6 @@ public class ProjectMgrSeeder {
     List<ProjectManager> projectMgrs = new ArrayList<>();
     String defaultPassword = passwordEncoder.encode("password");
 
-    // Seed dedicated administrator account
-    ProjectManager admin = new ProjectManager();
-    admin.setName("Admin");
-    admin.setEmail("admin@adjectus.com");
-    admin.setPassword(defaultPassword);
-    admin.setRole("ROLE_ADMIN");
-    projectMgrs.add(admin);
-
     // Seed dedicated primary dev account
     ProjectManager primaryPm = new ProjectManager();
     primaryPm.setName("Jane Doe");

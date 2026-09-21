@@ -11,6 +11,9 @@ import org.springframework.data.jpa.domain.Specification;
 public class ProformaSpecifications {
   public static Specification<ProformaInvoice> hasClientId(Long clientId) {
     return (root, query, cb) -> {
+      if (clientId == null) {
+        return null;
+      }
       Subquery<Audit> subquery = query.subquery(Audit.class);
       Root<Audit> audit = subquery.from(Audit.class);
       subquery

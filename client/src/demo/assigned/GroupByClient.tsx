@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { Aggregates } from "./Aggregates";
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search client" alwaysOn />,
 ];
 
 const isRecentlyAssigned = (dateString?: string | null): boolean => {
@@ -16,7 +16,7 @@ const isRecentlyAssigned = (dateString?: string | null): boolean => {
   return diffMs >= 0 && diffMs <= 10 * 60 * 1000;
 };
 
-export const FilterByClient = () => (
+export const GroupByClient = () => (
   <div>
     <Breadcrumb>
       <Breadcrumb.Item>

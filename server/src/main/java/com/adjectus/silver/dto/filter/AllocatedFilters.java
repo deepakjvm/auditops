@@ -8,8 +8,26 @@ public record AllocatedFilters(
     Long vendorId,
     Long employeeId,
     Long variableId,
-    Long brandId) {
+    Long brandId,
+    DateRange dateRange) {
   public AllocatedFilters(Long clientId, String q, Long cityId, DateRange scheduledDateRange) {
-    this(clientId, q, cityId, scheduledDateRange, null, null, null, null);
+    this(clientId, q, cityId, scheduledDateRange, null, null, null, null, null);
+  }
+
+  public AllocatedFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long vendorId,
+      Long employeeId,
+      Long variableId,
+      Long brandId) {
+    this(clientId, q, cityId, scheduledDateRange, vendorId, employeeId, variableId, brandId, null);
+  }
+
+  public DateRange effectiveDateRange() {
+    return scheduledDateRange != null ? scheduledDateRange : dateRange;
   }
 }
+

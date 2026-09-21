@@ -1,14 +1,18 @@
 package com.adjectus.silver.service;
 
+import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.dto.response.VendorWorkload;
 import com.adjectus.silver.entity.Vendor;
 import com.adjectus.silver.repository.AssignedVarRepository;
 import com.adjectus.silver.repository.VendorRepository;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -55,7 +59,50 @@ public class VendorService {
     repo.delete(vendor);
   }
 
+  public List<VendorWorkload> getVendorWorkload(Sort sort, DateRange dateRange) {
+    Pageable pageable = Pageable.unpaged();
+    List<VendorWorkload> workloads =
+        new ArrayList<>(
+            dateRange != null && dateRange.from() != null && dateRange.to() != null
+                ? assignedVarRepo.getVendorWorkload(dateRange.from(), dateRange.to(), pageable)
+                : assignedVarRepo.getVendorWorkload(pageable));
+
+    if (sort != null && sort.isSorted()) {
+      for (Sort.Order order : sort) {
+        String prop = order.getProperty();
+        Comparator<VendorWorkload> comp =
+            switch (prop) {
+              case "name" ->
+                  Comparator.comparing(
+                      v -> v.name() != null ? v.name() : "", String.CASE_INSENSITIVE_ORDER);
+              case "assigned" ->
+                  Comparator.comparing(v -> v.assigned() != null ? v.assigned() : 0L);
+              case "variables" ->
+                  Comparator.comparing(v -> v.variables() != null ? v.variables() : 0L);
+              case "today" -> Comparator.comparing(v -> v.today() != null ? v.today() : 0L);
+              case "completed" ->
+                  Comparator.comparing(v -> v.completed() != null ? v.completed() : 0L);
+              case "total" -> Comparator.comparing(v -> v.total() != null ? v.total() : 0L);
+              case "id" -> Comparator.comparing(v -> v.id() != null ? v.id() : 0L);
+              default -> null;
+            };
+        if (comp != null) {
+          if (order.isDescending()) {
+            comp = comp.reversed();
+          }
+          workloads.sort(comp);
+          break;
+        }
+      }
+    }
+    return workloads;
+  }
+
+  public List<VendorWorkload> getVendorWorkload(Sort sort) {
+    return getVendorWorkload(sort, null);
+  }
+
   public List<VendorWorkload> getVendorWorkload() {
-    return assignedVarRepo.getVendorWorkload(PageRequest.of(0, 20));
+    return getVendorWorkload(null, null);
   }
 }

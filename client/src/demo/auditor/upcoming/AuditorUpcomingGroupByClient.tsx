@@ -1,21 +1,20 @@
 import { Breadcrumb, DataTable, List, ListPagination, SearchInput } from "@/components/admin";
-
 import { Link } from "react-router";
 
-import { Aggregates } from "./Aggregates";
+import { AuditorUpcomingAggregates } from "./AuditorUpcomingAggregates";
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search client" alwaysOn />,
 ];
 
-export const FilterByClient = () => (
+export const AuditorUpcomingGroupByClient = () => (
   <div>
     <Breadcrumb>
       <Breadcrumb.Item>
         <Link to="/">Dashboard</Link>
       </Breadcrumb.Item>
       <Breadcrumb.Item>
-        <Link to="/audits/completed">Completed audits</Link>
+        <Link to="/auditor/upcoming">Upcoming audits</Link>
       </Breadcrumb.Item>
     </Breadcrumb>
 
@@ -25,20 +24,20 @@ export const FilterByClient = () => (
       filters={filters}
       pagination={false}
       perPage={25}
-      resource="audits/completed/groupedByClient"
+      resource="auditor/upcoming/groupedByClient"
       sort={{ field: "id", order: "ASC" }}
-      title="Clients with completed audits"
+      title="Clients with upcoming audits"
     >
-      <Aggregates />
-    
+      <AuditorUpcomingAggregates />
+
       <div className="flex flex-row gap-4 mb-4">
-        <div className="lg:w-4xl">
+        <div className="w-full lg:max-w-5xl">
           <DataTable
             hasBulkActions={false}
-            rowClick={(clientId) => `/audits/completed/forClient/${clientId}`}
+            rowClick={(clientId) => `/auditor/upcoming/forClient/${clientId}`}
           >
-            <DataTable.Col label="Client" source="clientName" />
-            <DataTable.Col label="Completed audits" source="auditsCnt" />
+            <DataTable.Col label="Client" source="clientName" className="font-medium" />
+            <DataTable.Col label="Upcoming audits" source="auditsCnt" />
             <DataTable.Col label="Regional Biz. Manager" source="clientRbm" />
             <DataTable.Col label="RBM number" source="clientRbmNum" />
           </DataTable>

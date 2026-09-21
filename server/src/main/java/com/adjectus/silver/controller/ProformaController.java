@@ -20,6 +20,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -83,11 +84,50 @@ public class ProformaController {
     return ResponseEntity.ok(svc.getAggregates(clientQry));
   }
 
+  @GetMapping("/api/proformas")
+  public ResponseEntity<List<ProformaShow>> getProformas(
+      @RequestParam(required = false, defaultValue = "[0,24]") String range,
+      @RequestParam(required = false, defaultValue = "[\"id\",\"ASC\"]") String sort,
+      @RequestParam(required = false, defaultValue = "{}") String filter)
+      throws Exception {
+    Map<String, String> fieldMap =
+        Map.of(
+            "id", "id",
+            "proformaNum", "number",
+            "number", "number",
+            "proformaAmt", "amount",
+            "amount", "amount",
+            "creationDate", "creationDate");
+    Sort sorting = getSorting(sort, fieldMap);
+
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Pageable pageable = getPageable(rangeValues, sorting);
+
+    ProformaFilters filters =
+        (filter != null && !filter.isBlank() && !filter.equals("{}"))
+            ? mapper.readValue(filter, ProformaFilters.class)
+            : new ProformaFilters(null, null, null, null, null, null, null);
+
+    Page<ProformaShow> page = svc.getAllProformas(filters, pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.add(
+        "Content-Range",
+        "proformas "
+            + rangeValues[0]
+            + "-"
+            + page.getNumberOfElements()
+            + "/"
+            + page.getTotalElements());
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
   private Sort getSorting(String sort, Map<String, String> fieldMap) {
     String[] parsedSort = RaQueryParser.parseSort2(sort);
+    String field = fieldMap.getOrDefault(parsedSort[0], "id");
     return parsedSort[1].equals("ASC")
-        ? Sort.by(fieldMap.get(parsedSort[0])).ascending()
-        : Sort.by(fieldMap.get(parsedSort[0])).descending();
+        ? Sort.by(field).ascending()
+        : Sort.by(field).descending();
   }
 
   private Pageable getPageable(long[] rangeValues, Sort sorting) {
@@ -108,10 +148,18 @@ public class ProformaController {
       @RequestParam(value = "purchaseOrderDocumentFile", required = false) MultipartFile poDocFileFallback,
       @RequestParam(value = "purchaseOrder", required = false) MultipartFile poFallback,
       @RequestParam(value = "number", required = false) String numberFallback,
-      @RequestParam(value = "amount", required = false) Integer amountFallback)
+      @RequestParam(value = "amount", required = false) Integer amountFallback,
+      @RequestParam(value = "clientId", required = false) Long clientIdFallback,
+      @RequestParam(value = "client", required = false) String clientFallback,
+      @RequestParam(value = "regionalBizMgr", required = false) String rbmFallback,
+      @RequestParam(value = "rbmNum", required = false) String rbmNumFallback)
       throws IOException {
     String number = reqBody != null && reqBody.number() != null ? reqBody.number() : numberFallback;
     Integer amount = reqBody != null && reqBody.amount() != null ? reqBody.amount() : amountFallback;
+    Long clientId = reqBody != null && reqBody.clientId() != null ? reqBody.clientId() : clientIdFallback;
+    String clientName = reqBody != null && reqBody.client() != null ? reqBody.client() : clientFallback;
+    String rbm = reqBody != null && reqBody.regionalBizMgr() != null ? reqBody.regionalBizMgr() : rbmFallback;
+    String rbmNum = reqBody != null && reqBody.rbmNum() != null ? reqBody.rbmNum() : rbmNumFallback;
     MultipartFile file = null;
     if (reqBody != null && reqBody.auditsFile() != null) {
       file = reqBody.auditsFile();
@@ -146,7 +194,19 @@ public class ProformaController {
       purchaseOrderDoc = poFallback;
     }
 
-    return svc.createProforma(number, amount, file, invoiceDoc, purchaseOrderDoc);
+    return svc.createProforma(
+        number, amount, file, invoiceDoc, purchaseOrderDoc, clientId, clientName, rbm, rbmNum);
+  }
+
+  @GetMapping("/api/proformas/audits-template")
+  public ResponseEntity<byte[]> getAuditsTemplate() throws IOException {
+    byte[] templateBytes = svc.generateAuditsTemplate();
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audits_template.xlsx\"")
+        .contentType(
+            MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        .body(templateBytes);
   }
 
   @GetMapping(value = {"/api/proformas/{id}/document", "/api/proformas/{id}/invoice-document"})

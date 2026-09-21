@@ -78,7 +78,7 @@ public class AuditSeeder {
     audits.get(audits.size() - 2).setCancelled(cancelleds.get(1));
     audits.get(audits.size() - 3).setCancelled(cancelleds.get(2));
 
-    // audit has been scheduled but auditors have not been assigned
+    // audit has been scheduled but auditors have not been assigned (future dates)
     for (int i = 0; i < 500; i++) {
       Audit audit = new Audit();
 
@@ -93,6 +93,18 @@ public class AuditSeeder {
     audits.get(audits.size() - 2).setCancelled(cancelleds.get(4));
     audits.get(audits.size() - 3).setCancelled(cancelleds.get(5));
 
+    // missed scheduled audits (scheduled date has arrived or passed, no auditors assigned)
+    for (int i = 0; i < 40; i++) {
+      Audit audit = new Audit();
+
+      Instant from = LocalDate.of(2026, 8, 15).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant to = LocalDate.of(2026, 9, 15).atStartOfDay(ZoneOffset.UTC).toInstant();
+      audit.setScheduledDate(
+          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+
+      audits.add(audit);
+    }
+
     // audit is pending to be scheduled
     for (int i = 0; i < 500; i++) {
       audits.add(new Audit());
@@ -103,7 +115,7 @@ public class AuditSeeder {
 
     for (int i = 0; i < audits.size(); i++) {
       audits.get(i).setStore(faker.options().nextElement(stores));
-      audits.get(i).setProforma(proformas.get(i / 14));
+      audits.get(i).setProforma(proformas.get((i / 14) % proformas.size()));
     }
 
     audits.stream()

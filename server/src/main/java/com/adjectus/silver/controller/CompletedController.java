@@ -18,16 +18,20 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
+import com.adjectus.silver.service.AuditService;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class CompletedController {
   private final CompletedService svc;
+  private final AuditService auditService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public CompletedController(CompletedService completedService) {
+  public CompletedController(CompletedService completedService, AuditService auditService) {
     this.svc = completedService;
+    this.auditService = auditService;
   }
 
   @GetMapping("/api/audits/completed")
@@ -144,7 +148,14 @@ public class CompletedController {
   }
 
   @GetMapping("/api/audits/completed/count")
-  public Long getCompletedCount() {
+  public Long getCompletedCount(@RequestParam(required = false) String filter) {
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        CompletedFilters filters = mapper.readValue(filter, CompletedFilters.class);
+        return svc.getAggregates(filters).auditsCount();
+      } catch (Exception ignored) {
+      }
+    }
     return svc.getCompletedCount();
   }
 
@@ -159,5 +170,12 @@ public class CompletedController {
       }
     }
     return ResponseEntity.ok(svc.getAggregates(filters));
+  }
+
+  @GetMapping("/api/audits/completed/{id}")
+  public ResponseEntity<AuditDetailResponse> getOne(@PathVariable Long id) {
+    return auditService.getAuditDetails(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
   }
 }

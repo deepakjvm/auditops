@@ -2,10 +2,17 @@ package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.auth.AuthResponse;
 import com.adjectus.silver.dto.auth.LoginRequest;
+import com.adjectus.silver.entity.Admin;
+import com.adjectus.silver.entity.Employee;
 import com.adjectus.silver.entity.ProjectManager;
+import com.adjectus.silver.entity.Variable;
+import com.adjectus.silver.repository.AdminRepository;
+import com.adjectus.silver.repository.EmployeeRepository;
 import com.adjectus.silver.repository.ProjectMgrRepository;
+import com.adjectus.silver.repository.VariableRepository;
 import com.adjectus.silver.security.JwtService;
 import jakarta.validation.Valid;
+import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,7 +37,10 @@ public class AuthController {
 
   private final AuthenticationManager authenticationManager;
   private final JwtService jwtService;
+  private final AdminRepository adminRepository;
   private final ProjectMgrRepository projectMgrRepository;
+  private final EmployeeRepository employeeRepository;
+  private final VariableRepository variableRepository;
   private final UserDetailsService userDetailsService;
 
   @PostMapping("/login")
@@ -44,30 +54,114 @@ public class AuthController {
           .body(Map.of("message", "Invalid email or password"));
     }
 
-    ProjectManager pm =
-        projectMgrRepository
-            .findByEmail(cleanEmail)
-            .orElseThrow(
-                () ->
-                    new BadCredentialsException("User not found with email: " + cleanEmail));
-
     UserDetails userDetails = userDetailsService.loadUserByUsername(cleanEmail);
-    String token =
-        jwtService.generateToken(
-            userDetails,
-            Map.of(
-                "id", pm.getId(),
-                "name", pm.getName() != null ? pm.getName() : "",
-                "role", pm.getRole() != null ? pm.getRole() : "ROLE_PROJECT_MANAGER"));
 
-    return ResponseEntity.ok(
-        new AuthResponse(
-            token,
-            pm.getId(),
-            pm.getName(),
-            pm.getEmail(),
-            pm.getRole() != null ? pm.getRole() : "ROLE_PROJECT_MANAGER",
-            pm.getAvatar()));
+    // 1. Check Admin
+    var adminOpt = adminRepository.findByEmailIgnoreCase(cleanEmail);
+    if (adminOpt.isPresent()) {
+      Admin admin = adminOpt.get();
+      String role =
+          admin.getRole() != null && !admin.getRole().isBlank() ? admin.getRole() : "ROLE_ADMIN";
+      String token =
+          jwtService.generateToken(
+              userDetails,
+              Map.of(
+                  "id", admin.getId(),
+                  "name", admin.getName() != null ? admin.getName() : "",
+                  "role", role));
+      return ResponseEntity.ok(
+          new AuthResponse(
+              token,
+              admin.getId(),
+              admin.getName(),
+              admin.getEmail(),
+              role,
+              admin.getAvatar()));
+    }
+
+    // 2. Check Project Manager
+    var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
+    if (pmOpt.isPresent()) {
+      ProjectManager pm = pmOpt.get();
+      String role =
+          pm.getRole() != null && !pm.getRole().isBlank() ? pm.getRole() : "ROLE_PROJECT_MANAGER";
+      String token =
+          jwtService.generateToken(
+              userDetails,
+              Map.of(
+                  "id", pm.getId(),
+                  "name", pm.getName() != null ? pm.getName() : "",
+                  "role", role));
+      return ResponseEntity.ok(
+          new AuthResponse(
+              token,
+              pm.getId(),
+              pm.getName(),
+              pm.getEmail(),
+              role,
+              pm.getAvatar()));
+    }
+
+    // 3. Check Auditor (Internal Employee)
+    var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
+    if (empOpt.isPresent()) {
+      Employee emp = empOpt.get();
+      String role =
+          emp.getRole() != null && !emp.getRole().isBlank() ? emp.getRole() : "ROLE_AUDITOR";
+      Map<String, Object> claims = new HashMap<>();
+      claims.put("id", emp.getId());
+      claims.put("name", emp.getName() != null ? emp.getName() : "");
+      claims.put("role", role);
+      claims.put("auditorType", "EMPLOYEE");
+      String token = jwtService.generateToken(userDetails, claims);
+      return ResponseEntity.ok(
+          new AuthResponse(
+              token,
+              emp.getId(),
+              emp.getName(),
+              emp.getEmail(),
+              role,
+              emp.getAvatar(),
+              "EMPLOYEE",
+              null,
+              null,
+              emp.getPhoneNum()));
+    }
+
+    // 4. Check Auditor (Variable / Vendor Employee)
+    var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
+    if (varOpt.isPresent()) {
+      Variable variable = varOpt.get();
+      String role =
+          variable.getRole() != null && !variable.getRole().isBlank()
+              ? variable.getRole()
+              : "ROLE_AUDITOR";
+      Long vendorId = variable.getVendor() != null ? variable.getVendor().getId() : null;
+      String vendorName = variable.getVendor() != null ? variable.getVendor().getName() : null;
+      Map<String, Object> claims = new HashMap<>();
+      claims.put("id", variable.getId());
+      claims.put("name", variable.getName() != null ? variable.getName() : "");
+      claims.put("role", role);
+      claims.put("auditorType", "VARIABLE");
+      if (vendorId != null) {
+        claims.put("vendorId", vendorId);
+      }
+      String token = jwtService.generateToken(userDetails, claims);
+      return ResponseEntity.ok(
+          new AuthResponse(
+              token,
+              variable.getId(),
+              variable.getName(),
+              variable.getEmail(),
+              role,
+              variable.getAvatar(),
+              "VARIABLE",
+              vendorId,
+              vendorName,
+              variable.getPhoneNum()));
+    }
+
+    throw new BadCredentialsException("User not found with email: " + cleanEmail);
   }
 
   @GetMapping("/me")
@@ -75,20 +169,78 @@ public class AuthController {
     if (authentication == null || !authentication.isAuthenticated()) {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
-    String email = authentication.getName();
-    ProjectManager pm =
-        projectMgrRepository
-            .findByEmail(email)
-            .orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    String email = authentication.getName().toLowerCase().trim();
 
-    return ResponseEntity.ok(
-        new AuthResponse(
-            null,
-            pm.getId(),
-            pm.getName(),
-            pm.getEmail(),
-            pm.getRole() != null ? pm.getRole() : "ROLE_PROJECT_MANAGER",
-            pm.getAvatar()));
+    var adminOpt = adminRepository.findByEmailIgnoreCase(email);
+    if (adminOpt.isPresent()) {
+      Admin admin = adminOpt.get();
+      return ResponseEntity.ok(
+          new AuthResponse(
+              null,
+              admin.getId(),
+              admin.getName(),
+              admin.getEmail(),
+              admin.getRole() != null && !admin.getRole().isBlank()
+                  ? admin.getRole()
+                  : "ROLE_ADMIN",
+              admin.getAvatar()));
+    }
+
+    var pmOpt = projectMgrRepository.findByEmailIgnoreCase(email);
+    if (pmOpt.isPresent()) {
+      ProjectManager pm = pmOpt.get();
+      return ResponseEntity.ok(
+          new AuthResponse(
+              null,
+              pm.getId(),
+              pm.getName(),
+              pm.getEmail(),
+              pm.getRole() != null && !pm.getRole().isBlank()
+                  ? pm.getRole()
+                  : "ROLE_PROJECT_MANAGER",
+              pm.getAvatar()));
+    }
+
+    var empOpt = employeeRepository.findByEmailIgnoreCase(email);
+    if (empOpt.isPresent()) {
+      Employee emp = empOpt.get();
+      return ResponseEntity.ok(
+          new AuthResponse(
+              null,
+              emp.getId(),
+              emp.getName(),
+              emp.getEmail(),
+              emp.getRole() != null && !emp.getRole().isBlank()
+                  ? emp.getRole()
+                  : "ROLE_AUDITOR",
+              emp.getAvatar(),
+              "EMPLOYEE",
+              null,
+              null,
+              emp.getPhoneNum()));
+    }
+
+    var varOpt = variableRepository.findByEmailIgnoreCase(email);
+    if (varOpt.isPresent()) {
+      Variable variable = varOpt.get();
+      Long vendorId = variable.getVendor() != null ? variable.getVendor().getId() : null;
+      String vendorName = variable.getVendor() != null ? variable.getVendor().getName() : null;
+      return ResponseEntity.ok(
+          new AuthResponse(
+              null,
+              variable.getId(),
+              variable.getName(),
+              variable.getEmail(),
+              variable.getRole() != null && !variable.getRole().isBlank()
+                  ? variable.getRole()
+                  : "ROLE_AUDITOR",
+              variable.getAvatar(),
+              "VARIABLE",
+              vendorId,
+              vendorName,
+              variable.getPhoneNum()));
+    }
+
+    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
   }
 }

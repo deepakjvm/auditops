@@ -1,70 +1,37 @@
-import {
-  Breadcrumb,
-  CreateButton,
-  DataTable,
-  ExportButton,
-  List,
-  ListPagination,
-  SearchInput,
-} from "@/components/admin";
-import { Link } from "react-router";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useSearchParams } from "react-router";
 
-import { Aggregates } from "./Aggregates";
-
-const filters = [
-  <SearchInput source="q" alwaysOn />,
-];
+import { GroupByClient } from "./GroupByClient";
+import { Overview } from "./Overview";
 
 export const ProformaList = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab = tabParam === "overview" ? "overview" : "clients";
+
+  const handleTabChange = (value: string) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", value);
+        return next;
+      },
+      { replace: true }
+    );
+  };
+
   return (
-    <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/proformas">Proforma invoices</Link>
-        </Breadcrumb.Item>
-      </Breadcrumb>
-
-      <List
-        actions={
-          <div className="flex items-center gap-2">
-            <CreateButton resource="proformas" label="Create PI" />
-            <ExportButton />
-          </div>
-        }
-        disableBreadcrumb
-        disableSyncWithLocation
-        filters={filters}
-        perPage={25}
-        pagination={false}
-        resource="proformas/groupedByClient"
-        sort={{ field: "clientName", order: "ASC" }}
-        title="Proformas by client"
-      >
-        <Aggregates />
-
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-4xl">
-            <DataTable hasBulkActions={false} rowClick={(id) => `/proformas/forClient/${id}`}>
-              <DataTable.Col label="Client" source="clientName" />
-              <DataTable.Col label="Audits" source="auditsCnt" />
-              <DataTable.Col
-                label="Total amount"
-                render={(record) =>
-                  new Intl.NumberFormat("en-IN", {
-                    style: "currency",
-                    currency: "INR",
-                  }).format(record.totalAmount)
-                }
-                source="totalAmount"
-              />
-            </DataTable>
-            <ListPagination className="justify-start mt-2" />
-          </div>
-        </div>
-      </List>
-    </div>
+    <Tabs value={activeTab} onValueChange={handleTabChange}>
+      <TabsList>
+        <TabsTrigger value="clients">Group by Client</TabsTrigger>
+        <TabsTrigger value="overview">Overview</TabsTrigger>
+      </TabsList>
+      <TabsContent value="clients">
+        <GroupByClient />
+      </TabsContent>
+      <TabsContent value="overview">
+        <Overview />
+      </TabsContent>
+    </Tabs>
   );
 };

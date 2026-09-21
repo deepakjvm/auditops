@@ -2,6 +2,7 @@ package com.adjectus.silver.repository;
 
 import com.adjectus.silver.entity.Variable;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,6 +19,8 @@ public interface VariableRepository
   Page<Variable> findByVendorId(@org.springframework.data.repository.query.Param("vendorId") Long vendorId, Pageable pageable);
 
   List<Variable> findByIdIn(List<Long> variableIds);
+
+  Optional<Variable> findByEmailIgnoreCase(String email);
 
   Page<Variable> findByNameContainingIgnoreCase(String name, Pageable pageable);
 }

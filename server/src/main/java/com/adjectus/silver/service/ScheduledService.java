@@ -19,6 +19,7 @@ import com.adjectus.silver.repository.VendorRepository;
 import com.adjectus.silver.util.AuditSpecifications;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -59,7 +60,12 @@ public class ScheduledService {
   }
 
   public AuditSummaryResponse getAggregates(ScheduledFilters filters) {
-    Specification<Audit> spec = Specification.where(AuditSpecifications.isScheduled());
+    boolean isMissed = filters != null && Boolean.TRUE.equals(filters.missed());
+    Specification<Audit> spec =
+        Specification.where(
+            isMissed
+                ? AuditSpecifications.isScheduledMissed()
+                : AuditSpecifications.isScheduledFuture());
     if (filters != null) {
       if (filters.cityId() != null) {
         spec = spec.and(AuditSpecifications.hasCityId(filters.cityId()));
@@ -70,8 +76,8 @@ public class ScheduledService {
       if (filters.brandId() != null) {
         spec = spec.and(AuditSpecifications.hasBrandId(filters.brandId()));
       }
-      if (filters.scheduledDateRange() != null) {
-        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(filters.scheduledDateRange()));
+      if (filters.effectiveDateRange() != null) {
+        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(filters.effectiveDateRange()));
       }
       if (filters.q() != null && !filters.q().isBlank()) {
         String q = filters.q().trim();
@@ -93,60 +99,141 @@ public class ScheduledService {
   }
 
   public Page<Audit> getAll(ScheduledFilters filters, Pageable pageable) {
+    boolean isMissed = filters != null && Boolean.TRUE.equals(filters.missed());
     Specification<Audit> spec =
-        Specification.where(AuditSpecifications.isScheduled())
+        Specification.where(
+                isMissed
+                    ? AuditSpecifications.isScheduledMissed()
+                    : AuditSpecifications.isScheduledFuture())
             .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(AuditSpecifications.hasClientId(filters != null ? filters.clientId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null))
             .and(AuditSpecifications.hasStoreNameLike(filters != null ? filters.q() : null))
             .and(
                 AuditSpecifications.hasScheduledDateBetween(
-                    filters != null ? filters.scheduledDateRange() : null));
+                    filters != null ? filters.effectiveDateRange() : null));
     return repo.findAll(spec, pageable);
   }
 
   public List<Employee> getFreeEmployees() {
-    List<Employee> alreadyAssigned =
-        assignedEmpRepo.findByAuditCompletedIsNull().stream()
-            .map((assiEmp) -> assiEmp.getEmployee())
-            .toList();
+    return getFreeEmployees(null, null);
+  }
+
+  public List<Employee> getFreeEmployees(List<Long> targetAuditIds, LocalDate targetDate) {
+    LocalDate earliestDate = targetDate;
+    if (targetAuditIds != null && !targetAuditIds.isEmpty()) {
+      List<Audit> targetAudits = repo.findAllById(targetAuditIds);
+      LocalDate minDate =
+          targetAudits.stream()
+              .map(Audit::getScheduledDate)
+              .filter(Objects::nonNull)
+              .min(LocalDate::compareTo)
+              .orElse(null);
+      if (earliestDate == null || (minDate != null && minDate.isBefore(earliestDate))) {
+        earliestDate = minDate;
+      }
+    }
+
+    LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
+    Set<Long> targetAuditIdSet =
+        targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
+
+    List<AssignedEmployee> assignedEmps = assignedEmpRepo.findByAuditCompletedIsNull();
+    Set<Long> busyEmployeeIds = new HashSet<>();
+
+    for (AssignedEmployee ae : assignedEmps) {
+      Audit audit = ae.getAudit();
+      if (audit == null) continue;
+      if (audit.getCompleted() != null) continue;
+      if (audit.getCancelled() != null) continue;
+      if (targetAuditIdSet.contains(audit.getId())) continue;
+
+      if (thresholdDate != null
+          && audit.getScheduledDate() != null
+          && !audit.getScheduledDate().isAfter(thresholdDate)) {
+        continue;
+      }
+
+      if (ae.getEmployee() != null) {
+        busyEmployeeIds.add(ae.getEmployee().getId());
+      }
+    }
+
     List<Employee> all = employeeRepo.findAll();
-
-    Set<Long> alreadyAssignedIds =
-        alreadyAssigned.stream().map(Employee::getId).collect(Collectors.toSet());
-
-    List<Employee> free =
-        all.stream().filter((emp) -> !alreadyAssignedIds.contains(emp.getId())).toList();
-
-    return free;
+    return all.stream().filter(emp -> !busyEmployeeIds.contains(emp.getId())).toList();
   }
 
   public List<Variable> getFreeVariables(Long vendorId) {
+    return getFreeVariables(vendorId, null, null);
+  }
+
+  public List<Variable> getFreeVariables(
+      Long vendorId, List<Long> targetAuditIds, LocalDate targetDate) {
     Optional<Vendor> optVendor = vendorRepo.findById(vendorId);
     if (optVendor.isEmpty()) {
       throw new ScheduledException("Vendor with given id not found.");
     }
 
-    List<Variable> vendorVariables = variableRepo.findByVendorId(vendorId);
-    List<Variable> busyVariables =
-        assignedVarRepo.findByVariableInAndAuditCompletedIsNull(vendorVariables).stream()
-            .map((assiVar) -> assiVar.getVariable())
-            .toList();
-
-    List<Variable> freeVariables = new ArrayList<>();
-    for (int i = 0; i < vendorVariables.size(); i++) {
-      Variable variable = vendorVariables.get(i);
-      boolean isBusy = false;
-      for (int j = 0; j < busyVariables.size(); j++) {
-        if (variable.getId().equals(busyVariables.get(j).getId())) {
-          isBusy = true;
-        }
-      }
-      if (!isBusy) {
-        freeVariables.add(variable);
+    LocalDate earliestDate = targetDate;
+    if (targetAuditIds != null && !targetAuditIds.isEmpty()) {
+      List<Audit> targetAudits = repo.findAllById(targetAuditIds);
+      LocalDate minDate =
+          targetAudits.stream()
+              .map(Audit::getScheduledDate)
+              .filter(Objects::nonNull)
+              .min(LocalDate::compareTo)
+              .orElse(null);
+      if (earliestDate == null || (minDate != null && minDate.isBefore(earliestDate))) {
+        earliestDate = minDate;
       }
     }
-    return freeVariables;
+
+    LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
+    Set<Long> targetAuditIdSet =
+        targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
+
+    List<Variable> vendorVariables = variableRepo.findByVendorId(vendorId);
+    List<AssignedVariable> assignedVars =
+        assignedVarRepo.findByVariableInAndAuditCompletedIsNull(vendorVariables);
+
+    Set<Long> busyVariableIds = new HashSet<>();
+    for (AssignedVariable av : assignedVars) {
+      Audit audit = av.getAudit();
+      if (audit == null) continue;
+      if (audit.getCompleted() != null) continue;
+      if (audit.getCancelled() != null) continue;
+      if (targetAuditIdSet.contains(audit.getId())) continue;
+
+      if (thresholdDate != null
+          && audit.getScheduledDate() != null
+          && !audit.getScheduledDate().isAfter(thresholdDate)) {
+        continue;
+      }
+
+      if (av.getVariable() != null) {
+        busyVariableIds.add(av.getVariable().getId());
+      }
+    }
+
+    return vendorVariables.stream()
+        .filter(v -> !busyVariableIds.contains(v.getId()))
+        .toList();
+  }
+
+  public List<Employee> getEmployeesByIds(List<Long> ids) {
+    return employeeRepo.findByIdIn(ids);
+  }
+
+  public List<Variable> getVariablesByIds(List<Long> ids) {
+    return variableRepo.findByIdIn(ids);
+  }
+
+  public Optional<Employee> getEmployee(Long id) {
+    return employeeRepo.findById(id);
+  }
+
+  public Optional<Variable> getVariable(Long id) {
+    return variableRepo.findById(id);
   }
 
   @Transactional
@@ -264,17 +351,49 @@ public class ScheduledService {
     return repo.findById(id);
   }
 
+  @Transactional
+  public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
+    Audit audit = repo.findById(id).orElseThrow(() -> new ScheduledException("Audit not found"));
+    if (audit.getCancelled() != null) {
+      throw new ScheduledException("Cannot reschedule a cancelled audit.");
+    }
+    if (audit.getCompleted() != null) {
+      throw new ScheduledException("Cannot reschedule a completed audit.");
+    }
+    if (scheduledDate == null) {
+      throw new ScheduledException("Please provide a scheduled date.");
+    }
+    if (scheduledDate.isBefore(LocalDate.now())) {
+      throw new ScheduledException("Cannot schedule an audit for a date in the past.");
+    }
+    assignedEmpRepo.deleteByAudit(audit);
+    assignedVarRepo.deleteByAudit(audit);
+    audit.setVendor(null);
+    audit.setAssignedAt(null);
+    audit.setScheduledDate(scheduledDate);
+    audit.setScheduledAt(LocalDateTime.now());
+    return repo.save(audit);
+  }
+
+  public Long getNext7DaysCount() {
+    return repo.count(AuditSpecifications.isAllocatedNext7Days());
+  }
+
   public Long getWeekCount() {
-    return repo.count(AuditSpecifications.isScheduledThisWeek());
+    return getNext7DaysCount();
   }
 
   public Long getScheduledCount() {
-    return repo.count(AuditSpecifications.isScheduled());
+    return repo.count(AuditSpecifications.isScheduledFuture());
+  }
+
+  public Long getMissedCount() {
+    return repo.count(AuditSpecifications.isScheduledMissed());
   }
 
   public Long getScheduledWithin2Days() {
     Specification<Audit> spec =
-        AuditSpecifications.isScheduled().and(AuditSpecifications.isScheduledWithin2Days());
+        AuditSpecifications.isScheduledFuture().and(AuditSpecifications.isScheduledWithin2Days());
     return repo.count(spec);
   }
 }

@@ -9,7 +9,7 @@ import { required } from "ra-core";
 export const ScheduledEdit = () => (
   <Edit>
     <SimpleForm>
-      <DateInput source="shceduledDate" validate={required()}/>
+      <DateInput source="scheduledDate" validate={required()}/>
     </SimpleForm>
   </Edit>
 );

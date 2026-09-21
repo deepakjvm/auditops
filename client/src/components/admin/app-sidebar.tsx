@@ -39,14 +39,16 @@ import { House, List, Shell } from "lucide-react";
  */
 export function AppSidebar() {
   const hasDashboard = useHasDashboard();
-  const { permissions } = usePermissions();
   const resources = useResourceDefinitions();
-  const { openMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const { permissions } = usePermissions();
+
   const handleClick = () => {
-    if (openMobile) {
+    if (isMobile) {
       setOpenMobile(false);
     }
   };
+
   return (
     <Sidebar variant="floating" collapsible="icon">
       <SidebarHeader>
@@ -58,7 +60,7 @@ export function AppSidebar() {
             >
               <LinkBase to="/">
                 <Shell className="!size-5" />
-                <span className="text-base font-semibold">Adjectus</span>
+                <span className="text-base font-semibold">Audit Management</span>
               </LinkBase>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -68,18 +70,34 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {hasDashboard && permissions !== "ROLE_ADMIN" ? (
-                <DashboardMenuItem onClick={handleClick} />
-              ) : null}
-              {Object.keys(resources)
-                .filter((name) => resources[name].hasList)
-                .map((name) => (
+              {permissions === "ROLE_AUDITOR" ? (
+                <>
+                  <DashboardMenuItem onClick={handleClick} />
                   <ResourceMenuItem
-                    key={name}
-                    name={name}
+                    name="auditor/upcoming"
                     onClick={handleClick}
                   />
-                ))}
+                  <ResourceMenuItem
+                    name="auditor/completed"
+                    onClick={handleClick}
+                  />
+                </>
+              ) : (
+                <>
+                  {hasDashboard && permissions !== "ROLE_ADMIN" ? (
+                    <DashboardMenuItem onClick={handleClick} />
+                  ) : null}
+                  {Object.keys(resources)
+                    .filter((name) => resources[name].hasList)
+                    .map((name) => (
+                      <ResourceMenuItem
+                        key={name}
+                        name={name}
+                        onClick={handleClick}
+                      />
+                    ))}
+                </>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -119,12 +137,12 @@ export const DashboardMenuItem = ({ onClick }: { onClick?: () => void }) => {
 /**
  * Menu item for a resource link in the sidebar.
  *
- * This component renders a sidebar menu item that links to a resource's list view.
- * It checks permissions using canAccess and displays as active when the user is viewing that resource.
- * The component icon and label are derived from the resource definition.
+ * This component renders a sidebar menu item for a specific resource, linking to its list view.
+ * It automatically fetches the resource's label and icon from the resource definitions.
+ * It checks permissions and displays a skeleton placeholder while permissions are loading.
  *
  * @example
- * <ResourceMenuItem key={name} name="posts" onClick={handleClick} />
+ * <ResourceMenuItem name="posts" onClick={handleClick} />
  */
 export const ResourceMenuItem = ({
   name,

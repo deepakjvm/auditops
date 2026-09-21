@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useListContext } from "ra-core";
-import { BriefcaseBusiness, Clock3, DollarSign } from "lucide-react";
+import { BriefcaseBusiness, FileText } from "lucide-react";
 
 import CardWithIcon from "../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../dataProvider";
@@ -21,6 +21,7 @@ export const Aggregates = () => {
       );
       return json as {
         clientsCount: number;
+        proformasCount: number;
         auditsCount: number;
         totalAmount: number;
       };
@@ -33,7 +34,7 @@ export const Aggregates = () => {
     <div className="mb-4 flex gap-4">
       <div className="w-1/4">
         <CardWithIcon
-          to="#"
+          to="/proformas?tab=clients"
           icon={BriefcaseBusiness}
           title="Clients"
           subtitle={data.clientsCount}
@@ -41,22 +42,10 @@ export const Aggregates = () => {
       </div>
       <div className="w-1/4">
         <CardWithIcon
-          to="#"
-          icon={Clock3}
-          title="Audits"
-          subtitle={data.auditsCount}
-        />
-      </div>
-      <div className="w-1/4">
-        <CardWithIcon
-          to="#"
-          icon={DollarSign}
-          title="Total amount"
-          subtitle={new Intl.NumberFormat("en-IN", {
-            style: "currency",
-            currency: "INR",
-            maximumFractionDigits: 0,
-          }).format(data.totalAmount)}
+          to="/proformas?tab=overview"
+          icon={FileText}
+          title="Proformas"
+          subtitle={data.proformasCount}
         />
       </div>
     </div>

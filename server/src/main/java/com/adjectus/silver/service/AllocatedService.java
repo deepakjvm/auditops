@@ -48,8 +48,8 @@ public class AllocatedService {
       if (filters.clientId() != null) {
         spec = spec.and(AuditSpecifications.hasClientId(filters.clientId()));
       }
-      if (filters.scheduledDateRange() != null) {
-        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(filters.scheduledDateRange()));
+      if (filters.effectiveDateRange() != null) {
+        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(filters.effectiveDateRange()));
       }
       if (filters.vendorId() != null) {
         spec = spec.and(AuditSpecifications.hasVendorId(filters.vendorId()));
@@ -90,7 +90,7 @@ public class AllocatedService {
             .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(
                 AuditSpecifications.hasScheduledDateBetween(
-                    filters != null ? filters.scheduledDateRange() : null))
+                    filters != null ? filters.effectiveDateRange() : null))
             .and(AuditSpecifications.hasVendorId(filters != null ? filters.vendorId() : null))
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
@@ -107,7 +107,7 @@ public class AllocatedService {
             .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(
                 AuditSpecifications.hasScheduledDateBetween(
-                    filters != null ? filters.scheduledDateRange() : null))
+                    filters != null ? filters.effectiveDateRange() : null))
             .and(AuditSpecifications.hasVendorId(filters != null ? filters.vendorId() : null))
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))

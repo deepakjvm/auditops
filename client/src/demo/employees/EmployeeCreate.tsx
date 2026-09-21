@@ -1,48 +1,67 @@
-import { Create, SimpleForm, TextInput, FormToolbar } from "@/components/admin";
-import { required, email, Translate } from "ra-core";
+import {
+  Create,
+  FormToolbar,
+  SelectInput,
+  SimpleForm,
+  TextInput,
+} from "@/components/admin";
+import { email, required } from "ra-core";
+
+const designationChoices = [
+  { id: "L1", name: "L1" },
+  { id: "L2", name: "L2" },
+  { id: "L3", name: "L3" },
+];
+
+const vehicleChoices = [
+  { id: "Car", name: "Car" },
+  { id: "Bike", name: "Bike" },
+  { id: "None", name: "None" },
+];
 
 export const EmployeeCreate = () => (
   <Create>
     <SimpleForm
-      defaultValues={{ last_seen: new Date().toISOString() }}
       toolbar={
         <FormToolbar className="md:pl-36 pt-4 pb-4 sticky bottom-0 bg-linear-to-b from-transparent to-background to-10%" />
       }
     >
       <div className="flex flex-col md:flex-row gap-4 mb-2">
-        <h3 className="min-w-32 text-sm font-semibold">
-          <Translate i18nKey="resources.customers.fieldGroups.identity" />
-        </h3>
+        <h3 className="min-w-32 text-sm font-semibold">Employee Details</h3>
         <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
-          <div className="flex flex-col md:flex-row gap-4">
-            <TextInput
-              source="firstName"
-              validate={required()}
-              className="[&>input]:bg-white"
-            />
-            <TextInput
-              source="lastName"
-              validate={required()}
-              className="[&>input]:bg-white"
-            />
-          </div>
           <TextInput
-            source="email"
-            validate={[required(), email()]}
+            source="name"
+            label="Name"
+            validate={required()}
             className="[&>input]:bg-white"
           />
-        </div>
-      </div>
-      <div className="flex flex-col md:flex-row gap-4 mb-2">
-        <h3 className="min-w-32 text-sm font-semibold">
-          <Translate i18nKey="resources.customers.fieldGroups.address" />
-        </h3>
-        <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
-          <TextInput source="address" className="[&>input]:bg-white" />
-          <TextInput source="zipcode" className="[&>input]:bg-white" />
           <div className="flex flex-col md:flex-row gap-4">
-            <TextInput source="city" className="[&>input]:bg-white" />
-            <TextInput source="stateAbbr" className="[&>input]:bg-white" />
+            <TextInput
+              source="phoneNum"
+              label="Phone no."
+              validate={required()}
+              className="[&>input]:bg-white flex-1"
+            />
+            <TextInput
+              source="email"
+              label="Email"
+              validate={[email()]}
+              className="[&>input]:bg-white flex-1"
+            />
+          </div>
+          <div className="flex flex-col md:flex-row gap-4">
+            <SelectInput
+              source="designation"
+              label="Designation"
+              choices={designationChoices}
+              className="[&>button]:bg-white flex-1"
+            />
+            <SelectInput
+              source="vehicle"
+              label="Vehicle"
+              choices={vehicleChoices}
+              className="[&>button]:bg-white flex-1"
+            />
           </div>
         </div>
       </div>

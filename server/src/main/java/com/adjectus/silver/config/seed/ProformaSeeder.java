@@ -24,13 +24,6 @@ class ProformaSeeder {
 
   public List<ProformaInvoice> seed(List<ProjectManager> projectManagers) {
     List<ProformaInvoice> proformas = new ArrayList<>();
-    List<ProjectManager> pmsOnly =
-        projectManagers.stream()
-            .filter(pm -> !"ROLE_ADMIN".equals(pm.getRole()))
-            .toList();
-    if (pmsOnly.isEmpty()) {
-      pmsOnly = projectManagers;
-    }
     for (int i = 0; i < 251; i++) {
       ProformaInvoice proforma = new ProformaInvoice();
       proforma.setNumber(
@@ -38,7 +31,7 @@ class ProformaSeeder {
       int amount = faker.number().numberBetween(1_00_000, 10_00_00_000 + 1);
       proforma.setAmount(amount);
       proforma.setGst((int) (amount * (18f / 100)));
-      proforma.setProjectManager(pmsOnly.get(i % pmsOnly.size()));
+      proforma.setProjectManager(projectManagers.get(i % projectManagers.size()));
 
       Instant from;
       Instant to;

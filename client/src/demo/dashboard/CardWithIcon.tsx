@@ -7,6 +7,7 @@ interface Props {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   icon: FC<any>;
   to: To;
+  onClick?: () => void;
   title?: string;
   subtitle?: ReactNode;
   children?: ReactNode;
@@ -21,6 +22,7 @@ export const CardWithIcon = ({
   title,
   subtitle,
   to,
+  onClick,
   children,
   iconBgClass = "bg-muted text-muted-foreground",
   iconColorClass = "",
@@ -34,7 +36,7 @@ export const CardWithIcon = ({
       className
     )}
   >
-    <Link to={to || "#"} className={children ? "border-b" : ""}>
+    <Link to={to || "#"} onClick={onClick} className={cn("cursor-pointer", children ? "border-b" : "")}>
       <div className="relative overflow-hidden py-3 px-4 flex justify-between items-center">
         <div
           className={cn(
@@ -49,7 +51,11 @@ export const CardWithIcon = ({
           <p className="text-xs uppercase tracking-wider font-semibold text-muted-foreground">
             {title}
           </p>
-          <h2 className="text-xl font-bold tracking-tight">{subtitle || " "}</h2>
+          <h2 className="text-xl font-bold tracking-tight">
+            {subtitle !== undefined && subtitle !== null && subtitle !== ""
+              ? subtitle
+              : "0"}
+          </h2>
         </div>
       </div>
     </Link>

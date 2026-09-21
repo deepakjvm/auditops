@@ -1,13 +1,38 @@
+import { useMemo } from "react";
 import { ListBase } from "ra-core";
 import { DataTable } from "@/components/admin";
 import { Card, CardContent } from "@/components/ui/card";
 import { Users } from "lucide-react";
+import type { DateRange } from "react-day-picker";
+import { format } from "date-fns";
 
-const EmployeeWorkload = () => {
+interface EmployeeWorkloadProps {
+  dateRange?: DateRange;
+}
+
+const EmployeeWorkload = ({ dateRange }: EmployeeWorkloadProps) => {
+  const filter = useMemo(() => {
+    if (!dateRange?.from) return undefined;
+    return {
+      dateRange: {
+        from: format(dateRange.from, "yyyy-MM-dd"),
+        to: format(dateRange.to ?? dateRange.from, "yyyy-MM-dd"),
+      },
+    };
+  }, [dateRange]);
+
   return (
     <Card>
       <CardContent>
-        <ListBase resource="employees/workload">
+        <ListBase
+          key={filter ? JSON.stringify(filter) : "all"}
+          resource="employees/workload"
+          filter={filter}
+          disableSyncWithLocation
+          storeKey={false}
+          perPage={1000}
+          sort={{ field: "name", order: "ASC" }}
+        >
           <div className="flex items-center gap-2 mb-3">
             <div className="p-1.5 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
               <Users className="size-5" />
@@ -27,4 +52,5 @@ const EmployeeWorkload = () => {
 };
 
 export default EmployeeWorkload;
+
 

@@ -1,17 +1,70 @@
-import { BooleanInput } from "@/components/admin/boolean-input";
-import { Edit } from "@/components/admin/edit";
-import { SimpleForm } from "@/components/admin/simple-form";
-import { TextInput } from "@/components/admin/text-input";
-import { required } from "ra-core";
+import {
+  Edit,
+  FormToolbar,
+  SelectInput,
+  SimpleForm,
+  TextInput,
+} from "@/components/admin";
+import { email, required } from "ra-core";
+
+const designationChoices = [
+  { id: "L1", name: "L1" },
+  { id: "L2", name: "L2" },
+  { id: "L3", name: "L3" },
+];
+
+const vehicleChoices = [
+  { id: "Car", name: "Car" },
+  { id: "Bike", name: "Bike" },
+  { id: "None", name: "None" },
+];
 
 export const EmployeeEdit = () => (
   <Edit>
-    <SimpleForm>
-      <TextInput source="firstName" validate={required()} />
-      <TextInput source="lastName" validate={required()} />
-      <TextInput source="email" validate={required()} />
-      <BooleanInput source="has_ordered" />
-      <TextInput multiline source="notes" />
+    <SimpleForm
+      toolbar={
+        <FormToolbar className="md:pl-36 pt-4 pb-4 sticky bottom-0 bg-linear-to-b from-transparent to-background to-10%" />
+      }
+    >
+      <div className="flex flex-col md:flex-row gap-4 mb-2">
+        <h3 className="min-w-32 text-sm font-semibold">Employee Details</h3>
+        <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
+          <TextInput
+            source="name"
+            label="Name"
+            validate={required()}
+            className="[&>input]:bg-white"
+          />
+          <div className="flex flex-col md:flex-row gap-4">
+            <TextInput
+              source="phoneNum"
+              label="Phone no."
+              validate={required()}
+              className="[&>input]:bg-white flex-1"
+            />
+            <TextInput
+              source="email"
+              label="Email"
+              validate={[email()]}
+              className="[&>input]:bg-white flex-1"
+            />
+          </div>
+          <div className="flex flex-col md:flex-row gap-4">
+            <SelectInput
+              source="designation"
+              label="Designation"
+              choices={designationChoices}
+              className="[&>button]:bg-white flex-1"
+            />
+            <SelectInput
+              source="vehicle"
+              label="Vehicle"
+              choices={vehicleChoices}
+              className="[&>button]:bg-white flex-1"
+            />
+          </div>
+        </div>
+      </div>
     </SimpleForm>
   </Edit>
 );

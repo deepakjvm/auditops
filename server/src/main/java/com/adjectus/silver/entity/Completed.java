@@ -25,4 +25,9 @@ public class Completed {
   private LocalDate date;
   private Integer stockQty;
   private Integer stockValue;
+  private String notes;
+
+  public Completed(Long id, LocalDate date, Integer stockQty, Integer stockValue) {
+    this(id, date, stockQty, stockValue, null);
+  }
 }

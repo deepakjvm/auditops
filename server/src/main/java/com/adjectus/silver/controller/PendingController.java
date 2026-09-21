@@ -21,16 +21,20 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
+import com.adjectus.silver.service.AuditService;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class PendingController {
   private final PendingService svc;
+  private final AuditService auditService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public PendingController(PendingService pendingService) {
+  public PendingController(PendingService pendingService, AuditService auditService) {
     this.svc = pendingService;
+    this.auditService = auditService;
   }
 
   @GetMapping("/api/audits/pending")
@@ -101,13 +105,34 @@ public class PendingController {
         : Sort.by(fieldMap.get(parsedSort[0])).descending();
   }
 
+  @GetMapping({"/api/audits/pending/forClient", "/api/audits/pending/forClient/{clientId}"})
+  public ResponseEntity<List<Audit>> getForClient(
+      @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
+      throws Exception {
+    return getAll(range, sort, filter);
+  }
+
+  @GetMapping("/api/audits/pending/{id}")
+  public ResponseEntity<AuditDetailResponse> getOne(@PathVariable long id) {
+    return auditService.getAuditDetails(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
   @PutMapping("/api/audits/pending/{id}")
   public Audit setScheduledDate(@PathVariable long id, @RequestBody PendingRequest reqBody) {
     return svc.setScheduledDate(id, reqBody.scheduledDate());
   }
 
   @GetMapping("/api/audits/pending/count")
-  public Long getPendingCount() {
+  public Long getPendingCount(@RequestParam(required = false) String filter) {
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        PendingFilters filters = mapper.readValue(filter, PendingFilters.class);
+        return svc.getAggregates(filters).auditsCount();
+      } catch (Exception ignored) {
+      }
+    }
     return svc.getPendingCount();
   }
 

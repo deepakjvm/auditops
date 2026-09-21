@@ -107,8 +107,10 @@ public class ClientController {
   @Transactional
   public ResponseEntity<Client> create(@RequestBody ClientRequest reqBody)
       throws URISyntaxException {
+    String rbm = reqBody.regionalBizMgr() != null ? reqBody.regionalBizMgr() : "";
+    String rbmNum = reqBody.rbmNum() != null ? reqBody.rbmNum() : "";
     Client createdClient =
-        svc.create(new Client(null, reqBody.name(), reqBody.regionalBizMgr(), reqBody.rbmNum()));
+        svc.create(new Client(null, reqBody.name(), rbm, rbmNum));
 
     List<String> brandNames = reqBody.extractBrandNames();
     for (String brandName : brandNames) {

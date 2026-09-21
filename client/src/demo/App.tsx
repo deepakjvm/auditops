@@ -23,6 +23,12 @@ import { ScheduledShow } from "./scheduled/ScheduledShow";
 import { ScheduledList } from "./scheduled/ScheduledList";
 import { AssignedShow } from "./assigned/AssignedShow";
 import { CompletedShow } from "./completed/CompletedShow";
+import {
+  auditorUpcoming,
+  AuditorUpcomingShow,
+  auditorCompleted,
+  AuditorCompletedShow,
+} from "./auditor";
 
 function App() {
   return (
@@ -32,23 +38,43 @@ function App() {
       i18nProvider={i18nProvider}
       dashboard={Dashboard}
     >
-      {/* <Resource {...orders} /> */}
-      {/* <Resource {...products} /> */}
-      {/* <Resource {...categories} /> */}
-      {/* <Resource {...customers} /> */}
-      {/* <Resource {...reviews} /> */}
+      {(permissions) => {
+        if (permissions === "ROLE_ADMIN") {
+          return (
+            <>
+              <Resource {...employees} />
+              <Resource {...vendors} />
+              <Resource {...cities} />
+              <Resource {...clients} />
+              <Resource name="brands" recordRepresentation="name" />
+              <Resource name="variables" recordRepresentation="name" />
+            </>
+          );
+        }
 
-      {(permissions) =>
-        permissions === "ROLE_ADMIN" ? (
-          <>
-            <Resource {...employees} />
-            <Resource {...vendors} />
-            <Resource {...cities} />
-            <Resource {...clients} />
-            <Resource name="brands" recordRepresentation="name" />
-            <Resource name="variables" recordRepresentation="name" />
-          </>
-        ) : (
+        if (permissions === "ROLE_AUDITOR") {
+          return (
+            <>
+              <Resource {...auditorUpcoming}>
+                <Route
+                  path="forClient/:clientId"
+                  element={<AuditorUpcomingShow />}
+                />
+              </Resource>
+              <Resource {...auditorCompleted}>
+                <Route
+                  path="forClient/:clientId"
+                  element={<AuditorCompletedShow />}
+                />
+              </Resource>
+              <Resource name="cities" recordRepresentation="name" />
+              <Resource name="clients" recordRepresentation="name" />
+              <Resource name="brands" recordRepresentation="name" />
+            </>
+          );
+        }
+
+        return (
           <>
             <Resource {...proformas}>
               <Route path="forClient/:clientId" element={<ProformaShow />} />
@@ -78,8 +104,8 @@ function App() {
             <Resource name="clients" recordRepresentation="name" />
             <Resource name="brands" recordRepresentation="name" />
           </>
-        )
-      }
+        );
+      }}
     </Admin>
   );
 }

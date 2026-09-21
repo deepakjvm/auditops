@@ -7,13 +7,26 @@ public record ProformaCreateRequest(
     Integer amount,
     MultipartFile auditsFile,
     MultipartFile invoiceDocument,
-    MultipartFile purchaseOrderDocument) {
+    MultipartFile purchaseOrderDocument,
+    Long clientId,
+    String client,
+    String regionalBizMgr,
+    String rbmNum) {
   public ProformaCreateRequest(String number, Integer amount, MultipartFile auditsFile) {
-    this(number, amount, auditsFile, null, null);
+    this(number, amount, auditsFile, null, null, null, null, null, null);
   }
 
   public ProformaCreateRequest(
       String number, Integer amount, MultipartFile auditsFile, MultipartFile invoiceDocument) {
-    this(number, amount, auditsFile, invoiceDocument, null);
+    this(number, amount, auditsFile, invoiceDocument, null, null, null, null, null);
+  }
+
+  public ProformaCreateRequest(
+      String number,
+      Integer amount,
+      MultipartFile auditsFile,
+      MultipartFile invoiceDocument,
+      MultipartFile purchaseOrderDocument) {
+    this(number, amount, auditsFile, invoiceDocument, purchaseOrderDocument, null, null, null, null);
   }
 }

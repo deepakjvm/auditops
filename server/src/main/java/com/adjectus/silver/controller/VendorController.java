@@ -1,5 +1,6 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.dto.request.VendorRequest;
 import com.adjectus.silver.dto.response.VendorWorkload;
 import com.adjectus.silver.entity.Variable;
@@ -163,11 +164,58 @@ public class VendorController {
     return ResponseEntity.ok().body(optional.get());
   }
 
-  @GetMapping("/api/vendors/workload")
-  public ResponseEntity<List<VendorWorkload>> getVendorWorkload() {
-    HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "variableWorkloads 0-20/20");
+  private DateRange parseDateRangeFilter(String filter) {
+    if (filter == null || filter.isBlank() || filter.equals("{}")) {
+      return null;
+    }
+    try {
+      JsonNode node = mapper.readTree(filter);
+      if (node.has("dateRange")) {
+        return mapper.treeToValue(node.get("dateRange"), DateRange.class);
+      }
+      if (node.has("scheduledDateRange")) {
+        return mapper.treeToValue(node.get("scheduledDateRange"), DateRange.class);
+      }
+      if (node.has("createdDateRange")) {
+        return mapper.treeToValue(node.get("createdDateRange"), DateRange.class);
+      }
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
 
-    return ResponseEntity.ok().headers(headers).body(svc.getVendorWorkload());
+  @GetMapping("/api/vendors/workload")
+  public ResponseEntity<List<VendorWorkload>> getVendorWorkload(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    DateRange dateRange = parseDateRangeFilter(filter);
+    List<VendorWorkload> list = svc.getVendorWorkload(sorting, dateRange);
+    int total = list.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          list = list.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    HttpHeaders headers = new HttpHeaders();
+    headers.add("Content-Range", "variableWorkloads " + from + "-" + to + "/" + total);
+
+    return ResponseEntity.ok().headers(headers).body(list);
   }
 }

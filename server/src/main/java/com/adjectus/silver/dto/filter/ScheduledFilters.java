@@ -1,8 +1,37 @@
 package com.adjectus.silver.dto.filter;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record ScheduledFilters(
-    Long clientId, String q, Long cityId, DateRange scheduledDateRange, Long brandId) {
+    Long clientId,
+    String q,
+    Long cityId,
+    DateRange scheduledDateRange,
+    Long brandId,
+    DateRange dateRange,
+    Boolean missed) {
   public ScheduledFilters(Long clientId, String q, Long cityId, DateRange scheduledDateRange) {
-    this(clientId, q, cityId, scheduledDateRange, null);
+    this(clientId, q, cityId, scheduledDateRange, null, null, null);
+  }
+
+  public ScheduledFilters(
+      Long clientId, String q, Long cityId, DateRange scheduledDateRange, Long brandId) {
+    this(clientId, q, cityId, scheduledDateRange, brandId, null, null);
+  }
+
+  public ScheduledFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long brandId,
+      DateRange dateRange) {
+    this(clientId, q, cityId, scheduledDateRange, brandId, dateRange, null);
+  }
+
+  public DateRange effectiveDateRange() {
+    return scheduledDateRange != null ? scheduledDateRange : dateRange;
   }
 }
+

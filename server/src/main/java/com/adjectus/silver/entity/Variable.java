@@ -33,6 +33,19 @@ public class Variable {
   @JsonIgnoreProperties("variables")
   private Vendor vendor;
 
+  private String email;
+  private String password;
+  private String role;
+  private String avatar;
+
+  public Variable(Long id, String name, String phoneNum, Vendor vendor) {
+    this.id = id;
+    this.name = name;
+    this.phoneNum = phoneNum;
+    this.vendor = vendor;
+    this.role = "ROLE_AUDITOR";
+  }
+
   @jakarta.persistence.Transient
   @JsonProperty("vendorId")
   public Long getVendorId() {

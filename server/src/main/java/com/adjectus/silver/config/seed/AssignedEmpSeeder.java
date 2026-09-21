@@ -26,6 +26,14 @@ public class AssignedEmpSeeder {
       assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
       assignedEmps.add(assignedEmp);
     }
+
+    if (!employees.isEmpty() && audits.size() >= 2500) {
+      Employee primaryEmp = employees.get(0);
+      assignedEmps.add(new AssignedEmployee(null, audits.get(0), primaryEmp));
+      assignedEmps.add(new AssignedEmployee(null, audits.get(2000), primaryEmp));
+      assignedEmps.add(new AssignedEmployee(null, audits.get(2001), primaryEmp));
+    }
+
     return assignedEmpRepo.saveAll(assignedEmps);
   }
 }

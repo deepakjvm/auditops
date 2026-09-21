@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Profile("dev")
 @RequiredArgsConstructor
 public class DevDataSeeder implements CommandLineRunner {
+  private final AdminSeeder adminSeeder;
   private final ProformaSeeder proformaSeeder;
   private final CompletedSeeder completedSeeder;
   private final CitySeeder citySeeder;
@@ -46,6 +47,7 @@ public class DevDataSeeder implements CommandLineRunner {
   @Override
   public void run(String... args) {
     if (auditRepo.count() == 0) {
+      adminSeeder.seed();
       List<Completed> completeds = completedSeeder.seed(2000);
       List<Cancelled> cancelleds = cancelledSeeder.seed(9);
       List<Vendor> vendors = vendorSeeder.seed(25);

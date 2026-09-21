@@ -1,6 +1,9 @@
 package com.adjectus.silver.security;
 
+import com.adjectus.silver.repository.AdminRepository;
+import com.adjectus.silver.repository.EmployeeRepository;
 import com.adjectus.silver.repository.ProjectMgrRepository;
+import com.adjectus.silver.repository.VariableRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,24 +37,71 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
   @Bean
-  public UserDetailsService userDetailsService(ProjectMgrRepository projectMgrRepository) {
-    return username ->
-        projectMgrRepository
-            .findByEmail(username.toLowerCase().trim())
-            .map(
-                pm ->
-                    User.builder()
-                        .username(pm.getEmail())
-                        .password(pm.getPassword() != null ? pm.getPassword() : "")
-                        .authorities(
-                            List.of(
-                                new SimpleGrantedAuthority(
-                                    pm.getRole() != null && !pm.getRole().isBlank()
-                                        ? pm.getRole()
-                                        : "ROLE_PROJECT_MANAGER")))
-                        .build())
-            .orElseThrow(
-                () -> new UsernameNotFoundException("User not found with email: " + username));
+  public UserDetailsService userDetailsService(
+      AdminRepository adminRepository,
+      ProjectMgrRepository projectMgrRepository,
+      EmployeeRepository employeeRepository,
+      VariableRepository variableRepository) {
+    return username -> {
+      String cleanEmail = username.toLowerCase().trim();
+      var adminOpt = adminRepository.findByEmailIgnoreCase(cleanEmail);
+      if (adminOpt.isPresent()) {
+        var admin = adminOpt.get();
+        return User.builder()
+            .username(admin.getEmail())
+            .password(admin.getPassword() != null ? admin.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        admin.getRole() != null && !admin.getRole().isBlank()
+                            ? admin.getRole()
+                            : "ROLE_ADMIN")))
+            .build();
+      }
+      var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
+      if (pmOpt.isPresent()) {
+        var pm = pmOpt.get();
+        return User.builder()
+            .username(pm.getEmail())
+            .password(pm.getPassword() != null ? pm.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        pm.getRole() != null && !pm.getRole().isBlank()
+                            ? pm.getRole()
+                            : "ROLE_PROJECT_MANAGER")))
+            .build();
+      }
+      var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
+      if (empOpt.isPresent()) {
+        var emp = empOpt.get();
+        return User.builder()
+            .username(emp.getEmail())
+            .password(emp.getPassword() != null ? emp.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        emp.getRole() != null && !emp.getRole().isBlank()
+                            ? emp.getRole()
+                            : "ROLE_AUDITOR")))
+            .build();
+      }
+      var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
+      if (varOpt.isPresent()) {
+        var variable = varOpt.get();
+        return User.builder()
+            .username(variable.getEmail())
+            .password(variable.getPassword() != null ? variable.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        variable.getRole() != null && !variable.getRole().isBlank()
+                            ? variable.getRole()
+                            : "ROLE_AUDITOR")))
+            .build();
+      }
+      throw new UsernameNotFoundException("User not found with email: " + username);
+    };
   }
 
   @Bean
@@ -116,6 +166,7 @@ public class SecurityConfig {
                         "/*.png",
                         "/*.svg",
                         "/api/auth/**",
+                        "/api/proformas/audits-template",
                         "/error",
                         "/swagger-ui/**",
                         "/swagger-ui.html",
@@ -124,6 +175,12 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
+                    .requestMatchers("/api/auditor", "/api/auditor/**")
+                    .hasRole("AUDITOR")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/audits/{id}")
+                    .hasAnyRole("PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/employees/workload")
                     .hasAnyRole("ADMIN", "PROJECT_MANAGER")
                     .requestMatchers(
@@ -134,7 +191,7 @@ public class SecurityConfig {
                         "/api/cities/**",
                         "/api/clients/**",
                         "/api/brands/**")
-                    .hasAnyRole("ADMIN", "PROJECT_MANAGER")
+                    .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers(
                         "/api/employees/**",
                         "/api/vendors/**",
@@ -143,7 +200,7 @@ public class SecurityConfig {
                         "/api/clients/**",
                         "/api/brands/**")
                     .hasRole("ADMIN")
-                    .requestMatchers("/api/audits/**", "/api/proformas/**")
+                    .requestMatchers("/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")
                     .hasRole("PROJECT_MANAGER")
                     .anyRequest()
                     .authenticated())

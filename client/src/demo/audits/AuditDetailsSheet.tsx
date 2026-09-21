@@ -1,0 +1,674 @@
+import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
+import { format, parseISO } from "date-fns";
+import {
+  Calendar,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  UserCheck,
+  XCircle,
+  Building2,
+  MapPin,
+  Phone,
+  Mail,
+  FileText,
+  User,
+  Users,
+  Briefcase,
+  ShieldCheck,
+} from "lucide-react";
+
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+} from "@/components/ui/sheet";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { apiUrl, httpClient } from "../dataProvider";
+import { RescheduleDialog } from "../assigned/RescheduleDialog";
+
+interface AuditDetailsSheetProps {
+  auditId: number | string | null;
+  open: boolean;
+  onClose: () => void;
+}
+
+export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
+  auditId,
+  open,
+  onClose,
+}) => {
+  const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
+  const {
+    data: audit,
+    isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ["auditDetails", auditId],
+    queryFn: async () => {
+      if (!auditId) return null;
+      const response = await httpClient(`${apiUrl}/audits/${auditId}`);
+      return response.json;
+    },
+    enabled: !!auditId && open,
+  });
+
+  const formatDate = (dateStr?: string | null) => {
+    if (!dateStr) return "-";
+    try {
+      return format(parseISO(dateStr), "dd MMM yyyy");
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const formatDateTime = (dateTimeStr?: string | null) => {
+    if (!dateTimeStr) return "-";
+    try {
+      return format(parseISO(dateTimeStr), "dd MMM yyyy, hh:mm a");
+    } catch {
+      return dateTimeStr;
+    }
+  };
+
+  const formatCurrency = (amount?: number | null) => {
+    if (amount === undefined || amount === null) return "-";
+    return `₹${Number(amount).toLocaleString("en-IN")}`;
+  };
+
+  const renderStatusBadge = (status?: string) => {
+    const s = (status || "").toLowerCase();
+    switch (s) {
+      case "pending":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 gap-1.5 font-medium"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            Pending Schedule
+          </Badge>
+        );
+      case "scheduled":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-400 gap-1.5 font-medium"
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            Scheduled
+          </Badge>
+        );
+      case "missed":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 gap-1.5 font-medium"
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            Missed Schedule
+          </Badge>
+        );
+      case "assigned":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-400 gap-1.5 font-medium"
+          >
+            <UserCheck className="h-3.5 w-3.5" />
+            Assigned
+          </Badge>
+        );
+      case "completed":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 gap-1.5 font-medium"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Completed
+          </Badge>
+        );
+      case "cancelled":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 gap-1.5 font-medium"
+          >
+            <XCircle className="h-3.5 w-3.5" />
+            Cancelled
+          </Badge>
+        );
+      default:
+        return (
+          <Badge variant="secondary" className="capitalize">
+            {status || "Unknown"}
+          </Badge>
+        );
+    }
+  };
+
+  return (
+    <>
+      <Sheet open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <SheetContent
+        side="right"
+        className="sm:max-w-xl md:max-w-2xl w-full flex flex-col p-0 overflow-hidden"
+      >
+        {/* Header */}
+        <SheetHeader className="p-6 pb-4 border-b bg-muted/20">
+          <div className="flex items-center justify-between gap-2 pr-6">
+            <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Audit #{auditId}
+            </span>
+            {renderStatusBadge(audit?.status)}
+          </div>
+          <SheetTitle className="text-xl font-bold mt-1 text-left line-clamp-1">
+            {isLoading ? (
+              <Skeleton className="h-6 w-48" />
+            ) : (
+              audit?.store?.name || "Audit Details"
+            )}
+          </SheetTitle>
+          <SheetDescription className="text-left text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
+            {isLoading ? (
+              <Skeleton className="h-4 w-64" />
+            ) : (
+              <>
+                <span>Code: {audit?.store?.code || "-"}</span>
+                <span>•</span>
+                <span>
+                  {audit?.store?.city?.name || "-"} (
+                  {audit?.store?.city?.zone || "-"} Zone)
+                </span>
+              </>
+            )}
+          </SheetDescription>
+        </SheetHeader>
+
+        {/* Body Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {isLoading ? (
+            <div className="space-y-4">
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-32 w-full" />
+              <Skeleton className="h-28 w-full" />
+            </div>
+          ) : isError || !audit ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <p>Failed to load audit details.</p>
+              <Button variant="outline" size="sm" onClick={onClose} className="mt-4">
+                Close
+              </Button>
+            </div>
+          ) : (
+            <>
+              {/* Quick Summary Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-muted/40 p-3.5 rounded-lg border">
+                <div>
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                    Stock Qty (SOH)
+                  </span>
+                  <span className="text-base font-semibold">
+                    {audit.stockQty != null ? audit.stockQty.toLocaleString() : "-"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                    Stock Value
+                  </span>
+                  <span className="text-base font-semibold">
+                    {formatCurrency(audit.stockValue)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                    Scheduled Date
+                  </span>
+                  <span className="text-base font-semibold">
+                    {formatDate(audit.scheduledDate)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                    Requested On
+                  </span>
+                  <span className="text-base font-semibold">
+                    {formatDate(audit.proforma?.creationDate)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Section 1: Store Details */}
+              <div className="rounded-lg border bg-card p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                  <Building2 className="h-4 w-4" />
+                  <span>Store & Location Details</span>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Party / Store Name
+                    </span>
+                    <span className="font-medium">{audit.store?.name || "-"}</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Store Code
+                    </span>
+                    <span className="font-medium">{audit.store?.code || "-"}</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Client
+                    </span>
+                    <span className="font-medium">
+                      {audit.store?.brand?.client?.name || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Brand
+                    </span>
+                    <span className="font-medium">
+                      {audit.store?.brand?.name || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Stockist Type
+                    </span>
+                    <span className="font-medium">
+                      {audit.store?.stockistType || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Store Type
+                    </span>
+                    <span className="font-medium">
+                      {audit.store?.storeType?.name || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      City & Zone
+                    </span>
+                    <span className="font-medium flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      {audit.store?.city?.name || "-"} (
+                      {audit.store?.city?.zone || "-"} Zone
+                      {audit.store?.city?.state
+                        ? `, ${audit.store.city.state}`
+                        : ""}
+                      )
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Store Contact
+                    </span>
+                    <div className="space-y-0.5">
+                      {audit.store?.phoneNum && (
+                        <span className="flex items-center gap-1 font-medium text-xs">
+                          <Phone className="h-3 w-3 text-muted-foreground" />
+                          {audit.store.phoneNum}
+                        </span>
+                      )}
+                      {audit.store?.email && (
+                        <span className="flex items-center gap-1 font-medium text-xs text-muted-foreground">
+                          <Mail className="h-3 w-3" />
+                          {audit.store.email}
+                        </span>
+                      )}
+                      {!audit.store?.phoneNum && !audit.store?.email && "-"}
+                    </div>
+                  </div>
+                  {audit.store?.address && (
+                    <div className="sm:col-span-2">
+                      <span className="text-xs text-muted-foreground block">
+                        Full Address
+                      </span>
+                      <span className="font-medium text-xs">
+                        {audit.store.address}
+                      </span>
+                    </div>
+                  )}
+                  {audit.store?.brand?.client?.regionalBizMgr && (
+                    <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
+                      <div>
+                        <span className="text-muted-foreground block">
+                          Regional Business Manager (RBM)
+                        </span>
+                        <span className="font-semibold text-foreground">
+                          {audit.store.brand.client.regionalBizMgr}
+                        </span>
+                      </div>
+                      {audit.store.brand.client.rbmNum && (
+                        <div className="text-right">
+                          <span className="text-muted-foreground block">
+                            RBM Contact
+                          </span>
+                          <span className="font-medium flex items-center gap-1">
+                            <Phone className="h-3 w-3 text-muted-foreground" />
+                            {audit.store.brand.client.rbmNum}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Section 2: Proforma Invoice Details */}
+              <div className="rounded-lg border bg-card p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                  <FileText className="h-4 w-4" />
+                  <span>Proforma Invoice Details</span>
+                </div>
+                <Separator />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Proforma Number
+                    </span>
+                    <span className="font-medium">
+                      {audit.proforma?.number || "-"}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Requested On
+                    </span>
+                    <span className="font-medium">
+                      {formatDate(audit.proforma?.creationDate)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Invoice Amount
+                    </span>
+                    <span className="font-medium">
+                      {formatCurrency(audit.proforma?.amount)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      GST
+                    </span>
+                    <span className="font-medium">
+                      {formatCurrency(audit.proforma?.gst)}
+                    </span>
+                  </div>
+                  {audit.proforma?.projectManager && (
+                    <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
+                      <div>
+                        <span className="text-muted-foreground block">
+                          Project Manager
+                        </span>
+                        <span className="font-semibold text-foreground flex items-center gap-1">
+                          <User className="h-3 w-3 text-muted-foreground" />
+                          {audit.proforma.projectManager.name}
+                        </span>
+                      </div>
+                      {audit.proforma.projectManager.email && (
+                        <div className="text-right">
+                          <span className="text-muted-foreground block">
+                            Email
+                          </span>
+                          <span className="font-medium">
+                            {audit.proforma.projectManager.email}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Section 3: Scheduling & Assignment */}
+              <div className="rounded-lg border bg-card p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                  <Users className="h-4 w-4" />
+                  <span>Auditors & Assignment</span>
+                </div>
+                <Separator />
+                <div className="space-y-3 text-sm">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Scheduled Date
+                      </span>
+                      <span className="font-medium flex items-center gap-1 text-sm">
+                        <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                        {formatDate(audit.scheduledDate)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Assigned Timestamp
+                      </span>
+                      <span className="font-medium text-xs">
+                        {formatDateTime(audit.assignedAt)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Vendor Details */}
+                  {audit.vendor ? (
+                    <div className="bg-muted/30 p-2.5 rounded border text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
+                          <Briefcase className="h-3.5 w-3.5 text-muted-foreground" />
+                          Vendor: {audit.vendor.name}
+                        </span>
+                        {audit.vendor.phoneNum && (
+                          <span className="text-muted-foreground flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {audit.vendor.phoneNum}
+                          </span>
+                        )}
+                      </div>
+                      {audit.vendor.email && (
+                        <span className="text-muted-foreground block">
+                          {audit.vendor.email}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted-foreground italic">
+                      No vendor assigned.
+                    </div>
+                  )}
+
+                    {/* Internal Employees */}
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground block mb-1">
+                        Internal Auditor Employees ({audit.assignedEmps?.length || 0})
+                      </span>
+                      {audit.assignedEmps && audit.assignedEmps.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {audit.assignedEmps.map((ae: any, idx: number) => (
+                            <div
+                              key={ae.id || ae.employee?.id || idx}
+                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold">
+                                  {ae.employee?.name || `Employee #${ae.employee?.id}`}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/40 dark:text-sky-400">
+                                  Internal Staff
+                                </Badge>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                <span>{ae.employee?.email || "—"}</span>
+                                {ae.employee?.phoneNum && (
+                                  <span className="flex items-center gap-1">
+                                    <Phone className="h-3 w-3" />
+                                    {ae.employee.phoneNum}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground italic">
+                          No internal employees assigned.
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Vendor Employees (Variables) */}
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground block mb-1">
+                        Vendor Auditor Partners ({audit.assignedVars?.length || 0})
+                      </span>
+                      {audit.assignedVars && audit.assignedVars.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {audit.assignedVars.map((av: any, idx: number) => (
+                            <div
+                              key={av.id || av.variable?.id || idx}
+                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold">
+                                  {av.variable?.name || `Variable #${av.variable?.id}`}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-400">
+                                  Vendor Partner
+                                </Badge>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                <span>{av.variable?.email || "—"}</span>
+                                {av.variable?.phoneNum && (
+                                  <span className="flex items-center gap-1">
+                                    <Phone className="h-3 w-3" />
+                                    {av.variable.phoneNum}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground italic">
+                          No vendor employees assigned.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Section 4: Completed Details (if applicable) */}
+                {audit.completed && (
+                  <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-400">
+                      <ShieldCheck className="h-4 w-4" />
+                      <span>Audit Completion Details</span>
+                    </div>
+                    <Separator className="bg-emerald-200 dark:bg-emerald-900" />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Completed Date
+                        </span>
+                        <span className="font-semibold text-emerald-900 dark:text-emerald-300">
+                          {formatDate(audit.completed.date)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Verified Stock Qty
+                        </span>
+                        <span className="font-semibold">
+                          {audit.completed.stockQty != null
+                            ? audit.completed.stockQty.toLocaleString()
+                            : "-"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Verified Stock Value
+                        </span>
+                        <span className="font-semibold">
+                          {formatCurrency(audit.completed.stockValue)}
+                        </span>
+                      </div>
+                      {audit.completed.notes && (
+                        <div className="sm:col-span-3 bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                          <span className="text-muted-foreground block font-medium mb-0.5">
+                            Auditor Field Remarks / Notes:
+                          </span>
+                          <span className="italic text-foreground">
+                            "{audit.completed.notes}"
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+              {/* Section 5: Cancelled Details (if applicable) */}
+              {audit.cancelled && (
+                <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20 p-4 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-rose-800 dark:text-rose-400">
+                    <XCircle className="h-4 w-4" />
+                    <span>Audit Cancelled</span>
+                  </div>
+                  <div className="text-xs text-rose-900 dark:text-rose-300">
+                    <p>
+                      <strong>Reason:</strong> {audit.cancelled.reason || "Not specified"}
+                    </p>
+                    {audit.cancelled.date && (
+                      <p className="mt-1">
+                        <strong>Date:</strong> {formatDate(audit.cancelled.date)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Footer */}
+        <SheetFooter className="p-4 border-t bg-muted/10 flex flex-row items-center justify-end gap-2">
+          {audit && !audit.completed && !audit.cancelled && audit.scheduledDate && (
+            <Button
+              variant="outline"
+              onClick={() => setRescheduleOpen(true)}
+              className="cursor-pointer gap-1.5"
+            >
+              <CalendarClock className="h-4 w-4" />
+              Reschedule audit
+            </Button>
+          )}
+          <Button variant="outline" onClick={onClose} className="cursor-pointer">
+            Close
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+    <RescheduleDialog
+      open={rescheduleOpen}
+      onClose={() => setRescheduleOpen(false)}
+      audit={audit}
+      onSuccess={() => {
+        setRescheduleOpen(false);
+        onClose();
+      }}
+    />
+  </>
+  );
+};

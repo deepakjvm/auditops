@@ -120,9 +120,15 @@ export const AutocompleteArrayInput = (
   const listRef = React.useRef<HTMLDivElement>(null);
   const [open, setOpen] = React.useState(false);
 
+  const fieldValue = React.useMemo(
+    () => (Array.isArray(field.value) ? field.value : []),
+    [field.value],
+  );
+
   const handleUnselect = useEvent((choice: any) => {
+    const choiceVal = getChoiceValue(choice);
     field.onChange(
-      field.value.filter((v: any) => v !== getChoiceValue(choice)),
+      fieldValue.filter((v: any) => String(v) !== String(choiceVal)),
     );
   });
 
@@ -131,7 +137,7 @@ export const AutocompleteArrayInput = (
     if (input) {
       if (e.key === "Delete" || e.key === "Backspace") {
         if (input.value === "") {
-          field.onChange(field.value.slice(0, -1));
+          field.onChange(fieldValue.slice(0, -1));
         }
       }
       // This is not a default behavior of the <input /> field
@@ -142,10 +148,10 @@ export const AutocompleteArrayInput = (
   });
 
   const availableChoices = allChoices.filter(
-    (choice) => !field.value.includes(getChoiceValue(choice)),
+    (choice) => !fieldValue.some((v: any) => String(v) === String(getChoiceValue(choice))),
   );
   const selectedChoices = allChoices.filter((choice) =>
-    field.value.includes(getChoiceValue(choice)),
+    fieldValue.some((v: any) => String(v) === String(getChoiceValue(choice))),
   );
   const [filterValue, setFilterValue] = React.useState("");
 
@@ -169,10 +175,10 @@ export const AutocompleteArrayInput = (
     }
     const value = getChoiceValue(choice);
     // a newly created choice may already be selected
-    if (field.value.includes(value)) {
+    if (fieldValue.some((v: any) => String(v) === String(value))) {
       return;
     }
-    field.onChange([...field.value, value]);
+    field.onChange([...fieldValue, value]);
   });
 
   const {
@@ -286,7 +292,7 @@ export const AutocompleteArrayInput = (
                             value={
                               isCreateItem
                                 ? `?${filterValue}?`
-                                : getChoiceValue(choice)
+                                : String(getChoiceValue(choice))
                             }
                             keywords={
                               isCreateItem || React.isValidElement(choiceText)

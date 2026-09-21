@@ -11,10 +11,10 @@ import { Link } from "react-router";
 import { Aggregates } from "./Aggregates";
 
 const filters = [
-  <SearchInput source="q" alwaysOn />,
+  <SearchInput source="q" placeholder="Search client" alwaysOn />,
 ];
 
-export const FilterByClient = () => (
+export const GroupByClient = () => (
   <div>
     <Breadcrumb>
       <Breadcrumb.Item>

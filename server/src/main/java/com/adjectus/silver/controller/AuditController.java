@@ -1,29 +1,63 @@
 package com.adjectus.silver.controller;
 
+import com.adjectus.silver.dto.filter.DateRange;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
 import com.adjectus.silver.dto.response.CityCount;
 import com.adjectus.silver.dto.response.ClientCount;
 import com.adjectus.silver.dto.response.Upcoming;
 import com.adjectus.silver.service.AuditService;
+import com.adjectus.silver.util.RaQueryParser;
 import java.util.List;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class AuditController {
   private final AuditService svc;
+  private static final ObjectMapper mapper = new ObjectMapper();
 
   public AuditController(AuditService auditService) {
     this.svc = auditService;
   }
 
-  @GetMapping("/api/audits/upcoming")
-  public ResponseEntity<List<Upcoming>> getUpcoming() throws Exception {
+  @GetMapping({"/api/audits/next7Days", "/api/audits/upcoming"})
+  public ResponseEntity<List<Upcoming>> getAuditsForNext7Days(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    List<Upcoming> audits = svc.getAuditsForNext7Days(sorting);
+    int total = audits.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          audits = audits.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
     HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "upcomingAudits 0-20/20");
+    headers.add("Content-Range", "next7DaysAudits " + from + "-" + to + "/" + total);
 
-    return ResponseEntity.ok().headers(headers).body(svc.getUpcoming());
+    return ResponseEntity.ok().headers(headers).body(audits);
   }
 
   @GetMapping("/api/audits/todayCount")
@@ -31,20 +65,100 @@ public class AuditController {
     return svc.getTodayCount();
   }
 
-  @GetMapping("/api/audits/byCity")
-  public ResponseEntity<List<CityCount>> getAuditsByCity() {
-    HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "auditsByCity 0-20/20");
+  private DateRange parseDateRangeFilter(String filter) {
+    if (filter == null || filter.isBlank() || filter.equals("{}")) {
+      return null;
+    }
+    try {
+      JsonNode node = mapper.readTree(filter);
+      if (node.has("dateRange")) {
+        return mapper.treeToValue(node.get("dateRange"), DateRange.class);
+      }
+      if (node.has("scheduledDateRange")) {
+        return mapper.treeToValue(node.get("scheduledDateRange"), DateRange.class);
+      }
+      if (node.has("createdDateRange")) {
+        return mapper.treeToValue(node.get("createdDateRange"), DateRange.class);
+      }
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
 
-    return ResponseEntity.ok().headers(headers).body(svc.getAuditsByCity());
+  @GetMapping("/api/audits/byCity")
+  public ResponseEntity<List<CityCount>> getAuditsByCity(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    DateRange dateRange = parseDateRangeFilter(filter);
+    List<CityCount> list = svc.getAuditsByCity(sorting, dateRange);
+    int total = list.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          list = list.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    HttpHeaders headers = new HttpHeaders();
+    headers.add("Content-Range", "auditsByCity " + from + "-" + to + "/" + total);
+
+    return ResponseEntity.ok().headers(headers).body(list);
   }
 
   @GetMapping("/api/audits/byClient")
-  public ResponseEntity<List<ClientCount>> getAuditsByClient() {
-    List<ClientCount> clients = svc.getAuditsByClient();
+  public ResponseEntity<List<ClientCount>> getAuditsByClient(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    DateRange dateRange = parseDateRangeFilter(filter);
+    List<ClientCount> clients = svc.getAuditsByClient(sorting, dateRange);
+    int total = clients.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          clients = clients.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
     HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "auditsByClient 0-" + clients.size() + "/" + clients.size());
+    headers.add("Content-Range", "auditsByClient " + from + "-" + to + "/" + total);
 
     return ResponseEntity.ok().headers(headers).body(clients);
+  }
+
+  @GetMapping("/api/audits/{id}")
+  public ResponseEntity<AuditDetailResponse> getAuditDetails(@PathVariable Long id) {
+    return svc.getAuditDetails(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
   }
 }

@@ -18,16 +18,31 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
+import com.adjectus.silver.service.AuditService;
+import com.adjectus.silver.dto.request.AssignAuditorsRequest;
+import com.adjectus.silver.entity.Audit;
+import com.adjectus.silver.service.ScheduledService;
+import java.time.LocalDate;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class AllocatedController {
   private final AllocatedService svc;
+  private final AuditService auditService;
+  private final ScheduledService scheduledService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public AllocatedController(AllocatedService allocatedService) {
+  public AllocatedController(
+      AllocatedService allocatedService,
+      AuditService auditService,
+      ScheduledService scheduledService) {
     this.svc = allocatedService;
+    this.auditService = auditService;
+    this.scheduledService = scheduledService;
   }
 
   @GetMapping("/api/audits/assigned")
@@ -142,7 +157,14 @@ public class AllocatedController {
   }
 
   @GetMapping("/api/audits/assigned/count")
-  public Long getAllocatedCount() {
+  public Long getAllocatedCount(@RequestParam(required = false) String filter) {
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
+        return svc.getAggregates(filters).auditsCount();
+      } catch (Exception ignored) {
+      }
+    }
     return svc.getAllocatedCount();
   }
 
@@ -157,5 +179,29 @@ public class AllocatedController {
       }
     }
     return ResponseEntity.ok(svc.getAggregates(filters));
+  }
+
+  @GetMapping("/api/audits/assigned/{id}")
+  public ResponseEntity<AuditDetailResponse> getOne(@PathVariable Long id) {
+    return auditService.getAuditDetails(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  @PutMapping("/api/audits/assigned/{id}")
+  public Audit reassignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
+    if (reqBody.containsKey("scheduledDate")
+        && !reqBody.containsKey("employeeIds")
+        && !reqBody.containsKey("vendorId")) {
+      Object dateVal = reqBody.get("scheduledDate");
+      LocalDate date =
+          (dateVal != null && !dateVal.toString().isBlank())
+              ? LocalDate.parse(dateVal.toString())
+              : null;
+      return scheduledService.setScheduledDate(id, date);
+    }
+    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
+    return scheduledService.assignAuditors(
+        id, assignReq.employeeIds(), assignReq.vendorId(), assignReq.variableIds());
   }
 }

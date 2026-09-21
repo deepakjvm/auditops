@@ -9,4 +9,6 @@ public interface ProjectMgrRepository extends JpaRepository<ProjectManager, Long
   List<ProjectManager> findByIdIn(List<Long> ids);
 
   Optional<ProjectManager> findByEmail(String email);
+
+  Optional<ProjectManager> findByEmailIgnoreCase(String email);
 }

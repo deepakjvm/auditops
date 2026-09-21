@@ -33,15 +33,19 @@ export const authProvider: AuthProvider = {
         email: auth.email,
         avatar: auth.avatar,
         role: auth.role,
+        auditorType: auth.auditorType,
+        vendorId: auth.vendorId,
+        vendorName: auth.vendorName,
+        phoneNum: auth.phoneNum,
       }),
     );
-    return Promise.resolve();
+    return Promise.resolve({ redirectTo: "/" });
   },
 
   logout: () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    return Promise.resolve();
+    return Promise.resolve("/login");
   },
 
   checkError: (error) => {
@@ -81,6 +85,10 @@ export const authProvider: AuthProvider = {
         fullName: user.fullName || user.email,
         avatar: user.avatar,
         email: user.email,
+        role: user.role,
+        auditorType: user.auditorType,
+        vendorName: user.vendorName,
+        phoneNum: user.phoneNum,
       });
     } catch {
       return Promise.reject();
@@ -102,6 +110,31 @@ export const authProvider: AuthProvider = {
           resource === "clients" ||
           resource === "brands"
         );
+      }
+      if (role === "ROLE_AUDITOR") {
+        if (
+          resource === "auditor/upcoming" ||
+          resource === "auditor/completed" ||
+          resource?.startsWith("auditor") ||
+          resource === "my-audits" ||
+          resource === "audits"
+        ) {
+          return true;
+        }
+        if (
+          resource === "cities" ||
+          resource === "clients" ||
+          resource === "brands"
+        ) {
+          return (
+            action === "read" ||
+            action === "list" ||
+            action === "show" ||
+            action === "export" ||
+            !action
+          );
+        }
+        return false;
       }
       if (role === "ROLE_PROJECT_MANAGER") {
         if (resource === "employees") {

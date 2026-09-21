@@ -4,20 +4,38 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { FilterByClient } from "./FilterByClient";
+import { GroupByClient } from "./GroupByClient";
 import { Overview } from "./Overview";
+import { useSearchParams } from "react-router";
 
-export const AssignedList = () => (
-  <Tabs defaultValue="clients">
-    <TabsList>
-      <TabsTrigger value="clients">Group by Client</TabsTrigger>
-      <TabsTrigger value="overview">Overview</TabsTrigger>
-    </TabsList>
-    <TabsContent value="clients">
-      <FilterByClient />
-    </TabsContent>
-    <TabsContent value="overview">
-      <Overview />
-    </TabsContent>
-  </Tabs>
-);
+export const AssignedList = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab = tabParam === "overview" ? "overview" : "clients";
+
+  const handleTabChange = (value: string) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", value);
+        return next;
+      },
+      { replace: true }
+    );
+  };
+
+  return (
+    <Tabs value={activeTab} onValueChange={handleTabChange}>
+      <TabsList>
+        <TabsTrigger value="clients">Group by Client</TabsTrigger>
+        <TabsTrigger value="overview">Overview</TabsTrigger>
+      </TabsList>
+      <TabsContent value="clients">
+        <GroupByClient />
+      </TabsContent>
+      <TabsContent value="overview">
+        <Overview />
+      </TabsContent>
+    </Tabs>
+  );
+};

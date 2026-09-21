@@ -8,13 +8,14 @@ import {
   ChevronRight,
   CheckCircle2,
 } from "lucide-react";
+import { addDays, subDays, format } from "date-fns";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { apiUrl, httpClient } from "../dataProvider";
 
 const NeedsAttention = () => {
   const { permissions, isPending: isPermissionsPending } = usePermissions();
-  const isPm = !isPermissionsPending && permissions !== "ROLE_PROJECT_MANAGER" ? false : !isPermissionsPending;
+  const isPm = !isPermissionsPending && permissions === "ROLE_PROJECT_MANAGER";
 
   const scheduled2Qry = useQuery({
     queryKey: ["scheduledWithin2Days"],
@@ -42,6 +43,27 @@ const NeedsAttention = () => {
   const isLoading = scheduled2Qry.isPending || pending7Qry.isPending;
   const hasAlerts = scheduledCount > 0 || pendingCount > 0;
 
+  const now = new Date();
+  const scheduledFrom = format(addDays(now, 1), "yyyy-MM-dd");
+  const scheduledTo = format(addDays(now, 2), "yyyy-MM-dd");
+  const scheduledFilter = encodeURIComponent(
+    JSON.stringify({
+      scheduledDateRange: {
+        from: scheduledFrom,
+        to: scheduledTo,
+      },
+    })
+  );
+
+  const pendingTo = format(subDays(now, 7), "yyyy-MM-dd");
+  const pendingFilter = encodeURIComponent(
+    JSON.stringify({
+      createdDateRange: {
+        to: pendingTo,
+      },
+    })
+  );
+
   return (
     <Card>
       <CardContent>
@@ -55,7 +77,7 @@ const NeedsAttention = () => {
         <div className="flex flex-col gap-2.5">
           {!scheduled2Qry.isPending && scheduledCount > 0 && (
             <Link
-              to="/audits/scheduled"
+              to={`/audits/scheduled?tab=overview&filter=${scheduledFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/60 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 text-amber-950 dark:text-amber-200 transition-colors group"
             >
               <div className="flex items-center gap-3">
@@ -73,7 +95,7 @@ const NeedsAttention = () => {
 
           {!pending7Qry.isPending && pendingCount > 0 && (
             <Link
-              to="/audits/pending"
+              to={`/audits/pending?tab=overview&filter=${pendingFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/60 dark:border-rose-900/50 dark:bg-rose-950/20 dark:hover:bg-rose-950/40 text-rose-950 dark:text-rose-200 transition-colors group"
             >
               <div className="flex items-center gap-3">
