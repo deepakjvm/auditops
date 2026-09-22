@@ -31,7 +31,7 @@ export const Layout = (props: CoreLayoutProps) => {
       <AppSidebar />
       <main
         className={cn(
-          "ml-auto w-full max-w-full",
+          "ml-auto w-full max-w-full min-w-0",
           "peer-data-[state=collapsed]:w-[calc(100%-var(--sidebar-width-icon)-1rem)]",
           "peer-data-[state=expanded]:w-[calc(100%-var(--sidebar-width))]",
           "sm:transition-[width] sm:duration-200 sm:ease-linear",
@@ -40,9 +40,9 @@ export const Layout = (props: CoreLayoutProps) => {
           "has-[main.fixed-main]:group-data-[scroll-locked=1]/body:h-svh",
         )}
       >
-        <header className="flex h-16 md:h-12 shrink-0 items-center gap-2 px-4">
-          <SidebarTrigger className="scale-125 sm:scale-100" />
-          <div className="flex-1 flex items-center" id="breadcrumb" />
+        <header className="flex h-14 md:h-12 shrink-0 items-center gap-1 sm:gap-2 px-2 sm:px-4">
+          <SidebarTrigger className="scale-110 sm:scale-100" />
+          <div className="flex-1 min-w-0 flex items-center overflow-hidden" id="breadcrumb" />
           <LocalesMenuButton />
           <ThemeModeToggle />
           <RefreshButton />
@@ -59,7 +59,7 @@ export const Layout = (props: CoreLayoutProps) => {
           )}
         >
           <Suspense fallback={<Loading />}>
-            <div className="flex flex-1 flex-col px-4 ">{props.children}</div>
+            <div className="flex flex-1 flex-col px-2 sm:px-4 min-w-0 w-full">{props.children}</div>
           </Suspense>
         </ErrorBoundary>
       </main>

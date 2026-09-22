@@ -107,11 +107,17 @@ export const Dashboard = () => {
         </BreadcrumbPage>
       </Breadcrumb>
 
-      <div className="flex justify-between">
-        <h1 className="text-2xl mb-3">Audit dashboard</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <h1 className="text-2xl font-bold tracking-tight">Audit dashboard</h1>
         <DateRangeFilter dateRange={dateRange} setDateRange={setDateRange} />
       </div>
-      <div className="flex flex-col md:flex-row gap-4 mb-4">
+      <div
+        className={
+          dateRange
+            ? "grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4"
+            : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4"
+        }
+      >
         {!dateRange && (
           <PendingAudits pendingCnt={pendingQry.data ?? 0} />
         )}
@@ -135,7 +141,7 @@ export const Dashboard = () => {
         />
       </div>
 
-      <div className="flex gap-4 mb-3">
+      <div className="flex flex-col lg:flex-row gap-4 mb-4">
         <div className="flex-1 min-w-0">
           <AuditStatusChart
             items={
@@ -161,7 +167,7 @@ export const Dashboard = () => {
         )}
       </div>
 
-      <div className="flex gap-4 mb-3">
+      <div className="flex flex-col lg:flex-row gap-4 mb-4">
         <div className="flex-1 min-w-0">
           <AuditsByCity dateRange={dateRange} />
         </div>
@@ -170,7 +176,7 @@ export const Dashboard = () => {
         </div>
       </div>
 
-      <div className="flex gap-4 mb-3">
+      <div className="flex flex-col lg:flex-row gap-4 mb-4">
         <div className="flex-1 min-w-0">
           <EmployeeWorkload dateRange={dateRange} />
         </div>
@@ -180,11 +186,11 @@ export const Dashboard = () => {
       </div>
 
       {!dateRange && (
-        <div className="flex gap-4 mb-3">
+        <div className="flex flex-col lg:flex-row gap-4 mb-4">
           <div className="flex-1 min-w-0">
             <NeedsAttention />
           </div>
-          <div className="flex-1 min-w-0" />
+          <div className="flex-1 min-w-0 hidden lg:block" />
         </div>
       )}
     </>

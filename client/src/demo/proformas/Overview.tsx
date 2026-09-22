@@ -89,9 +89,8 @@ export const Overview = () => {
       >
         <Aggregates />
 
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-6xl">
-            <DataTable
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
               hasBulkActions={false}
               rowClick={(id) => `/proformas/${id}/audits`}
             >
@@ -143,7 +142,6 @@ export const Overview = () => {
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
-          </div>
         </div>
       </List>
     </div>

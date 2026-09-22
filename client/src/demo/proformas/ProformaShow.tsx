@@ -92,63 +92,61 @@ export const ProformaShow = () => {
         sort={{ field: "proformaNum", order: "ASC" }}
         title="Proformas for client"
       >
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-4xl">
-            <DataTable
-              hasBulkActions={false}
-              rowClick={(id) => `/proformas/${id}/audits`}
-            >
-              <DataTable.Col label="PI no." source="proformaNum" />
-              <DataTable.Col
-                source="proformaAmt"
-                label="PI amount"
-                render={(record) =>
-                  new Intl.NumberFormat("en-IN", {
-                    style: "currency",
-                    currency: "INR",
-                  }).format(record.proformaAmt)
-                }
-              />
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
+            hasBulkActions={false}
+            rowClick={(id) => `/proformas/${id}/audits`}
+          >
+            <DataTable.Col label="PI no." source="proformaNum" />
+            <DataTable.Col
+              source="proformaAmt"
+              label="PI amount"
+              render={(record) =>
+                new Intl.NumberFormat("en-IN", {
+                  style: "currency",
+                  currency: "INR",
+                }).format(record.proformaAmt)
+              }
+            />
 
-              <DataTable.Col
-                label="Brand"
-                source="brands"
-                className="max-w-48"
-                render={(record) => <TruncatedListCell items={record.brands} />}
-              />
+            <DataTable.Col
+              label="Brand"
+              source="brands"
+              className="max-w-48"
+              render={(record) => <TruncatedListCell items={record.brands} />}
+            />
 
-              <DataTable.Col
-                label="Audit type"
-                source="auditTypes"
-                className="max-w-48"
-                render={(record) => (
-                  <TruncatedListCell items={record.auditTypes} />
-                )}
-              />
+            <DataTable.Col
+              label="Audit type"
+              source="auditTypes"
+              className="max-w-48"
+              render={(record) => (
+                <TruncatedListCell items={record.auditTypes} />
+              )}
+            />
 
-              <DataTable.Col
-                source="proformaGst"
-                label="GST"
-                render={(record) =>
-                  new Intl.NumberFormat("en-IN", {
-                    style: "currency",
-                    currency: "INR",
-                  }).format(record.proformaGst)
-                }
-              />
+            <DataTable.Col
+              source="proformaGst"
+              label="GST"
+              render={(record) =>
+                new Intl.NumberFormat("en-IN", {
+                  style: "currency",
+                  currency: "INR",
+                }).format(record.proformaGst)
+              }
+            />
 
-              <DataTable.Col
-                label="Created"
-                source="creationDate"
-                render={(record) =>
-                  record.creationDate
-                    ? format(parseISO(record.creationDate), "MMMM yyyy")
-                    : null
-                }
-              />
-            </DataTable>
-            <ListPagination className="justify-start mt-2" />
-          </div>
+            <DataTable.Col
+              label="Created"
+              source="creationDate"
+              render={(record) =>
+                record.creationDate
+                  ? format(parseISO(record.creationDate), "MMMM yyyy")
+                  : null
+              }
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
         </div>
       </List>
     </div>

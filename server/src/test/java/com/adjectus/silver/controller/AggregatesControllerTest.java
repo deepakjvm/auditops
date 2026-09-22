@@ -189,4 +189,61 @@ public class AggregatesControllerTest {
                 .param("filter", filter))
         .andExpect(status().isOk());
   }
+
+  @Test
+  void testVendorWorkloadEndpoints() throws Exception {
+    String token = getPmToken();
+
+    // Test unfiltered vendor workload
+    MvcResult resultUnfiltered =
+        mockMvc
+            .perform(get("/api/vendors/workload").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$").isArray())
+            .andReturn();
+
+    com.fasterxml.jackson.databind.JsonNode unfilteredNode =
+        objectMapper.readTree(resultUnfiltered.getResponse().getContentAsString());
+    org.assertj.core.api.Assertions.assertThat(unfilteredNode.isArray()).isTrue();
+    if (unfilteredNode.size() > 0) {
+      com.fasterxml.jackson.databind.JsonNode first = unfilteredNode.get(0);
+      org.assertj.core.api.Assertions.assertThat(first.has("id")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("name")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("assigned")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("variables")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("today")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("completed")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("total")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.get("total").asLong())
+          .isGreaterThanOrEqualTo(first.get("completed").asLong());
+    }
+
+    // Test filtered vendor workload
+    String filter = "{\"dateRange\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"}}";
+    MvcResult resultFiltered =
+        mockMvc
+            .perform(
+                get("/api/vendors/workload")
+                    .header("Authorization", "Bearer " + token)
+                    .param("filter", filter))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$").isArray())
+            .andReturn();
+
+    com.fasterxml.jackson.databind.JsonNode filteredNode =
+        objectMapper.readTree(resultFiltered.getResponse().getContentAsString());
+    org.assertj.core.api.Assertions.assertThat(filteredNode.isArray()).isTrue();
+    if (filteredNode.size() > 0) {
+      com.fasterxml.jackson.databind.JsonNode first = filteredNode.get(0);
+      org.assertj.core.api.Assertions.assertThat(first.has("id")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("name")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("assigned")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("variables")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("today")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("completed")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.has("total")).isTrue();
+      org.assertj.core.api.Assertions.assertThat(first.get("total").asLong())
+          .isGreaterThanOrEqualTo(first.get("completed").asLong());
+    }
+  }
 }

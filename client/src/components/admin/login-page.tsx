@@ -10,6 +10,7 @@ import {
   ShieldAlert,
   Users,
 } from "lucide-react";
+import { PwaInstallButton } from "@/components/pwa/install-button";
 
 /**
  * Login page displayed when authentication is enabled and the user is not authenticated.
@@ -257,6 +258,19 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                 {loading ? "Signing in..." : "Sign in"}
               </Button>
             </Form>
+
+            <div className="relative pt-2">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-[10px] uppercase tracking-wider">
+                <span className="bg-background px-2 text-muted-foreground font-medium">
+                  Mobile & Desktop App
+                </span>
+              </div>
+            </div>
+
+            <PwaInstallButton />
           </div>
         </div>
       </div>

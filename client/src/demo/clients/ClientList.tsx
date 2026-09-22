@@ -32,57 +32,55 @@ export const ClientList = () => {
         </div>
       }
     >
-      <div className="flex flex-row gap-4 mb-4">
-        <div className="lg:w-5xl">
-          <DataTable rowClick="show">
-            <DataTable.Col source="name" label="Client Name" />
-            <DataTable.Col
-              source="regionalBizMgr"
-              label="Regional Business Manager"
-            />
-            <DataTable.Col source="rbmNum" label="Phone No." />
-            <DataTable.Col
-              label="Brands"
-              render={(record) => {
-                const brands = record?.brands || [];
-                if (brands.length === 0) {
-                  return (
-                    <span className="text-muted-foreground text-xs italic">
-                      No brands
-                    </span>
-                  );
-                }
+      <div className="w-full min-w-0 max-w-full mb-4">
+        <DataTable rowClick="show">
+          <DataTable.Col source="name" label="Client Name" />
+          <DataTable.Col
+            source="regionalBizMgr"
+            label="Regional Business Manager"
+          />
+          <DataTable.Col source="rbmNum" label="Phone No." />
+          <DataTable.Col
+            label="Brands"
+            render={(record) => {
+              const brands = record?.brands || [];
+              if (brands.length === 0) {
                 return (
-                  <div className="flex flex-wrap gap-1.5 max-w-sm py-1">
-                    {brands.map((b: { id?: number; name: string }, i: number) => (
-                      <Badge
-                        key={b.id ?? i}
-                        variant="secondary"
-                        className="text-xs font-normal"
-                      >
-                        {b.name}
-                      </Badge>
-                    ))}
-                  </div>
+                  <span className="text-muted-foreground text-xs italic">
+                    No brands
+                  </span>
                 );
-              }}
-            />
-            <DataTable.Col
-              label="Actions"
-              className="text-right"
-              render={(record) => (
-                <div
-                  className="flex items-center justify-end gap-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <ShowButton record={record} />
-                  <EditButton record={record} />
+              }
+              return (
+                <div className="flex flex-wrap gap-1.5 max-w-sm py-1">
+                  {brands.map((b: { id?: number; name: string }, i: number) => (
+                    <Badge
+                      key={b.id ?? i}
+                      variant="secondary"
+                      className="text-xs font-normal"
+                    >
+                      {b.name}
+                    </Badge>
+                  ))}
                 </div>
-              )}
-            />
-          </DataTable>
-          <ListPagination className="justify-start mt-2" />
-        </div>
+              );
+            }}
+          />
+          <DataTable.Col
+            label="Actions"
+            className="text-right"
+            render={(record) => (
+              <div
+                className="flex items-center justify-end gap-1"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <ShowButton record={record} />
+                <EditButton record={record} />
+              </div>
+            )}
+          />
+        </DataTable>
+        <ListPagination className="justify-start mt-2" />
       </div>
     </List>
   );

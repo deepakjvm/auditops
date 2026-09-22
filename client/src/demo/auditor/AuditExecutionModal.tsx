@@ -89,7 +89,7 @@ export const AuditExecutionModal = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[540px]">
+      <DialogContent className="sm:max-w-[540px] max-w-[calc(100vw-2rem)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
@@ -112,7 +112,7 @@ export const AuditExecutionModal = ({
             </Badge>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-muted-foreground pt-1 border-t border-muted">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-muted-foreground pt-1 border-t border-muted">
             <div>
               <span>Client: </span>
               <span className="font-medium text-foreground">
@@ -126,7 +126,7 @@ export const AuditExecutionModal = ({
               </span>
             </div>
             {audit.projectManager && (
-              <div className="col-span-2 flex items-center gap-1 text-muted-foreground">
+              <div className="sm:col-span-2 flex items-center gap-1 text-muted-foreground">
                 <User className="h-3.5 w-3.5" />
                 <span>Project Manager: </span>
                 <span className="font-medium text-foreground">
@@ -144,7 +144,7 @@ export const AuditExecutionModal = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="stockQty" className="text-xs font-semibold">
                 Counted Stock Quantity (units) *

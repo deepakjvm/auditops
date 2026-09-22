@@ -56,7 +56,7 @@ const DateRangeFilter = ({
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {label && (
         <span className="text-sm font-medium text-muted-foreground whitespace-nowrap">
           {label}

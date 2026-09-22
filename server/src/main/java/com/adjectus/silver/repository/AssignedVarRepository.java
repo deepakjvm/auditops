@@ -25,18 +25,18 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Select new com.adjectus.silver.dto.response.VendorWorkload(
         var.vendor.id,
         var.vendor.name,
-        Count(*),
-        Count(*),
-        Count(*),
+        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate > Current_date),
+        Count(Distinct av.variable.id),
+        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate = Current_date),
         Count(Distinct av.audit.completed),
         Count(Distinct av.audit)
       )
       From Variable var
       Join AssignedVariable av
       On av.variable = var
-      Where av.variable = var And av.audit.cancelled Is Null
+      Where av.audit.vendor = var.vendor And av.audit.cancelled Is Null
       Group By var.vendor.id, var.vendor.name
-      Order By Count(*) Filter (Where av.audit.vendor = var.vendor) Desc
+      Order By Count(Distinct av.audit) Desc
         """)
   List<VendorWorkload> getVendorWorkload(Pageable pageable);
 
@@ -45,18 +45,18 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Select new com.adjectus.silver.dto.response.VendorWorkload(
         var.vendor.id,
         var.vendor.name,
-        Count(*) Filter (Where av.audit.scheduledDate Between :from And :to),
+        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate Between :from And :to),
         Count(Distinct av.variable.id),
-        Count(*) Filter (Where av.audit.scheduledDate = Current_date),
+        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate = Current_date),
         Count(Distinct av.audit.completed) Filter (Where av.audit.scheduledDate Between :from And :to),
         Count(Distinct av.audit) Filter (Where av.audit.scheduledDate Between :from And :to)
       )
       From Variable var
       Join AssignedVariable av
       On av.variable = var
-      Where av.variable = var And av.audit.cancelled Is Null
+      Where av.audit.vendor = var.vendor And av.audit.cancelled Is Null
       Group By var.vendor.id, var.vendor.name
-      Order By Count(*) Filter (Where av.audit.vendor = var.vendor And av.audit.scheduledDate Between :from And :to) Desc
+      Order By Count(Distinct av.audit) Filter (Where av.audit.scheduledDate Between :from And :to) Desc
         """)
   List<VendorWorkload> getVendorWorkload(
       @Param("from") LocalDate from, @Param("to") LocalDate to, Pageable pageable);

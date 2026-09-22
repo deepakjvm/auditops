@@ -30,7 +30,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
         ae.employee.id,
         ae.employee.name,
         Count(*) Filter (Where ae.audit.scheduledDate = Current_date),
-        Count(*) Filter (Where ae.audit.scheduledDate < Current_date),
+        Count(*) Filter (Where ae.audit.scheduledDate > Current_date),
         Count(*) Filter (Where ae.audit.completed Is Not Null),
         Count(*)
       )

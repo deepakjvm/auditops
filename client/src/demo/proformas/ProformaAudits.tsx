@@ -130,15 +130,14 @@ export const ProformaAudits = () => {
         sort={{ field: "id", order: "ASC" }}
         title="Audits for proforma"
       >
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-4xl">
-            <DataTable
-              hasBulkActions={false}
-              rowClick={(id) => {
-                setSelectedAuditId(id);
-                return false;
-              }}
-            >
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
+            hasBulkActions={false}
+            rowClick={(id) => {
+              setSelectedAuditId(id);
+              return false;
+            }}
+          >
               <DataTable.Col source="id" />
               <DataTable.Col label="Party name" source="store.name" />
               <DataTable.Col source="store.code" />
@@ -211,7 +210,6 @@ export const ProformaAudits = () => {
               <DataTable.Col source="scheduledDate" label="Scheduled date" />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
-          </div>
         </div>
       </List>
       <AuditDetailsSheet

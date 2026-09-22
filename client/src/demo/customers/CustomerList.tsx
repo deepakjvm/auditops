@@ -54,9 +54,9 @@ export const CustomerList = () => {
         </div>
       }
     >
-      <div className="flex flex-row gap-4 mb-4">
+      <div className="flex flex-col md:flex-row gap-4 mb-4">
         <SidebarFilters />
-        <div className="lg:w-4xl">
+        <div className="flex-1 min-w-0 w-full max-w-full">
           <DataTable>
             <DataTable.Col
               label="resources.customers.fields.name"

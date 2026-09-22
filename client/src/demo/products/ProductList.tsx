@@ -33,9 +33,11 @@ export const ProductList = () => {
       }
       sort={{ field: "reference", order: "ASC" }}
     >
-      <div className="flex flex-row gap-4 mb-4">
+      <div className="flex flex-col md:flex-row gap-4 mb-4">
         <SidebarFilters />
-        <ImageGrid />
+        <div className="flex-1 min-w-0">
+          <ImageGrid />
+        </div>
       </div>
     </List>
   );

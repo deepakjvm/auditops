@@ -48,14 +48,14 @@ public class DevDataSeeder implements CommandLineRunner {
   public void run(String... args) {
     if (auditRepo.count() == 0) {
       adminSeeder.seed();
+      List<City> cities = citySeeder.seed();
       List<Completed> completeds = completedSeeder.seed(2000);
       List<Cancelled> cancelleds = cancelledSeeder.seed(9);
       List<Vendor> vendors = vendorSeeder.seed(25);
       List<Variable> variables = variableSeeder.seed(vendors);
-      List<Employee> employees = employeeSeeder.seed(300);
+      List<Employee> employees = employeeSeeder.seed(300, cities);
       List<ProjectManager> projectMgrs = projectMgrSeeder.seed(5);
       List<ProformaInvoice> proformas = proformaSeeder.seed(projectMgrs);
-      List<City> cities = citySeeder.seed();
       List<Client> clients = clientSeeder.seed(25);
       List<Brand> brands = brandSeeder.seed(clients);
       List<StoreType> storeTypes = storeTypeSeeder.seed();

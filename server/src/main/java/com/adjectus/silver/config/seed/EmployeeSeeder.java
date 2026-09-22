@@ -1,5 +1,7 @@
 package com.adjectus.silver.config.seed;
 
+import com.adjectus.silver.entity.Address;
+import com.adjectus.silver.entity.City;
 import com.adjectus.silver.entity.Employee;
 import com.adjectus.silver.repository.EmployeeRepository;
 import java.util.ArrayList;
@@ -23,6 +25,10 @@ public class EmployeeSeeder {
   }
 
   public List<Employee> seed(int count) {
+    return seed(count, null);
+  }
+
+  public List<Employee> seed(int count, List<City> cities) {
     List<Employee> employees = new ArrayList<>();
     String defaultPassword = passwordEncoder.encode("password");
 
@@ -35,6 +41,10 @@ public class EmployeeSeeder {
     primaryEmp.setPhoneNum("0884 627 2820");
     primaryEmp.setDesignation("L2");
     primaryEmp.setVehicle("Car");
+    if (cities != null && !cities.isEmpty()) {
+      primaryEmp.setAddress(
+          new Address("402, Shanti Kunj, Near Civil Hospital", cities.get(0)));
+    }
     employees.add(primaryEmp);
 
     String[] designations = {"L1", "L2", "L3"};
@@ -49,6 +59,10 @@ public class EmployeeSeeder {
       employee.setPhoneNum(faker.phoneNumber().phoneNumber());
       employee.setDesignation(designations[i % designations.length]);
       employee.setVehicle(vehicles[i % vehicles.length]);
+      if (cities != null && !cities.isEmpty()) {
+        employee.setAddress(
+            new Address(faker.address().fullAddress(), faker.options().nextElement(cities)));
+      }
       employees.add(employee);
     }
     return employeeRepo.saveAll(employees);

@@ -1,6 +1,8 @@
 import {
+  AutocompleteInput,
   Create,
   FormToolbar,
+  ReferenceInput,
   SelectInput,
   SimpleForm,
   TextInput,
@@ -63,6 +65,25 @@ export const EmployeeCreate = () => (
               className="[&>button]:bg-white flex-1"
             />
           </div>
+        </div>
+      </div>
+      <div className="flex flex-col md:flex-row gap-4 mb-2">
+        <h3 className="min-w-32 text-sm font-semibold">Address</h3>
+        <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
+          <TextInput
+            source="address.detailedAddress"
+            label="Detailed Address"
+            multiline
+            rows={3}
+            className="[&>textarea]:bg-white"
+          />
+          <ReferenceInput source="address.city.id" reference="cities">
+            <AutocompleteInput
+              label="City"
+              optionText="name"
+              className="[&>button]:bg-white"
+            />
+          </ReferenceInput>
         </div>
       </div>
     </SimpleForm>

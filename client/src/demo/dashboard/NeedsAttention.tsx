@@ -80,8 +80,8 @@ const NeedsAttention = () => {
               to={`/audits/scheduled?tab=overview&filter=${scheduledFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/60 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 text-amber-950 dark:text-amber-200 transition-colors group"
             >
-              <div className="flex items-center gap-3">
-                <div className="p-1.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-1.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 shrink-0">
                   <CalendarClock className="size-4" />
                 </div>
                 <div className="text-sm font-medium">
@@ -89,7 +89,7 @@ const NeedsAttention = () => {
                   {scheduledCount === 1 ? "audit" : "audits"} scheduled within the next 2 days without assigned auditors
                 </div>
               </div>
-              <ChevronRight className="size-4 text-amber-600 group-hover:translate-x-0.5 transition-transform" />
+              <ChevronRight className="size-4 text-amber-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
             </Link>
           )}
 
@@ -98,8 +98,8 @@ const NeedsAttention = () => {
               to={`/audits/pending?tab=overview&filter=${pendingFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/60 dark:border-rose-900/50 dark:bg-rose-950/20 dark:hover:bg-rose-950/40 text-rose-950 dark:text-rose-200 transition-colors group"
             >
-              <div className="flex items-center gap-3">
-                <div className="p-1.5 rounded-md bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-1.5 rounded-md bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 shrink-0">
                   <Clock className="size-4" />
                 </div>
                 <div className="text-sm font-medium">
@@ -107,7 +107,7 @@ const NeedsAttention = () => {
                   {pendingCount === 1 ? "audit has" : "audits have"} been pending for over a week
                 </div>
               </div>
-              <ChevronRight className="size-4 text-rose-600 group-hover:translate-x-0.5 transition-transform" />
+              <ChevronRight className="size-4 text-rose-600 group-hover:translate-x-0.5 transition-transform shrink-0" />
             </Link>
           )}
 

@@ -26,23 +26,19 @@ export const Aggregates = () => {
   if (isPending || !data) return null;
 
   return (
-    <div className="mb-4 flex gap-4">
-      <div className="w-1/4">
-        <CardWithIcon
-          to="/audits/completed?tab=clients"
-          icon={BriefcaseBusiness}
-          title="Clients"
-          subtitle={data.clientsCount}
-        />
-      </div>
-      <div className="w-1/4">
-        <CardWithIcon
-          to="/audits/completed?tab=overview"
-          icon={CalendarCheck}
-          title="Completed audits"
-          subtitle={data.auditsCount}
-        />
-      </div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+      <CardWithIcon
+        to="/audits/completed?tab=clients"
+        icon={BriefcaseBusiness}
+        title="Clients"
+        subtitle={data.clientsCount}
+      />
+      <CardWithIcon
+        to="/audits/completed?tab=overview"
+        icon={CalendarCheck}
+        title="Completed audits"
+        subtitle={data.auditsCount}
+      />
     </div>
   );
 };

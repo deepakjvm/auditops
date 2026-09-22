@@ -34,6 +34,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiUrl, httpClient } from "../dataProvider";
 import { RescheduleDialog } from "../assigned/RescheduleDialog";
+import { formatStockistType } from "@/lib/formatters";
 
 interface AuditDetailsSheetProps {
   auditId: number | string | null;
@@ -288,7 +289,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       Stockist Type
                     </span>
                     <span className="font-medium">
-                      {audit.store?.stockistType || "-"}
+                      {formatStockistType(audit.store?.stockistType)}
                     </span>
                   </div>
                   <div>

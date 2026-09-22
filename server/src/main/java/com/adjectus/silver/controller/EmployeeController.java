@@ -27,17 +27,29 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
+import com.adjectus.silver.entity.Address;
+import com.adjectus.silver.repository.CityRepository;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
 public class EmployeeController {
   private final EmployeeService svc;
   private final PasswordEncoder passwordEncoder;
+  private final CityRepository cityRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public EmployeeController(EmployeeService employeeService, PasswordEncoder passwordEncoder) {
+  @org.springframework.beans.factory.annotation.Autowired
+  public EmployeeController(
+      EmployeeService employeeService,
+      PasswordEncoder passwordEncoder,
+      CityRepository cityRepository) {
     this.svc = employeeService;
     this.passwordEncoder = passwordEncoder;
+    this.cityRepo = cityRepository;
+  }
+
+  public EmployeeController(EmployeeService employeeService, PasswordEncoder passwordEncoder) {
+    this(employeeService, passwordEncoder, null);
   }
 
   @GetMapping("/api/employees")
@@ -114,6 +126,19 @@ public class EmployeeController {
     if (passwordEncoder != null) {
       employee.setPassword(passwordEncoder.encode("password"));
     }
+
+    if (reqBody.address() != null) {
+      Address address = new Address();
+      address.setDetailedAddress(reqBody.address().detailedAddress());
+      Long cityId = reqBody.address().resolveCityId();
+      if (cityId != null && cityRepo != null) {
+        cityRepo.findById(cityId).ifPresent(address::setCity);
+      } else if (reqBody.address().resolveCityName() != null && cityRepo != null) {
+        cityRepo.findByName(reqBody.address().resolveCityName()).ifPresent(address::setCity);
+      }
+      employee.setAddress(address);
+    }
+
     Employee createdEmployee = svc.create(employee);
     return ResponseEntity.created(new URI("/api/employees/" + createdEmployee.getId()))
         .body(createdEmployee);
@@ -136,6 +161,23 @@ public class EmployeeController {
     }
     emp.setDesignation(reqBody.designation());
     emp.setVehicle(reqBody.vehicle());
+
+    if (reqBody.address() != null) {
+      Address address = emp.getAddress();
+      if (address == null) {
+        address = new Address();
+      }
+      address.setDetailedAddress(reqBody.address().detailedAddress());
+      Long cityId = reqBody.address().resolveCityId();
+      if (cityId != null && cityRepo != null) {
+        address.setCity(cityRepo.findById(cityId).orElse(null));
+      } else if (reqBody.address().resolveCityName() != null && cityRepo != null) {
+        address.setCity(cityRepo.findByName(reqBody.address().resolveCityName()).orElse(null));
+      } else if (cityId == null) {
+        address.setCity(null);
+      }
+      emp.setAddress(address);
+    }
 
     Employee updatedAuditor = svc.update(emp);
     return ResponseEntity.ok().body(updatedAuditor);

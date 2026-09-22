@@ -45,24 +45,22 @@ export const GroupByClient = () => {
       >
         <Aggregates />
 
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-4xl">
-            <DataTable hasBulkActions={false} rowClick={(id) => `/proformas/forClient/${id}`}>
-              <DataTable.Col label="Client" source="clientName" />
-              <DataTable.Col label="Audits" source="auditsCnt" />
-              <DataTable.Col
-                label="Total amount"
-                render={(record) =>
-                  new Intl.NumberFormat("en-IN", {
-                    style: "currency",
-                    currency: "INR",
-                  }).format(record.totalAmount)
-                }
-                source="totalAmount"
-              />
-            </DataTable>
-            <ListPagination className="justify-start mt-2" />
-          </div>
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable hasBulkActions={false} rowClick={(id) => `/proformas/forClient/${id}`}>
+            <DataTable.Col label="Client" source="clientName" />
+            <DataTable.Col label="Audits" source="auditsCnt" />
+            <DataTable.Col
+              label="Total amount"
+              render={(record) =>
+                new Intl.NumberFormat("en-IN", {
+                  style: "currency",
+                  currency: "INR",
+                }).format(record.totalAmount)
+              }
+              source="totalAmount"
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
         </div>
       </List>
     </div>

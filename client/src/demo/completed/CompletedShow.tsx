@@ -98,57 +98,55 @@ export const CompletedShow = () => {
         sort={{ field: "scheduledDate", order: "DESC" }}
         title="Completed audits for client"
       >
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-4xl">
-            <DataTable
-              hasBulkActions={false}
-              rowClick={(id) => {
-                setSelectedAuditId(id);
-                return false;
-              }}
-            >
-              <DataTable.Col source="id" />
-              <DataTable.Col source="store.name" label="Party name" />
-              <DataTable.Col source="store.code" />
-              <DataTable.Col label="Brand" source="store.brand.name" />
-              <DataTable.Col source="store.city.name" label="City" />
-              <DataTable.Col source="scheduledDate" label="Scheduled date" />
-              <DataTable.Col label="Completed date" source="completed.date" />
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
+            hasBulkActions={false}
+            rowClick={(id) => {
+              setSelectedAuditId(id);
+              return false;
+            }}
+          >
+            <DataTable.Col source="id" />
+            <DataTable.Col source="store.name" label="Party name" />
+            <DataTable.Col source="store.code" />
+            <DataTable.Col label="Brand" source="store.brand.name" />
+            <DataTable.Col source="store.city.name" label="City" />
+            <DataTable.Col source="scheduledDate" label="Scheduled date" />
+            <DataTable.Col label="Completed date" source="completed.date" />
 
-              <DataTable.Col
-                label="Internal employees"
-                source="assignedEmps"
-                render={(record: any) => (
-                  <>
-                    {record.assignedEmps?.map((av: any, i: number) => (
-                      <span key={av.employee?.id ?? i} title={av.employee?.phoneNum}>
-                        {i > 0 && ", "}
-                        {av.employee?.name}
-                      </span>
-                    ))}
-                  </>
-                )}
-              />
+            <DataTable.Col
+              label="Internal employees"
+              source="assignedEmps"
+              render={(record: any) => (
+                <>
+                  {record.assignedEmps?.map((av: any, i: number) => (
+                    <span key={av.employee?.id ?? i} title={av.employee?.phoneNum}>
+                      {i > 0 && ", "}
+                      {av.employee?.name}
+                    </span>
+                  ))}
+                </>
+              )}
+            />
 
-              <DataTable.Col label="Vendor" source="vendor.name" />
+            <DataTable.Col label="Vendor" source="vendor.name" />
 
-              <DataTable.Col
-                label="Variables"
-                source="assignedVars"
-                render={(record: any) => (
-                  <>
-                    {record.assignedVars?.map((av: any, i: number) => (
-                      <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
-                        {i > 0 && ", "}
-                        {av.variable?.name}
-                      </span>
-                    ))}
-                  </>
-                )}
-              />
-            </DataTable>
-            <ListPagination className="justify-start mt-2" />
-          </div>
+            <DataTable.Col
+              label="Variables"
+              source="assignedVars"
+              render={(record: any) => (
+                <>
+                  {record.assignedVars?.map((av: any, i: number) => (
+                    <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
+                      {i > 0 && ", "}
+                      {av.variable?.name}
+                    </span>
+                  ))}
+                </>
+              )}
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
         </div>
       </List>
       <AuditDetailsSheet

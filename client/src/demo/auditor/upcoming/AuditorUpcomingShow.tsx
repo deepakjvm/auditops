@@ -87,9 +87,8 @@ export const AuditorUpcomingShow = () => {
         sort={{ field: "scheduledDate", order: "ASC" }}
         title="Upcoming audits for client"
       >
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="w-full">
-            <DataTable
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
               hasBulkActions={false}
               rowClick={(id) => {
                 setSelectedAuditId(id);
@@ -173,7 +172,6 @@ export const AuditorUpcomingShow = () => {
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
-          </div>
         </div>
       </List>
 

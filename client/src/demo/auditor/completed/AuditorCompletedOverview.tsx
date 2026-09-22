@@ -70,114 +70,112 @@ export const AuditorCompletedOverview = () => {
       >
         <AuditorCompletedAggregates />
 
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="w-full">
-            <DataTable
-              rowClick={(id) => {
-                setSelectedAuditId(id);
-                return false;
-              }}
-              hasBulkActions={false}
-            >
-              <DataTable.Col source="id" label="Audit #" />
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
+            rowClick={(id) => {
+              setSelectedAuditId(id);
+              return false;
+            }}
+            hasBulkActions={false}
+          >
+            <DataTable.Col source="id" label="Audit #" />
 
-              <DataTable.Col
-                label="Status"
-                source="status"
-                render={() => (
-                  <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium">
-                    <CheckCircle2 className="size-3 mr-1 inline" />
-                    Completed
-                  </Badge>
-                )}
-              />
+            <DataTable.Col
+              label="Status"
+              source="status"
+              render={() => (
+                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium">
+                  <CheckCircle2 className="size-3 mr-1 inline" />
+                  Completed
+                </Badge>
+              )}
+            />
 
-              <DataTable.Col source="completed.date" label="Completed date" />
-              <DataTable.Col label="Store" source="store.name" className="font-medium" />
-              <DataTable.Col label="Store Code" source="store.code" />
-              <DataTable.Col label="City" source="store.city.name" />
-              <DataTable.Col label="Client" source="store.brand.client.name" />
-              <DataTable.Col label="Brand" source="store.brand.name" />
+            <DataTable.Col source="completed.date" label="Completed date" />
+            <DataTable.Col label="Store" source="store.name" className="font-medium" />
+            <DataTable.Col label="Store Code" source="store.code" />
+            <DataTable.Col label="City" source="store.city.name" />
+            <DataTable.Col label="Client" source="store.brand.client.name" />
+            <DataTable.Col label="Brand" source="store.brand.name" />
 
-              <DataTable.Col
-                label="Verified Qty"
-                source="completed.stockQty"
-                render={(record: any) => (
-                  <span className="font-semibold text-foreground">
-                    {(record.completed?.stockQty ?? record.stockQty ?? 0).toLocaleString("en-IN")} units
+            <DataTable.Col
+              label="Verified Qty"
+              source="completed.stockQty"
+              render={(record: any) => (
+                <span className="font-semibold text-foreground">
+                  {(record.completed?.stockQty ?? record.stockQty ?? 0).toLocaleString("en-IN")} units
+                </span>
+              )}
+            />
+
+            <DataTable.Col
+              label="Verified Value"
+              source="completed.stockValue"
+              render={(record: any) => (
+                <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                  {formatCurrency(record.completed?.stockValue ?? record.stockValue)}
+                </span>
+              )}
+            />
+
+            <DataTable.Col
+              label="Auditor Remarks"
+              source="completed.notes"
+              render={(record: any) =>
+                record.completed?.notes ? (
+                  <span className="text-xs text-muted-foreground line-clamp-1 max-w-[200px]" title={record.completed.notes}>
+                    <FileText className="size-3 inline mr-1 text-muted-foreground" />
+                    {record.completed.notes}
                   </span>
-                )}
-              />
+                ) : (
+                  <span className="text-xs text-muted-foreground italic">None</span>
+                )
+              }
+            />
 
-              <DataTable.Col
-                label="Verified Value"
-                source="completed.stockValue"
-                render={(record: any) => (
-                  <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                    {formatCurrency(record.completed?.stockValue ?? record.stockValue)}
+            <DataTable.Col
+              label="Project Manager"
+              source="projectManager.name"
+              render={(record: any) =>
+                record.projectManager ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span>{record.projectManager.name}</span>
+                    {record.projectManager.email && (
+                      <a
+                        href={`mailto:${record.projectManager.email}`}
+                        className="text-primary hover:underline inline-flex items-center"
+                        onClick={(e) => e.stopPropagation()}
+                        title={record.projectManager.email}
+                      >
+                        <Mail className="size-3" />
+                      </a>
+                    )}
                   </span>
-                )}
-              />
+                ) : (
+                  "—"
+                )
+              }
+            />
 
-              <DataTable.Col
-                label="Auditor Remarks"
-                source="completed.notes"
-                render={(record: any) =>
-                  record.completed?.notes ? (
-                    <span className="text-xs text-muted-foreground line-clamp-1 max-w-[200px]" title={record.completed.notes}>
-                      <FileText className="size-3 inline mr-1 text-muted-foreground" />
-                      {record.completed.notes}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground italic">None</span>
-                  )
-                }
-              />
-
-              <DataTable.Col
-                label="Project Manager"
-                source="projectManager.name"
-                render={(record: any) =>
-                  record.projectManager ? (
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>{record.projectManager.name}</span>
-                      {record.projectManager.email && (
-                        <a
-                          href={`mailto:${record.projectManager.email}`}
-                          className="text-primary hover:underline inline-flex items-center"
-                          onClick={(e) => e.stopPropagation()}
-                          title={record.projectManager.email}
-                        >
-                          <Mail className="size-3" />
-                        </a>
-                      )}
-                    </span>
-                  ) : (
-                    "—"
-                  )
-                }
-              />
-
-              <DataTable.Col
-                label="Actions"
-                source="id"
-                render={(record: any) => (
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1.5"
-                      onClick={() => setSelectedAuditId(record.id)}
-                    >
-                      <Eye className="size-3.5" />
-                      <span>Details</span>
-                    </Button>
-                  </div>
-                )}
-              />
-            </DataTable>
-            <ListPagination className="justify-start mt-2" />
-          </div>
+            <DataTable.Col
+              label="Actions"
+              source="id"
+              render={(record: any) => (
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1.5"
+                    onClick={() => setSelectedAuditId(record.id)}
+                  >
+                    <Eye className="size-3.5" />
+                    <span>Details</span>
+                  </Button>
+                </div>
+              )}
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
         </div>
       </List>
 

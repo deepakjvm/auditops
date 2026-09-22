@@ -156,7 +156,7 @@ export const ListView = <RecordType extends RaRecord = RaRecord>(
         </div>
         <FilterForm />
 
-        <div className={cn("my-2", props.className)}>{children}</div>
+        <div className={cn("my-2 min-w-0 w-full", props.className)}>{children}</div>
         {pagination}
       </FilterContext.Provider>
     </>

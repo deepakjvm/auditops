@@ -23,6 +23,7 @@ import { RecordRepresentation } from "ra-core";
 import { UserPlus, X } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
+import { formatStockistType } from "@/lib/formatters";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import {
   Sidebar,
@@ -109,9 +110,8 @@ export const ScheduledShow = () => {
         sort={{ field: "scheduledDate", order: "ASC" }}
         title="Scheduled audits for client"
       >
-        <div className="flex flex-row gap-4 mb-4">
-          <div className="lg:w-4xl">
-            <DataTable
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
               bulkActionButtons={
                 <>
                   <Button
@@ -135,7 +135,13 @@ export const ScheduledShow = () => {
               <DataTable.Col label="Store" source="store.name" />
               <DataTable.Col source="store.code" />
               <DataTable.Col label="Brand" source="store.brand.name" />
-              <DataTable.Col label="Stockist type" source="store.stockistType" />
+              <DataTable.Col
+                label="Stockist type"
+                source="store.stockistType"
+                render={(record: any) =>
+                  formatStockistType(record?.store?.stockistType)
+                }
+              />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col label="Zone" source="store.city.zone" />
               <DataTable.Col label="Scheduled date" source="scheduledDate" />
@@ -153,7 +159,6 @@ export const ScheduledShow = () => {
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
-          </div>
         </div>
       </List>
 

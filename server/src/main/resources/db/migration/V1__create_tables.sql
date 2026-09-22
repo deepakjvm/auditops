@@ -158,7 +158,14 @@ Create Table employees (
   role Text Default 'ROLE_AUDITOR',
   avatar Text,
   designation Text,
-  vehicle Text
+  vehicle Text,
+  detailed_address Text,
+  city_id Bigint,
+
+  Constraint fk_employees_city
+    Foreign Key (city_id)
+    References cities(id)
+    On Delete Set Null
 );
 
 Create Table assigned_employees (

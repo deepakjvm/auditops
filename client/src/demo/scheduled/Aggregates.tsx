@@ -39,35 +39,29 @@ export const Aggregates = () => {
   if (isPending || !data) return null;
 
   return (
-    <div className="mb-4 flex gap-4">
-      <div className="w-1/4">
-        <CardWithIcon
-          to="/audits/scheduled?tab=clients"
-          icon={BriefcaseBusiness}
-          title="Clients"
-          subtitle={data.clientsCount}
-        />
-      </div>
-      <div className="w-1/4">
-        <CardWithIcon
-          to="/audits/scheduled?tab=overview"
-          icon={CalendarCheck}
-          title="Scheduled audits"
-          subtitle={data.auditsCount}
-        />
-      </div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+      <CardWithIcon
+        to="/audits/scheduled?tab=clients"
+        icon={BriefcaseBusiness}
+        title="Clients"
+        subtitle={data.clientsCount}
+      />
+      <CardWithIcon
+        to="/audits/scheduled?tab=overview"
+        icon={CalendarCheck}
+        title="Scheduled audits"
+        subtitle={data.auditsCount}
+      />
       {typeof missedCount === "number" && missedCount > 0 && (
-        <div className="w-1/4">
-          <CardWithIcon
-            to="/audits/scheduled?tab=missed"
-            icon={AlertTriangle}
-            title="Missed audits"
-            subtitle={missedCount}
-            iconBgClass="bg-rose-100 dark:bg-rose-950/60"
-            iconColorClass="text-rose-600 dark:text-rose-400"
-            borderAccentClass="border-rose-200 dark:border-rose-900/50"
-          />
-        </div>
+        <CardWithIcon
+          to="/audits/scheduled?tab=missed"
+          icon={AlertTriangle}
+          title="Missed audits"
+          subtitle={missedCount}
+          iconBgClass="bg-rose-100 dark:bg-rose-950/60"
+          iconColorClass="text-rose-600 dark:text-rose-400"
+          borderAccentClass="border-rose-200 dark:border-rose-900/50"
+        />
       )}
     </div>
   );
