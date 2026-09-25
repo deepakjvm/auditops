@@ -24,10 +24,13 @@ import { ScheduledList } from "./scheduled/ScheduledList";
 import { AssignedShow } from "./assigned/AssignedShow";
 import { CompletedShow } from "./completed/CompletedShow";
 import {
+  auditorDue,
+  AuditorDueShow,
   auditorUpcoming,
   AuditorUpcomingShow,
-  auditorCompleted,
-  AuditorCompletedShow,
+  auditorBilling,
+  AuditorBillingShow,
+  BillingRequestPage,
 } from "./auditor";
 
 function App() {
@@ -61,10 +64,24 @@ function App() {
                   element={<AuditorUpcomingShow />}
                 />
               </Resource>
-              <Resource {...auditorCompleted}>
+              <Resource {...auditorDue}>
                 <Route
                   path="forClient/:clientId"
-                  element={<AuditorCompletedShow />}
+                  element={<AuditorDueShow />}
+                />
+              </Resource>
+              <Resource {...auditorBilling}>
+                <Route
+                  path="forClient/:clientId"
+                  element={<AuditorBillingShow />}
+                />
+                <Route
+                  path=":id"
+                  element={<BillingRequestPage />}
+                />
+                <Route
+                  path=":id/request"
+                  element={<BillingRequestPage />}
                 />
               </Resource>
               <Resource name="cities" recordRepresentation="name" />

@@ -1,6 +1,5 @@
 package com.adjectus.silver.controller;
 
-import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,9 +31,7 @@ public class AggregatesControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getPmToken() throws Exception {
@@ -54,14 +51,10 @@ public class AggregatesControllerTest {
   void testPendingAggregates() throws Exception {
     String token = getPmToken();
 
-    mockMvc
-        .perform(get("/api/audits/pending/aggregates"))
-        .andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/audits/pending/aggregates")).andExpect(status().isUnauthorized());
 
     mockMvc
-        .perform(
-            get("/api/audits/pending/aggregates")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/pending/aggregates").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.clientsCount").isNumber())
         .andExpect(jsonPath("$.auditsCount").isNumber());
@@ -72,9 +65,7 @@ public class AggregatesControllerTest {
     String token = getPmToken();
 
     mockMvc
-        .perform(
-            get("/api/audits/scheduled/aggregates")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/scheduled/aggregates").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.clientsCount").isNumber())
         .andExpect(jsonPath("$.auditsCount").isNumber());
@@ -85,9 +76,7 @@ public class AggregatesControllerTest {
     String token = getPmToken();
 
     mockMvc
-        .perform(
-            get("/api/audits/assigned/aggregates")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/assigned/aggregates").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.clientsCount").isNumber())
         .andExpect(jsonPath("$.auditsCount").isNumber());
@@ -98,9 +87,7 @@ public class AggregatesControllerTest {
     String token = getPmToken();
 
     mockMvc
-        .perform(
-            get("/api/audits/completed/aggregates")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/completed/aggregates").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.clientsCount").isNumber())
         .andExpect(jsonPath("$.auditsCount").isNumber());
@@ -111,9 +98,7 @@ public class AggregatesControllerTest {
     String token = getPmToken();
 
     mockMvc
-        .perform(
-            get("/api/proformas/aggregates")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/proformas/aggregates").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.clientsCount").isNumber())
         .andExpect(jsonPath("$.auditsCount").isNumber())

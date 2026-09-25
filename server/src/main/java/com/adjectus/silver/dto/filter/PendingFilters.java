@@ -15,7 +15,8 @@ public record PendingFilters(
     this(clientId, q, cityId, brandId, null, null);
   }
 
-  public PendingFilters(Long clientId, String q, Long cityId, Long brandId, DateRange createdDateRange) {
+  public PendingFilters(
+      Long clientId, String q, Long cityId, Long brandId, DateRange createdDateRange) {
     this(clientId, q, cityId, brandId, createdDateRange, null);
   }
 
@@ -23,4 +24,3 @@ public record PendingFilters(
     return createdDateRange != null ? createdDateRange : dateRange;
   }
 }
-

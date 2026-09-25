@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useListContext } from "ra-core";
-import { BriefcaseBusiness, CalendarCheck, CalendarClock } from "lucide-react";
-import { format } from "date-fns";
+import { BriefcaseBusiness, CalendarClock, Store } from "lucide-react";
 
 import CardWithIcon from "../../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../../dataProvider";
@@ -35,16 +34,6 @@ export const AuditorUpcomingAggregates = () => {
 
   if (isPending || !data) return null;
 
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  const todayFilterParam = encodeURIComponent(
-    JSON.stringify({
-      scheduledDateRange: {
-        from: todayStr,
-        to: todayStr,
-      },
-    })
-  );
-
   return (
     <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div>
@@ -66,19 +55,10 @@ export const AuditorUpcomingAggregates = () => {
       </div>
       <div>
         <CardWithIcon
-          to={`/auditor/upcoming?tab=overview&filter=${todayFilterParam}`}
-          onClick={() => {
-            listContext?.setFilters?.({
-              ...filterValues,
-              scheduledDateRange: {
-                from: todayStr,
-                to: todayStr,
-              },
-            });
-          }}
-          icon={CalendarCheck}
-          title="Due today"
-          subtitle={data.todayCount}
+          to="/auditor/upcoming?tab=overview"
+          icon={Store}
+          title="Stores"
+          subtitle={data.storesCount}
           iconBgClass="bg-purple-100 dark:bg-purple-950/60"
           iconColorClass="text-purple-600 dark:text-purple-400"
           borderAccentClass="hover:border-purple-400 dark:hover:border-purple-600 border-t-2 border-t-purple-500"

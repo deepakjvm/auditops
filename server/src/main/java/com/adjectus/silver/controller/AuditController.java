@@ -29,8 +29,7 @@ public class AuditController {
 
   @GetMapping({"/api/audits/next7Days", "/api/audits/upcoming"})
   public ResponseEntity<List<Upcoming>> getAuditsForNext7Days(
-      @RequestParam(required = false) String range,
-      @RequestParam(required = false) String sort)
+      @RequestParam(required = false) String range, @RequestParam(required = false) String sort)
       throws Exception {
     Sort sorting = null;
     if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {

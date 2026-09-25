@@ -11,8 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.adjectus.silver.dto.request.AssignAuditorsRequest;
 import com.adjectus.silver.dto.request.PendingRequest;
 import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.Cancelled;
-import com.adjectus.silver.entity.Completed;
 import com.adjectus.silver.entity.Employee;
 import com.adjectus.silver.entity.Variable;
 import com.adjectus.silver.entity.Vendor;
@@ -59,9 +57,7 @@ public class PendingAndScheduledValidityTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getPmToken() throws Exception {
@@ -89,10 +85,13 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("must not be null"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString()).contains("must not be null"));
 
     // 2. scheduledDate <= today
-    PendingRequest pastReq = new PendingRequest(1L, null, null, null, LocalDate.now(), null, null, null, null, null);
+    PendingRequest pastReq =
+        new PendingRequest(1L, null, null, null, LocalDate.now(), null, null, null, null, null);
     mockMvc
         .perform(
             put("/api/audits/pending/1")
@@ -100,10 +99,15 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(pastReq)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("must be after the current date"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("must be after the current date"));
 
     // 3. Non-existent audit
-    PendingRequest futureReq = new PendingRequest(999999L, null, null, null, LocalDate.now().plusDays(5), null, null, null, null, null);
+    PendingRequest futureReq =
+        new PendingRequest(
+            999999L, null, null, null, LocalDate.now().plusDays(5), null, null, null, null, null);
     mockMvc
         .perform(
             put("/api/audits/pending/999999")
@@ -111,12 +115,26 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(futureReq)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("does not exist"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString()).contains("does not exist"));
 
     // 4. Cancelled audit cannot be scheduled
-    Audit cancelledAudit = auditRepo.findAll().stream().filter(a -> a.getCancelled() != null).findFirst().orElse(null);
+    Audit cancelledAudit =
+        auditRepo.findAll().stream().filter(a -> a.getCancelled() != null).findFirst().orElse(null);
     assertThat(cancelledAudit).isNotNull();
-    PendingRequest cancelSchedReq = new PendingRequest(cancelledAudit.getId(), null, null, null, LocalDate.now().plusDays(10), null, null, null, null, null);
+    PendingRequest cancelSchedReq =
+        new PendingRequest(
+            cancelledAudit.getId(),
+            null,
+            null,
+            null,
+            LocalDate.now().plusDays(10),
+            null,
+            null,
+            null,
+            null,
+            null);
     mockMvc
         .perform(
             put("/api/audits/pending/" + cancelledAudit.getId())
@@ -124,12 +142,30 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(cancelSchedReq)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("Cannot schedule a cancelled audit"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Cannot schedule a cancelled audit"));
 
     // 5. Valid scheduling on an unscheduled audit
-    Audit pendingAudit = auditRepo.findAll().stream().filter(a -> a.getScheduledDate() == null && a.getCancelled() == null).findFirst().orElse(null);
+    Audit pendingAudit =
+        auditRepo.findAll().stream()
+            .filter(a -> a.getScheduledDate() == null && a.getCancelled() == null)
+            .findFirst()
+            .orElse(null);
     assertThat(pendingAudit).isNotNull();
-    PendingRequest validReq = new PendingRequest(pendingAudit.getId(), null, null, null, LocalDate.now().plusDays(7), null, null, null, null, null);
+    PendingRequest validReq =
+        new PendingRequest(
+            pendingAudit.getId(),
+            null,
+            null,
+            null,
+            LocalDate.now().plusDays(7),
+            null,
+            null,
+            null,
+            null,
+            null);
     mockMvc
         .perform(
             put("/api/audits/pending/" + pendingAudit.getId())
@@ -144,7 +180,8 @@ public class PendingAndScheduledValidityTest {
     String token = getPmToken();
 
     // 1. Audit not found
-    AssignAuditorsRequest reqNotFound = new AssignAuditorsRequest(List.of(999999L), List.of(1L), null, null);
+    AssignAuditorsRequest reqNotFound =
+        new AssignAuditorsRequest(List.of(999999L), List.of(1L), null, null);
     mockMvc
         .perform(
             put("/api/audits/scheduled/999999")
@@ -152,12 +189,15 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(reqNotFound)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("not found"));
+        .andExpect(
+            result -> assertThat(result.getResponse().getContentAsString()).contains("not found"));
 
     // 2. Cancelled audit cannot be assigned
-    Audit cancelledAudit = auditRepo.findAll().stream().filter(a -> a.getCancelled() != null).findFirst().orElse(null);
+    Audit cancelledAudit =
+        auditRepo.findAll().stream().filter(a -> a.getCancelled() != null).findFirst().orElse(null);
     assertThat(cancelledAudit).isNotNull();
-    AssignAuditorsRequest reqCancel = new AssignAuditorsRequest(List.of(cancelledAudit.getId()), List.of(1L), null, null);
+    AssignAuditorsRequest reqCancel =
+        new AssignAuditorsRequest(List.of(cancelledAudit.getId()), List.of(1L), null, null);
     mockMvc
         .perform(
             put("/api/audits/scheduled/" + cancelledAudit.getId())
@@ -165,15 +205,24 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(reqCancel)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("cancelled audit"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString()).contains("cancelled audit"));
 
     // 3. Neither employees nor vendor
-    Audit validScheduled = auditRepo.findAll().stream()
-        .filter(a -> a.getScheduledDate() != null && a.getScheduledDate().isAfter(LocalDate.now()) && a.getCancelled() == null)
-        .findFirst().orElse(null);
+    Audit validScheduled =
+        auditRepo.findAll().stream()
+            .filter(
+                a ->
+                    a.getScheduledDate() != null
+                        && a.getScheduledDate().isAfter(LocalDate.now())
+                        && a.getCancelled() == null)
+            .findFirst()
+            .orElse(null);
     assertThat(validScheduled).isNotNull();
 
-    AssignAuditorsRequest emptyReq = new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of());
+    AssignAuditorsRequest emptyReq =
+        new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of());
     mockMvc
         .perform(
             put("/api/audits/scheduled/" + validScheduled.getId())
@@ -181,11 +230,16 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(emptyReq)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("Either internal employees or a vendor"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Either internal employees or a vendor"));
 
     // 4. Vendor without variables
     Vendor vendor = vendorRepo.findAll().get(0);
-    AssignAuditorsRequest vendorWithoutVar = new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), vendor.getId(), List.of());
+    AssignAuditorsRequest vendorWithoutVar =
+        new AssignAuditorsRequest(
+            List.of(validScheduled.getId()), List.of(), vendor.getId(), List.of());
     mockMvc
         .perform(
             put("/api/audits/scheduled/" + validScheduled.getId())
@@ -193,10 +247,14 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(vendorWithoutVar)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("Please select a variable"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Please select a variable"));
 
     // 5. Variables without vendor
-    AssignAuditorsRequest varWithoutVendor = new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of(1L));
+    AssignAuditorsRequest varWithoutVendor =
+        new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of(1L));
     mockMvc
         .perform(
             put("/api/audits/scheduled/" + validScheduled.getId())
@@ -204,11 +262,20 @@ public class PendingAndScheduledValidityTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(varWithoutVendor)))
         .andExpect(status().isBadRequest())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsString()).contains("Please select a vendor"));
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Please select a vendor"));
 
-    // 6. Duplicate employee IDs in list are deduplicated without false "employee does not exist" error
+    // 6. Duplicate employee IDs in list are deduplicated without false "employee does not exist"
+    // error
     Employee employee = employeeRepo.findAll().get(0);
-    AssignAuditorsRequest dupEmpReq = new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(employee.getId(), employee.getId()), null, List.of());
+    AssignAuditorsRequest dupEmpReq =
+        new AssignAuditorsRequest(
+            List.of(validScheduled.getId()),
+            List.of(employee.getId(), employee.getId()),
+            null,
+            List.of());
     mockMvc
         .perform(
             put("/api/audits/scheduled/" + validScheduled.getId())
@@ -220,11 +287,12 @@ public class PendingAndScheduledValidityTest {
     // 7. Both employees AND vendor with variables can be chosen simultaneously
     List<Variable> vendorVars = variableRepo.findByVendorId(vendor.getId());
     if (!vendorVars.isEmpty()) {
-      AssignAuditorsRequest combinedReq = new AssignAuditorsRequest(
-          List.of(validScheduled.getId()),
-          List.of(employee.getId()),
-          vendor.getId(),
-          List.of(vendorVars.get(0).getId()));
+      AssignAuditorsRequest combinedReq =
+          new AssignAuditorsRequest(
+              List.of(validScheduled.getId()),
+              List.of(employee.getId()),
+              vendor.getId(),
+              List.of(vendorVars.get(0).getId()));
       mockMvc
           .perform(
               put("/api/audits/scheduled/" + validScheduled.getId())
@@ -282,8 +350,7 @@ public class PendingAndScheduledValidityTest {
     MvcResult missedCountResult =
         mockMvc
             .perform(
-                get("/api/audits/scheduled/missedCount")
-                    .header("Authorization", "Bearer " + token))
+                get("/api/audits/scheduled/missedCount").header("Authorization", "Bearer " + token))
             .andExpect(status().isOk())
             .andReturn();
     long missedCount = Long.parseLong(missedCountResult.getResponse().getContentAsString());
@@ -347,7 +414,8 @@ public class PendingAndScheduledValidityTest {
         .andExpect(
             result ->
                 assertThat(result.getResponse().getContentAsString())
-                    .contains("Cannot assign auditors to an audit whose scheduled date has arrived or passed."));
+                    .contains(
+                        "Cannot assign auditors to an audit whose scheduled date has arrived or passed."));
 
     // 5. Grouped by client endpoint only returns future audits
     mockMvc

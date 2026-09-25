@@ -35,8 +35,7 @@ public class AuditService {
   private final AssignedEmpRepository assignedEmpRepo;
   private final AssignedVarRepository assignedVarRepo;
 
-  @PersistenceContext
-  private EntityManager entityManager;
+  @PersistenceContext private EntityManager entityManager;
 
   public AuditService(
       AuditRepository auditRepository,
@@ -109,10 +108,14 @@ public class AuditService {
 
     if (sort != null && sort.isSorted()) {
       for (Sort.Order order : sort) {
-        if ("employees".equals(order.getProperty()) || "internalEmployees".equals(order.getProperty())) {
+        if ("employees".equals(order.getProperty())
+            || "internalEmployees".equals(order.getProperty())) {
           Comparator<Upcoming> comp =
               Comparator.comparing(
-                  u -> u.internalEmployees().isEmpty() ? "" : String.join(", ", u.internalEmployees()),
+                  u ->
+                      u.internalEmployees().isEmpty()
+                          ? ""
+                          : String.join(", ", u.internalEmployees()),
                   String.CASE_INSENSITIVE_ORDER);
           if (order.isDescending()) {
             comp = comp.reversed();
@@ -149,7 +152,8 @@ public class AuditService {
               case "city" ->
                   Comparator.comparing(
                       c -> c.getCity() != null ? c.getCity() : "", String.CASE_INSENSITIVE_ORDER);
-              case "pending" -> Comparator.comparing(c -> c.getPending() != null ? c.getPending() : 0L);
+              case "pending" ->
+                  Comparator.comparing(c -> c.getPending() != null ? c.getPending() : 0L);
               case "scheduled" ->
                   Comparator.comparing(c -> c.getScheduled() != null ? c.getScheduled() : 0L);
               case "assigned" ->
@@ -247,8 +251,7 @@ public class AuditService {
     } else if (audit.getVendor() != null || !assignedEmps.isEmpty()) {
       status = "assigned";
     } else {
-      if (audit.getScheduledDate() != null
-          && !audit.getScheduledDate().isAfter(LocalDate.now())) {
+      if (audit.getScheduledDate() != null && !audit.getScheduledDate().isAfter(LocalDate.now())) {
         status = "missed";
       } else {
         status = "scheduled";
@@ -273,4 +276,3 @@ public class AuditService {
             assignedVars));
   }
 }
-

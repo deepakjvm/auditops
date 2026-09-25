@@ -4,8 +4,4 @@ import com.adjectus.silver.entity.Store;
 import java.time.LocalDate;
 
 public record PiAuditResponse(
-    Long id,
-    Store store,
-    Integer stockQty,
-    LocalDate scheduledDate,
-    String status) {}
+    Long id, Store store, Integer stockQty, LocalDate scheduledDate, String status) {}

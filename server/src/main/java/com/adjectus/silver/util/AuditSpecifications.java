@@ -79,8 +79,7 @@ public class AuditSpecifications {
       subquery
           .select(ae)
           .where(
-              cb.equal(ae.get("audit"), root),
-              cb.equal(ae.get("employee").get("id"), employeeId));
+              cb.equal(ae.get("audit"), root), cb.equal(ae.get("employee").get("id"), employeeId));
       return cb.exists(subquery);
     };
   }
@@ -95,8 +94,7 @@ public class AuditSpecifications {
       subquery
           .select(av)
           .where(
-              cb.equal(av.get("audit"), root),
-              cb.equal(av.get("variable").get("id"), variableId));
+              cb.equal(av.get("audit"), root), cb.equal(av.get("variable").get("id"), variableId));
       return cb.exists(subquery);
     };
   }
@@ -106,7 +104,14 @@ public class AuditSpecifications {
       if (scheduledDate == null) {
         return null;
       }
-      return cb.between(root.get("scheduledDate"), scheduledDate.from(), scheduledDate.to());
+      if (scheduledDate.from() != null && scheduledDate.to() != null) {
+        return cb.between(root.get("scheduledDate"), scheduledDate.from(), scheduledDate.to());
+      } else if (scheduledDate.from() != null) {
+        return cb.greaterThanOrEqualTo(root.get("scheduledDate"), scheduledDate.from());
+      } else if (scheduledDate.to() != null) {
+        return cb.lessThanOrEqualTo(root.get("scheduledDate"), scheduledDate.to());
+      }
+      return null;
     };
   }
 
@@ -205,10 +210,9 @@ public class AuditSpecifications {
         (root, query, cb) -> {
           return cb.isNotNull(root.get("vendor"));
         };
-    Specification<Audit> hasNotStarted =
-        (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("scheduledDate"), LocalDate.now());
+    Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
     return Specification.where(hasAssignedEmployees.or(hasAssignedVendor))
-        .and(hasNotStarted)
+        .and(notCompleted)
         .and(isNotCancelled());
   }
 
@@ -240,7 +244,11 @@ public class AuditSpecifications {
         (root, query, cb) -> {
           return cb.isNotNull(root.get("vendor"));
         };
-    return isScheduledToday.and(hasAssignedEmployees.or(hasAssignedVendor)).and(isNotCancelled());
+    Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
+    return isScheduledToday
+        .and(hasAssignedEmployees.or(hasAssignedVendor))
+        .and(notCompleted)
+        .and(isNotCancelled());
   }
 
   public static Specification<Audit> isScheduledThisWeek() {
@@ -256,20 +264,14 @@ public class AuditSpecifications {
   public static Specification<Audit> isScheduledNext7Days() {
     Specification<Audit> isNext7Days =
         (root, query, cb) ->
-            cb.between(
-                root.get("scheduledDate"),
-                LocalDate.now(),
-                LocalDate.now().plusDays(7));
+            cb.between(root.get("scheduledDate"), LocalDate.now(), LocalDate.now().plusDays(7));
     return isNext7Days.and(isNotCancelled());
   }
 
   public static Specification<Audit> isAllocatedNext7Days() {
     Specification<Audit> isNext7Days =
         (root, query, cb) ->
-            cb.between(
-                root.get("scheduledDate"),
-                LocalDate.now(),
-                LocalDate.now().plusDays(7));
+            cb.between(root.get("scheduledDate"), LocalDate.now(), LocalDate.now().plusDays(7));
     Specification<Audit> hasAssignedEmployees =
         (root, query, cb) -> {
           Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
@@ -291,10 +293,7 @@ public class AuditSpecifications {
         (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
     Specification<Audit> isWithinNext7Days =
         (root, query, cb) ->
-            cb.between(
-                root.get("scheduledDate"),
-                LocalDate.now(),
-                LocalDate.now().plusDays(7));
+            cb.between(root.get("scheduledDate"), LocalDate.now(), LocalDate.now().plusDays(7));
     return hasScheduledDate.and(isWithinNext7Days).and(isNotCancelled());
   }
 

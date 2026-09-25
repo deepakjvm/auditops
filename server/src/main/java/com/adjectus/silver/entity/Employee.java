@@ -31,8 +31,7 @@ public class Employee {
   private String designation;
   private String vehicle;
 
-  @Embedded
-  private Address address;
+  @Embedded private Address address;
 
   public Employee(Long id, String name, String phoneNum) {
     this.id = id;
@@ -42,12 +41,7 @@ public class Employee {
   }
 
   public Employee(
-      Long id,
-      String name,
-      String phoneNum,
-      String email,
-      String designation,
-      String vehicle) {
+      Long id, String name, String phoneNum, String email, String designation, String vehicle) {
     this.id = id;
     this.name = name;
     this.phoneNum = phoneNum;

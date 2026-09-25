@@ -21,7 +21,8 @@ import org.springframework.data.repository.query.Param;
 public interface AuditRepository
     extends JpaRepository<Audit, Long>, JpaSpecificationExecutor<Audit> {
   @Query(
-      value = """
+      value =
+          """
         Select new com.adjectus.silver.dto.response.ProformaClientLi(a.store.brand.client.id,
           a.store.brand.client.name,
           Count(*),
@@ -31,7 +32,8 @@ public interface AuditRepository
           And (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
         Group By a.store.brand.client.id, a.store.brand.client.name
       """,
-      countQuery = """
+      countQuery =
+          """
         Select Count(Distinct a.store.brand.client.id)
         From Audit a
         Where a.proforma Is Not Null
@@ -39,7 +41,8 @@ public interface AuditRepository
       """)
   Page<ProformaClientLi> getProformaLis(@Param("clientQry") String clientQry, Pageable pageable);
 
-  @Query("""
+  @Query(
+      """
     Select Count(Distinct a.store.brand.client.id)
     From Audit a
     Where a.proforma Is Not Null
@@ -47,7 +50,8 @@ public interface AuditRepository
   """)
   Long countProformaClients(@Param("clientQry") String clientQry);
 
-  @Query("""
+  @Query(
+      """
     Select Count(Distinct a.proforma.id)
     From Audit a
     Where a.proforma Is Not Null
@@ -55,7 +59,8 @@ public interface AuditRepository
   """)
   Long countProformas(@Param("clientQry") String clientQry);
 
-  @Query("""
+  @Query(
+      """
     Select Count(a)
     From Audit a
     Where a.proforma Is Not Null
@@ -63,7 +68,8 @@ public interface AuditRepository
   """)
   Long countProformaAudits(@Param("clientQry") String clientQry);
 
-  @Query("""
+  @Query(
+      """
     Select Coalesce(Sum(a.proforma.amount), 0)
     From Audit a
     Where a.proforma Is Not Null
@@ -72,7 +78,8 @@ public interface AuditRepository
   Long sumProformaAmount(@Param("clientQry") String clientQry);
 
   @Query(
-      value = """
+      value =
+          """
       Select new com.adjectus.silver.dto.response.ClientListItem(
         a.store.brand.client.id,
         a.store.brand.client.name,
@@ -90,7 +97,8 @@ public interface AuditRepository
         a.store.brand.client.regionalBizMgr,
         a.store.brand.client.rbmNum
       """,
-      countQuery = """
+      countQuery =
+          """
       Select Count(Distinct a.store.brand.client.id)
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
@@ -100,7 +108,8 @@ public interface AuditRepository
   Page<ClientListItem> getPendingClientLi(@Param("clientQry") String clientQry, Pageable pageable);
 
   @Query(
-      value = """
+      value =
+          """
       Select new com.adjectus.silver.dto.response.ClientListItem(
         a.store.brand.client.id,
         a.store.brand.client.name,
@@ -125,7 +134,8 @@ public interface AuditRepository
         Case When Max(a.scheduledAt) >= :tenMinutesAgo Then 0 Else 1 End Asc,
         Case When Max(a.scheduledAt) >= :tenMinutesAgo Then Max(a.scheduledAt) Else Null End Desc Nulls Last
       """,
-      countQuery = """
+      countQuery =
+          """
       Select Count(Distinct a.store.brand.client.id)
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
@@ -142,7 +152,8 @@ public interface AuditRepository
       Pageable pageable);
 
   @Query(
-      value = """
+      value =
+          """
       Select new com.adjectus.silver.dto.response.ClientListItem(
         a.store.brand.client.id,
         a.store.brand.client.name,
@@ -153,12 +164,11 @@ public interface AuditRepository
       )
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And a.scheduledDate > Current_date
         And (a.vendor Is Not Null Or Exists (
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
-        )) And a.cancelled Is Null
+        )) And a.cancelled Is Null And a.completed Is Null
       Group By a.store.brand.client.id,
         a.store.brand.client.name,
         a.store.brand.client.regionalBizMgr,
@@ -167,16 +177,16 @@ public interface AuditRepository
         Case When Max(a.assignedAt) >= :tenMinutesAgo Then 0 Else 1 End Asc,
         Case When Max(a.assignedAt) >= :tenMinutesAgo Then Max(a.assignedAt) Else Null End Desc Nulls Last
       """,
-      countQuery = """
+      countQuery =
+          """
       Select Count(Distinct a.store.brand.client.id)
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And a.scheduledDate > Current_date
         And (a.vendor Is Not Null Or Exists (
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
-        )) And a.cancelled Is Null
+        )) And a.cancelled Is Null And a.completed Is Null
       """)
   Page<ClientListItem> getAllocatedClientLi(
       @Param("clientQry") String clientQry,
@@ -184,7 +194,8 @@ public interface AuditRepository
       Pageable pageable);
 
   @Query(
-      value = """
+      value =
+          """
       Select new com.adjectus.silver.dto.response.ClientListItem(
         a.store.brand.client.id,
         a.store.brand.client.name,
@@ -200,18 +211,21 @@ public interface AuditRepository
         a.store.brand.client.regionalBizMgr,
         a.store.brand.client.rbmNum
       """,
-      countQuery = """
+      countQuery =
+          """
       Select Count(Distinct a.store.brand.client.id)
       From Audit a
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
         And a.completed Is Not Null
       """)
-  Page<ClientListItem> getCompletedClientLi(@Param("clientQry") String clientQry, Pageable pageable);
+  Page<ClientListItem> getCompletedClientLi(
+      @Param("clientQry") String clientQry, Pageable pageable);
 
   Page<Audit> findByStoreBrandClientId(Long id, Pageable pageable);
 
   @Query(
-      value = """
+      value =
+          """
       Select
         ci.id as id,
         ci.name as city,
@@ -230,7 +244,8 @@ public interface AuditRepository
   List<CityCount> getAuditsByCity();
 
   @Query(
-      value = """
+      value =
+          """
       Select
         ci.id as id,
         ci.name as city,
@@ -253,7 +268,8 @@ public interface AuditRepository
   List<CityCount> getAuditsByCity(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
   @Query(
-      value = """
+      value =
+          """
       Select
         c.id as id,
         c.name as client,
@@ -273,7 +289,8 @@ public interface AuditRepository
   List<ClientCount> getAuditsByClient();
 
   @Query(
-      value = """
+      value =
+          """
       Select
         c.id as id,
         c.name as client,

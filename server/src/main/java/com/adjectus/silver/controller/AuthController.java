@@ -15,6 +15,7 @@ import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -50,6 +52,7 @@ public class AuthController {
       authenticationManager.authenticate(
           new UsernamePasswordAuthenticationToken(cleanEmail, request.password()));
     } catch (Exception e) {
+      log.warn("Failed login attempt for email '{}'", cleanEmail);
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
           .body(Map.of("message", "Invalid email or password"));
     }
@@ -66,17 +69,16 @@ public class AuthController {
           jwtService.generateToken(
               userDetails,
               Map.of(
-                  "id", admin.getId(),
-                  "name", admin.getName() != null ? admin.getName() : "",
-                  "role", role));
+                  "id",
+                  admin.getId(),
+                  "name",
+                  admin.getName() != null ? admin.getName() : "",
+                  "role",
+                  role));
+      log.info("User '{}' logged in successfully as ADMIN (ID: {})", cleanEmail, admin.getId());
       return ResponseEntity.ok(
           new AuthResponse(
-              token,
-              admin.getId(),
-              admin.getName(),
-              admin.getEmail(),
-              role,
-              admin.getAvatar()));
+              token, admin.getId(), admin.getName(), admin.getEmail(), role, admin.getAvatar()));
     }
 
     // 2. Check Project Manager
@@ -89,17 +91,15 @@ public class AuthController {
           jwtService.generateToken(
               userDetails,
               Map.of(
-                  "id", pm.getId(),
-                  "name", pm.getName() != null ? pm.getName() : "",
-                  "role", role));
+                  "id",
+                  pm.getId(),
+                  "name",
+                  pm.getName() != null ? pm.getName() : "",
+                  "role",
+                  role));
+      log.info("User '{}' logged in successfully as PROJECT_MANAGER (ID: {})", cleanEmail, pm.getId());
       return ResponseEntity.ok(
-          new AuthResponse(
-              token,
-              pm.getId(),
-              pm.getName(),
-              pm.getEmail(),
-              role,
-              pm.getAvatar()));
+          new AuthResponse(token, pm.getId(), pm.getName(), pm.getEmail(), role, pm.getAvatar()));
     }
 
     // 3. Check Auditor (Internal Employee)
@@ -114,6 +114,7 @@ public class AuthController {
       claims.put("role", role);
       claims.put("auditorType", "EMPLOYEE");
       String token = jwtService.generateToken(userDetails, claims);
+      log.info("User '{}' logged in successfully as EMPLOYEE AUDITOR (ID: {})", cleanEmail, emp.getId());
       return ResponseEntity.ok(
           new AuthResponse(
               token,
@@ -147,6 +148,11 @@ public class AuthController {
         claims.put("vendorId", vendorId);
       }
       String token = jwtService.generateToken(userDetails, claims);
+      log.info(
+          "User '{}' logged in successfully as VARIABLE AUDITOR (ID: {}, Vendor ID: {})",
+          cleanEmail,
+          variable.getId(),
+          vendorId);
       return ResponseEntity.ok(
           new AuthResponse(
               token,
@@ -161,6 +167,9 @@ public class AuthController {
               variable.getPhoneNum()));
     }
 
+    log.warn(
+        "Login rejected: user '{}' authenticated credentials but has no matching profile entity in database",
+        cleanEmail);
     throw new BadCredentialsException("User not found with email: " + cleanEmail);
   }
 
@@ -210,9 +219,7 @@ public class AuthController {
               emp.getId(),
               emp.getName(),
               emp.getEmail(),
-              emp.getRole() != null && !emp.getRole().isBlank()
-                  ? emp.getRole()
-                  : "ROLE_AUDITOR",
+              emp.getRole() != null && !emp.getRole().isBlank() ? emp.getRole() : "ROLE_AUDITOR",
               emp.getAvatar(),
               "EMPLOYEE",
               null,

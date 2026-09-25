@@ -1,0 +1,377 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "AWS CloudFormation template for Spring Boot on ECS Fargate with Direct Public IP (Zero ALB)."
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: "silver"
+    Description: "Project prefix"
+
+  Environment:
+    Type: String
+    Default: "production"
+    AllowedValues:
+      - "production"
+      - "staging"
+      - "test"
+    Description: "Environment"
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: "VPC ID where ECS tasks reside"
+
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: "List of public Subnet IDs in different Availability Zones"
+
+  DBHost:
+    Type: String
+    Description: "PostgreSQL database endpoint host"
+
+  DBPort:
+    Type: String
+    Default: "5432"
+    Description: "PostgreSQL port"
+
+  DBName:
+    Type: String
+    Default: "adjectus_production"
+    Description: "Database name"
+
+  DBUsername:
+    Type: String
+    Default: "silver_admin"
+    Description: "Database master username"
+
+  DBPassword:
+    Type: String
+    NoEcho: true
+    Description: "Database master password"
+
+  FrontendOrigin:
+    Type: String
+    Default: "*"
+    Description: "CORS allowed origin for frontend (e.g. https://d1gjg1w2elf8ln.cloudfront.net)"
+
+  JWTSecret:
+    Type: String
+    NoEcho: true
+    Default: "${JWT_SECRET:}"
+    Description: "JWT secret token"
+
+  ContainerCpu:
+    Type: String
+    Default: "512"
+    AllowedValues:
+      - "256"
+      - "512"
+      - "1024"
+    Description: "Fargate Task CPU units (512 = 0.5 vCPU)"
+
+  ContainerMemory:
+    Type: String
+    Default: "1024"
+    AllowedValues:
+      - "512"
+      - "1024"
+      - "2048"
+    Description: "Fargate Task Memory in MB (1024 = 1 GB)"
+
+  DesiredCount:
+    Type: Number
+    Default: 1
+    Description: "Desired number of running ECS tasks (set to 0 to pause compute charges)"
+
+  AllowedCidr:
+    Type: String
+    Default: "0.0.0.0/0"
+    Description: "CIDR allowed to access port 8080 directly"
+
+Resources:
+  # 1. ECR Repository for container images
+  ECRRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub "${ProjectName}-backend"
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep only the 3 most recent images",
+                "selection": {
+                  "tagStatus": "any",
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 3
+                },
+                "action": {
+                  "type": "expire"
+                }
+              }
+            ]
+          }
+
+  # 2. S3 Bucket for CodeBuild source packages
+  BuildArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${ProjectName}-build-artifacts-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireBuildZips
+            Status: Enabled
+            ExpirationInDays: 7
+
+  # 3. CloudWatch Logs for ECS and CodeBuild
+  CloudWatchLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/ecs/${ProjectName}-backend"
+      RetentionInDays: 7
+
+  # 4. IAM Role for CodeBuild Project
+  CodeBuildRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-codebuild-role-${AWS::Region}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: codebuild.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CodeBuildPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "${BuildArtifactsBucket.Arn}/*"
+              - Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:BatchGetImage
+                  - ecr:PutImage
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                Resource: "*"
+
+  # 5. CodeBuild Project for Cloud Docker Builds
+  CodeBuildProject:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      Name: !Sub "${ProjectName}-backend-builder"
+      Description: "Builds Docker image for Spring Boot backend and pushes to ECR"
+      ServiceRole: !GetAtt CodeBuildRole.Arn
+      Artifacts:
+        Type: NO_ARTIFACTS
+      Environment:
+        Type: LINUX_CONTAINER
+        ComputeType: BUILD_GENERAL1_SMALL
+        Image: aws/codebuild/amazonlinux2-x86_64-standard:5.0
+        PrivilegedMode: true
+        EnvironmentVariables:
+          - Name: AWS_DEFAULT_REGION
+            Value: !Ref "AWS::Region"
+          - Name: REPOSITORY_URI
+            Value: !GetAtt ECRRepository.RepositoryUri
+      Source:
+        Type: S3
+        Location: !Sub "${BuildArtifactsBucket}/server-source.zip"
+        BuildSpec: |
+          version: 0.2
+          phases:
+            pre_build:
+              commands:
+                - echo Logging in to Amazon ECR...
+                - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $REPOSITORY_URI
+            build:
+              commands:
+                - echo Building Docker image from Dockerfile...
+                - docker build -t $REPOSITORY_URI:latest .
+            post_build:
+              commands:
+                - echo Pushing Docker image to ECR...
+                - docker push $REPOSITORY_URI:latest
+                - echo Docker image pushed successfully!
+      TimeoutInMinutes: 20
+
+  # 6. ECS Task Execution Role (Pull from ECR, push CloudWatch logs)
+  ECSTaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-ecs-execution-role-${AWS::Region}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  # 7. ECS Task Role (Runtime permissions for Spring Boot app)
+  ECSTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-ecs-task-role-${AWS::Region}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: TaskRuntimePolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource: "*"
+
+  # 8. ECS Cluster
+  ECSCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "${ProjectName}-backend-cluster"
+
+  # 9. ECS Security Group (Direct access to port 8080 - NO ALB!)
+  ECSSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: "Security group for Silver Backend ECS Fargate tasks (Direct Public IP)"
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp: !Ref AllowedCidr
+          Description: "Direct HTTP port 8080 access"
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-backend-sg"
+
+  # 10. ECS Task Definition
+  ECSTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${ProjectName}-backend"
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: !Ref ContainerCpu
+      Memory: !Ref ContainerMemory
+      ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt ECSTaskRole.Arn
+      ContainerDefinitions:
+        - Name: silver-backend
+          Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ECRRepository}:latest"
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8080
+              HostPort: 8080
+              Protocol: tcp
+          Environment:
+            - Name: SERVER_PORT
+              Value: "8080"
+            - Name: DB_HOST
+              Value: !Ref DBHost
+            - Name: DB_PORT
+              Value: !Ref DBPort
+            - Name: DB_NAME
+              Value: !Ref DBName
+            - Name: DB_USERNAME
+              Value: !Ref DBUsername
+            - Name: DB_PASSWORD
+              Value: !Ref DBPassword
+            - Name: CORS_ALLOWED_ORIGIN
+              Value: !Ref FrontendOrigin
+            - Name: JWT_SECRET
+              Value: !Ref JWTSecret
+            - Name: STORAGE_BUCKET
+              Value: !Sub "${ProjectName}-storage-${AWS::AccountId}"
+            - Name: STORAGE_REGION
+              Value: !Ref "AWS::Region"
+          HealthCheck:
+            Command:
+              - CMD-SHELL
+              - "wget --quiet --tries=1 --spider http://localhost:8080/actuator/health || exit 1"
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 60
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref CloudWatchLogGroup
+              awslogs-region: !Ref "AWS::Region"
+              awslogs-stream-prefix: ecs
+
+  # 11. ECS Fargate Service (Direct Public IP - NO ALB)
+  ECSService:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Sub "${ProjectName}-backend-service"
+      Cluster: !Ref ECSCluster
+      LaunchType: FARGATE
+      TaskDefinition: !Ref ECSTaskDefinition
+      DesiredCount: !Ref DesiredCount
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref ECSSecurityGroup
+          AssignPublicIp: ENABLED
+
+Outputs:
+  ECRRepositoryUri:
+    Description: "ECR Repository URI to push Docker images"
+    Value: !GetAtt ECRRepository.RepositoryUri
+
+  BuildArtifactsBucketName:
+    Description: "S3 Bucket used for CodeBuild source zips"
+    Value: !Ref BuildArtifactsBucket
+
+  CodeBuildProjectName:
+    Description: "Name of the CodeBuild builder project"
+    Value: !Ref CodeBuildProject
+
+  ECSClusterName:
+    Description: "ECS Cluster Name"
+    Value: !Ref ECSCluster
+
+  ECSServiceName:
+    Description: "ECS Fargate Service Name"
+    Value: !GetAtt ECSService.Name
+
+  ECSSecurityGroupId:
+    Description: "Security Group ID for the ECS tasks"
+    Value: !GetAtt ECSSecurityGroup.GroupId

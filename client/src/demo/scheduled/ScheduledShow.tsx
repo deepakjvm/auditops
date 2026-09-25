@@ -20,11 +20,13 @@ import {
   useNavigate,
 } from "react-router";
 import { RecordRepresentation } from "ra-core";
-import { UserPlus, X } from "lucide-react";
+import { Clock, UserPlus, X } from "lucide-react";
 import { format } from "date-fns";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatStockistType } from "@/lib/formatters";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "./scheduledUtils";
 import {
   Sidebar,
   SidebarContent,
@@ -42,15 +44,20 @@ const filters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
+    dateRestriction="future"
     format={(v: any) => {
       if (v) {
-        return { from: new Date(v.from), to: new Date(v.to) };
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
       }
     }}
     parse={(v: any) => {
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
-        from: format(v.from, "yyyy-MM-dd"),
-        to: format(v.to, "yyyy-MM-dd"),
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
       };
     }}
     alwaysOn
@@ -130,6 +137,11 @@ export const ScheduledShow = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
+              rowClassName={(record: any) =>
+                isTomorrowOrDayAfter(record?.scheduledDate)
+                  ? "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10] dark:hover:bg-amber-500/[0.16] transition-colors"
+                  : undefined
+              }
             >
               <DataTable.Col source="id" />
               <DataTable.Col label="Store" source="store.name" />
@@ -144,7 +156,30 @@ export const ScheduledShow = () => {
               />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col label="Zone" source="store.city.zone" />
-              <DataTable.Col label="Scheduled date" source="scheduledDate" />
+              <DataTable.Col
+                label="Scheduled date"
+                source="scheduledDate"
+                render={(record: any) => {
+                  const diff = getScheduledDaysDiff(record?.scheduledDate);
+                  if (diff === 1 || diff === 2) {
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-amber-900 dark:text-amber-200">
+                          {record.scheduledDate}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 text-[11px] font-medium gap-1 shrink-0"
+                        >
+                          <Clock className="size-3 text-amber-600 dark:text-amber-400" />
+                          <span>{diff === 1 ? "Tomorrow" : "Day after tomorrow"}</span>
+                        </Badge>
+                      </div>
+                    );
+                  }
+                  return <span>{record?.scheduledDate}</span>;
+                }}
+              />
               <DataTable.Col
                 label="Actions"
                 className="text-right"

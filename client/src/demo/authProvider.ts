@@ -113,7 +113,9 @@ export const authProvider: AuthProvider = {
       }
       if (role === "ROLE_AUDITOR") {
         if (
+          resource === "auditor/due" ||
           resource === "auditor/upcoming" ||
+          resource === "auditor/billing" ||
           resource === "auditor/completed" ||
           resource?.startsWith("auditor") ||
           resource === "my-audits" ||

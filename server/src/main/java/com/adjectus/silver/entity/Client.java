@@ -31,7 +31,11 @@ public class Client {
   private String regionalBizMgr;
   private String rbmNum;
 
-  @OneToMany(mappedBy = "client", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+  @OneToMany(
+      mappedBy = "client",
+      cascade = CascadeType.ALL,
+      orphanRemoval = true,
+      fetch = FetchType.EAGER)
   @JsonIgnoreProperties("client")
   private List<Brand> brands = new ArrayList<>();
 

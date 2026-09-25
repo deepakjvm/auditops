@@ -3,7 +3,9 @@ package com.adjectus.silver.controller;
 import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.dto.request.EmployeeRequest;
 import com.adjectus.silver.dto.response.EmployeeWorkload;
+import com.adjectus.silver.entity.Address;
 import com.adjectus.silver.entity.Employee;
+import com.adjectus.silver.repository.CityRepository;
 import com.adjectus.silver.service.EmployeeService;
 import com.adjectus.silver.util.RaQueryParser;
 import java.net.URI;
@@ -16,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,11 +27,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
-import com.adjectus.silver.entity.Address;
-import com.adjectus.silver.repository.CityRepository;
 import tools.jackson.databind.ObjectMapper;
 
 @RestController
@@ -64,8 +64,7 @@ public class EmployeeController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
-        List<Long> ids =
-            mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
+        List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
       if (root.has("q")) {
@@ -76,9 +75,7 @@ public class EmployeeController {
     }
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting =
         (sort != null && !sort.isBlank())
@@ -94,9 +91,7 @@ public class EmployeeController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Employee> page =
-        (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, pageable)
-            : svc.getAll(pageable);
+        (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];

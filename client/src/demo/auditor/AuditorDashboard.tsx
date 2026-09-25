@@ -19,16 +19,15 @@ import {
   AlertCircle,
   Briefcase,
   Calendar,
-  CalendarCheck,
   CalendarClock,
   CheckCircle2,
-  CircleCheck,
   ClipboardCheck,
   ClipboardPenLine,
   Clock,
   Mail,
   MapPin,
   Phone,
+  ReceiptText,
   Search,
   ShieldCheck,
   Store,
@@ -87,15 +86,6 @@ export const AuditorDashboard = () => {
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
   const next7Days = addDays(today, 7);
-
-  const todayFilterParam = encodeURIComponent(
-    JSON.stringify({
-      scheduledDateRange: {
-        from: todayStr,
-        to: todayStr,
-      },
-    })
-  );
 
   const next7DaysFilterParam = encodeURIComponent(
     JSON.stringify({
@@ -158,13 +148,13 @@ export const AuditorDashboard = () => {
           borderAccentClass="hover:border-indigo-400 dark:hover:border-indigo-600 border-t-2 border-t-indigo-500"
         />
         <CardWithIcon
-          to={`/auditor/upcoming?tab=overview&filter=${todayFilterParam}`}
-          icon={CalendarCheck}
-          title="Today"
-          subtitle={stats?.todayCount ?? 0}
-          iconBgClass="bg-purple-100 dark:bg-purple-950/60"
-          iconColorClass="text-purple-600 dark:text-purple-400"
-          borderAccentClass="hover:border-purple-400 dark:hover:border-purple-600 border-t-2 border-t-purple-500"
+          to="/auditor/due"
+          icon={Clock}
+          title="Due audits"
+          subtitle={stats?.dueCount ?? stats?.todayCount ?? 0}
+          iconBgClass="bg-amber-100 dark:bg-amber-950/60"
+          iconColorClass="text-amber-600 dark:text-amber-400"
+          borderAccentClass="hover:border-amber-400 dark:hover:border-amber-600 border-t-2 border-t-amber-500"
         />
         <CardWithIcon
           to={`/auditor/upcoming?tab=overview&filter=${next7DaysFilterParam}`}
@@ -176,9 +166,9 @@ export const AuditorDashboard = () => {
           borderAccentClass="hover:border-teal-400 dark:hover:border-teal-600 border-t-2 border-t-teal-500"
         />
         <CardWithIcon
-          to="/auditor/completed"
-          icon={CircleCheck}
-          title="Completed"
+          to="/auditor/billing"
+          icon={ReceiptText}
+          title="Billing"
           subtitle={stats?.completedCount ?? 0}
           iconBgClass="bg-emerald-100 dark:bg-emerald-950/60"
           iconColorClass="text-emerald-600 dark:text-emerald-400"
@@ -239,10 +229,13 @@ export const AuditorDashboard = () => {
           {!searchQuery && (
             <div className="pt-2 flex justify-center gap-2">
               <Button size="sm" asChild variant="default" className="text-xs">
+                <Link to="/auditor/due">View Due Audits</Link>
+              </Button>
+              <Button size="sm" asChild variant="outline" className="text-xs">
                 <Link to="/auditor/upcoming">View Upcoming Audits</Link>
               </Button>
               <Button size="sm" asChild variant="outline" className="text-xs">
-                <Link to="/auditor/completed">View Completed Audits</Link>
+                <Link to="/auditor/billing">View Billing</Link>
               </Button>
             </div>
           )}
@@ -252,6 +245,7 @@ export const AuditorDashboard = () => {
           {audits.map((audit) => {
             const isCompleted = !!audit.completed;
             const isMissed = audit.status === "MISSED";
+            const isToday = audit.scheduledDate === todayStr || audit.status === "TODAY";
 
             return (
               <Card
@@ -419,18 +413,18 @@ export const AuditorDashboard = () => {
                         className="w-full text-xs"
                         onClick={() => setActiveAuditForExecution(audit)}
                       >
-                        Update / Edit Count
+                        Update / Edit results
                       </Button>
-                    ) : (
+                    ) : isToday ? (
                       <Button
                         size="sm"
-                        className="w-full text-xs cursor-pointer gap-1.5"
+                        className="w-full text-xs cursor-pointer gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
                         onClick={() => setActiveAuditForExecution(audit)}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Complete / Count Stock
+                        Submit results
                       </Button>
-                    )}
+                    ) : null}
                   </div>
                 </CardContent>
               </Card>

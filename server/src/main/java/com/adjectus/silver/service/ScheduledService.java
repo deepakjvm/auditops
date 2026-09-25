@@ -19,19 +19,20 @@ import com.adjectus.silver.repository.VendorRepository;
 import com.adjectus.silver.util.AuditSpecifications;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 public class ScheduledService {
   private final AuditRepository repo;
@@ -94,8 +95,7 @@ public class ScheduledService {
 
   public Page<ClientListItem> getClientLi(String clientQry, Pageable pageable) {
     LocalDateTime tenMinutesAgo = LocalDateTime.now().minusMinutes(10);
-    return repo.getScheduledClientLi(
-        clientQry != null ? clientQry : "", tenMinutesAgo, pageable);
+    return repo.getScheduledClientLi(clientQry != null ? clientQry : "", tenMinutesAgo, pageable);
   }
 
   public Page<Audit> getAll(ScheduledFilters filters, Pageable pageable) {
@@ -135,8 +135,7 @@ public class ScheduledService {
     }
 
     LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
-    Set<Long> targetAuditIdSet =
-        targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
+    Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
     List<AssignedEmployee> assignedEmps = assignedEmpRepo.findByAuditCompletedIsNull();
     Set<Long> busyEmployeeIds = new HashSet<>();
@@ -189,8 +188,7 @@ public class ScheduledService {
     }
 
     LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
-    Set<Long> targetAuditIdSet =
-        targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
+    Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
     List<Variable> vendorVariables = variableRepo.findByVendorId(vendorId);
     List<AssignedVariable> assignedVars =
@@ -215,9 +213,7 @@ public class ScheduledService {
       }
     }
 
-    return vendorVariables.stream()
-        .filter(v -> !busyVariableIds.contains(v.getId()))
-        .toList();
+    return vendorVariables.stream().filter(v -> !busyVariableIds.contains(v.getId())).toList();
   }
 
   public List<Employee> getEmployeesByIds(List<Long> ids) {
@@ -236,7 +232,7 @@ public class ScheduledService {
     return variableRepo.findById(id);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public Audit assignAuditors(
       Long id, List<Long> employeeIds, Long vendorId, List<Long> variableIds) {
     Optional<Audit> optAudit = repo.findById(id);
@@ -309,9 +305,7 @@ public class ScheduledService {
       final String vName = vendor.getName();
       if (!variables.stream().allMatch((vari) -> vari.getVendor().getId().equals(vId))) {
         throw new ScheduledException(
-            "At least one of these variables does not belong to the vendor '"
-                + vName
-                + "'.");
+            "At least one of these variables does not belong to the vendor '" + vName + "'.");
       }
     }
 
@@ -344,14 +338,23 @@ public class ScheduledService {
     }
 
     audit.setAssignedAt(LocalDateTime.now());
-    return repo.save(audit);
+    Audit saved = repo.save(audit);
+    log.info(
+        "Assigned auditors to audit ID {}: {} employee(s) {}, vendorId={}, {} variable(s) {}",
+        id,
+        employees.size(),
+        distinctEmployeeIds,
+        vendorId,
+        variables.size(),
+        distinctVariableIds);
+    return saved;
   }
 
   public Optional<Audit> getOne(long id) {
     return repo.findById(id);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
     Audit audit = repo.findById(id).orElseThrow(() -> new ScheduledException("Audit not found"));
     if (audit.getCancelled() != null) {
@@ -363,16 +366,19 @@ public class ScheduledService {
     if (scheduledDate == null) {
       throw new ScheduledException("Please provide a scheduled date.");
     }
-    if (scheduledDate.isBefore(LocalDate.now())) {
-      throw new ScheduledException("Cannot schedule an audit for a date in the past.");
+    if (!scheduledDate.isAfter(LocalDate.now())) {
+      throw new ScheduledException("Scheduled date must be after the current date.");
     }
+    LocalDate prevDate = audit.getScheduledDate();
     assignedEmpRepo.deleteByAudit(audit);
     assignedVarRepo.deleteByAudit(audit);
     audit.setVendor(null);
     audit.setAssignedAt(null);
     audit.setScheduledDate(scheduledDate);
     audit.setScheduledAt(LocalDateTime.now());
-    return repo.save(audit);
+    Audit saved = repo.save(audit);
+    log.info("Audit ID {} rescheduled to {} (previous date: {})", id, scheduledDate, prevDate);
+    return saved;
   }
 
   public Long getNext7DaysCount() {

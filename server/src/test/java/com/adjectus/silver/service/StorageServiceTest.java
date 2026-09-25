@@ -6,15 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
-
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
 @ActiveProfiles("dev")
 class StorageServiceTest {
 
-  @Autowired
-  private StorageService storageService;
+  @Autowired private StorageService storageService;
 
   @Test
   void testUploadAndDownload() throws Exception {
@@ -35,10 +33,7 @@ class StorageServiceTest {
     byte[] pdfContent = "%PDF-1.4 sample purchase order document content".getBytes();
     MockMultipartFile file =
         new MockMultipartFile(
-            "purchaseOrderDocument",
-            "purchase-order.pdf",
-            "application/pdf",
-            pdfContent);
+            "purchaseOrderDocument", "purchase-order.pdf", "application/pdf", pdfContent);
 
     String url = storageService.upload(file, "purchase-orders");
     assertThat(url).isNotNull();

@@ -13,3 +13,5 @@ export const scheduled: ResourceProps = {
   icon: CalendarCheck,
   options: { label : "Scheduled audits" }
 };
+
+export * from "./scheduledUtils";

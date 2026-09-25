@@ -18,8 +18,7 @@ public class EmployeeSeeder {
   private final PasswordEncoder passwordEncoder;
   private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(4));
 
-  public EmployeeSeeder(
-      EmployeeRepository employeeRepository, PasswordEncoder passwordEncoder) {
+  public EmployeeSeeder(EmployeeRepository employeeRepository, PasswordEncoder passwordEncoder) {
     this.employeeRepo = employeeRepository;
     this.passwordEncoder = passwordEncoder;
   }
@@ -42,8 +41,7 @@ public class EmployeeSeeder {
     primaryEmp.setDesignation("L2");
     primaryEmp.setVehicle("Car");
     if (cities != null && !cities.isEmpty()) {
-      primaryEmp.setAddress(
-          new Address("402, Shanti Kunj, Near Civil Hospital", cities.get(0)));
+      primaryEmp.setAddress(new Address("402, Shanti Kunj, Near Civil Hospital", cities.get(0)));
     }
     employees.add(primaryEmp);
 

@@ -36,6 +36,7 @@ const filters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
+    dateRestriction="future"
     format={(v: any) => {
       if (v) {
         return {
@@ -45,7 +46,7 @@ const filters = [
       }
     }}
     parse={(v: any) => {
-      if (!v) return undefined;
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
         from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
         to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
@@ -140,6 +141,7 @@ export const AssignedShow = () => {
       <List
         disableBreadcrumb
         disableSyncWithLocation
+        filter={{ status: "upcoming" }}
         filters={filters}
         pagination={false}
         perPage={25}

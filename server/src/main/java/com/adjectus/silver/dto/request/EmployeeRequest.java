@@ -12,11 +12,7 @@ public record EmployeeRequest(
     AddressRequest address) {
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record AddressRequest(
-      String detailedAddress,
-      Long cityId,
-      String cityName,
-      CityRef city) {
+  public record AddressRequest(String detailedAddress, Long cityId, String cityName, CityRef city) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record CityRef(Long id, String name) {}
@@ -47,11 +43,7 @@ public record EmployeeRequest(
   }
 
   public EmployeeRequest(
-      String name,
-      String phoneNum,
-      String email,
-      String designation,
-      String vehicle) {
+      String name, String phoneNum, String email, String designation, String vehicle) {
     this(name, phoneNum, email, designation, vehicle, null);
   }
 }

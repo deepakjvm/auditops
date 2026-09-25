@@ -60,8 +60,7 @@ public class VariableController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
-        List<Long> ids =
-            mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
+        List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
       if (root.has("vendorId")) {
@@ -77,9 +76,7 @@ public class VariableController {
     }
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting =
         (sort != null && !sort.isBlank())
@@ -127,8 +124,7 @@ public class VariableController {
   }
 
   @PutMapping("/api/variables/{id}")
-  public ResponseEntity<Variable> update(
-      @PathVariable long id, @RequestBody VariableRequest req) {
+  public ResponseEntity<Variable> update(@PathVariable long id, @RequestBody VariableRequest req) {
     Optional<Variable> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();

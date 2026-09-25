@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { CalendarClock, UserCheck } from "lucide-react";
 import { useSearchParams } from "react-router";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 
 import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
@@ -35,6 +35,7 @@ const overviewFilters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
+    dateRestriction="future"
     format={(v: any) => {
       if (v) {
         return {
@@ -44,7 +45,7 @@ const overviewFilters = [
       }
     }}
     parse={(v: any) => {
-      if (!v) return undefined;
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
         from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
         to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
@@ -104,7 +105,13 @@ export const Overview = () => {
   const filterDefaultValues = React.useMemo(() => {
     if (!filterParam) return undefined;
     try {
-      return JSON.parse(filterParam);
+      const parsed = JSON.parse(filterParam);
+      if (parsed.scheduledDateRange?.from) {
+        if (differenceInCalendarDays(parseISO(parsed.scheduledDateRange.from), new Date()) <= 0) {
+          delete parsed.scheduledDateRange;
+        }
+      }
+      return Object.keys(parsed).length > 0 ? parsed : undefined;
     } catch {
       return undefined;
     }
@@ -128,6 +135,7 @@ export const Overview = () => {
       <List
         key={filterParam || "default"}
         resource="audits/assigned"
+        filter={{ status: "upcoming" }}
         disableSyncWithLocation
         filters={overviewFilters}
         filterDefaultValues={filterDefaultValues}

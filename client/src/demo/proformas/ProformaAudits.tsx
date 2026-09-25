@@ -42,13 +42,17 @@ const filters = [
     source="scheduledDateRange"
     format={(v: any) => {
       if (v) {
-        return { from: new Date(v.from), to: new Date(v.to) };
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
       }
     }}
     parse={(v: any) => {
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
-        from: format(v.from, "yyyy-MM-dd"),
-        to: format(v.to, "yyyy-MM-dd"),
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
       };
     }}
     alwaysOn

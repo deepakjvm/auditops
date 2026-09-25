@@ -54,8 +54,7 @@ public class VendorController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
-        List<Long> ids =
-            mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
+        List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
       if (root.has("q")) {
@@ -66,9 +65,7 @@ public class VendorController {
     }
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting =
         (sort != null && !sort.isBlank())
@@ -84,9 +81,7 @@ public class VendorController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Vendor> page =
-        (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, pageable)
-            : svc.getAll(pageable);
+        (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -104,7 +99,7 @@ public class VendorController {
   }
 
   @PostMapping("/api/vendors")
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<Vendor> create(@RequestBody VendorRequest reqBody)
       throws URISyntaxException {
     Vendor createdVendor = svc.create(new Vendor(null, reqBody.name(), reqBody.phoneNum()));
@@ -123,9 +118,8 @@ public class VendorController {
   }
 
   @PutMapping("/api/vendors/{id}")
-  @Transactional
-  public ResponseEntity<Vendor> update(
-      @PathVariable long id, @RequestBody VendorRequest reqBody) {
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Vendor> update(@PathVariable long id, @RequestBody VendorRequest reqBody) {
     Optional<Vendor> optional = svc.getOne(id);
 
     if (optional.isEmpty()) {

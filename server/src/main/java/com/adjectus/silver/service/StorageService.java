@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -32,24 +33,35 @@ public class StorageService {
   private final S3Client s3Client;
   private final String bucket;
   private final String endpoint;
+  private final String region;
 
   public StorageService(
-      @Value("${storage.minio.endpoint:http://127.0.0.1:9000}") String endpoint,
-      @Value("${storage.minio.access-key:minioadmin}") String accessKey,
-      @Value("${storage.minio.secret-key:minioadmin}") String secretKey,
+      @Value("${storage.minio.endpoint:}") String endpoint,
+      @Value("${storage.minio.access-key:}") String accessKey,
+      @Value("${storage.minio.secret-key:}") String secretKey,
       @Value("${storage.minio.bucket:proforma-invoices}") String bucket,
       @Value("${storage.minio.region:us-east-1}") String region) {
-    this.endpoint = endpoint;
+    this.endpoint = (endpoint != null && !endpoint.isBlank()) ? endpoint.trim() : null;
     this.bucket = bucket;
-    this.s3Client =
-        S3Client.builder()
-            .endpointOverride(URI.create(endpoint))
-            .credentialsProvider(
-                StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)))
-            .region(Region.of(region))
-            .serviceConfiguration(
-                S3Configuration.builder().pathStyleAccessEnabled(true).build())
-            .build();
+    this.region = (region != null && !region.isBlank()) ? region.trim() : "us-east-1";
+
+    var s3Builder = S3Client.builder().region(Region.of(this.region));
+
+    if (this.endpoint != null && !this.endpoint.isBlank()) {
+      s3Builder.endpointOverride(URI.create(this.endpoint));
+      s3Builder.serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
+    }
+
+    if (accessKey != null && !accessKey.isBlank() && secretKey != null && !secretKey.isBlank()) {
+      s3Builder.credentialsProvider(
+          StaticCredentialsProvider.create(
+              AwsBasicCredentials.create(accessKey.trim(), secretKey.trim())));
+    } else {
+      // Default for AWS ECS (Task Role, Web Identity, EC2 Instance metadata)
+      s3Builder.credentialsProvider(DefaultCredentialsProvider.create());
+    }
+
+    this.s3Client = s3Builder.build();
   }
 
   @PostConstruct
@@ -67,7 +79,8 @@ public class StorageService {
         log.warn("Could not verify bucket '{}' status: {}", bucket, e.getMessage());
       }
     } catch (Exception e) {
-      log.warn("Unable to connect to MinIO on startup: {}. Will retry on file upload.", e.getMessage());
+      log.warn(
+          "Unable to connect to MinIO on startup: {}. Will retry on file upload.", e.getMessage());
     }
   }
 
@@ -96,7 +109,8 @@ public class StorageService {
               }
             ]
           }
-          """.formatted(bucket);
+          """
+              .formatted(bucket);
       s3Client.putBucketPolicy(
           PutBucketPolicyRequest.builder().bucket(bucket).policy(policy).build());
       log.info("Set public read policy on bucket '{}'.", bucket);
@@ -120,7 +134,9 @@ public class StorageService {
 
     s3Client.putObject(
         putObjectRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
-    return getUrl(key);
+    String url = getUrl(key);
+    log.info("Uploaded file '{}' ({} bytes, content-type: {}) to '{}'", safeFilename, file.getSize(), file.getContentType(), url);
+    return url;
   }
 
   public String extractKey(String url) {
@@ -147,7 +163,10 @@ public class StorageService {
 
   public String getUrl(String key) {
     if (key == null) return null;
-    return endpoint + "/" + bucket + "/" + key;
+    if (endpoint != null && !endpoint.isBlank()) {
+      return endpoint + "/" + bucket + "/" + key;
+    }
+    return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + key;
   }
 
   public String getBucket() {

@@ -34,9 +34,7 @@ public class CityControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getAdminToken() throws Exception {
@@ -130,7 +128,15 @@ public class CityControllerTest {
 
     // Update city
     Map<String, Object> updateReq =
-        Map.of("name", "TestCityAdminUpdated", "state", "UpdatedState", "zone", "South", "isMetro", false);
+        Map.of(
+            "name",
+            "TestCityAdminUpdated",
+            "state",
+            "UpdatedState",
+            "zone",
+            "South",
+            "isMetro",
+            false);
 
     mockMvc
         .perform(
@@ -160,9 +166,7 @@ public class CityControllerTest {
     // PM CAN read cities
     mockMvc
         .perform(
-            get("/api/cities")
-                .param("range", "[0,5]")
-                .header("Authorization", "Bearer " + pmToken))
+            get("/api/cities").param("range", "[0,5]").header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
 
     // PM CANNOT create cities

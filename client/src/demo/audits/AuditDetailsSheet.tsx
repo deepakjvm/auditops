@@ -18,6 +18,8 @@ import {
   Users,
   Briefcase,
   ShieldCheck,
+  FileCheck,
+  ExternalLink,
 } from "lucide-react";
 
 import {
@@ -32,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../dataProvider";
 import { RescheduleDialog } from "../assigned/RescheduleDialog";
 import { formatStockistType } from "@/lib/formatters";
@@ -40,13 +43,22 @@ interface AuditDetailsSheetProps {
   auditId: number | string | null;
   open: boolean;
   onClose: () => void;
+  canReschedule?: boolean;
 }
 
 export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   auditId,
   open,
   onClose,
+  canReschedule: canRescheduleProp,
 }) => {
+  const { permissions } = usePermissions();
+  const isAuditor = permissions === "ROLE_AUDITOR";
+  const canReschedule =
+    canRescheduleProp !== undefined
+      ? canRescheduleProp
+      : !isAuditor && (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_ADMIN");
+
   const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
   const {
     data: audit,
@@ -616,6 +628,31 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                           </span>
                         </div>
                       )}
+                      {audit.completed.signOffCopyUrl && (
+                        <div className="sm:col-span-3 flex items-center justify-between bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                          <span className="font-medium text-foreground flex items-center gap-1.5">
+                            <FileCheck className="h-4 w-4 text-emerald-600" />
+                            Store Manager Sign-off Copy:
+                          </span>
+                          <a
+                            href={audit.completed.signOffCopyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            View Document
+                          </a>
+                        </div>
+                      )}
+                      {audit.completed.employee && (
+                        <div className="sm:col-span-3 flex items-center gap-2 bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                          <User className="h-4 w-4 text-emerald-600 shrink-0" />
+                          <span className="text-foreground">
+                            <strong>Submitted By:</strong> {audit.completed.employee.name} {audit.completed.employee.email ? `(${audit.completed.employee.email})` : ""}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -645,7 +682,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
         {/* Footer */}
         <SheetFooter className="p-4 border-t bg-muted/10 flex flex-row items-center justify-end gap-2">
-          {audit && !audit.completed && !audit.cancelled && audit.scheduledDate && (
+          {canReschedule && audit && !audit.completed && !audit.cancelled && audit.scheduledDate && (
             <Button
               variant="outline"
               onClick={() => setRescheduleOpen(true)}
@@ -661,15 +698,17 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
         </SheetFooter>
       </SheetContent>
     </Sheet>
-    <RescheduleDialog
-      open={rescheduleOpen}
-      onClose={() => setRescheduleOpen(false)}
-      audit={audit}
-      onSuccess={() => {
-        setRescheduleOpen(false);
-        onClose();
-      }}
-    />
+    {canReschedule && (
+      <RescheduleDialog
+        open={rescheduleOpen}
+        onClose={() => setRescheduleOpen(false)}
+        audit={audit}
+        onSuccess={() => {
+          setRescheduleOpen(false);
+          onClose();
+        }}
+      />
+    )}
   </>
   );
 };

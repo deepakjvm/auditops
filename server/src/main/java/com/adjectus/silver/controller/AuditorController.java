@@ -3,21 +3,28 @@ package com.adjectus.silver.controller;
 import com.adjectus.silver.dto.auditor.AuditorAuditItem;
 import com.adjectus.silver.dto.auditor.AuditorCompleteRequest;
 import com.adjectus.silver.dto.auditor.AuditorCompletedAggregates;
+import com.adjectus.silver.dto.auditor.AuditorDueAggregates;
 import com.adjectus.silver.dto.auditor.AuditorProfileResponse;
 import com.adjectus.silver.dto.auditor.AuditorUpcomingAggregates;
+import com.adjectus.silver.dto.billing.BillingRequestDto;
+import com.adjectus.silver.dto.billing.SubmitBillingRequest;
 import com.adjectus.silver.dto.filter.DateRange;
 import com.adjectus.silver.dto.response.ClientListItem;
 import com.adjectus.silver.service.AuditorService;
 import com.adjectus.silver.util.RaQueryParser;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,10 +33,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
+import java.util.Map;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.silver.service.StorageService;
 
 @RestController
 @RequestMapping("/api/auditor")
@@ -37,6 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 public class AuditorController {
 
   private final AuditorService auditorService;
+  private final StorageService storageService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   @GetMapping("/profile")
@@ -89,9 +100,7 @@ public class AuditorController {
     }
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting =
         (sort != null && !sort.isBlank())
@@ -106,13 +115,11 @@ public class AuditorController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
-    Page<AuditorAuditItem> page =
-        auditorService.getAudits(email, parsedStatus, parsedQ, pageable);
+    Page<AuditorAuditItem> page = auditorService.getAudits(email, parsedStatus, parsedQ, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range", "auditorAudits " + start + "-" + end + "/" + page.getTotalElements());
 
@@ -129,7 +136,30 @@ public class AuditorController {
     return ResponseEntity.ok(auditorService.getAuditById(email, id));
   }
 
-  @PostMapping("/audits/{id}/complete")
+  @PostMapping(value = "/audits/{id}/complete", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<AuditorAuditItem> completeAuditMultipart(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam("stockQty") Integer stockQty,
+      @RequestParam("stockValue") Integer stockValue,
+      @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate date,
+      @RequestParam(value = "notes", required = false) String notes,
+      @RequestPart(value = "signOffCopy", required = false) MultipartFile signOffCopy,
+      @RequestPart(value = "sign_off_copy", required = false) MultipartFile signOffCopyAlt,
+      @RequestPart(value = "file", required = false) MultipartFile fileAlt)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    MultipartFile file =
+        signOffCopy != null ? signOffCopy : (signOffCopyAlt != null ? signOffCopyAlt : fileAlt);
+    AuditorCompleteRequest request = new AuditorCompleteRequest(stockQty, stockValue, date, notes);
+    return ResponseEntity.ok(auditorService.completeAudit(email, id, request, file));
+  }
+
+  @PostMapping(value = "/audits/{id}/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<AuditorAuditItem> completeAudit(
       Authentication authentication,
       @PathVariable Long id,
@@ -157,9 +187,7 @@ public class AuditorController {
     FilterParams fp = parseFilter(filter);
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting = parseSafeSort(sort, "scheduledDate", false);
 
@@ -182,8 +210,7 @@ public class AuditorController {
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range", "upcomingAudits " + start + "-" + end + "/" + page.getTotalElements());
 
@@ -217,9 +244,7 @@ public class AuditorController {
     FilterParams fp = parseFilter(filter);
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -227,13 +252,11 @@ public class AuditorController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit);
 
-    Page<ClientListItem> page =
-        auditorService.getUpcomingGroupedByClient(email, fp.q(), pageable);
+    Page<ClientListItem> page = auditorService.getUpcomingGroupedByClient(email, fp.q(), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
         "clientsWithUpcomingAudits " + start + "-" + end + "/" + page.getTotalElements());
@@ -257,9 +280,7 @@ public class AuditorController {
     Long targetClientId = clientId != null ? clientId : fp.clientId();
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting = parseSafeSort(sort, "scheduledDate", false);
 
@@ -282,8 +303,7 @@ public class AuditorController {
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
         "clientUpcomingAudits " + start + "-" + end + "/" + page.getTotalElements());
@@ -297,9 +317,155 @@ public class AuditorController {
     return getAuditById(authentication, id);
   }
 
-  // --- COMPLETED AUDITS RESOURCE ---
+  // --- DUE AUDITS RESOURCE ---
 
-  @GetMapping("/completed")
+  @GetMapping("/due")
+  public ResponseEntity<List<AuditorAuditItem>> getDueAudits(
+      Authentication authentication,
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    Sort sorting = parseSafeSort(sort, "scheduledDate", false);
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    Page<AuditorAuditItem> page =
+        auditorService.getDueAudits(
+            email,
+            fp.clientId(),
+            fp.cityId(),
+            fp.brandId(),
+            fp.q(),
+            fp.dateRange(),
+            fp.status(),
+            pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range", "dueAudits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/due/aggregates")
+  public ResponseEntity<AuditorDueAggregates> getDueAggregates(
+      Authentication authentication, @RequestParam(required = false) String filter) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+    return ResponseEntity.ok(
+        auditorService.getDueAggregates(
+            email, fp.clientId(), fp.cityId(), fp.brandId(), fp.q(), fp.dateRange()));
+  }
+
+  @GetMapping("/due/groupedByClient")
+  public ResponseEntity<List<ClientListItem>> getDueGroupedByClient(
+      Authentication authentication,
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit);
+
+    Page<ClientListItem> page = auditorService.getDueGroupedByClient(email, fp.q(), pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range",
+        "clientsWithDueAudits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping({"/due/forClient", "/due/forClient/{clientId}"})
+  public ResponseEntity<List<AuditorAuditItem>> getDueForClient(
+      Authentication authentication,
+      @PathVariable(required = false) Long clientId,
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+    Long targetClientId = clientId != null ? clientId : fp.clientId();
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    Sort sorting = parseSafeSort(sort, "scheduledDate", false);
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    Page<AuditorAuditItem> page =
+        auditorService.getDueAudits(
+            email,
+            targetClientId,
+            fp.cityId(),
+            fp.brandId(),
+            fp.q(),
+            fp.dateRange(),
+            fp.status(),
+            pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range",
+        "clientDueAudits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/due/{id}")
+  public ResponseEntity<AuditorAuditItem> getDueAuditById(
+      Authentication authentication, @PathVariable Long id) {
+    return getAuditById(authentication, id);
+  }
+
+  // --- BILLING / COMPLETED AUDITS RESOURCE ---
+
+  @GetMapping({"/billing", "/completed"})
   public ResponseEntity<List<AuditorAuditItem>> getCompletedAudits(
       Authentication authentication,
       @RequestParam(required = false) String range,
@@ -313,9 +479,7 @@ public class AuditorController {
     FilterParams fp = parseFilter(filter);
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting = parseSafeSort(sort, "scheduledDate", true);
 
@@ -327,25 +491,18 @@ public class AuditorController {
 
     Page<AuditorAuditItem> page =
         auditorService.getCompletedAudits(
-            email,
-            fp.clientId(),
-            fp.cityId(),
-            fp.brandId(),
-            fp.q(),
-            fp.dateRange(),
-            pageable);
+            email, fp.clientId(), fp.cityId(), fp.brandId(), fp.q(), fp.dateRange(), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
-        "Content-Range", "completedAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "Content-Range", "billingAudits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/completed/aggregates")
+  @GetMapping({"/billing/aggregates", "/completed/aggregates"})
   public ResponseEntity<AuditorCompletedAggregates> getCompletedAggregates(
       Authentication authentication, @RequestParam(required = false) String filter) {
     if (authentication == null || !authentication.isAuthenticated()) {
@@ -358,7 +515,7 @@ public class AuditorController {
             email, fp.clientId(), fp.cityId(), fp.brandId(), fp.q(), fp.dateRange()));
   }
 
-  @GetMapping("/completed/groupedByClient")
+  @GetMapping({"/billing/groupedByClient", "/completed/groupedByClient"})
   public ResponseEntity<List<ClientListItem>> getCompletedGroupedByClient(
       Authentication authentication,
       @RequestParam(required = false) String range,
@@ -372,9 +529,7 @@ public class AuditorController {
     FilterParams fp = parseFilter(filter);
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -382,21 +537,24 @@ public class AuditorController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit);
 
-    Page<ClientListItem> page =
-        auditorService.getCompletedGroupedByClient(email, fp.q(), pageable);
+    Page<ClientListItem> page = auditorService.getCompletedGroupedByClient(email, fp.q(), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
-        "clientsWithCompletedAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "clientsWithBillingAudits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping({"/completed/forClient", "/completed/forClient/{clientId}"})
+  @GetMapping({
+    "/billing/forClient",
+    "/billing/forClient/{clientId}",
+    "/completed/forClient",
+    "/completed/forClient/{clientId}"
+  })
   public ResponseEntity<List<AuditorAuditItem>> getCompletedForClient(
       Authentication authentication,
       @PathVariable(required = false) Long clientId,
@@ -412,9 +570,7 @@ public class AuditorController {
     Long targetClientId = clientId != null ? clientId : fp.clientId();
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting = parseSafeSort(sort, "scheduledDate", true);
 
@@ -426,29 +582,99 @@ public class AuditorController {
 
     Page<AuditorAuditItem> page =
         auditorService.getCompletedAudits(
-            email,
-            targetClientId,
-            fp.cityId(),
-            fp.brandId(),
-            fp.q(),
-            fp.dateRange(),
-            pageable);
+            email, targetClientId, fp.cityId(), fp.brandId(), fp.q(), fp.dateRange(), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
-    long end =
-        page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
-        "clientCompletedAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "clientBillingAudits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/completed/{id}")
+  @GetMapping({"/billing/{id}", "/completed/{id}"})
   public ResponseEntity<AuditorAuditItem> getCompletedAuditById(
       Authentication authentication, @PathVariable Long id) {
     return getAuditById(authentication, id);
+  }
+
+  @PostMapping(value = "/billing/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<Map<String, String>> uploadBillingReceipt(
+      Authentication authentication,
+      @RequestPart("file") MultipartFile file)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    if (file == null || file.isEmpty()) {
+      return ResponseEntity.badRequest().body(Map.of("error", "No file provided"));
+    }
+    String url = storageService.upload(file, "billing-bills");
+    return ResponseEntity.ok(
+        Map.of(
+            "url", url,
+            "fileName", file.getOriginalFilename() != null ? file.getOriginalFilename() : "receipt"));
+  }
+
+  @GetMapping({"/billing/{id}/request", "/completed/{id}/billing"})
+  public ResponseEntity<BillingRequestDto> getBillingRequest(
+      Authentication authentication, @PathVariable Long id) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(auditorService.getBillingRequest(email, id));
+  }
+
+  @PostMapping(
+      value = {"/billing/{id}/request", "/billing/{id}"},
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<BillingRequestDto> submitBillingMultipart(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam(value = "notes", required = false) String notes,
+      @RequestParam(value = "billingData", required = false) String billingDataJson,
+      @RequestPart(value = "files", required = false) List<MultipartFile> files)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+
+    List<SubmitBillingRequest.SubmitBillingItem> items = new java.util.ArrayList<>();
+    String parsedNotes = notes;
+
+    if (billingDataJson != null && !billingDataJson.isBlank()) {
+      try {
+        SubmitBillingRequest subReq =
+            mapper.readValue(billingDataJson, SubmitBillingRequest.class);
+        if (subReq.items() != null) items = subReq.items();
+        if (subReq.notes() != null && parsedNotes == null) parsedNotes = subReq.notes();
+      } catch (Exception ignored) {
+      }
+    }
+
+    return ResponseEntity.ok(
+        auditorService.submitBillingRequest(email, id, parsedNotes, items, files));
+  }
+
+  @PostMapping(
+      value = {"/billing/{id}/request", "/billing/{id}"},
+      consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<BillingRequestDto> submitBillingJson(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestBody SubmitBillingRequest request)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(
+        auditorService.submitBillingRequest(
+            email, id, request.notes(), request.items(), null));
   }
 
   private Sort parseSafeSort(String sort, String defaultField, boolean desc) {
@@ -457,7 +683,10 @@ public class AuditorController {
         Sort s = RaQueryParser.parseSort(sort);
         for (Sort.Order order : s) {
           String prop = order.getProperty();
-          if (prop.equals("id") || prop.equals("scheduledDate") || prop.equals("stockQty") || prop.equals("stockValue")) {
+          if (prop.equals("id")
+              || prop.equals("scheduledDate")
+              || prop.equals("stockQty")
+              || prop.equals("stockValue")) {
             return s;
           }
         }
@@ -507,10 +736,5 @@ public class AuditorController {
   }
 
   private record FilterParams(
-      Long cityId,
-      Long clientId,
-      Long brandId,
-      String q,
-      String status,
-      DateRange dateRange) {}
+      Long cityId, Long clientId, Long brandId, String q, String status, DateRange dateRange) {}
 }

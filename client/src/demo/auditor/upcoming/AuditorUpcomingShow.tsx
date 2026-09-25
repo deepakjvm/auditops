@@ -11,7 +11,7 @@ import {
 } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CalendarCheck, Eye, Mail } from "lucide-react";
+import { Eye, Mail } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { RecordRepresentation } from "ra-core";
@@ -19,7 +19,6 @@ import { format } from "date-fns";
 
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
-import { AuditExecutionModal } from "../AuditExecutionModal";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code..." alwaysOn />,
@@ -37,7 +36,7 @@ const filters = [
       }
     }}
     parse={(v: any) => {
-      if (!v) return undefined;
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
         from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
         to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
@@ -50,8 +49,6 @@ const filters = [
 export const AuditorUpcomingShow = () => {
   const { clientId } = useParams();
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
-  const [executingAudit, setExecutingAudit] = useState<any | null>(null);
-  const todayStr = format(new Date(), "yyyy-MM-dd");
 
   return (
     <div>
@@ -89,106 +86,81 @@ export const AuditorUpcomingShow = () => {
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-              hasBulkActions={false}
-              rowClick={(id) => {
-                setSelectedAuditId(id);
-                return false;
-              }}
-            >
-              <DataTable.Col source="id" label="Audit #" />
+            hasBulkActions={false}
+            rowClick={(id) => {
+              setSelectedAuditId(id);
+              return false;
+            }}
+          >
+            <DataTable.Col source="id" label="Audit #" />
 
-              <DataTable.Col
-                label="Status"
-                source="status"
-                render={(record: any) => {
-                  const isToday = record.scheduledDate === todayStr || record.status === "TODAY";
-                  return isToday ? (
-                    <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-300 font-semibold animate-pulse">
-                      Due Today
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-300 font-normal">
-                      Upcoming
-                    </Badge>
-                  );
-                }}
-              />
+            <DataTable.Col
+              label="Status"
+              source="status"
+              render={() => (
+                <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-300 font-normal">
+                  Upcoming
+                </Badge>
+              )}
+            />
 
-              <DataTable.Col source="scheduledDate" label="Scheduled date" />
-              <DataTable.Col source="store.name" label="Party name" className="font-medium" />
-              <DataTable.Col source="store.code" label="Store code" />
-              <DataTable.Col label="Brand" source="store.brand.name" />
-              <DataTable.Col source="store.city.name" label="City" />
+            <DataTable.Col source="scheduledDate" label="Scheduled date" />
+            <DataTable.Col source="store.name" label="Party name" className="font-medium" />
+            <DataTable.Col source="store.code" label="Store code" />
+            <DataTable.Col label="Brand" source="store.brand.name" />
+            <DataTable.Col source="store.city.name" label="City" />
 
-              <DataTable.Col
-                label="Project Manager"
-                source="projectManager.name"
-                render={(record: any) =>
-                  record.projectManager ? (
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>{record.projectManager.name}</span>
-                      {record.projectManager.email && (
-                        <a
-                          href={`mailto:${record.projectManager.email}`}
-                          className="text-primary hover:underline inline-flex items-center"
-                          onClick={(e) => e.stopPropagation()}
-                          title={record.projectManager.email}
-                        >
-                          <Mail className="size-3" />
-                        </a>
-                      )}
-                    </span>
-                  ) : (
-                    "—"
-                  )
-                }
-              />
+            <DataTable.Col
+              label="Project Manager"
+              source="projectManager.name"
+              render={(record: any) =>
+                record.projectManager ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span>{record.projectManager.name}</span>
+                    {record.projectManager.email && (
+                      <a
+                        href={`mailto:${record.projectManager.email}`}
+                        className="text-primary hover:underline inline-flex items-center"
+                        onClick={(e) => e.stopPropagation()}
+                        title={record.projectManager.email}
+                      >
+                        <Mail className="size-3" />
+                      </a>
+                    )}
+                  </span>
+                ) : (
+                  "—"
+                )
+              }
+            />
 
-              <DataTable.Col
-                label="Actions"
-                source="id"
-                render={(record: any) => (
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      size="sm"
-                      variant="default"
-                      className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                      onClick={() => setExecutingAudit(record)}
-                    >
-                      <CalendarCheck className="size-3.5" />
-                      <span>Enter Count</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 w-8 p-0"
-                      onClick={() => setSelectedAuditId(record.id)}
-                      title="View Details"
-                    >
-                      <Eye className="size-4" />
-                    </Button>
-                  </div>
-                )}
-              />
-            </DataTable>
-            <ListPagination className="justify-start mt-2" />
+            <DataTable.Col
+              label="Actions"
+              source="id"
+              render={(record: any) => (
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0"
+                    onClick={() => setSelectedAuditId(record.id)}
+                    title="View Details"
+                  >
+                    <Eye className="size-4" />
+                  </Button>
+                </div>
+              )}
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
         </div>
       </List>
-
-      <AuditExecutionModal
-        audit={executingAudit}
-        isOpen={!!executingAudit}
-        onClose={() => setExecutingAudit(null)}
-        onCompleted={() => {
-          setExecutingAudit(null);
-          window.location.reload();
-        }}
-      />
 
       <AuditDetailsSheet
         auditId={selectedAuditId}
         open={!!selectedAuditId}
         onClose={() => setSelectedAuditId(null)}
+        canReschedule={false}
       />
     </div>
   );

@@ -35,9 +35,7 @@ public class VendorAndVariableControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getAdminToken() throws Exception {
@@ -73,8 +71,10 @@ public class VendorAndVariableControllerTest {
     // Create vendor with 2 initial variable auditors
     Map<String, Object> vendorReq =
         Map.of(
-            "name", "Apex Auditing Solutions",
-            "phoneNum", "+91 9123456780",
+            "name",
+            "Apex Auditing Solutions",
+            "phoneNum",
+            "+91 9123456780",
             "variables",
             List.of(
                 Map.of("name", "John Auditor", "phoneNum", "+91 9111111111"),
@@ -193,8 +193,7 @@ public class VendorAndVariableControllerTest {
         .andExpect(status().isOk());
 
     // PM CANNOT create vendor
-    Map<String, Object> createVendor =
-        Map.of("name", "PmVendor", "phoneNum", "1234567890");
+    Map<String, Object> createVendor = Map.of("name", "PmVendor", "phoneNum", "1234567890");
 
     mockMvc
         .perform(
@@ -205,8 +204,7 @@ public class VendorAndVariableControllerTest {
         .andExpect(status().isForbidden());
 
     // PM CANNOT create variable
-    Map<String, Object> createVar =
-        Map.of("name", "PmVar", "phoneNum", "123");
+    Map<String, Object> createVar = Map.of("name", "PmVar", "phoneNum", "123");
 
     mockMvc
         .perform(

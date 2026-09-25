@@ -30,4 +30,3 @@ public record CompletedFilters(
     return scheduledDateRange != null ? scheduledDateRange : dateRange;
   }
 }
-

@@ -18,8 +18,7 @@ public class VariableSeeder {
   private final PasswordEncoder passwordEncoder;
   private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(3));
 
-  public VariableSeeder(
-      VariableRepository variableRepository, PasswordEncoder passwordEncoder) {
+  public VariableSeeder(VariableRepository variableRepository, PasswordEncoder passwordEncoder) {
     this.variableRepo = variableRepository;
     this.passwordEncoder = passwordEncoder;
   }

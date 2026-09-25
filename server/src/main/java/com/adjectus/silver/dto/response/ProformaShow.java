@@ -22,6 +22,16 @@ public record ProformaShow(
       List<String> auditTypes,
       Integer proformaGst,
       LocalDate creationDate) {
-    this(id, proformaNum, proformaAmt, brands, auditTypes, proformaGst, creationDate, null, null, null);
+    this(
+        id,
+        proformaNum,
+        proformaAmt,
+        brands,
+        auditTypes,
+        proformaGst,
+        creationDate,
+        null,
+        null,
+        null);
   }
 }

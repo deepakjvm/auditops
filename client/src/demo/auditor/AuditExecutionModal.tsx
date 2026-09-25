@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { apiUrl, httpClient } from "../dataProvider";
-import { CheckCircle2, Loader2, Store as StoreIcon, User } from "lucide-react";
+import { CheckCircle2, FileCheck, Loader2, Store as StoreIcon, Upload, User } from "lucide-react";
 import { format } from "date-fns";
 
 interface AuditExecutionModalProps {
@@ -45,6 +45,7 @@ export const AuditExecutionModal = ({
   const [notes, setNotes] = useState<string>(
     audit?.completed?.notes || ""
   );
+  const [signOffFile, setSignOffFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,24 +66,31 @@ export const AuditExecutionModal = ({
     setError(null);
 
     try {
+      const formData = new FormData();
+      formData.append("stockQty", parseInt(stockQty, 10).toString());
+      formData.append("stockValue", parseInt(stockValue, 10).toString());
+      formData.append("date", date);
+      if (notes.trim()) {
+        formData.append("notes", notes.trim());
+      }
+      if (signOffFile) {
+        formData.append("signOffCopy", signOffFile);
+      }
+
       await httpClient(`${apiUrl}/auditor/audits/${audit.id}/complete`, {
         method: "POST",
-        body: JSON.stringify({
-          stockQty: parseInt(stockQty, 10),
-          stockValue: parseInt(stockValue, 10),
-          date,
-          notes: notes.trim() || undefined,
-        }),
+        body: formData,
       });
 
       setSubmitting(false);
       onCompleted();
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setSubmitting(false);
       setError(
-        err?.message ||
-          "Failed to submit audit completion. Please verify your data."
+        err instanceof Error
+          ? err.message
+          : "Failed to submit audit results. Please verify your data."
       );
     }
   };
@@ -93,10 +101,10 @@ export const AuditExecutionModal = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Complete Audit & Record Stock
+            Submit Audit Results & Record Stock
           </DialogTitle>
           <DialogDescription>
-            Record physical inventory counts and submit the audit for Project Manager review.
+            Record physical inventory counts, attach the verified store sign-off document, and submit results for Project Manager review.
           </DialogDescription>
         </DialogHeader>
 
@@ -190,6 +198,43 @@ export const AuditExecutionModal = ({
           </div>
 
           <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="signOffCopy" className="text-xs font-semibold flex items-center gap-1.5">
+                <Upload className="h-3.5 w-3.5 text-primary" />
+                Store Manager Sign-off Copy (PDF or Image) *
+              </Label>
+              {audit?.completed?.signOffCopyUrl && (
+                <a
+                  href={audit.completed.signOffCopyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  <FileCheck className="h-3 w-3" />
+                  View Current
+                </a>
+              )}
+            </div>
+            <Input
+              id="signOffCopy"
+              type="file"
+              accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
+              required={!audit?.completed?.signOffCopyUrl}
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  setSignOffFile(e.target.files[0]);
+                } else {
+                  setSignOffFile(null);
+                }
+              }}
+              className="cursor-pointer text-xs"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Upload the physically signed inventory count verification sheet from the store manager. Stored securely in MinIO.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
             <Label htmlFor="notes" className="text-xs font-semibold">
               Auditor Remarks / Notes (Optional)
             </Label>
@@ -215,10 +260,10 @@ export const AuditExecutionModal = ({
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  Submitting...
+                  Submitting results...
                 </>
               ) : (
-                "Submit & Complete Audit"
+                "Submit results"
               )}
             </Button>
           </DialogFooter>

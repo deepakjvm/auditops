@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "demo:build": "tsc -b && vite build",
+    "infra:deploy": "python3 ./scripts/provision_infra.py",
+    "deploy": "python3 ./scripts/deploy_s3.py",
+    "destroy": "python3 ./scripts/destroy_infra.py",
     "registry:build": "node ./scripts/build_registry.mjs",
     "website:dev": "vite --config website/vite.config.ts --port 5174",
     "website:build": "tsc -b website && vite build --config website/vite.config.ts",

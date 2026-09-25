@@ -1,10 +1,18 @@
 import simpleRestProvider from "ra-data-simple-rest";
 import { fetchUtils, type DataProvider } from "ra-core";
 
+export const getContextPath = (): string => {
+  if (typeof window !== "undefined" && window.location?.pathname) {
+    return window.location.pathname.replace(/\/+$/, "");
+  }
+  return "";
+};
+
 export const apiUrl =
-  import.meta.env.DEV || (typeof process !== "undefined" && process.env?.NODE_ENV === "development")
+  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") ||
+  (import.meta.env.DEV || (typeof process !== "undefined" && process.env?.NODE_ENV === "development")
     ? "http://localhost:8081/api"
-    : "/api";
+    : `${getContextPath()}/api`);
 
 export const httpClient = (url: string, options: fetchUtils.Options = {}) => {
   const token = localStorage.getItem("token");

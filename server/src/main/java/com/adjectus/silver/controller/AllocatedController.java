@@ -1,11 +1,17 @@
 package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.filter.AllocatedFilters;
+import com.adjectus.silver.dto.request.AssignAuditorsRequest;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
 import com.adjectus.silver.dto.response.AuditSummaryResponse;
 import com.adjectus.silver.dto.response.AuditWithAuditors;
 import com.adjectus.silver.dto.response.ClientListItem;
+import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.service.AllocatedService;
+import com.adjectus.silver.service.AuditService;
+import com.adjectus.silver.service.ScheduledService;
 import com.adjectus.silver.util.RaQueryParser;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Page;
@@ -16,16 +22,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-import com.adjectus.silver.dto.response.AuditDetailResponse;
-import com.adjectus.silver.service.AuditService;
-import com.adjectus.silver.dto.request.AssignAuditorsRequest;
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.service.ScheduledService;
-import java.time.LocalDate;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -67,12 +67,7 @@ public class AllocatedController {
             : rangeValues[0];
     headers.add(
         "Content-Range",
-        "assignedAudits "
-            + rangeValues[0]
-            + "-"
-            + end
-            + "/"
-            + page.getTotalElements());
+        "assignedAudits " + rangeValues[0] + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
@@ -125,7 +120,8 @@ public class AllocatedController {
     Pageable pageable = getPageable(rangeValues, sorting);
 
     AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
-    Long targetClientId = clientId != null ? clientId : (filters != null ? filters.clientId() : null);
+    Long targetClientId =
+        clientId != null ? clientId : (filters != null ? filters.clientId() : null);
     Page<AuditWithAuditors> page =
         targetClientId != null
             ? svc.getForClient(targetClientId, filters, pageable)
@@ -183,7 +179,8 @@ public class AllocatedController {
 
   @GetMapping("/api/audits/assigned/{id}")
   public ResponseEntity<AuditDetailResponse> getOne(@PathVariable Long id) {
-    return auditService.getAuditDetails(id)
+    return auditService
+        .getAuditDetails(id)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }

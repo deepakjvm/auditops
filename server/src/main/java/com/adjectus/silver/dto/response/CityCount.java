@@ -15,4 +15,3 @@ public interface CityCount {
 
   Long getTotal();
 }
-

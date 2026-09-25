@@ -12,6 +12,9 @@ dist
 dist-ssr
 dev-dist
 *.local
+.env.deploy
+.env*.local
+
 
 # Editor directories and files
 .vscode/*

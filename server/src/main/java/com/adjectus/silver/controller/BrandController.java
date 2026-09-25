@@ -52,8 +52,7 @@ public class BrandController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
-        List<Long> ids =
-            mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
+        List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
       if (root.has("clientId")) {
@@ -69,9 +68,7 @@ public class BrandController {
     }
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting =
         (sort != null && !sort.isBlank())
@@ -118,8 +115,7 @@ public class BrandController {
   }
 
   @PutMapping("/api/brands/{id}")
-  public ResponseEntity<Brand> update(
-      @PathVariable long id, @RequestBody BrandRequest req) {
+  public ResponseEntity<Brand> update(@PathVariable long id, @RequestBody BrandRequest req) {
     Optional<Brand> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();

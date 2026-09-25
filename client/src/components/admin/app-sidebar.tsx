@@ -74,11 +74,15 @@ export function AppSidebar() {
                 <>
                   <DashboardMenuItem onClick={handleClick} />
                   <ResourceMenuItem
+                    name="auditor/due"
+                    onClick={handleClick}
+                  />
+                  <ResourceMenuItem
                     name="auditor/upcoming"
                     onClick={handleClick}
                   />
                   <ResourceMenuItem
-                    name="auditor/completed"
+                    name={resources["auditor/billing"] ? "auditor/billing" : "auditor/completed"}
                     onClick={handleClick}
                   />
                 </>

@@ -9,7 +9,7 @@ import {
 } from "@/components/admin";
 import { useSearchParams } from "react-router";
 import { AlertTriangle, CalendarClock } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ const missedFilters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
+    dateRestriction="pastAndToday"
     format={(v: any) => {
       if (v) {
         return {
@@ -39,7 +40,7 @@ const missedFilters = [
       }
     }}
     parse={(v: any) => {
-      if (!v) return undefined;
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
         from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
         to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
@@ -67,7 +68,13 @@ export const Missed = () => {
   const filterDefaultValues = React.useMemo(() => {
     if (!filterParam) return undefined;
     try {
-      return JSON.parse(filterParam);
+      const parsed = JSON.parse(filterParam);
+      if (parsed.scheduledDateRange?.from) {
+        if (differenceInCalendarDays(parseISO(parsed.scheduledDateRange.from), new Date()) > 0) {
+          delete parsed.scheduledDateRange;
+        }
+      }
+      return Object.keys(parsed).length > 0 ? parsed : undefined;
     } catch {
       return undefined;
     }

@@ -34,4 +34,3 @@ public record ScheduledFilters(
     return scheduledDateRange != null ? scheduledDateRange : dateRange;
   }
 }
-

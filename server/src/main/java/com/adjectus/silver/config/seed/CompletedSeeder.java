@@ -13,6 +13,8 @@ import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
 
+import com.adjectus.silver.entity.Employee;
+
 @Component
 public class CompletedSeeder {
   private final CompletedRepository completedRepo;
@@ -23,6 +25,10 @@ public class CompletedSeeder {
   }
 
   public List<Completed> seed(int count) {
+    return seed(count, null);
+  }
+
+  public List<Completed> seed(int count, List<Employee> employees) {
     List<Completed> completeds = new ArrayList<>();
 
     for (int i = 0; i < count; i++) {
@@ -35,6 +41,22 @@ public class CompletedSeeder {
 
       completed.setStockQty(faker.number().numberBetween(10, 50 + 1) * 10);
       completed.setStockValue(faker.number().numberBetween(20, 200 + 1) * 10);
+      completed.setNotes(
+          faker
+              .options()
+              .option(
+                  "Physical inventory count verified with store manager.",
+                  "100% item-level count completed. Discrepancies reconciled.",
+                  "Store audit complete. Stock verified against ERP report.",
+                  "Complete physical stock verification done. Signed copy obtained."));
+      completed.setSignOffCopyUrl(
+          "http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-"
+              + ((i % 10) + 1)
+              + ".pdf");
+
+      if (employees != null && !employees.isEmpty()) {
+        completed.setEmployee(employees.get(faker.number().numberBetween(0, employees.size())));
+      }
 
       completeds.add(completed);
     }

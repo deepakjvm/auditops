@@ -127,13 +127,22 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource(
       @Value("${app.cors.allowed-origin:http://localhost:5173}") String allowedOrigin) {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOriginPatterns(
-        List.of("http://localhost:*", "http://127.0.0.1:*", allowedOrigin));
+    List<String> origins = new java.util.ArrayList<>();
+    origins.add("http://localhost:*");
+    origins.add("http://127.0.0.1:*");
+    if (allowedOrigin != null && !allowedOrigin.isBlank()) {
+      for (String o : allowedOrigin.split(",")) {
+        String trimmed = o.trim();
+        if (!trimmed.isEmpty()) {
+          origins.add(trimmed);
+        }
+      }
+    }
+    configuration.setAllowedOriginPatterns(origins);
     configuration.setAllowedMethods(
         List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"));
     configuration.setAllowedHeaders(List.of("*"));
-    configuration.setExposedHeaders(
-        List.of("Content-Range", "Authorization", "X-Total-Count"));
+    configuration.setExposedHeaders(List.of("Content-Range", "Authorization", "X-Total-Count"));
     configuration.setAllowCredentials(true);
     configuration.setMaxAge(3600L);
 
@@ -165,21 +174,30 @@ public class SecurityConfig {
                         "/*.ico",
                         "/*.png",
                         "/*.svg",
+                        "/*.jpg",
+                        "/*.jpeg",
+                        "/*.json",
+                        "/*.js",
+                        "/manifest.webmanifest",
+                        "/*.webmanifest",
+                        "/sw.js",
+                        "/workbox-*.js",
                         "/api/auth/**",
                         "/api/proformas/audits-template",
                         "/error",
                         "/swagger-ui/**",
                         "/swagger-ui.html",
                         "/v3/api-docs/**",
-                        "/v3/api-docs")
+                        "/v3/api-docs",
+                        "/actuator/health",
+                        "/actuator/health/**",
+                        "/actuator/info")
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
                     .requestMatchers("/api/auditor", "/api/auditor/**")
                     .hasRole("AUDITOR")
-                    .requestMatchers(
-                        HttpMethod.GET,
-                        "/api/audits/{id}")
+                    .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
                     .hasAnyRole("PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/employees/workload")
                     .hasAnyRole("ADMIN", "PROJECT_MANAGER")
@@ -200,10 +218,13 @@ public class SecurityConfig {
                         "/api/clients/**",
                         "/api/brands/**")
                     .hasRole("ADMIN")
-                    .requestMatchers("/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")
+                    .requestMatchers(
+                        "/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")
                     .hasRole("PROJECT_MANAGER")
+                    .requestMatchers("/api/**")
+                    .authenticated()
                     .anyRequest()
-                    .authenticated())
+                    .permitAll())
         .exceptionHandling(
             ex ->
                 ex.authenticationEntryPoint(

@@ -44,6 +44,20 @@ export const ScheduledList = () => {
       (prev) => {
         const next = new URLSearchParams(prev);
         next.set("tab", value);
+        const filterStr = next.get("filter");
+        if (filterStr) {
+          try {
+            const parsed = JSON.parse(filterStr);
+            delete parsed.scheduledDateRange;
+            if (Object.keys(parsed).length === 0) {
+              next.delete("filter");
+            } else {
+              next.set("filter", JSON.stringify(parsed));
+            }
+          } catch {
+            next.delete("filter");
+          }
+        }
         return next;
       },
       { replace: true }

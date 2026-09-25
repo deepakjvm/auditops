@@ -10,12 +10,14 @@ import com.adjectus.silver.util.AuditSpecifications;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 public class PendingService {
   private final AuditRepository repo;
@@ -78,7 +80,7 @@ public class PendingService {
     return repo.findAll(spec, pageable);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
     if (scheduledDate == null) {
       throw new PendingException("Scheduled date must not be null.");
@@ -106,9 +108,12 @@ public class PendingService {
           "Can only reschedule audits whose scheduled dates have not arrived yet.");
     }
 
+    LocalDate prevDate = audit.getScheduledDate();
     audit.setScheduledDate(scheduledDate);
     audit.setScheduledAt(LocalDateTime.now());
-    return repo.save(audit);
+    Audit saved = repo.save(audit);
+    log.info("Audit ID {} successfully scheduled for date {} (previous date: {})", id, scheduledDate, prevDate);
+    return saved;
   }
 
   public Long getPendingCount() {

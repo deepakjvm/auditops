@@ -2,13 +2,17 @@ package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.filter.ScheduledFilters;
 import com.adjectus.silver.dto.request.AssignAuditorsRequest;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
 import com.adjectus.silver.dto.response.AuditSummaryResponse;
 import com.adjectus.silver.dto.response.ClientListItem;
 import com.adjectus.silver.entity.Audit;
 import com.adjectus.silver.entity.Employee;
 import com.adjectus.silver.entity.Variable;
+import com.adjectus.silver.service.AuditService;
 import com.adjectus.silver.service.ScheduledService;
 import com.adjectus.silver.util.RaQueryParser;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Page;
@@ -23,10 +27,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import com.adjectus.silver.dto.response.AuditDetailResponse;
-import com.adjectus.silver.service.AuditService;
-import java.time.LocalDate;
-import java.util.ArrayList;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -113,6 +113,7 @@ public class ScheduledController {
     long pageNumber = rangeValues[0] / pageSize;
     return PageRequest.of((int) pageNumber, (int) pageSize, sorting);
   }
+
   @GetMapping("/api/audits/scheduled/forClient")
   public ResponseEntity<List<Audit>> getForClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
@@ -151,7 +152,8 @@ public class ScheduledController {
         } else if (item.isTextual() && !item.asText().isBlank()) {
           try {
             list.add(Long.parseLong(item.asText().trim()));
-          } catch (NumberFormatException ignored) {}
+          } catch (NumberFormatException ignored) {
+          }
         }
       }
     } else if (node.isNumber()) {
@@ -161,14 +163,18 @@ public class ScheduledController {
         if (!s.isBlank()) {
           try {
             list.add(Long.parseLong(s.trim()));
-          } catch (NumberFormatException ignored) {}
+          } catch (NumberFormatException ignored) {
+          }
         }
       }
     }
     return list;
   }
 
-  @GetMapping({"/api/audits/scheduled/getAvailableEmployees", "/api/audits/assigned/getAvailableEmployees"})
+  @GetMapping({
+    "/api/audits/scheduled/getAvailableEmployees",
+    "/api/audits/assigned/getAvailableEmployees"
+  })
   public ResponseEntity<List<Employee>> getFreeEmployees(
       @RequestParam(required = false) String filter,
       @RequestParam(required = false) List<Long> auditIds,
@@ -211,14 +217,20 @@ public class ScheduledController {
     return ResponseEntity.ok().headers(headers).body(freeEmployees);
   }
 
-  @GetMapping({"/api/audits/scheduled/getAvailableEmployees/{id}", "/api/audits/assigned/getAvailableEmployees/{id}"})
+  @GetMapping({
+    "/api/audits/scheduled/getAvailableEmployees/{id}",
+    "/api/audits/assigned/getAvailableEmployees/{id}"
+  })
   public ResponseEntity<Employee> getOneAvailableEmployee(@PathVariable Long id) {
     return svc.getEmployee(id)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
-  @GetMapping({"/api/audits/scheduled/getAvailableVariables", "/api/audits/assigned/getAvailableVariables"})
+  @GetMapping({
+    "/api/audits/scheduled/getAvailableVariables",
+    "/api/audits/assigned/getAvailableVariables"
+  })
   public ResponseEntity<List<Variable>> getFreeVariables(
       @RequestParam(required = false) String filter,
       @RequestParam(required = false) Long vendorId,
@@ -273,7 +285,10 @@ public class ScheduledController {
     return ResponseEntity.ok().headers(headers).body(freeVariables);
   }
 
-  @GetMapping({"/api/audits/scheduled/getAvailableVariables/{id}", "/api/audits/assigned/getAvailableVariables/{id}"})
+  @GetMapping({
+    "/api/audits/scheduled/getAvailableVariables/{id}",
+    "/api/audits/assigned/getAvailableVariables/{id}"
+  })
   public ResponseEntity<Variable> getOneAvailableVariable(@PathVariable Long id) {
     return svc.getVariable(id)
         .map(ResponseEntity::ok)
@@ -282,20 +297,24 @@ public class ScheduledController {
 
   @GetMapping("/api/audits/scheduled/{id}")
   public ResponseEntity<AuditDetailResponse> getOne(@PathVariable long id) {
-    return auditService.getAuditDetails(id)
+    return auditService
+        .getAuditDetails(id)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PutMapping("/api/audits/scheduled/{id}")
   public Audit assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
-    if (reqBody.containsKey("scheduledDate") && !reqBody.containsKey("employeeIds") && !reqBody.containsKey("vendorId")) {
+    if (reqBody.containsKey("scheduledDate")
+        && !reqBody.containsKey("employeeIds")
+        && !reqBody.containsKey("vendorId")) {
       Object dateVal = reqBody.get("scheduledDate");
       LocalDate date = dateVal != null ? LocalDate.parse(dateVal.toString()) : null;
       return svc.setScheduledDate(id, date);
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
-    return svc.assignAuditors(id, assignReq.employeeIds(), assignReq.vendorId(), assignReq.variableIds());
+    return svc.assignAuditors(
+        id, assignReq.employeeIds(), assignReq.vendorId(), assignReq.variableIds());
   }
 
   @GetMapping({"/api/audits/scheduled/next7DaysCnt", "/api/audits/scheduled/thisWeekCnt"})

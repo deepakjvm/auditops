@@ -7,11 +7,7 @@ import java.util.Map;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ClientRequest(
-    String name,
-    String regionalBizMgr,
-    String rbmNum,
-    List<Object> brands
-) {
+    String name, String regionalBizMgr, String rbmNum, List<Object> brands) {
   public ClientRequest(String name, String regionalBizMgr, String rbmNum) {
     this(name, regionalBizMgr, rbmNum, null);
   }

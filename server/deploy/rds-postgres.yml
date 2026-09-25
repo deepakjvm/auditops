@@ -1,0 +1,138 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "AWS CloudFormation template to provision a PostgreSQL RDS instance in default VPC with public access for testing."
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: "silver"
+    Description: "Project prefix name"
+
+  Environment:
+    Type: String
+    Default: "production"
+    AllowedValues:
+      - "production"
+      - "staging"
+      - "test"
+    Description: "Deployment environment"
+
+  DBName:
+    Type: String
+    Default: "adjectus_production"
+    Description: "Initial database name to create"
+
+  DBUsername:
+    Type: String
+    Default: "silver_admin"
+    Description: "Master username for database admin"
+
+  DBPassword:
+    Type: String
+    NoEcho: true
+    Description: "Master user password for PostgreSQL"
+
+  DBInstanceClass:
+    Type: String
+    Default: "db.t4g.micro"
+    Description: "RDS DB instance class (db.t4g.micro is AWS Free Tier eligible)"
+
+  AllocatedStorage:
+    Type: Number
+    Default: 20
+    MinValue: 20
+    MaxValue: 100
+    Description: "Allocated storage in GB (gp3 minimum is 20GB, eligible for free tier)"
+
+  PostgresVersion:
+    Type: String
+    Default: "16.12"
+    Description: "PostgreSQL engine version"
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: "VPC ID where RDS should be deployed"
+
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: "List of at least two Subnet IDs in different Availability Zones"
+
+  AllowedCidr:
+    Type: String
+    Default: "0.0.0.0/0"
+    Description: "CIDR block allowed to connect to PostgreSQL port 5432 (0.0.0.0/0 for anywhere, or your IP/32)"
+
+Resources:
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "Security group for ${ProjectName}-${Environment} PostgreSQL RDS"
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: !Ref AllowedCidr
+          Description: "Allow PostgreSQL connections"
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${Environment}-rds-sg"
+
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: !Sub "Subnet group for ${ProjectName}-${Environment} PostgreSQL"
+      SubnetIds: !Ref SubnetIds
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${Environment}-subnet-group"
+
+  DBInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    Properties:
+      DBInstanceIdentifier: !Sub "${ProjectName}-${Environment}-postgres"
+      DBName: !Ref DBName
+      Engine: postgres
+      EngineVersion: !Ref PostgresVersion
+      DBInstanceClass: !Ref DBInstanceClass
+      AllocatedStorage: !Ref AllocatedStorage
+      StorageType: gp3
+      MasterUsername: !Ref DBUsername
+      MasterUserPassword: !Ref DBPassword
+      DBSubnetGroupName: !Ref DBSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DBSecurityGroup
+      PubliclyAccessible: true
+      MultiAZ: false
+      AutoMinorVersionUpgrade: true
+      BackupRetentionPeriod: 1
+      DeleteAutomatedBackups: true
+      DeletionProtection: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${ProjectName}-${Environment}-postgres"
+
+Outputs:
+  DBEndpointAddress:
+    Description: "Host address to connect to the PostgreSQL database"
+    Value: !GetAtt DBInstance.Endpoint.Address
+    Export:
+      Name: !Sub "${AWS::StackName}-DBEndpointAddress"
+
+  DBEndpointPort:
+    Description: "Port number for PostgreSQL database"
+    Value: !GetAtt DBInstance.Endpoint.Port
+    Export:
+      Name: !Sub "${AWS::StackName}-DBEndpointPort"
+
+  DBName:
+    Description: "Database name"
+    Value: !Ref DBName
+
+  DBUsername:
+    Description: "Database master username"
+    Value: !Ref DBUsername
+
+  JDBCConnectionString:
+    Description: "JDBC connection string for Spring Boot application.properties"
+    Value: !Sub "jdbc:postgresql://${DBInstance.Endpoint.Address}:${DBInstance.Endpoint.Port}/${DBName}"

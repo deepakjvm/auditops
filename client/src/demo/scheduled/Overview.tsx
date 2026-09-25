@@ -11,9 +11,10 @@ import {
 
 import { useCallback } from "react";
 import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router";
-import { UserPlus, X } from "lucide-react";
-import { format } from "date-fns";
+import { Clock, UserPlus, X } from "lucide-react";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar,
@@ -25,6 +26,7 @@ import { Aggregates } from "./Aggregates";
 import { AssignAuditors } from "./AssignAuditors";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "./scheduledUtils";
 
 const overviewFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -36,6 +38,7 @@ const overviewFilters = [
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
+    dateRestriction="future"
     format={(v: any) => {
       if (v) {
         return {
@@ -45,7 +48,7 @@ const overviewFilters = [
       }
     }}
     parse={(v: any) => {
-      if (!v) return undefined;
+      if (!v || (!v.from && !v.to)) return undefined;
       return {
         from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
         to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
@@ -67,7 +70,13 @@ export const Overview = () => {
   const filterDefaultValues = React.useMemo(() => {
     if (!filterParam) return undefined;
     try {
-      return JSON.parse(filterParam);
+      const parsed = JSON.parse(filterParam);
+      if (parsed.scheduledDateRange?.from) {
+        if (differenceInCalendarDays(parseISO(parsed.scheduledDateRange.from), new Date()) <= 0) {
+          delete parsed.scheduledDateRange;
+        }
+      }
+      return Object.keys(parsed).length > 0 ? parsed : undefined;
     } catch {
       return undefined;
     }
@@ -102,6 +111,11 @@ export const Overview = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
+              rowClassName={(record: any) =>
+                isTomorrowOrDayAfter(record?.scheduledDate)
+                  ? "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10] dark:hover:bg-amber-500/[0.16] transition-colors"
+                  : undefined
+              }
               bulkActionButtons={
                 <>
                   <Button
@@ -125,6 +139,26 @@ export const Overview = () => {
               <DataTable.Col
                 label="Scheduled date"
                 source="scheduledDate"
+                render={(record: any) => {
+                  const diff = getScheduledDaysDiff(record?.scheduledDate);
+                  if (diff === 1 || diff === 2) {
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-amber-900 dark:text-amber-200">
+                          {record.scheduledDate}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 text-[11px] font-medium gap-1 shrink-0"
+                        >
+                          <Clock className="size-3 text-amber-600 dark:text-amber-400" />
+                          <span>{diff === 1 ? "Tomorrow" : "Day after tomorrow"}</span>
+                        </Badge>
+                      </div>
+                    );
+                  }
+                  return <span>{record?.scheduledDate}</span>;
+                }}
               />
               <DataTable.Col
                 label="Actions"

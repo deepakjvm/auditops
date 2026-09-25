@@ -6,11 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record VendorRequest(
-    String name,
-    String phoneNum,
-    List<Object> variables
-) {
+public record VendorRequest(String name, String phoneNum, List<Object> variables) {
   public VendorRequest(String name, String phoneNum) {
     this(name, phoneNum, null);
   }

@@ -35,9 +35,7 @@ public class ClientAndBrandControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getAdminToken() throws Exception {
@@ -128,8 +126,7 @@ public class ClientAndBrandControllerTest {
             .andReturn();
 
     // Add another brand directly via /api/brands
-    Map<String, Object> newBrandReq =
-        Map.of("name", "Acme Anvil", "clientId", clientId);
+    Map<String, Object> newBrandReq = Map.of("name", "Acme Anvil", "clientId", clientId);
 
     MvcResult brandCreateResult =
         mockMvc
@@ -150,8 +147,7 @@ public class ClientAndBrandControllerTest {
             .asLong();
 
     // Update the brand
-    Map<String, Object> updateBrandReq =
-        Map.of("name", "Acme Giant Anvil", "clientId", clientId);
+    Map<String, Object> updateBrandReq = Map.of("name", "Acme Giant Anvil", "clientId", clientId);
 
     mockMvc
         .perform(
@@ -188,9 +184,7 @@ public class ClientAndBrandControllerTest {
     // PM CAN read brands
     mockMvc
         .perform(
-            get("/api/brands")
-                .param("range", "[0,5]")
-                .header("Authorization", "Bearer " + pmToken))
+            get("/api/brands").param("range", "[0,5]").header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
 
     // PM CANNOT create client

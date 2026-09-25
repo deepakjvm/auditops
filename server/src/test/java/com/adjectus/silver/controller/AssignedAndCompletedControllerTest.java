@@ -8,10 +8,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.adjectus.silver.entity.AssignedEmployee;
+import com.adjectus.silver.entity.AssignedVariable;
 import com.adjectus.silver.entity.Audit;
+import com.adjectus.silver.entity.Employee;
+import com.adjectus.silver.entity.Variable;
+import com.adjectus.silver.entity.Vendor;
 import com.adjectus.silver.repository.AssignedEmpRepository;
 import com.adjectus.silver.repository.AssignedVarRepository;
 import com.adjectus.silver.repository.AuditRepository;
+import com.adjectus.silver.repository.EmployeeRepository;
+import com.adjectus.silver.repository.VariableRepository;
+import com.adjectus.silver.repository.VendorRepository;
+import com.adjectus.silver.service.ScheduledService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.util.List;
@@ -26,16 +35,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-
-import com.adjectus.silver.entity.AssignedEmployee;
-import com.adjectus.silver.entity.AssignedVariable;
-import com.adjectus.silver.entity.Employee;
-import com.adjectus.silver.entity.Variable;
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.EmployeeRepository;
-import com.adjectus.silver.repository.VariableRepository;
-import com.adjectus.silver.repository.VendorRepository;
-import com.adjectus.silver.service.ScheduledService;
 
 @SpringBootTest
 @ActiveProfiles("dev")
@@ -56,9 +55,7 @@ public class AssignedAndCompletedControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getPmToken() throws Exception {
@@ -209,7 +206,8 @@ public class AssignedAndCompletedControllerTest {
         .perform(
             get("/api/audits/assigned/aggregates")
                 .header("Authorization", "Bearer " + pmToken)
-                .param("filter", "{\"vendorId\":1,\"employeeId\":1,\"variableId\":1,\"brandId\":1}"))
+                .param(
+                    "filter", "{\"vendorId\":1,\"employeeId\":1,\"variableId\":1,\"brandId\":1}"))
         .andExpect(status().isOk());
   }
 
@@ -277,7 +275,8 @@ public class AssignedAndCompletedControllerTest {
         .perform(
             get("/api/audits/completed/aggregates")
                 .header("Authorization", "Bearer " + pmToken)
-                .param("filter", "{\"vendorId\":1,\"employeeId\":1,\"variableId\":1,\"brandId\":1}"))
+                .param(
+                    "filter", "{\"vendorId\":1,\"employeeId\":1,\"variableId\":1,\"brandId\":1}"))
         .andExpect(status().isOk());
   }
 
@@ -294,9 +293,7 @@ public class AssignedAndCompletedControllerTest {
                         && a.getCompleted() == null
                         && a.getScheduledDate() != null)
             .filter(
-                a ->
-                    a.getVendor() != null
-                        || !assignedEmpRepo.findByAuditIn(List.of(a)).isEmpty())
+                a -> a.getVendor() != null || !assignedEmpRepo.findByAuditIn(List.of(a)).isEmpty())
             .findFirst()
             .orElse(null);
     assertThat(assignedAudit).isNotNull();
@@ -310,8 +307,7 @@ public class AssignedAndCompletedControllerTest {
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    objectMapper.writeValueAsString(
-                        Map.of("scheduledDate", newDate.toString()))))
+                    objectMapper.writeValueAsString(Map.of("scheduledDate", newDate.toString()))))
         .andExpect(status().isOk());
 
     Audit updatedAudit = auditRepo.findById(auditId).orElseThrow();
@@ -363,7 +359,8 @@ public class AssignedAndCompletedControllerTest {
     targetAudit3.setScheduledDate(LocalDate.of(2026, 10, 12));
     targetAudit3 = auditRepo.save(targetAudit3);
 
-    List<Long> targetIds = List.of(targetAudit1.getId(), targetAudit2.getId(), targetAudit3.getId());
+    List<Long> targetIds =
+        List.of(targetAudit1.getId(), targetAudit2.getId(), targetAudit3.getId());
 
     // Query via ScheduledService directly
     List<Employee> freeEmployees = scheduledService.getFreeEmployees(targetIds, null);
@@ -381,7 +378,8 @@ public class AssignedAndCompletedControllerTest {
             .perform(
                 get("/api/audits/scheduled/getAvailableEmployees")
                     .header("Authorization", "Bearer " + pmToken)
-                    .param("filter", objectMapper.writeValueAsString(Map.of("auditIds", targetIds))))
+                    .param(
+                        "filter", objectMapper.writeValueAsString(Map.of("auditIds", targetIds))))
             .andExpect(status().isOk())
             .andReturn();
 
@@ -398,7 +396,8 @@ public class AssignedAndCompletedControllerTest {
   void testVariableAvailabilityWith4DayRuleAndEarliestDate() throws Exception {
     String pmToken = getPmToken();
 
-    Vendor vendor = vendorRepo.save(new Vendor(null, "Test Vendor Availability", "9999911111", List.of()));
+    Vendor vendor =
+        vendorRepo.save(new Vendor(null, "Test Vendor Availability", "9999911111", List.of()));
     Variable var1 = variableRepo.save(new Variable(null, "Var 4DaysBefore", "9999922221", vendor));
     Variable var2 = variableRepo.save(new Variable(null, "Var TooClose", "9999922222", vendor));
 

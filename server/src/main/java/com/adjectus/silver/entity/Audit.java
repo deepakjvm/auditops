@@ -51,4 +51,7 @@ public class Audit {
   @OneToOne
   @JoinColumn(name = "cancelled_id")
   private Cancelled cancelled;
+
+  @OneToOne(mappedBy = "audit", fetch = jakarta.persistence.FetchType.LAZY)
+  private BillingRequest billingRequest;
 }

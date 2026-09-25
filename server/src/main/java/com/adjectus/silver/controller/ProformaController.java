@@ -3,7 +3,6 @@ package com.adjectus.silver.controller;
 import com.adjectus.silver.dto.filter.PiAuditFilters;
 import com.adjectus.silver.dto.filter.ProformaFilters;
 import com.adjectus.silver.dto.request.ProformaCreateRequest;
-import com.adjectus.silver.dto.response.PiAuditLi;
 import com.adjectus.silver.dto.response.PiAuditResponse;
 import com.adjectus.silver.dto.response.PiShow;
 import com.adjectus.silver.dto.response.ProformaClientLi;
@@ -46,8 +45,15 @@ public class ProformaController {
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
     Map<String, String> fieldMap =
-        Map.of("id", "a.store.brand.client.id", "clientName", "a.store.brand.client.name",
-            "auditsCnt", "Count(*)", "totalAmount", "Sum(a.proforma.amount))");
+        Map.of(
+            "id",
+            "a.store.brand.client.id",
+            "clientName",
+            "a.store.brand.client.name",
+            "auditsCnt",
+            "Count(*)",
+            "totalAmount",
+            "Sum(a.proforma.amount))");
     Sort sorting = getSorting(sort, fieldMap);
 
     long[] rangeValues = RaQueryParser.parseRange(range);
@@ -125,9 +131,7 @@ public class ProformaController {
   private Sort getSorting(String sort, Map<String, String> fieldMap) {
     String[] parsedSort = RaQueryParser.parseSort2(sort);
     String field = fieldMap.getOrDefault(parsedSort[0], "id");
-    return parsedSort[1].equals("ASC")
-        ? Sort.by(field).ascending()
-        : Sort.by(field).descending();
+    return parsedSort[1].equals("ASC") ? Sort.by(field).ascending() : Sort.by(field).descending();
   }
 
   private Pageable getPageable(long[] rangeValues, Sort sorting) {
@@ -142,10 +146,12 @@ public class ProformaController {
       @RequestParam(value = "audits", required = false) MultipartFile auditsFallback,
       @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFileFallback,
       @RequestParam(value = "invoiceDocument", required = false) MultipartFile invoiceDocFallback,
-      @RequestParam(value = "invoiceDocumentFile", required = false) MultipartFile invoiceDocFileFallback,
+      @RequestParam(value = "invoiceDocumentFile", required = false)
+          MultipartFile invoiceDocFileFallback,
       @RequestParam(value = "document", required = false) MultipartFile docFallback,
       @RequestParam(value = "purchaseOrderDocument", required = false) MultipartFile poDocFallback,
-      @RequestParam(value = "purchaseOrderDocumentFile", required = false) MultipartFile poDocFileFallback,
+      @RequestParam(value = "purchaseOrderDocumentFile", required = false)
+          MultipartFile poDocFileFallback,
       @RequestParam(value = "purchaseOrder", required = false) MultipartFile poFallback,
       @RequestParam(value = "number", required = false) String numberFallback,
       @RequestParam(value = "amount", required = false) Integer amountFallback,
@@ -155,10 +161,16 @@ public class ProformaController {
       @RequestParam(value = "rbmNum", required = false) String rbmNumFallback)
       throws IOException {
     String number = reqBody != null && reqBody.number() != null ? reqBody.number() : numberFallback;
-    Integer amount = reqBody != null && reqBody.amount() != null ? reqBody.amount() : amountFallback;
-    Long clientId = reqBody != null && reqBody.clientId() != null ? reqBody.clientId() : clientIdFallback;
-    String clientName = reqBody != null && reqBody.client() != null ? reqBody.client() : clientFallback;
-    String rbm = reqBody != null && reqBody.regionalBizMgr() != null ? reqBody.regionalBizMgr() : rbmFallback;
+    Integer amount =
+        reqBody != null && reqBody.amount() != null ? reqBody.amount() : amountFallback;
+    Long clientId =
+        reqBody != null && reqBody.clientId() != null ? reqBody.clientId() : clientIdFallback;
+    String clientName =
+        reqBody != null && reqBody.client() != null ? reqBody.client() : clientFallback;
+    String rbm =
+        reqBody != null && reqBody.regionalBizMgr() != null
+            ? reqBody.regionalBizMgr()
+            : rbmFallback;
     String rbmNum = reqBody != null && reqBody.rbmNum() != null ? reqBody.rbmNum() : rbmNumFallback;
     MultipartFile file = null;
     if (reqBody != null && reqBody.auditsFile() != null) {
@@ -214,7 +226,8 @@ public class ProformaController {
     return svc.getInvoiceDocument(id);
   }
 
-  @GetMapping(value = {"/api/proformas/{id}/purchase-order", "/api/proformas/{id}/purchase-order-document"})
+  @GetMapping(
+      value = {"/api/proformas/{id}/purchase-order", "/api/proformas/{id}/purchase-order-document"})
   public ResponseEntity<byte[]> getPurchaseOrderDocument(@PathVariable Long id) {
     return svc.getPurchaseOrderDocument(id);
   }

@@ -67,10 +67,16 @@ public class AuditSeeder {
         audit.setVendor(faker.options().nextElement(vendors));
       }
 
-      Instant from = LocalDate.of(2026, 10, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-      Instant to = LocalDate.of(2026, 10, 30 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-      audit.setScheduledDate(
-          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+      if (i < 50) {
+        audit.setScheduledDate(LocalDate.now());
+      } else if (i < 150) {
+        audit.setScheduledDate(LocalDate.now().plusDays((i % 7) + 1));
+      } else {
+        Instant from = LocalDate.now().plusDays(8).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant to = LocalDate.now().plusDays(35).atStartOfDay(ZoneOffset.UTC).toInstant();
+        audit.setScheduledDate(
+            faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+      }
 
       audits.add(audit);
     }

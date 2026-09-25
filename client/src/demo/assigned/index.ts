@@ -11,4 +11,9 @@ export const assigned: ResourceProps = {
   recordRepresentation: "name",
   icon: UserCheck,
   options: { label: "Assigned audits" }
-}
+};
+
+export * from "./AssignedDue";
+export * from "./AssignedList";
+export * from "./AssignedShow";
+export * from "./Overview";

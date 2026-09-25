@@ -2,7 +2,6 @@ package com.adjectus.silver.service;
 
 import com.adjectus.silver.dto.filter.PiAuditFilters;
 import com.adjectus.silver.dto.filter.ProformaFilters;
-import com.adjectus.silver.dto.response.PiAuditLi;
 import com.adjectus.silver.dto.response.PiAuditResponse;
 import com.adjectus.silver.dto.response.PiShow;
 import com.adjectus.silver.dto.response.ProformaClientLi;
@@ -49,6 +48,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -60,6 +60,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+@Slf4j
 @Service
 public class ProformaService {
   private final ProformaRepository repo;
@@ -149,20 +150,21 @@ public class ProformaService {
     }
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ProformaCreateResponse createProforma(
       String number, Integer amount, MultipartFile auditsFile) throws IOException {
     return createProforma(number, amount, auditsFile, null, null, null, null, null, null);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ProformaCreateResponse createProforma(
       String number, Integer amount, MultipartFile auditsFile, MultipartFile invoiceDocument)
       throws IOException {
-    return createProforma(number, amount, auditsFile, invoiceDocument, null, null, null, null, null);
+    return createProforma(
+        number, amount, auditsFile, invoiceDocument, null, null, null, null, null);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ProformaCreateResponse createProforma(
       String number,
       Integer amount,
@@ -174,7 +176,7 @@ public class ProformaService {
         number, amount, auditsFile, invoiceDocument, purchaseOrderDocument, null, null, null, null);
   }
 
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ProformaCreateResponse createProforma(
       String number,
       Integer amount,
@@ -190,6 +192,12 @@ public class ProformaService {
     Sheet sheet = workbook.getSheetAt(0);
 
     Client client = resolveClient(sheet, clientId, clientName, regionalBizMgr, rbmNum);
+    log.info(
+        "Creating proforma invoice '{}' for client '{}' (amount: {}) from file '{}'",
+        number,
+        client.getName(),
+        amount,
+        auditsFile != null ? auditsFile.getOriginalFilename() : "unknown");
 
     Row headerRow = sheet.getRow(0);
     ColumnMapping mapping = ColumnMapping.fromHeaderRow(headerRow, ssDataFormatter);
@@ -258,13 +266,22 @@ public class ProformaService {
                 })
             .toList();
 
+    List<Audit> savedAudits = auditRepo.saveAll(audits);
+    log.info(
+        "Proforma invoice '{}' created successfully (ID: {}) with {} audit(s) (Invoice doc: {}, PO doc: {})",
+        proforma.getNumber(),
+        proforma.getId(),
+        savedAudits.size(),
+        proforma.getInvoiceDocumentUrl() != null,
+        proforma.getPurchaseOrderDocumentUrl() != null);
+
     return new ProformaCreateResponse(
         proforma.getId(),
         proforma.getNumber(),
         proforma.getAmount(),
         proforma.getGst(),
         proforma.getCreationDate(),
-        auditRepo.saveAll(audits),
+        savedAudits,
         proforma.getInvoiceDocumentUrl(),
         proforma.getPurchaseOrderDocumentUrl());
   }
@@ -284,7 +301,8 @@ public class ProformaService {
     if (mapping.stockValueCol == -1) missingCols.add("Stock Value*");
 
     if (!missingCols.isEmpty()) {
-      throw new ProformaException("Missing required column(s) in audits file: " + String.join(", ", missingCols));
+      throw new ProformaException(
+          "Missing required column(s) in audits file: " + String.join(", ", missingCols));
     }
   }
 
@@ -313,12 +331,15 @@ public class ProformaService {
       throw new ProformaException("Stockist type is required at row " + (rowNum + 1));
     }
     StockistType stockistType;
-    if ("Super stockist".equalsIgnoreCase(stockistTypeStr) || "SUPER_STOCKIST".equalsIgnoreCase(stockistTypeStr)) {
+    if ("Super stockist".equalsIgnoreCase(stockistTypeStr)
+        || "SUPER_STOCKIST".equalsIgnoreCase(stockistTypeStr)) {
       stockistType = StockistType.SUPER_STOCKIST;
-    } else if ("Sub stockist".equalsIgnoreCase(stockistTypeStr) || "SUB_STOCKIST".equalsIgnoreCase(stockistTypeStr)) {
+    } else if ("Sub stockist".equalsIgnoreCase(stockistTypeStr)
+        || "SUB_STOCKIST".equalsIgnoreCase(stockistTypeStr)) {
       stockistType = StockistType.SUB_STOCKIST;
     } else {
-      throw new ProformaException("Stockist type should be one of super stockist or sub stockist at row " + (rowNum + 1));
+      throw new ProformaException(
+          "Stockist type should be one of super stockist or sub stockist at row " + (rowNum + 1));
     }
 
     String storeTypeStr = getString(row.getCell(mapping.storeTypeCol));
@@ -350,7 +371,8 @@ public class ProformaService {
         || "Night".equalsIgnoreCase(shiftStr)) {
       shift = Shift.NIGHT_SHIFT;
     } else {
-      throw new ProformaException("Shift should be one of day shift or night shift at row " + (rowNum + 1));
+      throw new ProformaException(
+          "Shift should be one of day shift or night shift at row " + (rowNum + 1));
     }
 
     String address = getString(row.getCell(mapping.addressCol));
@@ -449,11 +471,7 @@ public class ProformaService {
   }
 
   private Client resolveClient(
-      Sheet sheet,
-      Long clientId,
-      String clientName,
-      String regionalBizMgr,
-      String rbmNum) {
+      Sheet sheet, Long clientId, String clientName, String regionalBizMgr, String rbmNum) {
     if (clientId != null) {
       Client client =
           clientRepo
@@ -488,20 +506,22 @@ public class ProformaService {
       return getValidatedClient(sheet);
     }
 
-    return clientRepo
-        .findAll()
-        .stream()
+    return clientRepo.findAll().stream()
         .findFirst()
         .orElseThrow(() -> new ProformaException("Client must be specified"));
   }
 
   private void updateClientRbmIfMissing(Client client, String rbm, String rbmNum) {
     boolean changed = false;
-    if (rbm != null && !rbm.isBlank() && (client.getRegionalBizMgr() == null || client.getRegionalBizMgr().isBlank())) {
+    if (rbm != null
+        && !rbm.isBlank()
+        && (client.getRegionalBizMgr() == null || client.getRegionalBizMgr().isBlank())) {
       client.setRegionalBizMgr(rbm.trim());
       changed = true;
     }
-    if (rbmNum != null && !rbmNum.isBlank() && (client.getRbmNum() == null || client.getRbmNum().isBlank())) {
+    if (rbmNum != null
+        && !rbmNum.isBlank()
+        && (client.getRbmNum() == null || client.getRbmNum().isBlank())) {
       client.setRbmNum(rbmNum.trim());
       changed = true;
     }
@@ -581,14 +601,21 @@ public class ProformaService {
     Optional<City> optCity = cityRepo.findByName(city);
     if (optCity.isEmpty()) {
       throw new ProformaException(
-          "City '" + city + "' at row " + (row.getRowNum() + 1) + " column 6 does not exist in the database.");
+          "City '"
+              + city
+              + "' at row "
+              + (row.getRowNum() + 1)
+              + " column 6 does not exist in the database.");
     }
 
     Store store = new Store();
 
     store.setName(name);
     String code = getString(row.getCell(1));
-    store.setCode(code != null && !code.isBlank() ? code : "STORE-" + System.currentTimeMillis() + "-" + row.getRowNum());
+    store.setCode(
+        code != null && !code.isBlank()
+            ? code
+            : "STORE-" + System.currentTimeMillis() + "-" + row.getRowNum());
     store.setPhoneNum(getString(row.getCell(2)));
     store.setEmail(getString(row.getCell(3)));
     String stockistTypeStr = getString(row.getCell(4));
@@ -817,11 +844,16 @@ public class ProformaService {
     Specification<ProformaInvoice> spec =
         ProformaSpecifications.hasClientId(clientId)
             .and(ProformaSpecifications.hasNumberLike(filters != null ? filters.q() : null))
-            .and(ProformaSpecifications.hasPiAmtBetween(filters != null ? filters.piAmtRange() : null))
+            .and(
+                ProformaSpecifications.hasPiAmtBetween(
+                    filters != null ? filters.piAmtRange() : null))
             .and(ProformaSpecifications.hasBrandId(filters != null ? filters.brandId() : null))
-            .and(ProformaSpecifications.hasStoreType(filters != null ? filters.storeTypeId() : null))
+            .and(
+                ProformaSpecifications.hasStoreType(filters != null ? filters.storeTypeId() : null))
             .and(ProformaSpecifications.hasCityId(filters != null ? filters.cityId() : null))
-            .and(ProformaSpecifications.hasCreationDateBetween(filters != null ? filters.creationRange() : null));
+            .and(
+                ProformaSpecifications.hasCreationDateBetween(
+                    filters != null ? filters.creationRange() : null));
     Page<ProformaInvoice> proformasPage = repo.findAll(spec, pageable);
     List<ProformaInvoice> proformas = proformasPage.getContent();
     List<Audit> audits = auditRepo.findByProformaIn(proformas);
@@ -833,7 +865,9 @@ public class ProformaService {
                 pro -> {
                   List<Audit> proAudits = auditsByProformas.getOrDefault(pro.getId(), List.of());
                   Client client =
-                      proAudits.isEmpty() ? null : proAudits.get(0).getStore().getBrand().getClient();
+                      proAudits.isEmpty()
+                          ? null
+                          : proAudits.get(0).getStore().getBrand().getClient();
                   String clientName = client != null ? client.getName() : null;
                   Long proClientId = client != null ? client.getId() : null;
                   long auditsCnt = proAudits.size();
@@ -867,7 +901,8 @@ public class ProformaService {
     return getProformasForClient(clientId, filters, pageable);
   }
 
-  public Page<PiAuditResponse> getProformaAudits(Long id, PiAuditFilters filters, Pageable pageable) {
+  public Page<PiAuditResponse> getProformaAudits(
+      Long id, PiAuditFilters filters, Pageable pageable) {
     Specification<Audit> spec =
         AuditSpecifications.hasProformaId(id)
             .and(AuditSpecifications.hasStoreNameLike(filters != null ? filters.q() : null))

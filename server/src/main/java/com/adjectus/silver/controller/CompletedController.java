@@ -1,9 +1,11 @@
 package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.filter.CompletedFilters;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
 import com.adjectus.silver.dto.response.AuditSummaryResponse;
 import com.adjectus.silver.dto.response.AuditWithAuditors;
 import com.adjectus.silver.dto.response.ClientListItem;
+import com.adjectus.silver.service.AuditService;
 import com.adjectus.silver.service.CompletedService;
 import com.adjectus.silver.util.RaQueryParser;
 import java.util.List;
@@ -18,8 +20,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import com.adjectus.silver.dto.response.AuditDetailResponse;
-import com.adjectus.silver.service.AuditService;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -56,12 +56,7 @@ public class CompletedController {
             : rangeValues[0];
     headers.add(
         "Content-Range",
-        "completedAudits "
-            + rangeValues[0]
-            + "-"
-            + end
-            + "/"
-            + page.getTotalElements());
+        "completedAudits " + rangeValues[0] + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
@@ -71,8 +66,15 @@ public class CompletedController {
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
     Map<String, String> fieldMap =
-        Map.of("id", "a.store.brand.client.id", "clientName", "a.store.brand.client.name",
-            "auditsCnt", "Count(*)", "totalAmount", "Sum(a.proforma.amount))");
+        Map.of(
+            "id",
+            "a.store.brand.client.id",
+            "clientName",
+            "a.store.brand.client.name",
+            "auditsCnt",
+            "Count(*)",
+            "totalAmount",
+            "Sum(a.proforma.amount))");
     Sort sorting = getSorting(sort, fieldMap);
 
     long[] rangeValues = RaQueryParser.parseRange(range);
@@ -137,12 +139,7 @@ public class CompletedController {
             : rangeValues[0];
     headers.add(
         "Content-Range",
-        "completedAudits "
-            + rangeValues[0]
-            + "-"
-            + end
-            + "/"
-            + page.getTotalElements());
+        "completedAudits " + rangeValues[0] + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
@@ -174,7 +171,8 @@ public class CompletedController {
 
   @GetMapping("/api/audits/completed/{id}")
   public ResponseEntity<AuditDetailResponse> getOne(@PathVariable Long id) {
-    return auditService.getAuditDetails(id)
+    return auditService
+        .getAuditDetails(id)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }

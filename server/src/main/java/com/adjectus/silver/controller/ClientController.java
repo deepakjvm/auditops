@@ -52,8 +52,7 @@ public class ClientController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
-        List<Long> ids =
-            mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
+        List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
       if (root.has("q")) {
@@ -64,9 +63,7 @@ public class ClientController {
     }
 
     long[] rangeValues =
-        (range != null && !range.isBlank())
-            ? RaQueryParser.parseRange(range)
-            : new long[] {0, 24};
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
     Sort sorting =
         (sort != null && !sort.isBlank())
@@ -82,9 +79,7 @@ public class ClientController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Client> page =
-        (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, pageable)
-            : svc.getAll(pageable);
+        (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -104,13 +99,12 @@ public class ClientController {
   }
 
   @PostMapping("/api/clients")
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<Client> create(@RequestBody ClientRequest reqBody)
       throws URISyntaxException {
     String rbm = reqBody.regionalBizMgr() != null ? reqBody.regionalBizMgr() : "";
     String rbmNum = reqBody.rbmNum() != null ? reqBody.rbmNum() : "";
-    Client createdClient =
-        svc.create(new Client(null, reqBody.name(), rbm, rbmNum));
+    Client createdClient = svc.create(new Client(null, reqBody.name(), rbm, rbmNum));
 
     List<String> brandNames = reqBody.extractBrandNames();
     for (String brandName : brandNames) {
@@ -126,9 +120,8 @@ public class ClientController {
   }
 
   @PutMapping("/api/clients/{id}")
-  @Transactional
-  public ResponseEntity<Client> update(
-      @PathVariable long id, @RequestBody ClientRequest reqBody) {
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Client> update(@PathVariable long id, @RequestBody ClientRequest reqBody) {
     Optional<Client> optional = svc.getOne(id);
 
     if (optional.isEmpty()) {

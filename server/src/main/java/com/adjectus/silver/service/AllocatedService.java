@@ -11,6 +11,7 @@ import com.adjectus.silver.repository.AssignedEmpRepository;
 import com.adjectus.silver.repository.AssignedVarRepository;
 import com.adjectus.silver.repository.AuditRepository;
 import com.adjectus.silver.util.AuditSpecifications;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,23 @@ public class AllocatedService {
     this.assignedEmpRepo = assignedEmpRepository;
     this.assignedVarRepo = assignedVarRepository;
     this.auditService = auditService;
+  }
+
+  private Specification<Audit> applyStatusFilter(Specification<Audit> spec, String status) {
+    if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
+      String s = status.toLowerCase().trim();
+      if ("due".equalsIgnoreCase(s)) {
+        return spec.and(
+            (root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+      } else if ("upcoming".equalsIgnoreCase(s) || "overview".equalsIgnoreCase(s)) {
+        return spec.and(
+            (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+      } else if ("today".equalsIgnoreCase(s)) {
+        return spec.and(
+            (root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now()));
+      }
+    }
+    return spec;
   }
 
   public AuditSummaryResponse getAggregates(AllocatedFilters filters) {
@@ -71,15 +89,33 @@ public class AllocatedService {
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
     }
+
+    Specification<Audit> baseSpec = spec;
+    if (filters != null) {
+      spec = applyStatusFilter(spec, filters.status());
+    }
+
     long auditsCount = repo.count(spec);
     long clientsCount = auditService.countDistinctClients(spec);
-    return new AuditSummaryResponse(clientsCount, auditsCount);
+
+    long todayCount =
+        repo.count(
+            baseSpec.and((r, q, cb) -> cb.equal(r.get("scheduledDate"), LocalDate.now())));
+    long dueCount =
+        repo.count(
+            baseSpec.and(
+                (r, q, cb) -> cb.lessThanOrEqualTo(r.get("scheduledDate"), LocalDate.now())));
+    long upcomingCount =
+        repo.count(
+            baseSpec.and((r, q, cb) -> cb.greaterThan(r.get("scheduledDate"), LocalDate.now())));
+
+    return new AuditSummaryResponse(
+        clientsCount, auditsCount, todayCount, dueCount, upcomingCount);
   }
 
   public Page<ClientListItem> getClientLi(String clientQry, Pageable pageable) {
     LocalDateTime tenMinutesAgo = LocalDateTime.now().minusMinutes(10);
-    return repo.getAllocatedClientLi(
-        clientQry != null ? clientQry : "", tenMinutesAgo, pageable);
+    return repo.getAllocatedClientLi(clientQry != null ? clientQry : "", tenMinutesAgo, pageable);
   }
 
   public Page<AuditWithAuditors> getAll(AllocatedFilters filters, Pageable pageable) {
@@ -95,6 +131,9 @@ public class AllocatedService {
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
+    if (filters != null) {
+      spec = applyStatusFilter(spec, filters.status());
+    }
     return getAuditWithAuditorsPage(spec, pageable);
   }
 
@@ -112,6 +151,9 @@ public class AllocatedService {
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
+    if (filters != null) {
+      spec = applyStatusFilter(spec, filters.status());
+    }
     return getAuditWithAuditorsPage(spec, pageable);
   }
 

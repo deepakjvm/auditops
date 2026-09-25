@@ -2,9 +2,11 @@ package com.adjectus.silver.controller;
 
 import com.adjectus.silver.dto.filter.PendingFilters;
 import com.adjectus.silver.dto.request.PendingRequest;
+import com.adjectus.silver.dto.response.AuditDetailResponse;
 import com.adjectus.silver.dto.response.AuditSummaryResponse;
 import com.adjectus.silver.dto.response.ClientListItem;
 import com.adjectus.silver.entity.Audit;
+import com.adjectus.silver.service.AuditService;
 import com.adjectus.silver.service.PendingService;
 import com.adjectus.silver.util.RaQueryParser;
 import java.util.List;
@@ -21,8 +23,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import com.adjectus.silver.dto.response.AuditDetailResponse;
-import com.adjectus.silver.service.AuditService;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -70,8 +70,15 @@ public class PendingController {
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
     Map<String, String> fieldMap =
-        Map.of("id", "a.store.brand.client.id", "clientName", "a.store.brand.client.name",
-            "auditsCnt", "Count(*)", "totalAmount", "Sum(a.proforma.amount))");
+        Map.of(
+            "id",
+            "a.store.brand.client.id",
+            "clientName",
+            "a.store.brand.client.name",
+            "auditsCnt",
+            "Count(*)",
+            "totalAmount",
+            "Sum(a.proforma.amount))");
     Sort sorting = getSorting(sort, fieldMap);
 
     long[] rangeValues = RaQueryParser.parseRange(range);
@@ -114,7 +121,8 @@ public class PendingController {
 
   @GetMapping("/api/audits/pending/{id}")
   public ResponseEntity<AuditDetailResponse> getOne(@PathVariable long id) {
-    return auditService.getAuditDetails(id)
+    return auditService
+        .getAuditDetails(id)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
   }

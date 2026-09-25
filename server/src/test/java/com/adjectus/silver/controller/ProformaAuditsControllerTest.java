@@ -49,9 +49,7 @@ public class ProformaAuditsControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   private String getPmToken() throws Exception {
@@ -145,10 +143,7 @@ public class ProformaAuditsControllerTest {
     byte[] poBytes = "%PDF-1.4 sample purchase order document content".getBytes();
     MockMultipartFile poFile =
         new MockMultipartFile(
-            "purchaseOrderDocument",
-            "po-document.pdf",
-            "application/pdf",
-            poBytes);
+            "purchaseOrderDocument", "po-document.pdf", "application/pdf", poBytes);
 
     String uniquePiNumber = "PI-PO-" + System.currentTimeMillis();
     MvcResult createResult =
@@ -172,9 +167,7 @@ public class ProformaAuditsControllerTest {
 
     // Verify GET /api/proformas/{id} includes purchaseOrderDocumentUrl
     mockMvc
-        .perform(
-            get("/api/proformas/" + createdId)
-                .header("Authorization", "Bearer " + pmToken))
+        .perform(get("/api/proformas/" + createdId).header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.purchaseOrderDocumentUrl").value(poUrl));
 
@@ -184,7 +177,8 @@ public class ProformaAuditsControllerTest {
             get("/api/proformas/" + createdId + "/purchase-order-document")
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(poBytes));
+        .andExpect(
+            result -> assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(poBytes));
 
     // Also verify alias /api/proformas/{id}/purchase-order
     mockMvc
@@ -192,7 +186,8 @@ public class ProformaAuditsControllerTest {
             get("/api/proformas/" + createdId + "/purchase-order")
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
-        .andExpect(result -> assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(poBytes));
+        .andExpect(
+            result -> assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(poBytes));
   }
 
   @Test
@@ -208,8 +203,7 @@ public class ProformaAuditsControllerTest {
 
     mockMvc
         .perform(
-            get("/api/proformas/1/invoice-document")
-                .header("Authorization", "Bearer " + pmToken))
+            get("/api/proformas/1/invoice-document").header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isNotFound());
   }
 

@@ -14,10 +14,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest
@@ -33,9 +33,7 @@ public class AuthControllerTest {
   @BeforeEach
   void setUp() {
     this.mockMvc =
-        MockMvcBuilders.webAppContextSetup(webApplicationContext)
-            .apply(springSecurity())
-            .build();
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
   @Test
@@ -45,8 +43,7 @@ public class AuthControllerTest {
 
   @Test
   void testLoginWithWrongPasswordReturns401() throws Exception {
-    Map<String, String> request =
-        Map.of("email", "pm@adjectus.com", "password", "wrongpassword");
+    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "wrongpassword");
 
     mockMvc
         .perform(
@@ -131,9 +128,7 @@ public class AuthControllerTest {
 
     // Admin CANNOT access audits
     mockMvc
-        .perform(
-            get("/api/audits/pending/count")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/pending/count").header("Authorization", "Bearer " + token))
         .andExpect(status().isForbidden());
   }
 
@@ -174,9 +169,7 @@ public class AuthControllerTest {
 
     // PM CAN access audits
     mockMvc
-        .perform(
-            get("/api/audits/pending/count")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/pending/count").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
   }
 
@@ -222,9 +215,7 @@ public class AuthControllerTest {
 
     // Auditor CANNOT access PM-only audit creation or PM endpoints
     mockMvc
-        .perform(
-            get("/api/audits/pending/count")
-                .header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/pending/count").header("Authorization", "Bearer " + token))
         .andExpect(status().isForbidden());
   }
 
@@ -292,7 +283,8 @@ public class AuthControllerTest {
           "designation": "L2",
           "vehicle": "Car"
         }
-        """.formatted(email);
+        """
+            .formatted(email);
 
     MvcResult createResult =
         mockMvc
@@ -322,7 +314,8 @@ public class AuthControllerTest {
           "designation": "L3",
           "vehicle": "Bike"
         }
-        """.formatted(email);
+        """
+            .formatted(email);
 
     mockMvc
         .perform(
