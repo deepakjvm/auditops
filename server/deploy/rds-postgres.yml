@@ -96,6 +96,7 @@ Resources:
       EngineVersion: !Ref PostgresVersion
       DBInstanceClass: !Ref DBInstanceClass
       AllocatedStorage: !Ref AllocatedStorage
+      MaxAllocatedStorage: 30
       StorageType: gp3
       MasterUsername: !Ref DBUsername
       MasterUserPassword: !Ref DBPassword
