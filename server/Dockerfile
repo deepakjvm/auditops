@@ -1,7 +1,7 @@
 # =============================================================================
 # Stage 1: Build the Spring Boot Application
 # =============================================================================
-FROM maven:3.9.9-eclipse-temurin-21-alpine AS builder
+FROM public.ecr.aws/docker/library/maven:3.9.9-eclipse-temurin-21-alpine AS builder
 
 WORKDIR /build
 
@@ -20,7 +20,7 @@ RUN mvn clean package -DskipTests
 # =============================================================================
 # Stage 2: Production Runtime Container (AWS ECS Ready)
 # =============================================================================
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM public.ecr.aws/docker/library/eclipse-temurin:21-jre-alpine AS runtime
 
 # Install tzdata and utilities for container health checks
 RUN apk add --no-cache tzdata curl wget
