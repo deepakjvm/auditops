@@ -58,8 +58,8 @@ Parameters:
 
   AllowedCidr:
     Type: String
-    Default: "0.0.0.0/0"
-    Description: "CIDR block allowed to connect to PostgreSQL port 5432 (0.0.0.0/0 for anywhere, or your IP/32)"
+    Default: "172.31.0.0/16"
+    Description: "CIDR block allowed to connect to PostgreSQL port 5432 (e.g. VPC CIDR or backend security group)"
 
 Resources:
   DBSecurityGroup:
@@ -103,7 +103,7 @@ Resources:
       DBSubnetGroupName: !Ref DBSubnetGroup
       VPCSecurityGroups:
         - !Ref DBSecurityGroup
-      PubliclyAccessible: true
+      PubliclyAccessible: false
       MultiAZ: false
       AutoMinorVersionUpgrade: true
       BackupRetentionPeriod: 1
