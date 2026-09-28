@@ -1,0 +1,214 @@
+import {
+  AutocompleteInput,
+  Breadcrumb,
+  DataTable,
+  List,
+  ListPagination,
+  RecordField,
+  ReferenceInput,
+  SearchInput,
+  Show,
+} from "@/components/admin";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  Mail,
+} from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
+import { RecordRepresentation } from "ra-core";
+import { format } from "date-fns";
+
+import { DateRangeInput } from "../assigned/DateRangeInput";
+
+const filters = [
+  <SearchInput source="q" placeholder="Search store, code..." alwaysOn key="q" />,
+  <ReferenceInput source="cityId" reference="cities" alwaysOn key="cityId">
+    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
+  </ReferenceInput>,
+  <DateRangeInput
+    source="scheduledDateRange"
+    key="scheduledDateRange"
+    format={(v: any) => {
+      if (v) {
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
+      }
+    }}
+    parse={(v: any) => {
+      if (!v || (!v.from && !v.to)) return undefined;
+      return {
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
+      };
+    }}
+    alwaysOn
+  />,
+];
+
+export const CompletedBillingShow = () => {
+  const { clientId } = useParams();
+  const navigate = useNavigate();
+
+  const formatCurrency = (val: number | string | null | undefined) => {
+    const num = Number(val);
+    if (!num || isNaN(num)) return "₹0";
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(num);
+  };
+
+  return (
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Dashboard</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Link to="/audits/completed-billing">Completed billing</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Link to="/audits/completed-billing?tab=clients">By client</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          {clientId && <RecordRepresentation record={{ id: clientId }} resource="clients" />}
+        </Breadcrumb.Item>
+      </Breadcrumb>
+
+      <Show resource="clients" id={clientId} disableBreadcrumb>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 border rounded-md mb-4 bg-muted/40">
+          <div>
+            <div className="text-sm text-muted-foreground">Client</div>
+            <RecordField source="name" className="text-base font-semibold" />
+          </div>
+          <div>
+            <div className="text-sm text-muted-foreground">Contact Person</div>
+            <RecordField source="contactPerson" className="text-base font-medium" />
+          </div>
+          <div>
+            <div className="text-sm text-muted-foreground">Regional Biz. Manager</div>
+            <RecordField source="regionalBizMgr" className="text-base font-medium" />
+          </div>
+          <div>
+            <div className="text-sm text-muted-foreground">RBM Contact</div>
+            <div className="text-base font-medium">
+              <RecordField source="rbmNum" />
+              <RecordField
+                source="rbmEmail"
+                render={(record: any) =>
+                  record?.rbmEmail ? (
+                    <span className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                      <Mail className="size-3" />
+                      {record.rbmEmail}
+                    </span>
+                  ) : null
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </Show>
+
+      <List
+        resource={`audits/completed-billing/forClient/${clientId}`}
+        sort={{ field: "scheduledDate", order: "DESC" }}
+        filters={filters}
+        title="Completed billing audits for client"
+      >
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
+            rowClick={(id) => `/audits/billing/${id}`}
+            hasBulkActions={false}
+          >
+            <DataTable.Col source="id" label="Audit #" />
+
+            <DataTable.Col
+              label="Billing Status"
+              source="billing.status"
+              render={(record: any) => {
+                const billing = record.billing;
+                const approvedAmount = billing?.approvedTotalAmount ?? billing?.totalAmount;
+                return (
+                  <Badge
+                    variant="outline"
+                    className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium text-xs gap-1"
+                  >
+                    <CheckCircle2 className="size-3 text-emerald-600" />
+                    Approved ({formatCurrency(approvedAmount)})
+                  </Badge>
+                );
+              }}
+            />
+
+            <DataTable.Col source="completed.date" label="Completed Date" />
+            <DataTable.Col label="Store" source="store.name" className="font-medium" />
+            <DataTable.Col label="Store Code" source="store.code" />
+            <DataTable.Col label="City" source="store.city.name" />
+            <DataTable.Col label="Brand" source="store.brand.name" />
+
+            <DataTable.Col
+              label="Assigned Auditor"
+              source="assignedEmps"
+              render={(record: any) => {
+                const emp = record.assignedEmps?.[0]?.employee;
+                const vVar = record.assignedVars?.[0]?.variable;
+                const vendor = record.vendor;
+                if (emp) return <span className="text-xs font-medium">{emp.name}</span>;
+                if (vVar) return <span className="text-xs font-medium">{vVar.name}</span>;
+                if (vendor) return <span className="text-xs font-medium">{vendor.name}</span>;
+                return <span className="text-xs text-muted-foreground">—</span>;
+              }}
+            />
+
+            <DataTable.Col
+              label="Approved Amount"
+              source="billing.totalAmount"
+              render={(record: any) => {
+                const billing = record.billing;
+                if (!billing) {
+                  return <span className="text-xs text-muted-foreground">₹0</span>;
+                }
+                const approvedAmt = billing.approvedTotalAmount ?? billing.totalAmount;
+                return (
+                  <div className="flex flex-col text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span>{formatCurrency(approvedAmt)}</span>
+                    <span className="text-[10px] text-muted-foreground font-normal">
+                      {billing.itemsCount ?? 0} bill{billing.itemsCount !== 1 ? "s" : ""}
+                    </span>
+                  </div>
+                );
+              }}
+            />
+
+            <DataTable.Col
+              label="Action"
+              source="id"
+              render={(record: any) => (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs gap-1 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition-colors"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/audits/billing/${record.id}`);
+                  }}
+                >
+                  <Eye className="size-3" />
+                  <span>View Bills</span>
+                  <ExternalLink className="size-2.5 opacity-60 ml-0.5" />
+                </Button>
+              )}
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
+        </div>
+      </List>
+    </div>
+  );
+};

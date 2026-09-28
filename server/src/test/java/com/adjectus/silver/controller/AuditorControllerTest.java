@@ -491,4 +491,56 @@ public class AuditorControllerTest {
           .andExpect(jsonPath("$.items.length()").value(3));
     }
   }
+
+  @Test
+  void testCompletedAuditsResource() throws Exception {
+    String token = getAuditorToken("auditor.emp@adjectus.com");
+
+    // 1. Verify GET /api/auditor/completed returns audits with APPROVED billing
+    MvcResult completedResult =
+        mockMvc
+            .perform(
+                get("/api/auditor/completed")
+                    .param("range", "[0,24]")
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    String content = completedResult.getResponse().getContentAsString();
+    com.fasterxml.jackson.databind.JsonNode completedNodes = objectMapper.readTree(content);
+    assertThat(completedNodes.isArray()).isTrue();
+    for (com.fasterxml.jackson.databind.JsonNode node : completedNodes) {
+      if (node.has("billing") && !node.get("billing").isNull()) {
+        assertThat(node.get("billing").get("status").asText()).isEqualTo("APPROVED");
+      }
+    }
+
+    // 2. Verify GET /api/auditor/completed/aggregates
+    mockMvc
+        .perform(
+            get("/api/auditor/completed/aggregates")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.auditsCount").isNumber())
+        .andExpect(jsonPath("$.clientsCount").isNumber());
+
+    // 3. Verify GET /api/auditor/billing does NOT contain APPROVED audits
+    MvcResult billingResult =
+        mockMvc
+            .perform(
+                get("/api/auditor/billing")
+                    .param("range", "[0,24]")
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    com.fasterxml.jackson.databind.JsonNode billingNodes =
+        objectMapper.readTree(billingResult.getResponse().getContentAsString());
+    assertThat(billingNodes.isArray()).isTrue();
+    for (com.fasterxml.jackson.databind.JsonNode node : billingNodes) {
+      if (node.has("billing") && !node.get("billing").isNull()) {
+        assertThat(node.get("billing").get("status").asText()).isNotEqualTo("APPROVED");
+      }
+    }
+  }
 }

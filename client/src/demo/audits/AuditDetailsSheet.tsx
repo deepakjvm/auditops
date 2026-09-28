@@ -20,7 +20,10 @@ import {
   ShieldCheck,
   FileCheck,
   ExternalLink,
+  ReceiptText,
+  AlertCircle,
 } from "lucide-react";
+import { Link } from "react-router";
 
 import {
   Sheet,
@@ -250,14 +253,25 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                     {formatDate(audit.scheduledDate)}
                   </span>
                 </div>
-                <div>
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
-                    Requested On
-                  </span>
-                  <span className="text-base font-semibold">
-                    {formatDate(audit.proforma?.creationDate)}
-                  </span>
-                </div>
+                {!isAuditor ? (
+                  <div>
+                    <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                      Requested On
+                    </span>
+                    <span className="text-base font-semibold">
+                      {formatDate(audit.proforma?.creationDate)}
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                      Assigned On
+                    </span>
+                    <span className="text-base font-semibold">
+                      {formatDate(audit.assignedAt)}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Section 1: Store Details */}
@@ -382,48 +396,81 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                 </div>
               </div>
 
-              {/* Section 2: Proforma Invoice Details */}
-              <div className="rounded-lg border bg-card p-4 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-                  <FileText className="h-4 w-4" />
-                  <span>Proforma Invoice Details</span>
+              {/* Section 2: Proforma Invoice Details (Hidden for Auditor) */}
+              {!isAuditor ? (
+                <div className="rounded-lg border bg-card p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    <FileText className="h-4 w-4" />
+                    <span>Proforma Invoice Details</span>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Proforma Number
+                      </span>
+                      <span className="font-medium">
+                        {audit.proforma?.number || "-"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Requested On
+                      </span>
+                      <span className="font-medium">
+                        {formatDate(audit.proforma?.creationDate)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Invoice Amount
+                      </span>
+                      <span className="font-medium">
+                        {formatCurrency(audit.proforma?.amount)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        GST
+                      </span>
+                      <span className="font-medium">
+                        {formatCurrency(audit.proforma?.gst)}
+                      </span>
+                    </div>
+                    {audit.proforma?.projectManager && (
+                      <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
+                        <div>
+                          <span className="text-muted-foreground block">
+                            Project Manager
+                          </span>
+                          <span className="font-semibold text-foreground flex items-center gap-1">
+                            <User className="h-3 w-3 text-muted-foreground" />
+                            {audit.proforma.projectManager.name}
+                          </span>
+                        </div>
+                        {audit.proforma.projectManager.email && (
+                          <div className="text-right">
+                            <span className="text-muted-foreground block">
+                              Email
+                            </span>
+                            <span className="font-medium">
+                              {audit.proforma.projectManager.email}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <Separator />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Proforma Number
-                    </span>
-                    <span className="font-medium">
-                      {audit.proforma?.number || "-"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Requested On
-                    </span>
-                    <span className="font-medium">
-                      {formatDate(audit.proforma?.creationDate)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Invoice Amount
-                    </span>
-                    <span className="font-medium">
-                      {formatCurrency(audit.proforma?.amount)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      GST
-                    </span>
-                    <span className="font-medium">
-                      {formatCurrency(audit.proforma?.gst)}
-                    </span>
-                  </div>
-                  {audit.proforma?.projectManager && (
-                    <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
+              ) : (
+                audit.proforma?.projectManager && (
+                  <div className="rounded-lg border bg-card p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                      <User className="h-4 w-4" />
+                      <span>Project Manager</span>
+                    </div>
+                    <Separator />
+                    <div className="bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
                       <div>
                         <span className="text-muted-foreground block">
                           Project Manager
@@ -444,9 +491,9 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                         </div>
                       )}
                     </div>
-                  )}
-                </div>
-              </div>
+                  </div>
+                )
+              )}
 
               {/* Section 3: Scheduling & Assignment */}
               <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -657,7 +704,79 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   </div>
                 )}
 
-              {/* Section 5: Cancelled Details (if applicable) */}
+              {/* Section 5: Billing Details (if applicable) */}
+              {audit.billing && (
+                <div className="rounded-lg border border-purple-200 dark:border-purple-900 bg-purple-50/40 dark:bg-purple-950/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-purple-800 dark:text-purple-400">
+                      <ReceiptText className="h-4 w-4" />
+                      <span>Billing Details</span>
+                    </div>
+                    {isAuditor && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs gap-1 text-purple-700 hover:text-purple-800 border-purple-300 hover:bg-purple-50"
+                        asChild
+                      >
+                        <Link to={`/auditor/billing/${audit.id}`}>
+                          <ExternalLink className="h-3 w-3" />
+                          <span>View Billing</span>
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                  <Separator className="bg-purple-200 dark:bg-purple-900" />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Billing Status
+                      </span>
+                      <div className="mt-0.5">
+                        {audit.billing.status === "APPROVED" ? (
+                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium">
+                            <CheckCircle2 className="size-3 mr-1 inline" />
+                            Approved
+                          </Badge>
+                        ) : audit.billing.status === "DISPUTED" ? (
+                          <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-300 font-medium">
+                            <AlertCircle className="size-3 mr-1 inline" />
+                            Disputed
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-300 font-medium">
+                            <Clock className="size-3 mr-1 inline" />
+                            {audit.billing.status || "In Review"}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Total Amount
+                      </span>
+                      <span className="font-semibold text-foreground">
+                        {formatCurrency(audit.billing.totalAmount)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground block">
+                        Expense Breakdown
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Travel: {formatCurrency(audit.billing.travelAmount)} | Stay: {formatCurrency(audit.billing.accommodationAmount)}
+                      </span>
+                    </div>
+                    {audit.billing.rejectionReason && (
+                      <div className="sm:col-span-3 bg-rose-50 border border-rose-200 p-2.5 rounded text-xs text-rose-800 mt-1">
+                        <strong>Revision / Dispute Reason:</strong> {audit.billing.rejectionReason}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Section 6: Cancelled Details (if applicable) */}
               {audit.cancelled && (
                 <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20 p-4 space-y-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-rose-800 dark:text-rose-400">

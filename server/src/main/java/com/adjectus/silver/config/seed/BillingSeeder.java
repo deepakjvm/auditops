@@ -46,8 +46,19 @@ public class BillingSeeder {
         br.setProjectManager(audit.getProforma().getProjectManager());
       }
 
-      // Mix of PENDING_APPROVAL and APPROVED
-      if (i % 3 == 0) {
+      boolean isDisputed = (i % 6 == 1) || (i % 6 == 2) || (audit.getId() != null && audit.getId() == 839L);
+      if (isDisputed) {
+        br.setStatus("DISPUTED");
+        br.setDisputeStatus((i % 2 == 0) ? "SENT_TO_AUDITOR" : "RESPONDED_BY_AUDITOR");
+        br.setDisputedAt(br.getSubmittedAt().plusHours(12));
+        br.setRejectionReason(
+            faker
+                .options()
+                .option(
+                    "Receipt amounts differ from claim and unverified ride receipt attached. Please review flagged bills.",
+                    "GST invoice missing for hotel stay and travel bill amount exceeds ticket fare. Please revise.",
+                    "Food allowance exceeds policy limits and travel ticket shows lower amount. Please adjust."));
+      } else if (i % 3 == 0) {
         br.setStatus("APPROVED");
         br.setApprovedAt(br.getSubmittedAt().plusDays(1));
       } else {
@@ -74,14 +85,28 @@ public class BillingSeeder {
       travelItem.setCategory("TRAVEL");
       String travelMode = faker.options().option("TRAIN", "BUS", "RAPIDO", "OWN_TRANSPORT", "AUTO");
       travelItem.setExpenseType(travelMode);
-      int tAmount = faker.number().numberBetween(350, 2200);
+      int tAmount = faker.number().numberBetween(650, 2200);
       travelItem.setAmount(tAmount);
+      travelItem.setOriginalAmount(tAmount);
       travelItem.setBillDate(LocalDate.now().minusDays((i % 15) + 2));
       travelItem.setBillNumber(travelMode + "-" + faker.number().numberBetween(100000, 999999));
       travelItem.setDescription(travelMode + " travel for audit trip to " + (audit.getStore() != null && audit.getStore().getCity() != null ? audit.getStore().getCity().getName() : "destination"));
       travelItem.setFileUrl("http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-" + ((i % 10) + 1) + ".pdf");
       travelItem.setFileName("receipt-" + travelMode.toLowerCase() + ".pdf");
       travelItem.setCreatedAt(br.getCreatedAt());
+
+      if (isDisputed) {
+        int verifiedAmt = Math.max(350, tAmount - 350);
+        travelItem.setPmStatus("AMOUNT_DISPUTED");
+        travelItem.setPmAmount(verifiedAmt);
+        travelItem.setPmNotes("Claimed ₹" + tAmount + ", but ticket shows fare ₹" + verifiedAmt + " (seat reservation addon not reimbursable).");
+        if ("RESPONDED_BY_AUDITOR".equals(br.getDisputeStatus())) {
+          travelItem.setAuditorNotes("Updated fare receipt provided; ticket fare adjusted to ₹" + verifiedAmt + ".");
+        }
+      } else {
+        travelItem.setPmStatus(null);
+      }
+
       items.add(travelItem);
       travelAmt += tAmount;
 
@@ -94,12 +119,14 @@ public class BillingSeeder {
         stayItem.setExpenseType(stayType);
         int sAmount = faker.number().numberBetween(800, 3000);
         stayItem.setAmount(sAmount);
+        stayItem.setOriginalAmount(sAmount);
         stayItem.setBillDate(LocalDate.now().minusDays((i % 15) + 2));
         stayItem.setBillNumber(stayType + "-INV-" + faker.number().numberBetween(1000, 9999));
         stayItem.setDescription(stayType + " room stay near store location for physical inventory");
         stayItem.setFileUrl("http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-" + (((i + 1) % 10) + 1) + ".pdf");
         stayItem.setFileName("stay-invoice-" + stayType.toLowerCase() + ".pdf");
         stayItem.setCreatedAt(br.getCreatedAt());
+        stayItem.setPmStatus(null);
         items.add(stayItem);
         stayAmt += sAmount;
       }
@@ -112,12 +139,22 @@ public class BillingSeeder {
         localCommute.setExpenseType("RAPIDO");
         int rAmount = faker.number().numberBetween(80, 250);
         localCommute.setAmount(rAmount);
+        localCommute.setOriginalAmount(rAmount);
         localCommute.setBillDate(LocalDate.now().minusDays((i % 15) + 1));
         localCommute.setBillNumber("RAPIDO-" + faker.number().numberBetween(20000, 99999));
         localCommute.setDescription("Rapido bike taxi between station/hotel and client store");
         localCommute.setFileUrl("http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-" + (((i + 2) % 10) + 1) + ".pdf");
         localCommute.setFileName("rapido-ride-receipt.pdf");
         localCommute.setCreatedAt(br.getCreatedAt());
+
+        if (isDisputed) {
+          localCommute.setPmStatus("INVALID");
+          localCommute.setPmAmount(0);
+          localCommute.setPmNotes("Ride receipt missing date and transaction ID. Please attach valid app screenshot or accept invalidation.");
+        } else {
+          localCommute.setPmStatus(null);
+        }
+
         items.add(localCommute);
         travelAmt += rAmount;
       }
@@ -130,14 +167,38 @@ public class BillingSeeder {
         foodItem.setExpenseType("FOOD");
         int fAmount = faker.number().numberBetween(150, 450);
         foodItem.setAmount(fAmount);
+        foodItem.setOriginalAmount(fAmount);
         foodItem.setBillDate(LocalDate.now().minusDays((i % 15) + 1));
         foodItem.setBillNumber("FOOD-" + faker.number().numberBetween(100, 999));
         foodItem.setDescription("Daily meal allowance during store audit execution");
         foodItem.setFileUrl("http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-" + (((i + 3) % 10) + 1) + ".pdf");
         foodItem.setFileName("food-bill.pdf");
         foodItem.setCreatedAt(br.getCreatedAt());
+        foodItem.setPmStatus(null);
         items.add(foodItem);
         otherAmt += fAmount;
+      }
+
+      // 5. Seed a discarded item for dispute history in some disputed audits
+      if (isDisputed && i % 2 == 1) {
+        BillingItem discardedItem = new BillingItem();
+        discardedItem.setBillingRequest(br);
+        discardedItem.setCategory("OTHER");
+        discardedItem.setExpenseType("FOOD");
+        discardedItem.setAmount(320);
+        discardedItem.setOriginalAmount(320);
+        discardedItem.setPmStatus("INVALID");
+        discardedItem.setPmAmount(0);
+        discardedItem.setPmNotes("Personal snacks & beverage not reimbursable under audit travel policy.");
+        discardedItem.setAuditorNotes("Accepted invalidation. Removed from claim.");
+        discardedItem.setIsDiscarded(true);
+        discardedItem.setBillDate(LocalDate.now().minusDays((i % 15) + 3));
+        discardedItem.setBillNumber("CAFE-" + faker.number().numberBetween(100, 999));
+        discardedItem.setDescription("Airport cafe receipt");
+        discardedItem.setFileUrl("http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-1.pdf");
+        discardedItem.setFileName("cafe-receipt.pdf");
+        discardedItem.setCreatedAt(br.getCreatedAt().minusDays(1));
+        items.add(discardedItem);
       }
 
       br.setItems(items);

@@ -307,4 +307,69 @@ public class AuditSpecifications {
     return (root, query, cb) ->
         cb.lessThan(root.get("proforma").get("creationDate"), LocalDate.now().minusDays(7));
   }
+
+  public static Specification<Audit> hasBillingStatus(String billingStatus) {
+    return (root, query, cb) -> {
+      if (billingStatus == null || billingStatus.isBlank()) {
+        return null;
+      }
+      if ("APPROVED".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
+        return cb.equal(brJoin.get("status"), "APPROVED");
+      }
+      if ("NOT_SUBMITTED".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.LEFT);
+        return cb.or(
+            cb.isNull(brJoin.get("id")),
+            cb.equal(brJoin.get("status"), "NOT_SUBMITTED"));
+      }
+      if ("PENDING_APPROVAL".equalsIgnoreCase(billingStatus) || "PENDING_PM_REVIEW".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
+        return cb.equal(brJoin.get("status"), "PENDING_APPROVAL");
+      }
+      if ("DISPUTED_SENT".equalsIgnoreCase(billingStatus) || "SENT_TO_AUDITOR".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
+        return cb.and(
+            cb.equal(brJoin.get("status"), "DISPUTED"),
+            cb.or(
+                cb.isNull(brJoin.get("disputeStatus")),
+                cb.equal(brJoin.get("disputeStatus"), "SENT_TO_AUDITOR")));
+      }
+      if ("DISPUTED_RESPONDED".equalsIgnoreCase(billingStatus) || "RESPONDED_BY_AUDITOR".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
+        return cb.and(
+            cb.equal(brJoin.get("status"), "DISPUTED"),
+            cb.equal(brJoin.get("disputeStatus"), "RESPONDED_BY_AUDITOR"));
+      }
+      if ("DISPUTED".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
+        return cb.equal(brJoin.get("status"), "DISPUTED");
+      }
+      if ("NON_DISPUTED".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.LEFT);
+        return cb.or(
+            cb.isNull(brJoin.get("id")),
+            cb.and(
+                cb.notEqual(brJoin.get("status"), "DISPUTED"),
+                cb.notEqual(brJoin.get("status"), "APPROVED")));
+      }
+      if ("NOT_APPROVED".equalsIgnoreCase(billingStatus) || "BILLING_ACTIVE".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+            root.join("billingRequest", jakarta.persistence.criteria.JoinType.LEFT);
+        return cb.or(
+            cb.isNull(brJoin.get("id")),
+            cb.notEqual(brJoin.get("status"), "APPROVED"));
+      }
+      jakarta.persistence.criteria.Join<Audit, com.adjectus.silver.entity.BillingRequest> brJoin =
+          root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
+      return cb.equal(brJoin.get("status"), billingStatus);
+    };
+  }
 }

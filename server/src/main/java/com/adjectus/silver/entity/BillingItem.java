@@ -35,10 +35,18 @@ public class BillingItem {
   private String category;
   private String expenseType;
   private Integer amount;
+  private Integer originalAmount;
+  private String pmStatus;
+  private Integer pmAmount;
+  private String pmNotes;
+  private String auditorNotes;
+  private Boolean isDiscarded = false;
+  private Boolean reAmounted = false;
   private LocalDate billDate;
   private String billNumber;
   private String description;
   private String fileUrl;
   private String fileName;
   private LocalDateTime createdAt;
+  private LocalDateTime updatedAt;
 }

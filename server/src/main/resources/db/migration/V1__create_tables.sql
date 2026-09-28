@@ -234,8 +234,10 @@ Create Table billing_requests (
   other_amount Integer Default 0,
   notes Text,
   rejection_reason Text,
+  dispute_status Text,
   submitted_at Timestamp Default Current_Timestamp,
   approved_at Timestamp,
+  disputed_at Timestamp,
   created_at Timestamp Not Null Default Current_Timestamp,
 
   Constraint fk_billing_requests_audit
@@ -264,12 +266,20 @@ Create Table billing_items (
   category Text Not Null,
   expense_type Text Not Null,
   amount Integer Not Null,
+  original_amount Integer,
+  pm_status Text,
+  pm_amount Integer,
+  pm_notes Text,
+  auditor_notes Text,
+  is_discarded Boolean Not Null Default False,
+  re_amounted Boolean Not Null Default False,
   bill_date Date,
   bill_number Text,
   description Text,
   file_url Text,
   file_name Text,
   created_at Timestamp Not Null Default Current_Timestamp,
+  updated_at Timestamp Default Current_Timestamp,
 
   Constraint fk_billing_items_request
     Foreign Key (billing_request_id)

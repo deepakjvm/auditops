@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage RDS PostgreSQL state: stop, start, status, snapshot."""
+"""Manage RDS PostgreSQL state: pause, stop, resume, start, status, snapshot."""
 
 import os
 import sys
@@ -42,31 +42,43 @@ def main():
     if aws_profile:
         aws_base_cmd.extend(["--profile", aws_profile])
 
-    if action == "stop":
-        print(f"Stopping RDS instance '{db_instance_id}'...")
-        run_cmd(
+    if action in ("pause", "stop"):
+        verb = "Pausing" if action == "pause" else "Stopping"
+        print(f"{verb} RDS instance '{db_instance_id}'...")
+        res = run_cmd(
             aws_base_cmd + [
                 "rds", "stop-db-instance",
                 "--db-instance-identifier", db_instance_id,
                 "--query", "DBInstance.[DBInstanceIdentifier,DBInstanceStatus]",
                 "--output", "table"
-            ]
+            ],
+            check=False,
         )
-        print("\nInstance is stopping. Compute charges ($0.0176/hr) are now paused!")
-        print("You only pay for the 20GB storage (~$2.30/month or ~$0.07/day).")
-        print("To wake it back up: ./deploy-rds.py start")
+        if res.returncode == 0:
+            print("\nInstance is stopping. Compute charges ($0.0176/hr) are now paused!")
+            print("You only pay for the 20GB storage (~$2.30/month or ~$0.07/day).")
+            print("To wake it back up: ./deploy-rds.py resume (or start)")
+        else:
+            print(f"\nFailed to {action} RDS instance '{db_instance_id}'. Check status: ./deploy-rds.py status")
+            sys.exit(res.returncode)
 
-    elif action == "start":
-        print(f"Starting RDS instance '{db_instance_id}'...")
-        run_cmd(
+    elif action in ("resume", "unpause", "start"):
+        verb = "Resuming" if action in ("resume", "unpause") else "Starting"
+        print(f"{verb} RDS instance '{db_instance_id}'...")
+        res = run_cmd(
             aws_base_cmd + [
                 "rds", "start-db-instance",
                 "--db-instance-identifier", db_instance_id,
                 "--query", "DBInstance.[DBInstanceIdentifier,DBInstanceStatus]",
                 "--output", "table"
-            ]
+            ],
+            check=False,
         )
-        print("\nInstance is starting up. It will be accessible again in ~1-2 minutes.")
+        if res.returncode == 0:
+            print("\nInstance is starting up. It will be accessible again in ~1-2 minutes.")
+        else:
+            print(f"\nFailed to {action} RDS instance '{db_instance_id}'. Check status: ./deploy-rds.py status")
+            sys.exit(res.returncode)
 
     elif action in ("status", "info"):
         print(f"Checking RDS instance '{db_instance_id}' status...")
@@ -86,19 +98,24 @@ def main():
         default_snap = f"silver-postgres-snapshot-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         snapshot_name = sys.argv[2] if len(sys.argv) > 2 else default_snap
         print(f"Creating manual snapshot '{snapshot_name}' for '{db_instance_id}'...")
-        run_cmd(
+        res = run_cmd(
             aws_base_cmd + [
                 "rds", "create-db-snapshot",
                 "--db-instance-identifier", db_instance_id,
                 "--db-snapshot-identifier", snapshot_name,
                 "--query", "DBSnapshot.[DBSnapshotIdentifier,Status]",
                 "--output", "table"
-            ]
+            ],
+            check=False,
         )
-        print("Snapshot creation initiated. Snapshots cost only ~$0.095/GB/month (~$0.05/mo for a test DB).")
+        if res.returncode == 0:
+            print("Snapshot creation initiated. Snapshots cost only ~$0.095/GB/month (~$0.05/mo for a test DB).")
+        else:
+            print(f"\nFailed to create snapshot for '{db_instance_id}'.")
+            sys.exit(res.returncode)
 
     else:
-        print("Usage: manage_rds.py [stop|start|status|snapshot [name]]")
+        print("Usage: manage_rds.py [pause|stop|resume|start|status|snapshot [name]]")
         sys.exit(1)
 
 

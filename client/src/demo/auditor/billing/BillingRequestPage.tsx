@@ -6,11 +6,14 @@ import {
   ArrowLeft,
   Building,
   Calendar,
+  Check,
   CheckCircle2,
   Clock,
   ExternalLink,
   Eye,
+  FileCheck,
   FileText,
+  History,
   IndianRupee,
   Info,
   Loader2,
@@ -18,11 +21,12 @@ import {
   MapPin,
   Plus,
   Receipt,
+  RotateCcw,
   Trash2,
   Upload,
   UserCheck,
   AlertCircle,
-  FileCheck,
+  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -40,15 +44,43 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 
-interface BillItem {
+export interface BillItem {
   id?: number;
+  category?: string;
+  expenseType?: string;
   amount: number | string;
+  originalAmount?: number | string;
+  pmStatus?: "INVALID" | "AMOUNT_DISPUTED" | "VALID" | string | null;
+  pmAmount?: number | null;
+  pmNotes?: string | null;
+  auditorNotes?: string;
+  isDiscarded?: boolean;
+  reAmounted?: boolean;
   description: string;
   fileUrl?: string;
   fileName?: string;
+  billDate?: string | null;
+  billNumber?: string;
   isUploading?: boolean;
 }
+
+const createEmptyItem = (): BillItem => ({
+  amount: "",
+  description: "",
+  fileUrl: "",
+  fileName: "",
+  auditorNotes: "",
+  isDiscarded: false,
+  reAmounted: false,
+  isUploading: false,
+});
 
 export const BillingRequestPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -56,7 +88,8 @@ export const BillingRequestPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [notes, setNotes] = useState<string>("");
-  const [items, setItems] = useState<BillItem[]>([]);
+  const [activeItems, setActiveItems] = useState<BillItem[]>([]);
+  const [historyItems, setHistoryItems] = useState<BillItem[]>([]);
   const [formInitialized, setFormInitialized] = useState<boolean>(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<{ url: string; title: string } | null>(null);
 
@@ -90,27 +123,34 @@ export const BillingRequestPage: React.FC = () => {
         setNotes(existingBilling.notes);
       }
       if (existingBilling.items && existingBilling.items.length > 0) {
-        setItems(
-          existingBilling.items.map((item: any) => ({
-            id: item.id,
-            amount: item.amount ?? "",
-            description: item.description ?? "",
-            fileUrl: item.fileUrl ?? "",
-            fileName: item.fileName ?? "",
-            isUploading: false,
-          }))
-        );
+        const rawItems: BillItem[] = existingBilling.items.map((item: any) => ({
+          id: item.id,
+          category: item.category ?? "EXPENSE",
+          expenseType: item.expenseType ?? "EXPENSE",
+          amount: item.amount ?? "",
+          originalAmount: item.originalAmount ?? item.amount ?? "",
+          pmStatus: item.pmStatus ?? null,
+          pmAmount: item.pmAmount ?? null,
+          pmNotes: item.pmNotes ?? null,
+          auditorNotes: item.auditorNotes ?? "",
+          isDiscarded: Boolean(item.isDiscarded),
+          reAmounted: Boolean(item.reAmounted),
+          description: item.description ?? "",
+          fileUrl: item.fileUrl ?? "",
+          fileName: item.fileName ?? "",
+          billDate: item.billDate ?? null,
+          billNumber: item.billNumber ?? "",
+          isUploading: false,
+        }));
+
+        const active = rawItems.filter((i) => !i.isDiscarded);
+        setActiveItems(active.length > 0 ? active : [createEmptyItem()]);
+
+        const history = rawItems.filter((i) => i.isDiscarded || i.reAmounted);
+        setHistoryItems(history);
       } else {
-        // Start with one clean empty bill row
-        setItems([
-          {
-            amount: "",
-            description: "",
-            fileUrl: "",
-            fileName: "",
-            isUploading: false,
-          },
-        ]);
+        setActiveItems([createEmptyItem()]);
+        setHistoryItems([]);
       }
       setFormInitialized(true);
     }
@@ -118,8 +158,7 @@ export const BillingRequestPage: React.FC = () => {
 
   // Upload file directly to MinIO
   const handleUploadFile = async (index: number, file: File) => {
-    // Set item uploading state
-    setItems((prev) => {
+    setActiveItems((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], isUploading: true };
       return copy;
@@ -147,7 +186,7 @@ export const BillingRequestPage: React.FC = () => {
       }
 
       const resData = await response.json();
-      setItems((prev) => {
+      setActiveItems((prev) => {
         const copy = [...prev];
         copy[index] = {
           ...copy[index],
@@ -160,7 +199,7 @@ export const BillingRequestPage: React.FC = () => {
 
       toast.success(`Bill proof "${file.name}" uploaded successfully to MinIO.`);
     } catch (err: any) {
-      setItems((prev) => {
+      setActiveItems((prev) => {
         const copy = [...prev];
         copy[index] = { ...copy[index], isUploading: false };
         return copy;
@@ -170,40 +209,92 @@ export const BillingRequestPage: React.FC = () => {
   };
 
   const handleAddBill = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        amount: "",
-        description: "",
-        fileUrl: "",
-        fileName: "",
-        isUploading: false,
-      },
-    ]);
+    setActiveItems((prev) => [...prev, createEmptyItem()]);
   };
 
   const handleRemoveBill = (index: number) => {
-    setItems((prev) => prev.filter((_, i) => i !== index));
+    setActiveItems((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleItemChange = (index: number, field: keyof BillItem, value: any) => {
-    setItems((prev) => {
+    setActiveItems((prev) => {
       const copy = [...prev];
-      copy[index] = { ...copy[index], [field]: value };
+      const item = { ...copy[index], [field]: value };
+      if (field === "amount" && item.originalAmount && Number(value) !== Number(item.originalAmount)) {
+        item.reAmounted = true;
+      }
+      copy[index] = item;
       return copy;
     });
+  };
+
+  // 1. Accept Invalidation: Bill is discarded and moved to history
+  const handleAcceptInvalidation = (index: number) => {
+    const itemToDiscard = activeItems[index];
+    const discarded: BillItem = {
+      ...itemToDiscard,
+      isDiscarded: true,
+      pmStatus: "INVALID",
+      auditorNotes: itemToDiscard.auditorNotes || "Invalidation accepted by auditor.",
+    };
+
+    setActiveItems((prev) => prev.filter((_, i) => i !== index));
+    setHistoryItems((prev) => [discarded, ...prev.filter((h) => h.id !== itemToDiscard.id)]);
+    toast.success("Bill invalidation accepted. The bill has been moved to dispute history.");
+  };
+
+  // 2. Accept Re-amounting: Bill amount is adjusted to PM verified amount
+  const handleAcceptReAmounting = (index: number) => {
+    const item = activeItems[index];
+    if (item.pmAmount === undefined || item.pmAmount === null) return;
+    const original = item.originalAmount || item.amount;
+    const updated: BillItem = {
+      ...item,
+      amount: item.pmAmount,
+      originalAmount: original,
+      reAmounted: true,
+      pmStatus: null, // PM verified amount accepted, dispute resolved for this item
+      auditorNotes: item.auditorNotes || `Accepted PM verified amount of ₹${item.pmAmount}.`,
+    };
+
+    setActiveItems((prev) => {
+      const copy = [...prev];
+      copy[index] = updated;
+      return copy;
+    });
+
+    setHistoryItems((prev) => {
+      const filtered = prev.filter((h) => h.id !== item.id);
+      return [updated, ...filtered];
+    });
+
+    toast.success(`Accepted PM verified amount of ₹${item.pmAmount}. Claim amount updated.`);
+  };
+
+  // 3. Restore a discarded bill back to active bills
+  const handleRestoreBill = (historyIndex: number) => {
+    const itemToRestore = historyItems[historyIndex];
+    if (!itemToRestore.isDiscarded) return;
+
+    const restored: BillItem = {
+      ...itemToRestore,
+      isDiscarded: false,
+    };
+
+    setHistoryItems((prev) => prev.filter((_, i) => i !== historyIndex));
+    setActiveItems((prev) => [...prev, restored]);
+    toast.info("Bill restored to active reimbursement claim.");
   };
 
   // Mutation to submit the billing request
   const submitMutation = useMutation({
     mutationFn: async () => {
-      // Validate
-      if (items.length === 0) {
-        throw new Error("Please add at least one bill to submit.");
+      if (activeItems.length === 0) {
+        throw new Error("Please add at least one active bill to submit claim.");
       }
 
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
+      for (let i = 0; i < activeItems.length; i++) {
+        const item = activeItems[i];
         if (item.isUploading) {
           throw new Error(`Bill #${i + 1} is still uploading. Please wait.`);
         }
@@ -215,16 +306,51 @@ export const BillingRequestPage: React.FC = () => {
         }
       }
 
-      const payload = {
-        notes,
-        items: items.map((item) => ({
-          category: "EXPENSE",
-          expenseType: "EXPENSE",
+      // Combine active items and discarded history items for persistent tracking
+      const allItemsToSubmit = [
+        ...activeItems.map((item) => ({
+          id: item.id,
+          category: item.category || "EXPENSE",
+          expenseType: item.expenseType || "EXPENSE",
           amount: Math.round(Number(item.amount)),
+          originalAmount: Math.round(Number(item.originalAmount || item.amount)),
+          pmStatus: item.pmStatus,
+          pmAmount: item.pmAmount,
+          pmNotes: item.pmNotes,
+          auditorNotes: item.auditorNotes ? item.auditorNotes.trim() : null,
+          isDiscarded: false,
+          reAmounted: Boolean(item.reAmounted),
           description: item.description ? item.description.trim() : null,
           fileUrl: item.fileUrl,
           fileName: item.fileName || "receipt",
+          billDate: item.billDate,
+          billNumber: item.billNumber,
         })),
+        ...historyItems
+          .filter((h) => h.isDiscarded)
+          .map((item) => ({
+            id: item.id,
+            category: item.category || "EXPENSE",
+            expenseType: item.expenseType || "EXPENSE",
+            amount: Math.round(Number(item.amount || item.originalAmount || 0)),
+            originalAmount: Math.round(Number(item.originalAmount || item.amount || 0)),
+            pmStatus: "INVALID",
+            pmAmount: 0,
+            pmNotes: item.pmNotes,
+            auditorNotes: item.auditorNotes ? item.auditorNotes.trim() : null,
+            isDiscarded: true,
+            reAmounted: Boolean(item.reAmounted),
+            description: item.description ? item.description.trim() : null,
+            fileUrl: item.fileUrl,
+            fileName: item.fileName || "receipt",
+            billDate: item.billDate,
+            billNumber: item.billNumber,
+          })),
+      ];
+
+      const payload = {
+        notes,
+        items: allItemsToSubmit,
       };
 
       const token = localStorage.getItem("token");
@@ -249,18 +375,24 @@ export const BillingRequestPage: React.FC = () => {
       return response.json();
     },
     onSuccess: () => {
-      toast.success("Billing request submitted successfully to Project Manager for approval!");
+      toast.success(
+        isDisputed
+          ? "Dispute resolved and revised bills submitted to Project Manager! Audit moved back to non-disputed tabs (Pending PM)."
+          : "Billing request submitted successfully to Project Manager for approval!"
+      );
       queryClient.invalidateQueries({ queryKey: ["auditorBillingRequest", id] });
       queryClient.invalidateQueries({ queryKey: ["auditorAudit", id] });
       queryClient.invalidateQueries({ queryKey: ["auditor", "billing"] });
       queryClient.invalidateQueries({ queryKey: ["auditorAudits"] });
+      // Redirect to non-disputed tabs
+      navigate("/auditor/billing?tab=overview");
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to submit billing request.");
     },
   });
 
-  const totalAmount = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const totalAmount = activeItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   const formatCurrency = (val: number | null | undefined) => {
     if (val === null || val === undefined) return "₹0";
@@ -274,6 +406,7 @@ export const BillingRequestPage: React.FC = () => {
   const currentStatus = existingBilling?.status || "NOT_SUBMITTED";
   const isApproved = currentStatus === "APPROVED";
   const isPending = currentStatus === "PENDING_APPROVAL";
+  const isDisputed = currentStatus === "DISPUTED";
   const isRejected = currentStatus === "REJECTED";
 
   if (auditQuery.isLoading || billingQuery.isLoading) {
@@ -286,7 +419,7 @@ export const BillingRequestPage: React.FC = () => {
   }
 
   return (
-    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6 pb-0">
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6 pb-20">
       {/* Breadcrumb Navigation */}
       <div>
         <Breadcrumb>
@@ -294,7 +427,17 @@ export const BillingRequestPage: React.FC = () => {
             <Link to="/">Dashboard</Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
-            <Link to="/auditor/billing">Billing</Link>
+            <Link
+              to={
+                isApproved
+                  ? "/auditor/completed"
+                  : isDisputed
+                    ? "/auditor/billing?tab=disputed"
+                    : "/auditor/billing"
+              }
+            >
+              {isApproved ? "Completed Audits" : "Billing"}
+            </Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
             Audit #{id} - {audit?.store?.name || "Store"}
@@ -307,10 +450,18 @@ export const BillingRequestPage: React.FC = () => {
               variant="outline"
               size="sm"
               className="gap-1.5"
-              onClick={() => navigate("/auditor/billing")}
+              onClick={() =>
+                navigate(
+                  isApproved
+                    ? "/auditor/completed"
+                    : isDisputed
+                      ? "/auditor/billing?tab=disputed"
+                      : "/auditor/billing"
+                )
+              }
             >
               <ArrowLeft className="size-4" />
-              <span>Back to Billing</span>
+              <span>{isApproved ? "Back to Completed Audits" : "Back to Billing"}</span>
             </Button>
             <div>
               <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
@@ -318,12 +469,18 @@ export const BillingRequestPage: React.FC = () => {
                 Billing Request
               </h1>
               <p className="text-xs text-muted-foreground">
-                Upload bills for travel and accommodation expenses for Audit #{id}
+                Upload and manage bills for travel and accommodation expenses for Audit #{id}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {isDisputed && (
+              <Badge className="bg-rose-600 text-white font-medium px-3 py-1 text-xs gap-1.5 shadow-xs">
+                <AlertCircle className="size-3.5" />
+                Disputed by PM
+              </Badge>
+            )}
             {isApproved && (
               <Badge className="bg-emerald-600 text-white font-medium px-3 py-1 text-xs gap-1.5">
                 <CheckCircle2 className="size-3.5" />
@@ -355,7 +512,33 @@ export const BillingRequestPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Rejection / Status Notice Banner */}
+      {/* Disputed Status Callout Banner */}
+      {isDisputed && (
+        <div className="bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-900 rounded-xl p-4 text-rose-950 dark:text-rose-100 flex items-start gap-3.5 shadow-sm">
+          <AlertCircle className="size-6 text-rose-600 shrink-0 mt-0.5" />
+          <div className="text-xs space-y-2 flex-1">
+            <div>
+              <p className="font-bold text-sm text-rose-900 dark:text-rose-100 flex items-center gap-2">
+                Billing Claims Disputed by Project Manager
+              </p>
+              <p className="text-rose-700 dark:text-rose-300 mt-0.5">
+                The project manager has raised discrepancies on specific bills below. You can accept PM invalidations or verified amounts, edit amounts, leave notes on problematic bills, add new bills, and re-submit.
+              </p>
+            </div>
+
+            {existingBilling?.rejectionReason && (
+              <div className="bg-white/80 dark:bg-black/40 p-2.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200">
+                <span className="font-semibold block text-[11px] uppercase tracking-wider text-rose-600">
+                  Project Manager Remarks:
+                </span>
+                <p className="italic text-xs mt-0.5 font-medium">"{existingBilling.rejectionReason}"</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Rejection / Status Notice Banner for other statuses */}
       {isRejected && existingBilling?.rejectionReason && (
         <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-900 rounded-lg p-4 text-rose-900 dark:text-rose-200 flex items-start gap-3">
           <AlertCircle className="size-5 text-rose-600 mt-0.5 shrink-0" />
@@ -442,7 +625,10 @@ export const BillingRequestPage: React.FC = () => {
                 {audit?.completed?.date || audit?.scheduledDate || "—"}
               </p>
               <p className="text-muted-foreground">
-                Verified: <span className="font-semibold text-foreground">{(audit?.completed?.stockQty ?? 0).toLocaleString("en-IN")} units</span>
+                Verified:{" "}
+                <span className="font-semibold text-foreground">
+                  {(audit?.completed?.stockQty ?? 0).toLocaleString("en-IN")} units
+                </span>
               </p>
             </div>
 
@@ -452,7 +638,9 @@ export const BillingRequestPage: React.FC = () => {
                 Approving Project Manager
               </span>
               <p className="font-semibold text-foreground">
-                {audit?.projectManager?.name || existingBilling?.projectManagerName || "Adjectus Operations"}
+                {audit?.projectManager?.name ||
+                  existingBilling?.projectManagerName ||
+                  "Adjectus Operations"}
               </p>
               {audit?.projectManager?.email && (
                 <p className="text-muted-foreground flex items-center gap-1">
@@ -473,7 +661,7 @@ export const BillingRequestPage: React.FC = () => {
           </div>
           <div>
             <span className="text-xs font-medium text-muted-foreground block uppercase tracking-wider">
-              Total Reimbursement Amount
+              Active Claim Reimbursement Amount
             </span>
             <div className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
               {formatCurrency(totalAmount)}
@@ -481,151 +669,254 @@ export const BillingRequestPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <span className="text-xs text-muted-foreground font-medium bg-background px-3 py-1.5 rounded-md border">
-            {items.length} bill{items.length !== 1 ? "s" : ""} attached
+            {activeItems.length} active bill{activeItems.length !== 1 ? "s" : ""}
           </span>
-          <Button
-            type="button"
-            onClick={handleAddBill}
-            variant="outline"
-            size="sm"
-            className="gap-1.5 border-dashed"
-          >
-            <Plus className="size-4" />
-            <span>Add Bill</span>
-          </Button>
+          {historyItems.length > 0 && (
+            <span className="text-xs text-muted-foreground font-medium bg-background px-3 py-1.5 rounded-md border">
+              {historyItems.filter((h) => h.isDiscarded).length} discarded in history
+            </span>
+          )}
+          {!isApproved && (
+            <Button
+              type="button"
+              onClick={handleAddBill}
+              variant="outline"
+              size="sm"
+              className="gap-1.5 border-dashed"
+            >
+              <Plus className="size-4" />
+              <span>Add More Bills</span>
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Bill List Form */}
+      {/* Bill List Form (Active Bills) */}
       <div className="space-y-4">
         <div className="flex items-center justify-between border-b pb-2">
           <div>
             <h2 className="text-lg font-bold tracking-tight flex items-center gap-2">
               <Receipt className="size-5 text-primary" />
-              Upload Bills & Receipts
+              Active Bills & Proofs
             </h2>
             <p className="text-xs text-muted-foreground">
-              Upload proof photos of your travel and accommodation bills and enter the amount written on each bill.
+              Review and adjust amounts, reply to PM remarks, attach bill proofs, or add additional bills.
             </p>
           </div>
         </div>
 
-        {items.length === 0 ? (
+        {activeItems.length === 0 ? (
           <div className="p-10 border-2 border-dashed rounded-xl text-center space-y-3 bg-muted/20">
             <Receipt className="size-10 mx-auto text-muted-foreground/50" />
             <div className="space-y-1">
-              <p className="font-semibold text-base">No bills added yet</p>
+              <p className="font-semibold text-base">
+                {isApproved ? "No bills recorded for this audit" : "No active bills remaining"}
+              </p>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Add each bill for train, bus, rapido, taxi, hotel, or stay. Upload the receipt photo and enter the amount.
+                {isApproved
+                  ? "This audit was approved and closed without any active reimbursement claim bills."
+                  : "All bills have been discarded or moved to history. Click below to add new bills with valid proof receipts."}
               </p>
             </div>
-            <Button
-              type="button"
-              onClick={handleAddBill}
-              className="gap-1.5 mt-2"
-            >
-              <Plus className="size-4" />
-              Add First Bill
-            </Button>
+            {!isApproved && (
+              <Button
+                type="button"
+                onClick={handleAddBill}
+                className="gap-1.5 mt-2"
+              >
+                <Plus className="size-4" />
+                Add New Bill
+              </Button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
-            {items.map((item, idx) => (
+            {activeItems.map((item, idx) => (
               <BillItemCard
-                key={idx}
+                key={item.id ?? idx}
                 index={idx}
                 item={item}
-                canDelete={items.length > 1}
+                canDelete={!isApproved && activeItems.length > 1}
+                readOnly={isApproved}
                 onChange={(field, value) => handleItemChange(idx, field, value)}
                 onUploadFile={(file) => handleUploadFile(idx, file)}
                 onRemove={() => handleRemoveBill(idx)}
+                onAcceptInvalidation={() => handleAcceptInvalidation(idx)}
+                onAcceptReAmounting={() => handleAcceptReAmounting(idx)}
                 onPreview={(url, title) => setPreviewImageUrl({ url, title })}
               />
             ))}
 
-            <div className="flex justify-center pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleAddBill}
-                className="gap-2 border-dashed w-full sm:w-auto px-8"
-              >
-                <Plus className="size-4" />
-                Add Another Bill
-              </Button>
-            </div>
+            {!isApproved && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleAddBill}
+                  className="gap-2 border-dashed w-full sm:w-auto px-8"
+                >
+                  <Plus className="size-4" />
+                  Add Another Bill
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {/* Collapsed Dispute & Adjustment History Section */}
+      <Card className="border shadow-xs">
+        <Accordion type="single" collapsible className="w-full">
+          <AccordionItem value="dispute-history" className="border-none">
+            <AccordionTrigger className="px-4 py-3 hover:no-underline">
+              <div className="flex items-center gap-2.5 text-left">
+                <div className="p-1.5 rounded-md bg-muted text-foreground">
+                  <History className="size-4" />
+                </div>
+                <div>
+                  <span className="font-bold text-sm tracking-tight block">
+                    Dispute & Revision History
+                    {historyItems.length > 0 && (
+                      <span className="ml-2 font-normal text-xs text-muted-foreground">
+                        ({historyItems.length} item{historyItems.length !== 1 ? "s" : ""})
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground block font-normal">
+                    Bills discarded or re-amounted after previous disputes with the Project Manager
+                  </span>
+                </div>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-4 pb-4 pt-1 space-y-3">
+              {historyItems.length === 0 ? (
+                <div className="text-center py-6 text-xs text-muted-foreground border rounded-lg bg-muted/10">
+                  <History className="size-8 mx-auto text-muted-foreground/40 mb-1" />
+                  <p>No discarded or re-amounted bills in history yet.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {historyItems.map((hItem, hIdx) => (
+                    <HistoryItemCard
+                      key={hItem.id ?? hIdx}
+                      item={hItem}
+                      index={hIdx}
+                      readOnly={isApproved}
+                      onRestore={() => handleRestoreBill(hIdx)}
+                      onPreview={(url, title) => setPreviewImageUrl({ url, title })}
+                    />
+                  ))}
+                </div>
+              )}
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </Card>
 
       {/* General Notes for Project Manager */}
       <Card className="border">
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <FileText className="size-4 text-primary" />
-            Notes for Project Manager (Optional)
+            Notes for Project Manager
           </CardTitle>
           <CardDescription className="text-xs">
-            Any comments or special notes regarding your travel or stay for this audit
+            Any comments, explanations, or special remarks regarding travel, stay, or dispute resolution for this audit
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Add any additional remarks or details for the project manager..."
+            disabled={isApproved}
+            placeholder={
+              isApproved
+                ? "No additional remarks submitted."
+                : "Add any additional remarks or overall dispute clarification for the project manager..."
+            }
             rows={3}
             className="text-xs"
           />
         </CardContent>
       </Card>
- 
+
       {/* Halved compact clearance */}
       <div className="h-10 sm:h-8" aria-hidden="true" />
 
-       {/* Bottom Sticky Action Bar */}
-       <div className="fixed bottom-0 right-0 left-0 md:left-[var(--sidebar-width,16rem)] peer-data-[state=collapsed]:md:left-[calc(var(--sidebar-width-icon,3rem)+1rem)] z-20 bg-background/95 backdrop-blur-md border-t p-3 sm:p-4 shadow-lg transition-[left] duration-200 ease-linear">
+      {/* Bottom Sticky Action Bar */}
+      <div className="fixed bottom-0 right-0 left-0 md:left-[var(--sidebar-width,16rem)] peer-data-[state=collapsed]:md:left-[calc(var(--sidebar-width-icon,3rem)+1rem)] z-20 bg-background/95 backdrop-blur-md border-t p-3 sm:p-4 shadow-lg transition-[left] duration-200 ease-linear">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="text-xs text-muted-foreground flex items-center gap-2">
+          <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
             <span>Total Claim:</span>
             <span className="text-lg font-bold text-foreground">
               {formatCurrency(totalAmount)}
             </span>
-            <span>({items.length} bill{items.length !== 1 ? "s" : ""})</span>
+            <span>({activeItems.length} active bill{activeItems.length !== 1 ? "s" : ""})</span>
+            {isDisputed && (
+              <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-300 text-[10px]">
+                Resolving Dispute
+              </Badge>
+            )}
+            {isApproved && (
+              <Badge className="bg-emerald-600 text-white font-medium px-2.5 py-0.5 text-xs gap-1">
+                <CheckCircle2 className="size-3" />
+                Approved by PM
+              </Badge>
+            )}
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <Button
               type="button"
               variant="outline"
-              onClick={() => navigate("/auditor/billing")}
-              className="flex-1 sm:flex-initial"
+              onClick={() =>
+                navigate(
+                  isApproved
+                    ? "/auditor/completed"
+                    : isDisputed
+                      ? "/auditor/billing?tab=disputed"
+                      : "/auditor/billing"
+                )
+              }
+              className="flex-1 sm:flex-initial gap-1.5"
             >
-              Cancel
+              <ArrowLeft className="size-4" />
+              <span>{isApproved ? "Back to Completed Audits" : "Cancel"}</span>
             </Button>
 
-            <Button
-              type="button"
-              disabled={submitMutation.isPending || items.some((i) => i.isUploading)}
-              onClick={() => submitMutation.mutate()}
-              className="flex-1 sm:flex-initial gap-2 px-6 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-xs"
-            >
-              {submitMutation.isPending ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  <span>Submitting Claim...</span>
-                </>
-              ) : (
-                <>
-                  <Receipt className="size-4" />
-                  <span>
-                    {isPending ? "Update Billing Request" : "Submit Billing for Approval"}
-                  </span>
-                </>
-              )}
-            </Button>
+            {!isApproved && (
+              <Button
+                type="button"
+                disabled={submitMutation.isPending || activeItems.some((i) => i.isUploading)}
+                onClick={() => submitMutation.mutate()}
+                className={`flex-1 sm:flex-initial gap-2 px-6 font-semibold shadow-xs ${
+                  isDisputed
+                    ? "bg-rose-600 hover:bg-rose-700 text-white"
+                    : "bg-primary hover:bg-primary/90 text-primary-foreground"
+                }`}
+              >
+                {submitMutation.isPending ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    <span>Submitting Claim...</span>
+                  </>
+                ) : isDisputed ? (
+                  <>
+                    <Receipt className="size-4" />
+                    <span>Re-submit Revised Bills for Approval</span>
+                  </>
+                ) : (
+                  <>
+                    <Receipt className="size-4" />
+                    <span>
+                      {isPending ? "Update Billing Request" : "Submit Billing for Approval"}
+                    </span>
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -674,9 +965,12 @@ interface BillItemCardProps {
   index: number;
   item: BillItem;
   canDelete: boolean;
+  readOnly?: boolean;
   onChange: (field: keyof BillItem, value: any) => void;
   onUploadFile: (file: File) => void;
   onRemove: () => void;
+  onAcceptInvalidation: () => void;
+  onAcceptReAmounting: () => void;
   onPreview: (url: string, title: string) => void;
 }
 
@@ -684,14 +978,17 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
   index,
   item,
   canDelete,
+  readOnly = false,
   onChange,
   onUploadFile,
   onRemove,
+  onAcceptInvalidation,
+  onAcceptReAmounting,
   onPreview,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const formatCurrency = (val: number | string | undefined) => {
+  const formatCurrency = (val: number | string | null | undefined) => {
     const num = Number(val);
     if (!num || isNaN(num)) return "₹0";
     return new Intl.NumberFormat("en-IN", {
@@ -701,32 +998,98 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
     }).format(num);
   };
 
-  const isPdf = item.fileUrl?.toLowerCase().endsWith(".pdf") || item.fileName?.toLowerCase().endsWith(".pdf");
+  const isPdf =
+    item.fileUrl?.toLowerCase().endsWith(".pdf") || item.fileName?.toLowerCase().endsWith(".pdf");
+
+  const isInvalidDisputed = item.pmStatus === "INVALID";
+  const isAmountDisputed = item.pmStatus === "AMOUNT_DISPUTED";
+  const isProblematic = isInvalidDisputed || isAmountDisputed;
 
   return (
-    <Card className="border shadow-xs hover:border-primary/40 transition-colors">
-      <div className="bg-muted/30 px-4 py-2.5 border-b flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="p-1 rounded bg-primary/10 text-primary">
+    <Card
+      className={`border shadow-xs transition-colors ${
+        isInvalidDisputed
+          ? "border-rose-300 dark:border-rose-900 bg-rose-50/15"
+          : isAmountDisputed
+            ? "border-amber-300 dark:border-amber-900 bg-amber-50/15"
+            : "hover:border-primary/40"
+      }`}
+    >
+      {/* Bill Card Header */}
+      <div
+        className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+          isInvalidDisputed
+            ? "bg-rose-100/50 dark:bg-rose-950/40"
+            : isAmountDisputed
+              ? "bg-amber-100/50 dark:bg-amber-950/40"
+              : "bg-muted/30"
+        }`}
+      >
+        <div className="flex items-center gap-2 flex-wrap">
+          <div
+            className={`p-1 rounded ${
+              isInvalidDisputed
+                ? "bg-rose-200/60 text-rose-700"
+                : isAmountDisputed
+                  ? "bg-amber-200/60 text-amber-800"
+                  : "bg-primary/10 text-primary"
+            }`}
+          >
             <Receipt className="size-4" />
           </div>
           <span className="font-semibold text-xs tracking-tight">
             Bill #{index + 1}
           </span>
+
           {item.amount && Number(item.amount) > 0 && (
             <Badge variant="secondary" className="text-xs font-mono font-bold text-foreground">
               {formatCurrency(item.amount)}
             </Badge>
           )}
-          {item.fileUrl && (
-            <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-300 gap-1">
+
+          {/* PM Dispute Badges */}
+          {isInvalidDisputed && (
+            <Badge
+              variant="destructive"
+              className="text-[10px] bg-rose-600 text-white gap-1 font-semibold"
+            >
+              <AlertCircle className="size-3" />
+              PM Marked as Invalid
+            </Badge>
+          )}
+
+          {isAmountDisputed && (
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-amber-100 text-amber-800 border-amber-300 gap-1 font-semibold"
+            >
+              <AlertTriangle className="size-3 text-amber-600" />
+              Claim Amount Discrepancy
+            </Badge>
+          )}
+
+          {item.reAmounted && !isAmountDisputed && (
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-amber-50 text-amber-800 border-amber-300 gap-1"
+            >
+              <Check className="size-3" />
+              Re-amounted (Original: {formatCurrency(item.originalAmount)})
+            </Badge>
+          )}
+
+          {item.fileUrl && !isProblematic && (
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-300 gap-1"
+            >
               <CheckCircle2 className="size-3" />
-              Proof Uploaded (MinIO)
+              Proof Uploaded
             </Badge>
           )}
         </div>
 
-        {canDelete && (
+        {canDelete && !readOnly && (
           <Button
             type="button"
             variant="ghost"
@@ -741,18 +1104,89 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
       </div>
 
       <CardContent className="p-4 space-y-4">
+        {/* Disputed Alert Callout & Action Strip for Problematic Bills */}
+        {isInvalidDisputed && !readOnly && (
+          <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-lg p-3 text-xs space-y-2">
+            <div className="flex items-start gap-2 text-rose-900 dark:text-rose-200">
+              <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold">Project Manager Flagged this Bill as Invalid:</span>
+                <p className="mt-0.5 italic text-rose-800 dark:text-rose-300">
+                  "{item.pmNotes || "Bill does not meet expense guidelines or proof is invalid."}"
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-rose-200/60 dark:border-rose-900/60">
+              <span className="text-[11px] text-rose-700 dark:text-rose-400">
+                You can accept the invalidation to discard this bill, or clarify with notes / updated proof below.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                className="h-7 text-xs gap-1.5 font-semibold bg-rose-600 hover:bg-rose-700"
+                onClick={onAcceptInvalidation}
+              >
+                <Trash2 className="size-3" />
+                <span>Accept Invalidation (Discard Bill)</span>
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isAmountDisputed && !readOnly && (
+          <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 rounded-lg p-3 text-xs space-y-2">
+            <div className="flex items-start gap-2 text-amber-950 dark:text-amber-200">
+              <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold">Claimed Amount Differs from Receipt:</span>
+                  <span className="line-through text-muted-foreground">
+                    Claimed: {formatCurrency(item.originalAmount || item.amount)}
+                  </span>
+                  <span className="font-extrabold text-amber-900 dark:text-amber-100 bg-amber-200/60 px-1.5 py-0.5 rounded">
+                    PM Verified: {formatCurrency(item.pmAmount)}
+                  </span>
+                </div>
+                <p className="italic text-amber-900 dark:text-amber-300">
+                  "{item.pmNotes || "Amount written on bill differs from claimed reimbursement."}"
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-amber-200/60 dark:border-amber-900/60">
+              <span className="text-[11px] text-amber-800 dark:text-amber-400">
+                Click below to accept the PM's verified amount, or adjust the amount manually.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs gap-1.5 font-semibold border-amber-500 text-amber-900 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950"
+                onClick={onAcceptReAmounting}
+              >
+                <Check className="size-3 text-amber-700" />
+                <span>Accept PM Amount ({formatCurrency(item.pmAmount)})</span>
+              </Button>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
           {/* Bill Proof Upload Box (Col 1-4) */}
           <div className="md:col-span-4 space-y-1.5">
             <Label className="text-xs font-medium flex items-center justify-between">
-              <span>Bill Photo / Proof <span className="text-destructive">*</span></span>
-              {item.fileUrl && (
+              <span>
+                Bill Photo / Proof <span className="text-destructive">*</span>
+              </span>
+              {!readOnly && item.fileUrl && (
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   className="text-[11px] text-primary hover:underline"
                 >
-                  Change
+                  Change Proof
                 </button>
               )}
             </Label>
@@ -780,7 +1214,9 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
               <div className="relative group border rounded-lg overflow-hidden bg-muted/20 h-32 flex flex-col">
                 <div
                   className="flex-1 w-full flex items-center justify-center cursor-pointer overflow-hidden p-1"
-                  onClick={() => onPreview(item.fileUrl!, `Bill #${index + 1} - ${item.fileName || "Receipt"}`)}
+                  onClick={() =>
+                    onPreview(item.fileUrl!, `Bill #${index + 1} - ${item.fileName || "Receipt"}`)
+                  }
                 >
                   {isPdf ? (
                     <div className="flex flex-col items-center justify-center text-muted-foreground p-2">
@@ -799,7 +1235,10 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
                 </div>
 
                 <div className="bg-background/90 border-t px-2 py-1 flex items-center justify-between text-[11px]">
-                  <span className="truncate max-w-[150px] font-mono text-muted-foreground" title={item.fileName}>
+                  <span
+                    className="truncate max-w-[150px] font-mono text-muted-foreground"
+                    title={item.fileName}
+                  >
                     {item.fileName || "receipt"}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
@@ -809,7 +1248,12 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
                       size="sm"
                       className="h-6 w-6 p-0"
                       title="View Proof"
-                      onClick={() => onPreview(item.fileUrl!, `Bill #${index + 1} - ${item.fileName || "Receipt"}`)}
+                      onClick={() =>
+                        onPreview(
+                          item.fileUrl!,
+                          `Bill #${index + 1} - ${item.fileName || "Receipt"}`
+                        )
+                      }
                     >
                       <Eye className="size-3.5" />
                     </Button>
@@ -825,13 +1269,18 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
                   </div>
                 </div>
               </div>
+            ) : readOnly ? (
+              <div className="h-32 border-2 border-dashed border-muted-foreground/20 rounded-lg flex flex-col items-center justify-center p-3 text-center bg-muted/10 text-muted-foreground">
+                <Receipt className="size-6 text-muted-foreground/40 mb-1" />
+                <span className="text-xs font-medium">No Proof Attached</span>
+              </div>
             ) : (
               <div
                 onClick={() => fileInputRef.current?.click()}
                 className="h-32 border-2 border-dashed border-muted-foreground/30 hover:border-primary/60 rounded-lg flex flex-col items-center justify-center p-3 text-center cursor-pointer transition-colors bg-muted/10 hover:bg-primary/5"
               >
                 <Upload className="size-6 text-muted-foreground/70 mb-1" />
-                <span className="text-xs font-semibold text-foreground">Click to upload bill photo</span>
+                <span className="text-xs font-semibold text-foreground">Click to upload bill proof</span>
                 <span className="text-[10px] text-muted-foreground mt-0.5">JPG, PNG, WEBP or PDF</span>
               </div>
             )}
@@ -839,46 +1288,177 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
 
           {/* Bill Details Inputs (Col 5-12) */}
           <div className="md:col-span-8 space-y-3">
-            {/* Amount on Bill */}
-            <div className="space-y-1">
-              <Label className="text-xs font-medium">
-                Amount on Bill (₹) <span className="text-destructive">*</span>
-              </Label>
-              <div className="relative">
-                <span className="absolute left-2.5 top-2.5 text-xs text-muted-foreground font-semibold">
-                  ₹
-                </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Amount on Bill */}
+              <div className="space-y-1">
+                <Label className="text-xs font-medium flex items-center justify-between">
+                  <span>
+                    Amount on Bill (₹) <span className="text-destructive">*</span>
+                  </span>
+                  {item.reAmounted && (
+                    <span className="text-[10px] text-amber-700 font-medium">
+                      Revised from {formatCurrency(item.originalAmount)}
+                    </span>
+                  )}
+                </Label>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-2.5 text-xs text-muted-foreground font-semibold">
+                    ₹
+                  </span>
+                  <Input
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="e.g. 1450"
+                    value={item.amount}
+                    disabled={readOnly}
+                    onChange={(e) => onChange("amount", e.target.value)}
+                    className="pl-7 text-sm font-semibold h-9"
+                  />
+                </div>
+              </div>
+
+              {/* Description / Remarks Line */}
+              <div className="space-y-1">
+                <Label className="text-xs font-medium">Description / Item Type</Label>
                 <Input
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder="e.g. 1450"
-                  value={item.amount}
-                  onChange={(e) => onChange("amount", e.target.value)}
-                  className="pl-7 text-sm font-semibold h-9 max-w-xs"
+                  type="text"
+                  placeholder="e.g. Train ticket, Hotel stay, Rapido ride, etc."
+                  value={item.description}
+                  disabled={readOnly}
+                  onChange={(e) => onChange("description", e.target.value)}
+                  className="text-xs h-9"
                 />
               </div>
             </div>
 
-            {/* Description / Remarks Line */}
+            {/* Auditor Notes with Problematic Bill */}
             <div className="space-y-1">
-              <Label className="text-xs font-medium">
-                Description / Remarks
+              <Label className="text-xs font-medium flex items-center justify-between">
+                <span>Auditor Notes / Clarification</span>
+                {isProblematic && (
+                  <span className="text-[10px] text-rose-600 font-medium">
+                    Explain discrepancy or clarify with PM
+                  </span>
+                )}
               </Label>
-              <Input
-                type="text"
-                placeholder="e.g. Train ticket to Mumbai, OYO hotel stay, Rapido ride to store, etc."
-                value={item.description}
-                onChange={(e) => onChange("description", e.target.value)}
-                className="text-xs h-9"
+              <Textarea
+                placeholder="Leave explanation, note on problematic bill, or clarification for project manager..."
+                value={item.auditorNotes || ""}
+                disabled={readOnly}
+                onChange={(e) => onChange("auditorNotes", e.target.value)}
+                rows={2}
+                className="text-xs resize-none"
               />
-              <span className="text-[11px] text-muted-foreground">
-                Briefly describe what this bill was for (e.g. transport mode, hotel, or other travel cost).
-              </span>
             </div>
           </div>
         </div>
       </CardContent>
     </Card>
+  );
+};
+
+interface HistoryItemCardProps {
+  item: BillItem;
+  index: number;
+  readOnly?: boolean;
+  onRestore: () => void;
+  onPreview: (url: string, title: string) => void;
+}
+
+const HistoryItemCard: React.FC<HistoryItemCardProps> = ({
+  item,
+  index,
+  readOnly = false,
+  onRestore,
+  onPreview,
+}) => {
+  const formatCurrency = (val: number | string | null | undefined) => {
+    const num = Number(val);
+    if (!num || isNaN(num)) return "₹0";
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0,
+    }).format(num);
+  };
+
+  return (
+    <div className="border rounded-lg p-3 bg-muted/20 space-y-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-semibold text-foreground">History Item #{index + 1}</span>
+
+          {item.isDiscarded ? (
+            <Badge
+              variant="destructive"
+              className="text-[10px] bg-rose-600 text-white gap-1"
+            >
+              <Trash2 className="size-3" />
+              Discarded (Invalidation Accepted)
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-amber-100 text-amber-900 border-amber-300 gap-1 font-semibold"
+            >
+              <Check className="size-3" />
+              Re-amounted: {formatCurrency(item.originalAmount)} ➔ {formatCurrency(item.amount)}
+            </Badge>
+          )}
+
+          <span className="text-muted-foreground font-mono">
+            {formatCurrency(item.amount || item.originalAmount)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {item.fileUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs text-primary gap-1"
+              onClick={() => onPreview(item.fileUrl!, `History Bill Proof - ${item.fileName || "Proof"}`)}
+            >
+              <Eye className="size-3" />
+              View Proof
+            </Button>
+          )}
+
+          {item.isDiscarded && !readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-xs gap-1 border-muted-foreground/30 hover:border-primary"
+              onClick={onRestore}
+              title="Restore to active claims"
+            >
+              <RotateCcw className="size-3" />
+              Restore
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+        {item.pmNotes && (
+          <div className="bg-rose-50/70 dark:bg-rose-950/30 p-2 rounded border border-rose-200/50 dark:border-rose-900/50">
+            <span className="font-semibold text-rose-700 dark:text-rose-400 block">
+              PM Dispute Remark:
+            </span>
+            <p className="italic text-rose-900 dark:text-rose-200 mt-0.5">"{item.pmNotes}"</p>
+          </div>
+        )}
+
+        {item.auditorNotes && (
+          <div className="bg-background p-2 rounded border">
+            <span className="font-semibold text-muted-foreground block">Auditor Note:</span>
+            <p className="text-foreground mt-0.5">"{item.auditorNotes}"</p>
+          </div>
+        )}
+      </div>
+    </div>
   );
 };

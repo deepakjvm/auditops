@@ -32,23 +32,23 @@ def main():
         res = subprocess.run([sys.executable, str(script)] + sys.argv[2:])
         sys.exit(res.returncode)
 
-    elif action in ("stop", "start", "status", "info", "logs"):
+    elif action in ("pause", "stop", "resume", "start", "status", "info", "logs"):
         script = scripts_dir / "manage_ecs.py"
         res = subprocess.run([sys.executable, str(script)] + sys.argv[1:])
         sys.exit(res.returncode)
 
     else:
-        print("Usage: ./deploy-backend.py [deploy|provision|build|stop|start|status|logs|destroy]")
+        print("Usage: ./deploy-backend.py [deploy|provision|build|pause|stop|resume|start|status|logs|destroy]")
         print("")
         print("Commands:")
-        print("  deploy    - Full deploy: build Docker image, push to ECR, update ECS (default)")
-        print("  provision - Provision ALB, ECS cluster, and ECR via CloudFormation")
-        print("  build     - Build & push Docker image only (local Docker or AWS CodeBuild)")
-        print("  stop      - Scale tasks to 0 (pauses Fargate compute charges)")
-        print("  start     - Resume task to 1 (wakes up backend)")
-        print("  status    - View ALB URL, health status, and running tasks")
-        print("  logs      - Tail CloudWatch logs from the running Spring Boot container")
-        print("  destroy   - Delete ECS service, cluster, ALB, and stack completely ($0 cost)")
+        print("  deploy         - Full deploy: build Docker image, push to ECR, update ECS (default)")
+        print("  provision      - Provision ALB, ECS cluster, and ECR via CloudFormation")
+        print("  build          - Build & push Docker image only (local Docker or AWS CodeBuild)")
+        print("  pause / stop   - Scale tasks to 0 (pauses Fargate compute charges)")
+        print("  resume / start - Resume task to 1 (wakes up backend)")
+        print("  status         - View ALB URL, health status, and running tasks")
+        print("  logs           - Tail CloudWatch logs from the running Spring Boot container")
+        print("  destroy        - Delete ECS service, cluster, ALB, and stack completely ($0 cost)")
         sys.exit(1)
 
 

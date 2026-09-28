@@ -38,7 +38,7 @@ This guide explains how to deploy, manage, and tear down the Spring Boot backend
 ### 1. Deploy the Backend
 ```bash
 ./deploy-backend.py
-# or: python3 deploy_backend.py deploy
+# or: python3 deploy-backend.py deploy
 ```
 1. Provisions the lightweight CloudFormation stack (`silver-ecs-stack`) with ECS Cluster, ECR Repository, and CodeBuild.
 2. Builds your container image (from `server/Dockerfile`) and pushes it to ECR.

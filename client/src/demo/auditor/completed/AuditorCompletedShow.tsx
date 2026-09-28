@@ -11,7 +11,7 @@ import {
 } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Eye, FileText, Mail } from "lucide-react";
+import { CheckCircle2, Eye, FileText, Mail, ReceiptText } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { RecordRepresentation } from "ra-core";
@@ -47,7 +47,8 @@ const filters = [
 ];
 
 export const AuditorCompletedShow = () => {
-  const { clientId } = useParams();
+  const { clientId: routeClientId, id } = useParams();
+  const clientId = routeClientId || id;
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
 
   const formatCurrency = (val: number | null | undefined) => {
@@ -157,6 +158,26 @@ export const AuditorCompletedShow = () => {
               />
 
               <DataTable.Col
+                label="Billing"
+                source="billing.totalAmount"
+                render={(record: any) => {
+                  const billing = record.billing;
+                  if (!billing) {
+                    return <span className="text-xs text-muted-foreground">—</span>;
+                  }
+                  return (
+                    <Badge
+                      variant="outline"
+                      className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium text-xs whitespace-nowrap"
+                    >
+                      <CheckCircle2 className="size-3 mr-1 inline" />
+                      Approved ({formatCurrency(billing.totalAmount)})
+                    </Badge>
+                  );
+                }}
+              />
+
+              <DataTable.Col
                 label="Project Manager"
                 source="projectManager.name"
                 render={(record: any) =>
@@ -184,15 +205,26 @@ export const AuditorCompletedShow = () => {
                 label="Actions"
                 source="id"
                 render={(record: any) => (
-                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-8 gap-1.5"
+                      className="h-8 gap-1 text-xs"
                       onClick={() => setSelectedAuditId(record.id)}
                     >
                       <Eye className="size-3.5" />
                       <span>Details</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1 text-xs text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 border-emerald-200 hover:bg-emerald-50"
+                      asChild
+                    >
+                      <Link to={`/auditor/billing/${record.id}`}>
+                        <ReceiptText className="size-3.5" />
+                        <span>Billing</span>
+                      </Link>
                     </Button>
                   </div>
                 )}

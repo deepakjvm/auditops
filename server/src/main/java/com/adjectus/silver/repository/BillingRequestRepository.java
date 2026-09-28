@@ -22,6 +22,9 @@ public interface BillingRequestRepository
   @Query("SELECT b FROM BillingRequest b WHERE b.audit.id IN :auditIds")
   List<BillingRequest> findByAuditIdIn(@Param("auditIds") Collection<Long> auditIds);
 
+  @Query("SELECT DISTINCT b FROM BillingRequest b LEFT JOIN FETCH b.items WHERE b.audit.id IN :auditIds")
+  List<BillingRequest> findByAuditIdInWithItems(@Param("auditIds") Collection<Long> auditIds);
+
   List<BillingRequest> findByEmployeeId(Long employeeId);
 
   List<BillingRequest> findByVariableId(Long variableId);

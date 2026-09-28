@@ -41,6 +41,7 @@ public class DevDataSeeder implements CommandLineRunner {
   private final AuditSeeder auditSeeder;
   private final AssignedVarSeeder assignedVarSeeder;
   private final AssignedEmpSeeder assignedEmpSeeder;
+  private final BillingSeeder billingSeeder;
   private final AuditRepository auditRepo;
 
   @Transactional
@@ -63,6 +64,9 @@ public class DevDataSeeder implements CommandLineRunner {
       List<Audit> audits = auditSeeder.seed(completeds, cancelleds, vendors, proformas, stores);
       assignedVarSeeder.seed(audits, variables);
       assignedEmpSeeder.seed(audits, employees);
+      List<Audit> completedAudits =
+          audits.stream().filter(a -> a.getCompleted() != null).toList();
+      billingSeeder.seed(completedAudits, employees);
     }
   }
 }

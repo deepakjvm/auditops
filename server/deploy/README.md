@@ -10,7 +10,8 @@ This guide explains how to provision, connect to, and tear down an AWS RDS Postg
 | :--- | :--- | :--- |
 | **Instance Type** | `db.t4g.micro` (2 vCPU, 1 GB RAM, Graviton2) | **Free** for 750 hrs/month (12-month AWS Free Tier). If outside free tier: ~$0.0176/hr (~$13/month). |
 | **Storage** | 20 GB `gp3` SSD | **Free** up to 20 GB/month on Free Tier. (Outside: ~$2.30/month). |
-| **Teardown** | `./deploy-rds.sh destroy` | Deletes the instance completely with zero lingering cost. |
+| **Pause Instance** | `./deploy-rds.py pause` | Pauses compute ($0.00/hr) while preserving all data (~$0.07/day storage). |
+| **Teardown** | `./deploy-rds.py destroy` | Deletes the instance completely with zero lingering cost. |
 
 ---
 
@@ -20,7 +21,7 @@ Ensure your AWS session is active (`aws login` or `aws sso login --profile deepa
 
 From the project root:
 ```bash
-./deploy-rds.sh provision
+./deploy-rds.py provision
 ```
 
 What this script does:
@@ -30,7 +31,7 @@ What this script does:
 4. Creates:
    - **DB Security Group**: Opens port `5432` for connections.
    - **DB Subnet Group**: Configured across your default VPC subnets.
-   - **PostgreSQL 16 RDS Instance**: Configured with `db.t4g.micro`, 20GB `gp3`, publicly accessible for testing.
+   - **PostgreSQL 16 RDS Instance**: Configured with `db.t4g.micro`, 20GB `gp3`.
 5. Saves all credentials and JDBC URLs into [`server/.env.rds`](file:///home/deepak/adjectus/silver2/server/.env.rds.example).
 
 *(Note: RDS provisioning takes around 5–8 minutes while AWS provisions and initializes the database engine).*
@@ -41,7 +42,7 @@ What this script does:
 
 Once provisioned, view connection details at any time:
 ```bash
-./deploy-rds.sh status
+./deploy-rds.py status
 ```
 
 ### Direct `psql` connection:
@@ -63,11 +64,30 @@ cd server
 
 ---
 
-## Step 3: Tear Down (Stop All Costs)
+## Step 3: Pause the Database to Save Money (Stop Compute)
 
-When you're done testing and want to ensure no money is spent:
+When not actively developing or testing, you can pause the database to stop hourly compute charges:
 ```bash
-./deploy-rds.sh destroy
+./deploy-rds.py pause
+# or: ./deploy-rds.py stop
+```
+
+Compute charges drop to **$0.00** immediately. All tables, migrations, and data remain intact in storage (~$0.07/day).
+
+To wake the database back up:
+```bash
+./deploy-rds.py resume
+# or: ./deploy-rds.py start
+```
+The database starts back up and is ready for connections in ~1-2 minutes.
+
+---
+
+## Step 4: Tear Down (Stop All Costs)
+
+When you're completely done and want to eliminate all resources and storage charges:
+```bash
+./deploy-rds.py destroy
 ```
 
 This immediately issues a CloudFormation stack deletion that deletes the RDS instance and security groups without creating an unwanted final snapshot, leaving zero resources and stopping all charges.

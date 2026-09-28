@@ -62,6 +62,7 @@ export const AuditorBillingOverview = () => {
     <>
       <List
         resource="auditor/billing"
+        filter={{ billingStatus: "NON_DISPUTED" }}
         perPage={25}
         sort={{ field: "scheduledDate", order: "DESC" }}
         pagination={false}

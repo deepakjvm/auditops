@@ -58,8 +58,10 @@ public class BillingRequest {
   private Integer otherAmount;
   private String notes;
   private String rejectionReason;
+  private String disputeStatus;
   private LocalDateTime submittedAt;
   private LocalDateTime approvedAt;
+  private LocalDateTime disputedAt;
   private LocalDateTime createdAt;
 
   @OneToMany(mappedBy = "billingRequest", cascade = CascadeType.ALL, orphanRemoval = true)

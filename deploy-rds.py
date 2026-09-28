@@ -22,21 +22,21 @@ def main():
         res = subprocess.run([sys.executable, str(script)] + sys.argv[2:])
         sys.exit(res.returncode)
 
-    elif action in ("stop", "start", "status", "info", "snapshot"):
+    elif action in ("pause", "stop", "resume", "start", "status", "info", "snapshot"):
         script = scripts_dir / "manage_rds.py"
         res = subprocess.run([sys.executable, str(script)] + sys.argv[1:])
         sys.exit(res.returncode)
 
     else:
-        print("Usage: ./deploy-rds.py [provision|stop|start|status|snapshot|destroy]")
+        print("Usage: ./deploy-rds.py [provision|pause|stop|resume|start|status|snapshot|destroy]")
         print("")
         print("Commands:")
-        print("  provision - Provision PostgreSQL RDS instance via CloudFormation")
-        print("  stop      - Stop RDS instance to pause compute costs (preserves data, ~$0.07/day storage)")
-        print("  start     - Resume stopped RDS instance (takes ~1-2 mins)")
-        print("  status    - Check if RDS is available or stopped")
-        print("  snapshot  - Save a manual backup snapshot (pennies/month)")
-        print("  destroy   - Delete RDS instance & stack completely ($0 ongoing cost)")
+        print("  provision      - Provision PostgreSQL RDS instance via CloudFormation")
+        print("  pause / stop   - Pause (stop) RDS instance to pause compute costs (preserves data, ~$0.07/day storage)")
+        print("  resume / start - Resume (start) stopped RDS instance (takes ~1-2 mins)")
+        print("  status         - Check if RDS is available or stopped")
+        print("  snapshot       - Save a manual backup snapshot (pennies/month)")
+        print("  destroy        - Delete RDS instance & stack completely ($0 ongoing cost)")
         sys.exit(1)
 
 

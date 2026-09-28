@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage ECS service: stop, start, status, logs (Zero ALB)."""
+"""Manage ECS service: pause, stop, resume, start, status, logs (Zero ALB)."""
 
 import os
 import sys
@@ -89,8 +89,9 @@ def main():
     if aws_profile:
         aws_base_cmd.extend(["--profile", aws_profile])
 
-    if action == "stop":
-        print(f"Stopping all ECS Fargate tasks for service '{ecs_service}' (scaling to 0)...")
+    if action in ("pause", "stop"):
+        verb = "Pausing" if action == "pause" else "Stopping"
+        print(f"{verb} all ECS Fargate tasks for service '{ecs_service}' (scaling to 0)...")
         run_cmd(
             aws_base_cmd + [
                 "ecs", "update-service",
@@ -102,10 +103,11 @@ def main():
             ]
         )
         print("\nTasks scaled to 0. Fargate compute charges are now paused ($0.00)!")
-        print("To resume: ./deploy-backend.py start")
+        print("To resume: ./deploy-backend.py resume (or start)")
 
-    elif action == "start":
-        print(f"Starting ECS Fargate task for service '{ecs_service}' (scaling to 1)...")
+    elif action in ("resume", "unpause", "start"):
+        verb = "Resuming" if action in ("resume", "unpause") else "Starting"
+        print(f"{verb} ECS Fargate task for service '{ecs_service}' (scaling to 1)...")
         run_cmd(
             aws_base_cmd + [
                 "ecs", "update-service",
@@ -198,7 +200,7 @@ def main():
         )
 
     else:
-        print("Usage: manage_ecs.py [stop|start|status|logs]")
+        print("Usage: manage_ecs.py [pause|stop|resume|start|status|logs]")
         sys.exit(1)
 
 

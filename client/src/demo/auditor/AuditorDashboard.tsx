@@ -137,7 +137,7 @@ export const AuditorDashboard = () => {
       </div>
 
       {/* KPI Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-4">
         <CardWithIcon
           to="/auditor/upcoming"
           icon={CalendarClock}
@@ -169,6 +169,15 @@ export const AuditorDashboard = () => {
           to="/auditor/billing"
           icon={ReceiptText}
           title="Billing"
+          subtitle={stats?.billingCount ?? 0}
+          iconBgClass="bg-purple-100 dark:bg-purple-950/60"
+          iconColorClass="text-purple-600 dark:text-purple-400"
+          borderAccentClass="hover:border-purple-400 dark:hover:border-purple-600 border-t-2 border-t-purple-500"
+        />
+        <CardWithIcon
+          to="/auditor/completed"
+          icon={CheckCircle2}
+          title="Completed audits"
           subtitle={stats?.completedCount ?? 0}
           iconBgClass="bg-emerald-100 dark:bg-emerald-950/60"
           iconColorClass="text-emerald-600 dark:text-emerald-400"

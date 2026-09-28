@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useListContext } from "ra-core";
-import { BriefcaseBusiness, ReceiptText, IndianRupee } from "lucide-react";
+import { AlertCircle, BriefcaseBusiness, IndianRupee, ReceiptText } from "lucide-react";
 
 import CardWithIcon from "../../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../../dataProvider";
@@ -24,6 +24,7 @@ export const AuditorBillingAggregates = () => {
         auditsCount: number;
         totalStockCounted: number;
         totalStockValueCounted: number;
+        disputedAuditsCount?: number;
       };
     },
   });
@@ -39,7 +40,7 @@ export const AuditorBillingAggregates = () => {
   };
 
   return (
-    <div className="mb-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div>
         <CardWithIcon
           to="/auditor/billing?tab=overview"
@@ -60,6 +61,17 @@ export const AuditorBillingAggregates = () => {
           iconBgClass="bg-indigo-100 dark:bg-indigo-950/60"
           iconColorClass="text-indigo-600 dark:text-indigo-400"
           borderAccentClass="hover:border-indigo-400 dark:hover:border-indigo-600 border-t-2 border-t-indigo-500"
+        />
+      </div>
+      <div>
+        <CardWithIcon
+          to="/auditor/billing?tab=disputed"
+          icon={AlertCircle}
+          title="Disputed Audits"
+          subtitle={data.disputedAuditsCount ?? 0}
+          iconBgClass="bg-rose-100 dark:bg-rose-950/60"
+          iconColorClass="text-rose-600 dark:text-rose-400"
+          borderAccentClass="hover:border-rose-400 dark:hover:border-rose-600 border-t-2 border-t-rose-500"
         />
       </div>
       <div>

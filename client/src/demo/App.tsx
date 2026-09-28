@@ -31,7 +31,18 @@ import {
   auditorBilling,
   AuditorBillingShow,
   BillingRequestPage,
+  auditorCompleted,
+  AuditorCompletedShow,
 } from "./auditor";
+import {
+  pmBilling,
+  AuditorBillingShow as PmAuditorBillingShow,
+  PmBillingReviewPage,
+} from "./pm-billing";
+import {
+  completedBilling,
+  CompletedBillingShow,
+} from "./completed-billing";
 
 function App() {
   return (
@@ -84,6 +95,12 @@ function App() {
                   element={<BillingRequestPage />}
                 />
               </Resource>
+              <Resource {...auditorCompleted}>
+                <Route
+                  path="forClient/:clientId"
+                  element={<AuditorCompletedShow />}
+                />
+              </Resource>
               <Resource name="cities" recordRepresentation="name" />
               <Resource name="clients" recordRepresentation="name" />
               <Resource name="brands" recordRepresentation="name" />
@@ -113,6 +130,14 @@ function App() {
             </Resource>
             <Resource {...completed}>
               <Route path="forClient/:clientId" element={<CompletedShow />} />
+            </Resource>
+            <Resource {...pmBilling}>
+              <Route path="forClient/:clientId" element={<PmAuditorBillingShow />} />
+              <Route path=":id" element={<PmBillingReviewPage />} />
+            </Resource>
+            <Resource {...completedBilling}>
+              <Route path="forClient/:clientId" element={<CompletedBillingShow />} />
+              <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
             <Resource name="employees" recordRepresentation="name" />
             <Resource name="vendors" recordRepresentation="name" />
