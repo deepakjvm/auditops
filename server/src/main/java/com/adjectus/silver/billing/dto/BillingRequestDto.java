@@ -1,0 +1,76 @@
+package com.adjectus.silver.billing.dto;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+public record BillingRequestDto(
+    Long id,
+    Long auditId,
+    String status,
+    String disputeStatus,
+    Integer totalAmount,
+    Integer travelAmount,
+    Integer accommodationAmount,
+    Integer otherAmount,
+    String notes,
+    String rejectionReason,
+    LocalDateTime submittedAt,
+    LocalDateTime approvedAt,
+    LocalDateTime disputedAt,
+    LocalDateTime lastInteractionAt,
+    List<BillingItemDto> items,
+    String auditorName,
+    String projectManagerName,
+    String storeName,
+    String storeCode,
+    String clientName,
+    String brandName,
+    String cityName) {
+
+  public BillingRequestDto(
+      Long id,
+      Long auditId,
+      String status,
+      String disputeStatus,
+      Integer totalAmount,
+      Integer travelAmount,
+      Integer accommodationAmount,
+      Integer otherAmount,
+      String notes,
+      String rejectionReason,
+      LocalDateTime submittedAt,
+      LocalDateTime approvedAt,
+      LocalDateTime disputedAt,
+      List<BillingItemDto> items,
+      String auditorName,
+      String projectManagerName,
+      String storeName,
+      String storeCode,
+      String clientName,
+      String brandName,
+      String cityName) {
+    this(
+        id,
+        auditId,
+        status,
+        disputeStatus,
+        totalAmount,
+        travelAmount,
+        accommodationAmount,
+        otherAmount,
+        notes,
+        rejectionReason,
+        submittedAt,
+        approvedAt,
+        disputedAt,
+        null,
+        items,
+        auditorName,
+        projectManagerName,
+        storeName,
+        storeCode,
+        clientName,
+        brandName,
+        cityName);
+  }
+}

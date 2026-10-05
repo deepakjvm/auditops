@@ -1,25 +1,25 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.Brand;
-import com.adjectus.silver.entity.Cancelled;
-import com.adjectus.silver.entity.City;
-import com.adjectus.silver.entity.Client;
-import com.adjectus.silver.entity.Completed;
-import com.adjectus.silver.entity.Employee;
-import com.adjectus.silver.entity.ProformaInvoice;
-import com.adjectus.silver.entity.ProjectManager;
-import com.adjectus.silver.entity.Store;
-import com.adjectus.silver.entity.StoreType;
-import com.adjectus.silver.entity.Variable;
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.AuditRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import com.adjectus.silver.audit.Audit;
+import com.adjectus.silver.audit.AuditRepository;
+import com.adjectus.silver.audit.Cancelled;
+import com.adjectus.silver.audit.Completed;
+import com.adjectus.silver.auth.ProjectManager;
+import com.adjectus.silver.brand.Brand;
+import com.adjectus.silver.city.City;
+import com.adjectus.silver.client.Client;
+import com.adjectus.silver.employee.Employee;
+import com.adjectus.silver.proforma.ProformaInvoice;
+import com.adjectus.silver.store.Store;
+import com.adjectus.silver.store.StoreType;
+import com.adjectus.silver.vendor.Variable;
+import com.adjectus.silver.vendor.Vendor;
 
 @Component
 @Profile("dev")
@@ -42,6 +42,7 @@ public class DevDataSeeder implements CommandLineRunner {
   private final AssignedVarSeeder assignedVarSeeder;
   private final AssignedEmpSeeder assignedEmpSeeder;
   private final BillingSeeder billingSeeder;
+  private final NotificationSeeder notificationSeeder;
   private final AuditRepository auditRepo;
 
   @Transactional
@@ -67,6 +68,7 @@ public class DevDataSeeder implements CommandLineRunner {
       List<Audit> completedAudits =
           audits.stream().filter(a -> a.getCompleted() != null).toList();
       billingSeeder.seed(completedAudits, employees);
+      notificationSeeder.seed();
     }
   }
 }

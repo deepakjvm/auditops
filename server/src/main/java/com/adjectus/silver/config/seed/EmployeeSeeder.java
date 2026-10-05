@@ -1,9 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Address;
-import com.adjectus.silver.entity.City;
-import com.adjectus.silver.entity.Employee;
-import com.adjectus.silver.repository.EmployeeRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +7,10 @@ import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.city.City;
+import com.adjectus.silver.employee.Address;
+import com.adjectus.silver.employee.Employee;
+import com.adjectus.silver.employee.EmployeeRepository;
 
 @Component
 public class EmployeeSeeder {

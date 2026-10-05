@@ -1,0 +1,85 @@
+package com.adjectus.silver.billing;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import com.adjectus.silver.audit.Audit;
+import com.adjectus.silver.auth.ProjectManager;
+import com.adjectus.silver.employee.Employee;
+import com.adjectus.silver.vendor.Variable;
+
+@NoArgsConstructor
+@AllArgsConstructor
+@Getter
+@Setter
+@Entity
+@Table(name = "billing_requests")
+public class BillingRequest {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  @OneToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "audit_id", nullable = false)
+  @JsonIgnoreProperties({"billingRequest", "hibernateLazyInitializer", "handler"})
+  private Audit audit;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "employee_id")
+  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
+  private Employee employee;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "variable_id")
+  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
+  private Variable variable;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "project_manager_id")
+  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
+  private ProjectManager projectManager;
+
+  private String status;
+  private Integer totalAmount;
+  private Integer travelAmount;
+  private Integer accommodationAmount;
+  private Integer otherAmount;
+  private String notes;
+  private String rejectionReason;
+  private String disputeStatus;
+  private LocalDateTime submittedAt;
+  private LocalDateTime approvedAt;
+  private LocalDateTime disputedAt;
+  private LocalDateTime lastInteractionAt;
+  private LocalDateTime createdAt;
+
+  @OneToMany(mappedBy = "billingRequest", cascade = CascadeType.ALL, orphanRemoval = true)
+  @JsonIgnoreProperties("billingRequest")
+  private List<BillingItem> items = new ArrayList<>();
+
+  public void addItem(BillingItem item) {
+    items.add(item);
+    item.setBillingRequest(this);
+  }
+
+  public void removeItem(BillingItem item) {
+    items.remove(item);
+    item.setBillingRequest(null);
+  }
+}

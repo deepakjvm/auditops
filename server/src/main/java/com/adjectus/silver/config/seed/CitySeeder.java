@@ -1,9 +1,9 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.City;
-import com.adjectus.silver.repository.CityRepository;
 import java.util.List;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.city.City;
+import com.adjectus.silver.city.CityRepository;
 
 @Component
 public class CitySeeder {

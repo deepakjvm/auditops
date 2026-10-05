@@ -1,12 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.Cancelled;
-import com.adjectus.silver.entity.Completed;
-import com.adjectus.silver.entity.ProformaInvoice;
-import com.adjectus.silver.entity.Store;
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.AuditRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -18,6 +11,13 @@ import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.audit.Audit;
+import com.adjectus.silver.audit.AuditRepository;
+import com.adjectus.silver.audit.Cancelled;
+import com.adjectus.silver.audit.Completed;
+import com.adjectus.silver.proforma.ProformaInvoice;
+import com.adjectus.silver.store.Store;
+import com.adjectus.silver.vendor.Vendor;
 
 @Component
 public class AuditSeeder {
@@ -47,12 +47,7 @@ public class AuditSeeder {
       }
 
       audit.setCompleted(completeds.get(i));
-
-      Instant from = LocalDate.of(2026, 8, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-      Instant to = LocalDate.of(2026, 8, 10 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-
-      audit.setScheduledDate(
-          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+      audit.setScheduledDate(completeds.get(i).getDate());
 
       audits.add(audit);
     }
@@ -122,6 +117,29 @@ public class AuditSeeder {
     for (int i = 0; i < audits.size(); i++) {
       audits.get(i).setStore(faker.options().nextElement(stores));
       audits.get(i).setProforma(proformas.get((i / 14) % proformas.size()));
+    }
+
+    if (audits.size() > 2002 && stores.size() >= 3 && !proformas.isEmpty()) {
+      ProformaInvoice janeDoeProforma =
+          proformas.stream()
+              .filter(
+                  p ->
+                      p.getProjectManager() != null
+                          && "Jane Doe".equals(p.getProjectManager().getName()))
+              .findFirst()
+              .orElse(proformas.get(0));
+
+      audits.get(2000).setStore(stores.get(0));
+      audits.get(2000).setProforma(janeDoeProforma);
+      audits.get(2000).setScheduledDate(LocalDate.now());
+
+      audits.get(2001).setStore(stores.get(1));
+      audits.get(2001).setProforma(janeDoeProforma);
+      audits.get(2001).setScheduledDate(LocalDate.now().minusDays(2));
+
+      audits.get(2002).setStore(stores.get(2));
+      audits.get(2002).setProforma(janeDoeProforma);
+      audits.get(2002).setScheduledDate(LocalDate.now().minusDays(5));
     }
 
     audits.stream()

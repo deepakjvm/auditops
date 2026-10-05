@@ -1,8 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.ProformaInvoice;
-import com.adjectus.silver.entity.ProjectManager;
-import com.adjectus.silver.repository.ProformaRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,6 +9,9 @@ import java.util.List;
 import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.auth.ProjectManager;
+import com.adjectus.silver.proforma.ProformaInvoice;
+import com.adjectus.silver.proforma.ProformaRepository;
 
 @Component
 class ProformaSeeder {

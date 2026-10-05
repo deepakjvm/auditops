@@ -1,10 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.BillingItem;
-import com.adjectus.silver.entity.BillingRequest;
-import com.adjectus.silver.entity.Employee;
-import com.adjectus.silver.repository.BillingRequestRepository;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -13,6 +8,11 @@ import java.util.Locale;
 import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.audit.Audit;
+import com.adjectus.silver.billing.BillingItem;
+import com.adjectus.silver.billing.BillingRequest;
+import com.adjectus.silver.billing.BillingRequestRepository;
+import com.adjectus.silver.employee.Employee;
 
 @Component
 public class BillingSeeder {
@@ -51,6 +51,11 @@ public class BillingSeeder {
         br.setStatus("DISPUTED");
         br.setDisputeStatus((i % 2 == 0) ? "SENT_TO_AUDITOR" : "RESPONDED_BY_AUDITOR");
         br.setDisputedAt(br.getSubmittedAt().plusHours(12));
+        if ("RESPONDED_BY_AUDITOR".equals(br.getDisputeStatus())) {
+          br.setLastInteractionAt(br.getDisputedAt().plusHours(6));
+        } else {
+          br.setLastInteractionAt(br.getDisputedAt());
+        }
         br.setRejectionReason(
             faker
                 .options()
@@ -61,8 +66,10 @@ public class BillingSeeder {
       } else if (i % 3 == 0) {
         br.setStatus("APPROVED");
         br.setApprovedAt(br.getSubmittedAt().plusDays(1));
+        br.setLastInteractionAt(br.getApprovedAt());
       } else {
         br.setStatus("PENDING_APPROVAL");
+        br.setLastInteractionAt(br.getSubmittedAt());
       }
 
       br.setNotes(

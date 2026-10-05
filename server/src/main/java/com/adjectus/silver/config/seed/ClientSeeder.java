@@ -1,13 +1,13 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Client;
-import com.adjectus.silver.repository.ClientRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.client.Client;
+import com.adjectus.silver.client.ClientRepository;
 
 @Component
 public class ClientSeeder {

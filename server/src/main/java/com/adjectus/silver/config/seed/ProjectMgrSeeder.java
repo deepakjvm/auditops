@@ -1,7 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.ProjectManager;
-import com.adjectus.silver.repository.ProjectMgrRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -9,6 +7,8 @@ import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.auth.ProjectManager;
+import com.adjectus.silver.auth.ProjectMgrRepository;
 
 @Component
 public class ProjectMgrSeeder {

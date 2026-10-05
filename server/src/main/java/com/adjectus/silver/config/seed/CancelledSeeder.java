@@ -1,7 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Cancelled;
-import com.adjectus.silver.repository.CancelledRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,6 +10,8 @@ import java.util.Locale;
 import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.audit.Cancelled;
+import com.adjectus.silver.audit.CancelledRepository;
 
 @Component
 public class CancelledSeeder {

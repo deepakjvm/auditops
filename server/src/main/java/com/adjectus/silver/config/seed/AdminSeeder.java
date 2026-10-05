@@ -1,11 +1,11 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Admin;
-import com.adjectus.silver.repository.AdminRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.auth.Admin;
+import com.adjectus.silver.auth.AdminRepository;
 
 @Component
 @RequiredArgsConstructor

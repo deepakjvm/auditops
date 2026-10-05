@@ -1,7 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Completed;
-import com.adjectus.silver.repository.CompletedRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,8 +10,9 @@ import java.util.Locale;
 import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
-
-import com.adjectus.silver.entity.Employee;
+import com.adjectus.silver.audit.Completed;
+import com.adjectus.silver.audit.CompletedRepository;
+import com.adjectus.silver.employee.Employee;
 
 @Component
 public class CompletedSeeder {

@@ -1,9 +1,5 @@
 package com.adjectus.silver.security;
 
-import com.adjectus.silver.repository.AdminRepository;
-import com.adjectus.silver.repository.EmployeeRepository;
-import com.adjectus.silver.repository.ProjectMgrRepository;
-import com.adjectus.silver.repository.VariableRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,6 +26,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import com.adjectus.silver.auth.AdminRepository;
+import com.adjectus.silver.auth.ProjectMgrRepository;
+import com.adjectus.silver.employee.EmployeeRepository;
+import com.adjectus.silver.vendor.VariableRepository;
 
 @Configuration
 @EnableWebSecurity

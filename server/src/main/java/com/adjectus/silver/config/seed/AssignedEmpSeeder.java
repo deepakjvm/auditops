@@ -1,13 +1,13 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.AssignedEmployee;
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.Employee;
-import com.adjectus.silver.repository.AssignedEmpRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.audit.AssignedEmpRepository;
+import com.adjectus.silver.audit.AssignedEmployee;
+import com.adjectus.silver.audit.Audit;
+import com.adjectus.silver.employee.Employee;
 
 @Component
 public class AssignedEmpSeeder {
@@ -32,6 +32,7 @@ public class AssignedEmpSeeder {
       assignedEmps.add(new AssignedEmployee(null, audits.get(0), primaryEmp));
       assignedEmps.add(new AssignedEmployee(null, audits.get(2000), primaryEmp));
       assignedEmps.add(new AssignedEmployee(null, audits.get(2001), primaryEmp));
+      assignedEmps.add(new AssignedEmployee(null, audits.get(2002), primaryEmp));
     }
 
     return assignedEmpRepo.saveAll(assignedEmps);

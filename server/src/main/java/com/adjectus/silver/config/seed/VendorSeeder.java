@@ -1,13 +1,13 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.VendorRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.vendor.Vendor;
+import com.adjectus.silver.vendor.VendorRepository;
 
 @Component
 public class VendorSeeder {

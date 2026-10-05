@@ -1,8 +1,5 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Variable;
-import com.adjectus.silver.entity.Vendor;
-import com.adjectus.silver.repository.VariableRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +8,9 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.datafaker.Faker;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.vendor.Variable;
+import com.adjectus.silver.vendor.VariableRepository;
+import com.adjectus.silver.vendor.Vendor;
 
 @Component
 public class VariableSeeder {

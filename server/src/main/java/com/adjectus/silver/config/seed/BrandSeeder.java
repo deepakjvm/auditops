@@ -1,14 +1,14 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.Brand;
-import com.adjectus.silver.entity.Client;
-import com.adjectus.silver.repository.BrandRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.brand.Brand;
+import com.adjectus.silver.brand.BrandRepository;
+import com.adjectus.silver.client.Client;
 
 @Component
 public class BrandSeeder {

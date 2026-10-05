@@ -1,9 +1,9 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.StoreType;
-import com.adjectus.silver.repository.StoreTypeRepository;
 import java.util.List;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.store.StoreType;
+import com.adjectus.silver.store.StoreTypeRepository;
 
 @Component
 public class StoreTypeSeeder {

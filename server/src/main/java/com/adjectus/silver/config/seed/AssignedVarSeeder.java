@@ -1,13 +1,13 @@
 package com.adjectus.silver.config.seed;
 
-import com.adjectus.silver.entity.AssignedVariable;
-import com.adjectus.silver.entity.Audit;
-import com.adjectus.silver.entity.Variable;
-import com.adjectus.silver.repository.AssignedVarRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Component;
+import com.adjectus.silver.audit.AssignedVarRepository;
+import com.adjectus.silver.audit.AssignedVariable;
+import com.adjectus.silver.audit.Audit;
+import com.adjectus.silver.vendor.Variable;
 
 @Component
 public class AssignedVarSeeder {
