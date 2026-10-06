@@ -130,28 +130,6 @@ Resources:
             Status: Enabled
             ExpirationInDays: 7
 
-  # 2b. S3 Bucket for persistent application documents (Invoices, Receipts, Sign-offs)
-  AppStorageBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketName: !Sub "${ProjectName}-storage-${AWS::AccountId}"
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        IgnorePublicAcls: true
-        BlockPublicPolicy: false
-        RestrictPublicBuckets: false
-      CorsConfiguration:
-        CorsRules:
-          - AllowedHeaders:
-              - "*"
-            AllowedMethods:
-              - GET
-              - PUT
-              - POST
-              - HEAD
-            AllowedOrigins:
-              - "*"
-            MaxAge: 3000
 
   # 3. CloudWatch Logs for ECS and CodeBuild
   CloudWatchLogGroup:

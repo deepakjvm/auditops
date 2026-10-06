@@ -73,7 +73,7 @@ jobs:
       - name: Determine ECR Repository
         id: ecr-meta
         run: |
-          REPO_NAME="${{ vars.ECR_REPOSITORY || secrets.ECR_REPOSITORY || 'silver' }}"
+          REPO_NAME="${{ vars.ECR_REPOSITORY || secrets.ECR_REPOSITORY || 'silver-backend' }}"
           echo "repo_name=${REPO_NAME}" >> "$GITHUB_OUTPUT"
           echo "image_base=${{ steps.login-ecr.outputs.registry }}/${REPO_NAME}" >> "$GITHUB_OUTPUT"
 
@@ -91,7 +91,7 @@ jobs:
 
       - name: Deploy to Amazon ECS Fargate
         env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'silver-cluster' }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'silver-backend-cluster' }}
           ECS_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'silver-backend-service' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
@@ -104,7 +104,7 @@ jobs:
 
       - name: Await ECS Service Stabilization
         env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'silver-cluster' }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'silver-backend-cluster' }}
           ECS_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'silver-backend-service' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
@@ -117,9 +117,9 @@ jobs:
 
       - name: Sync CloudFront Origin (Zero-ALB Public IP)
         env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'silver-cluster' }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'silver-backend-cluster' }}
           ECS_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'silver-backend-service' }}
-          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'ETY6FYOO8HPX3' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
           if [ -z "${CLOUDFRONT_DISTRIBUTION_ID}" ]; then
