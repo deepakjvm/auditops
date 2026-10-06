@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   List,
   ListPagination,
@@ -10,14 +9,15 @@ import {
   Show,
 } from "@/components/admin";
 
-import { RecordRepresentation } from "ra-core";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { format, parseISO } from "date-fns";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
 interface TruncatedListCellProps {
   items?: string[] | string;
@@ -58,17 +58,11 @@ export const ProformaShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/proformas">Proforma invoices</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/proformas"
+        parentTitle="Proforma invoices"
+        clientId={clientId}
+      />
 
       <Show resource="clients" id={clientId} disableBreadcrumb>
         <div className="flex flex-col gap-4 mb-4">
@@ -94,7 +88,7 @@ export const ProformaShow = () => {
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-            hasBulkActions={false}
+            bulkActionButtons={<BulkCancelButton type="proforma" />}
             rowClick={(id) => `/proformas/${id}/audits`}
           >
             <DataTable.Col label="PI no." source="proformaNum" />

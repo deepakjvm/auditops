@@ -19,6 +19,7 @@ import {
   BulkRescheduleButton,
   RescheduleDialog,
 } from "../assigned/RescheduleDialog";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
 
 const missedFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -101,6 +102,7 @@ export const Missed = () => {
       <List
         key={filterParam || "default"}
         resource="audits/scheduled"
+        disableBreadcrumb
         filter={{ missed: true }}
         disableSyncWithLocation
         filters={missedFilters}
@@ -117,11 +119,14 @@ export const Missed = () => {
                 return false;
               }}
               bulkActionButtons={
-                <BulkRescheduleButton
-                  onReschedule={(ids, records) => {
-                    setRescheduleTarget({ ids, records });
-                  }}
-                />
+                <div className="flex items-center gap-2">
+                  <BulkRescheduleButton
+                    onReschedule={(ids, records) => {
+                      setRescheduleTarget({ ids, records });
+                    }}
+                  />
+                  <BulkCancelButton type="audit" />
+                </div>
               }
             >
               <DataTable.Col source="id" />

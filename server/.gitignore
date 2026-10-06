@@ -4,8 +4,10 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 src/main/resources/static/
-.env.rds
-.env*.local
+.env
+.env.*
+!.env*.example
+!.env*.template
 *.local
 
 

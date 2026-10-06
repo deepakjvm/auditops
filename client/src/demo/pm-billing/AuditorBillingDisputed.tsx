@@ -129,9 +129,10 @@ export const AuditorBillingDisputed: React.FC = () => {
 
       <List
         resource="audits/billing"
+        disableBreadcrumb
         filter={{ billingStatus: billingStatusFilter }}
         perPage={25}
-        sort={{ field: "scheduledDate", order: "DESC" }}
+        sort={{ field: "billing.lastInteractionAt", order: "DESC" }}
         pagination={false}
         disableSyncWithLocation
         filters={filters}
@@ -174,6 +175,20 @@ export const AuditorBillingDisputed: React.FC = () => {
                     <span>Sent to auditor for review</span>
                   </Badge>
                 );
+              }}
+            />
+
+            <DataTable.Col
+              label="Last Interaction"
+              source="billing.lastInteractionAt"
+              render={(record: any) => {
+                const dateStr = record.billing?.lastInteractionAt || record.billing?.disputedAt;
+                if (!dateStr) return <span className="text-xs text-muted-foreground">—</span>;
+                try {
+                  return <span className="text-xs font-medium">{format(new Date(dateStr), "dd MMM yyyy")}</span>;
+                } catch {
+                  return <span className="text-xs">{dateStr}</span>;
+                }
               }}
             />
 

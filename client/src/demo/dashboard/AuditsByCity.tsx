@@ -39,7 +39,7 @@ const AuditsByCity = ({ dateRange }: AuditsByCityProps) => {
             </div>
             <h2 className="text-xl font-semibold">Audits by City</h2>
           </div>
-          <DataTable hasBulkActions={false} striped className="max-h-[305px] overflow-y-auto">
+          <DataTable hasBulkActions={false} rowClick={false} striped className="max-h-[305px] overflow-y-auto">
             <DataTable.Col source="city" className="font-medium" />
             {!dateRange && <DataTable.Col source="pending" />}
             <DataTable.Col source="scheduled" />

@@ -1,5 +1,4 @@
 import {
-  Breadcrumb,
   CreateButton,
   DataTable,
   ExportButton,
@@ -7,7 +6,6 @@ import {
   ListPagination,
   SearchInput,
 } from "@/components/admin";
-import { Link } from "react-router";
 
 import { Aggregates } from "./Aggregates";
 
@@ -18,23 +16,14 @@ const filters = [
 export const GroupByClient = () => {
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/proformas">Proforma invoices</Link>
-        </Breadcrumb.Item>
-      </Breadcrumb>
-
       <List
+        disableBreadcrumb
         actions={
           <div className="flex items-center gap-2">
             <CreateButton resource="proformas" label="Create PI" />
             <ExportButton />
           </div>
         }
-        disableBreadcrumb
         disableSyncWithLocation
         filters={filters}
         perPage={25}

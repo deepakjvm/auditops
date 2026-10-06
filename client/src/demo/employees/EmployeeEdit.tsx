@@ -8,6 +8,7 @@ import {
   TextInput,
 } from "@/components/admin";
 import { email, required } from "ra-core";
+import { phoneNumber } from "@/lib/validators";
 
 const designationChoices = [
   { id: "L1", name: "L1" },
@@ -41,13 +42,13 @@ export const EmployeeEdit = () => (
             <TextInput
               source="phoneNum"
               label="Phone no."
-              validate={required()}
+              validate={[required(), phoneNumber()]}
               className="[&>input]:bg-white flex-1"
             />
             <TextInput
               source="email"
               label="Email"
-              validate={[email()]}
+              validate={[required(), email()]}
               className="[&>input]:bg-white flex-1"
             />
           </div>

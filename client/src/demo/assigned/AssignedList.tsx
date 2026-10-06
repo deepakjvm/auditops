@@ -1,3 +1,4 @@
+import { Breadcrumb } from "@/components/admin";
 import {
   Tabs,
   TabsContent,
@@ -7,7 +8,7 @@ import {
 import { GroupByClient } from "./GroupByClient";
 import { Overview } from "./Overview";
 import { AssignedDue } from "./AssignedDue";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 export const AssignedList = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -40,21 +41,31 @@ export const AssignedList = () => {
   };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList>
-        <TabsTrigger value="clients">Group by Client</TabsTrigger>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="due">Due</TabsTrigger>
-      </TabsList>
-      <TabsContent value="clients">
-        <GroupByClient />
-      </TabsContent>
-      <TabsContent value="overview">
-        <Overview />
-      </TabsContent>
-      <TabsContent value="due">
-        <AssignedDue />
-      </TabsContent>
-    </Tabs>
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Assigned audits</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="clients">Group by Client</TabsTrigger>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="due">Due</TabsTrigger>
+        </TabsList>
+        <TabsContent value="clients">
+          <GroupByClient />
+        </TabsContent>
+        <TabsContent value="overview">
+          <Overview />
+        </TabsContent>
+        <TabsContent value="due">
+          <AssignedDue />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };

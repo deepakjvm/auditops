@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "react-router";
+import { Breadcrumb } from "@/components/admin";
+import { Translate } from "ra-core";
 import { AuditExecutionModal } from "./AuditExecutionModal";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { addDays, format } from "date-fns";
@@ -97,7 +99,16 @@ export const AuditorDashboard = () => {
   );
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
+    <>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>
+            <Translate i18nKey="ra.page.dashboard">Home</Translate>
+          </Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+
+      <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto">
       {/* Profile Welcome Banner */}
       <div className="rounded-xl border bg-card p-4 sm:p-5 shadow-xs">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -238,10 +249,10 @@ export const AuditorDashboard = () => {
           {!searchQuery && (
             <div className="pt-2 flex justify-center gap-2">
               <Button size="sm" asChild variant="default" className="text-xs">
-                <Link to="/auditor/due">View Due Audits</Link>
+                <Link to="/auditor/upcoming">View Upcoming Audits</Link>
               </Button>
               <Button size="sm" asChild variant="outline" className="text-xs">
-                <Link to="/auditor/upcoming">View Upcoming Audits</Link>
+                <Link to="/auditor/due">View Due Audits</Link>
               </Button>
               <Button size="sm" asChild variant="outline" className="text-xs">
                 <Link to="/auditor/billing">View Billing</Link>
@@ -452,5 +463,6 @@ export const AuditorDashboard = () => {
         />
       )}
     </div>
+    </>
   );
 };

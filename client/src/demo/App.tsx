@@ -43,6 +43,10 @@ import {
   completedBilling,
   CompletedBillingShow,
 } from "./completed-billing";
+import {
+  cancelledAudits,
+  CancelledShow,
+} from "./cancelled";
 
 function App() {
   return (
@@ -130,6 +134,9 @@ function App() {
             </Resource>
             <Resource {...completed}>
               <Route path="forClient/:clientId" element={<CompletedShow />} />
+            </Resource>
+            <Resource {...cancelledAudits}>
+              <Route path="forClient/:clientId" element={<CancelledShow />} />
             </Resource>
             <Resource {...pmBilling}>
               <Route path="forClient/:clientId" element={<PmAuditorBillingShow />} />

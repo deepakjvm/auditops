@@ -1,0 +1,107 @@
+name: Continuous Integration (CI)
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client-ci:
+    name: Client (TypeCheck & Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Check for Client Changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            client:
+              - 'client/**'
+              - '.github/workflows/ci.yml'
+
+      - name: Setup pnpm
+        if: steps.filter.outputs.client == 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.filter.outputs.client == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install Dependencies
+        if: steps.filter.outputs.client == 'true'
+        run: pnpm --dir client install --frozen-lockfile
+
+      - name: TypeScript Type Check
+        if: steps.filter.outputs.client == 'true'
+        run: pnpm --dir client run typecheck
+
+      - name: Production Build Verification
+        if: steps.filter.outputs.client == 'true'
+        env:
+          VITE_BASE_PATH: "/"
+          VITE_API_URL: "/api"
+        run: pnpm --dir client run demo:build
+
+  server-ci:
+    name: Server (Maven Test & Docker Build)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: adjectus
+          POSTGRES_USER: deepak
+          POSTGRES_PASSWORD: password
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Check for Server Changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            server:
+              - 'server/**'
+              - '.github/workflows/ci.yml'
+
+      - name: Setup Java 21 (Temurin)
+        if: steps.filter.outputs.server == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Run Maven Tests
+        if: steps.filter.outputs.server == 'true'
+        run: mvn -B -f server/pom.xml test
+
+      - name: Verify Docker Container Build
+        if: steps.filter.outputs.server == 'true'
+        run: docker build -t silver-backend:ci server/

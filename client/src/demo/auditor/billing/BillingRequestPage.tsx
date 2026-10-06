@@ -41,6 +41,7 @@ import { Breadcrumb } from "@/components/admin";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -92,6 +93,8 @@ export const BillingRequestPage: React.FC = () => {
   const [historyItems, setHistoryItems] = useState<BillItem[]>([]);
   const [formInitialized, setFormInitialized] = useState<boolean>(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<{ url: string; title: string } | null>(null);
+  const [noClaimDialogOpen, setNoClaimDialogOpen] = useState<boolean>(false);
+  const [noClaimNotes, setNoClaimNotes] = useState<string>("");
 
   // 1. Fetch audit details
   const auditQuery = useQuery({
@@ -144,12 +147,12 @@ export const BillingRequestPage: React.FC = () => {
         }));
 
         const active = rawItems.filter((i) => !i.isDiscarded);
-        setActiveItems(active.length > 0 ? active : [createEmptyItem()]);
+        setActiveItems(active);
 
         const history = rawItems.filter((i) => i.isDiscarded || i.reAmounted);
         setHistoryItems(history);
       } else {
-        setActiveItems([createEmptyItem()]);
+        setActiveItems([]);
         setHistoryItems([]);
       }
       setFormInitialized(true);
@@ -392,6 +395,53 @@ export const BillingRequestPage: React.FC = () => {
     },
   });
 
+  // Mutation to submit no reimbursement claim
+  const noClaimMutation = useMutation({
+    mutationFn: async (customNotes?: string) => {
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
+      const payload = {
+        notes: (customNotes || notes || "").trim() || "No reimbursements claimed by auditor",
+      };
+
+      const response = await fetch(`${apiUrl}/auditor/billing/${id}/no-claim`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.message || "Failed to submit no-claim request");
+      }
+
+      return response.json();
+    },
+    onSuccess: () => {
+      toast.success(
+        "Billing completed with no reimbursement claims! Audit moved directly to Completed Audits and PM's Completed Billing."
+      );
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequest", id] });
+      queryClient.invalidateQueries({ queryKey: ["auditorAudit", id] });
+      queryClient.invalidateQueries({ queryKey: ["auditor", "billing"] });
+      queryClient.invalidateQueries({ queryKey: ["auditor", "completed"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorAudits"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/billing"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/completed-billing"] });
+      queryClient.invalidateQueries({ queryKey: ["pm", "billing"] });
+      navigate("/auditor/completed");
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to submit no-claim billing request.");
+    },
+  });
+
   const totalAmount = activeItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
   const formatCurrency = (val: number | null | undefined) => {
@@ -408,6 +458,13 @@ export const BillingRequestPage: React.FC = () => {
   const isPending = currentStatus === "PENDING_APPROVAL";
   const isDisputed = currentStatus === "DISPUTED";
   const isRejected = currentStatus === "REJECTED";
+  const isDisputedResponded =
+    isDisputed && existingBilling?.disputeStatus === "RESPONDED_BY_AUDITOR";
+  const isLocked = isApproved || isPending || isDisputedResponded;
+  const isNoClaim =
+    isApproved &&
+    (existingBilling?.totalAmount === 0 || !existingBilling?.totalAmount) &&
+    (!existingBilling?.items || existingBilling.items.length === 0);
 
   if (auditQuery.isLoading || billingQuery.isLoading) {
     return (
@@ -424,7 +481,7 @@ export const BillingRequestPage: React.FC = () => {
       <div>
         <Breadcrumb>
           <Breadcrumb.Item>
-            <Link to="/">Dashboard</Link>
+            <Link to="/">Home</Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
             <Link
@@ -440,7 +497,9 @@ export const BillingRequestPage: React.FC = () => {
             </Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
-            Audit #{id} - {audit?.store?.name || "Store"}
+            <Breadcrumb.PageItem>
+              Audit #{id} - {audit?.store?.name || "Store"}
+            </Breadcrumb.PageItem>
           </Breadcrumb.Item>
         </Breadcrumb>
 
@@ -474,17 +533,36 @@ export const BillingRequestPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {isDisputed && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {!isLocked && activeItems.length === 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setNoClaimDialogOpen(true)}
+                disabled={noClaimMutation.isPending}
+                className="gap-1.5 border-emerald-400/80 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-medium cursor-pointer"
+              >
+                <CheckCircle2 className="size-3.5 text-emerald-600" />
+                <span>Don't claim reimbursements</span>
+              </Button>
+            )}
+            {isDisputed && !isDisputedResponded && (
               <Badge className="bg-rose-600 text-white font-medium px-3 py-1 text-xs gap-1.5 shadow-xs">
                 <AlertCircle className="size-3.5" />
                 Disputed by PM
               </Badge>
             )}
+            {isDisputedResponded && (
+              <Badge className="bg-amber-600 text-white font-medium px-3 py-1 text-xs gap-1.5 shadow-xs">
+                <Clock className="size-3.5" />
+                Dispute Responded (Pending PM)
+              </Badge>
+            )}
             {isApproved && (
               <Badge className="bg-emerald-600 text-white font-medium px-3 py-1 text-xs gap-1.5">
                 <CheckCircle2 className="size-3.5" />
-                Approved & Reimbursed
+                {isNoClaim ? "Completed (No Claim)" : "Approved & Reimbursed"}
               </Badge>
             )}
             {isPending && (
@@ -514,15 +592,35 @@ export const BillingRequestPage: React.FC = () => {
 
       {/* Disputed Status Callout Banner */}
       {isDisputed && (
-        <div className="bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-900 rounded-xl p-4 text-rose-950 dark:text-rose-100 flex items-start gap-3.5 shadow-sm">
-          <AlertCircle className="size-6 text-rose-600 shrink-0 mt-0.5" />
+        <div
+          className={`${
+            isDisputedResponded
+              ? "bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-300 dark:border-amber-900 text-amber-950 dark:text-amber-100"
+              : "bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-300 dark:border-rose-900 text-rose-950 dark:text-rose-100"
+          } rounded-xl p-4 flex items-start gap-3.5 shadow-sm`}
+        >
+          {isDisputedResponded ? (
+            <Clock className="size-6 text-amber-600 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="size-6 text-rose-600 shrink-0 mt-0.5" />
+          )}
           <div className="text-xs space-y-2 flex-1">
             <div>
-              <p className="font-bold text-sm text-rose-900 dark:text-rose-100 flex items-center gap-2">
-                Billing Claims Disputed by Project Manager
+              <p className="font-bold text-sm flex items-center gap-2">
+                {isDisputedResponded
+                  ? "Revised Claim Submitted — Awaiting PM Review"
+                  : "Billing Claims Disputed by Project Manager"}
               </p>
-              <p className="text-rose-700 dark:text-rose-300 mt-0.5">
-                The project manager has raised discrepancies on specific bills below. You can accept PM invalidations or verified amounts, edit amounts, leave notes on problematic bills, add new bills, and re-submit.
+              <p
+                className={
+                  isDisputedResponded
+                    ? "text-amber-800 dark:text-amber-200 mt-0.5"
+                    : "text-rose-700 dark:text-rose-300 mt-0.5"
+                }
+              >
+                {isDisputedResponded
+                  ? "You have submitted your revised bills and responses to the PM dispute. The billing request is pending project manager review and cannot be modified."
+                  : "The project manager has raised discrepancies on specific bills below. You can accept PM invalidations or verified amounts, edit amounts, leave notes on problematic bills, add new bills, and re-submit."}
               </p>
             </div>
 
@@ -565,7 +663,7 @@ export const BillingRequestPage: React.FC = () => {
                 ? format(new Date(existingBilling.submittedAt), "dd MMM yyyy, hh:mm a")
                 : "recently"}{" "}
               for a total of <span className="font-bold">{formatCurrency(existingBilling?.totalAmount)}</span>.
-              You can make corrections and re-submit if needed.
+              This claim is under review and cannot be edited while pending PM approval.
             </p>
           </div>
         </div>
@@ -575,9 +673,23 @@ export const BillingRequestPage: React.FC = () => {
         <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 rounded-lg p-4 text-emerald-900 dark:text-emerald-200 flex items-start gap-3">
           <CheckCircle2 className="size-5 text-emerald-600 mt-0.5 shrink-0" />
           <div className="text-sm">
-            <p className="font-semibold">Claim Approved for Reimbursement</p>
+            <p className="font-semibold">
+              {isNoClaim
+                ? "Billing Completed — No Reimbursements Claimed"
+                : "Claim Approved for Reimbursement"}
+            </p>
             <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
-              Verified and approved for <span className="font-bold">{formatCurrency(existingBilling?.totalAmount)}</span> by the Project Manager.
+              {isNoClaim ? (
+                "You opted not to claim any travel or accommodation expenses for this audit. The billing was completed with ₹0 and is finalized in Completed Audits."
+              ) : (
+                <>
+                  Verified and approved for{" "}
+                  <span className="font-bold">
+                    {formatCurrency(existingBilling?.totalAmount)}
+                  </span>{" "}
+                  by the Project Manager.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -678,7 +790,7 @@ export const BillingRequestPage: React.FC = () => {
               {historyItems.filter((h) => h.isDiscarded).length} discarded in history
             </span>
           )}
-          {!isApproved && (
+          {!isLocked && (
             <Button
               type="button"
               onClick={handleAddBill}
@@ -687,7 +799,7 @@ export const BillingRequestPage: React.FC = () => {
               className="gap-1.5 border-dashed"
             >
               <Plus className="size-4" />
-              <span>Add More Bills</span>
+              <span>{activeItems.length === 0 ? "Add Bill" : "Add More Bills"}</span>
             </Button>
           )}
         </div>
@@ -712,23 +824,45 @@ export const BillingRequestPage: React.FC = () => {
             <Receipt className="size-10 mx-auto text-muted-foreground/50" />
             <div className="space-y-1">
               <p className="font-semibold text-base">
-                {isApproved ? "No bills recorded for this audit" : "No active bills remaining"}
+                {isNoClaim
+                  ? "No reimbursement expenses claimed for this audit"
+                  : isApproved
+                    ? "No bills recorded for this audit"
+                    : isPending
+                      ? "No active bills recorded"
+                      : "No bills selected"}
               </p>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                {isApproved
-                  ? "This audit was approved and closed without any active reimbursement claim bills."
-                  : "All bills have been discarded or moved to history. Click below to add new bills with valid proof receipts."}
+                {isNoClaim
+                  ? "The billing for this audit was finalized with ₹0 reimbursement claim."
+                  : isApproved
+                    ? "This audit was approved and closed without any active reimbursement claim bills."
+                    : isPending
+                      ? "This billing request was submitted without active reimbursement bills."
+                      : "No bills have been added for this audit. You can add bills to claim expenses, or choose not to claim reimbursements."}
               </p>
             </div>
-            {!isApproved && (
-              <Button
-                type="button"
-                onClick={handleAddBill}
-                className="gap-1.5 mt-2"
-              >
-                <Plus className="size-4" />
-                Add New Bill
-              </Button>
+            {!isLocked && (
+              <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
+                <Button
+                  type="button"
+                  onClick={handleAddBill}
+                  className="gap-1.5 cursor-pointer"
+                >
+                  <Plus className="size-4" />
+                  Add Bill
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setNoClaimDialogOpen(true)}
+                  disabled={noClaimMutation.isPending}
+                  className="gap-1.5 border-emerald-400/80 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-medium cursor-pointer"
+                >
+                  <CheckCircle2 className="size-4 text-emerald-600" />
+                  <span>Don't claim reimbursements</span>
+                </Button>
+              </div>
             )}
           </div>
         ) : (
@@ -738,8 +872,8 @@ export const BillingRequestPage: React.FC = () => {
                 key={item.id ?? idx}
                 index={idx}
                 item={item}
-                canDelete={!isApproved && activeItems.length > 1}
-                readOnly={isApproved}
+                canDelete={!isLocked}
+                readOnly={isLocked}
                 onChange={(field, value) => handleItemChange(idx, field, value)}
                 onUploadFile={(file) => handleUploadFile(idx, file)}
                 onRemove={() => handleRemoveBill(idx)}
@@ -749,7 +883,7 @@ export const BillingRequestPage: React.FC = () => {
               />
             ))}
 
-            {!isApproved && (
+            {!isLocked && (
               <div className="flex justify-center pt-2">
                 <Button
                   type="button"
@@ -758,7 +892,7 @@ export const BillingRequestPage: React.FC = () => {
                   className="gap-2 border-dashed w-full sm:w-auto px-8"
                 >
                   <Plus className="size-4" />
-                  Add Another Bill
+                  <span>Add Another Bill Receipt</span>
                 </Button>
               </div>
             )}
@@ -803,7 +937,7 @@ export const BillingRequestPage: React.FC = () => {
                       key={hItem.id ?? hIdx}
                       item={hItem}
                       index={hIdx}
-                      readOnly={isApproved}
+                      readOnly={isLocked}
                       onRestore={() => handleRestoreBill(hIdx)}
                       onPreview={(url, title) => setPreviewImageUrl({ url, title })}
                     />
@@ -830,9 +964,9 @@ export const BillingRequestPage: React.FC = () => {
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            disabled={isApproved}
+            disabled={isLocked}
             placeholder={
-              isApproved
+              isLocked
                 ? "No additional remarks submitted."
                 : "Add any additional remarks or overall dispute clarification for the project manager..."
             }
@@ -854,9 +988,20 @@ export const BillingRequestPage: React.FC = () => {
               {formatCurrency(totalAmount)}
             </span>
             <span>({activeItems.length} active bill{activeItems.length !== 1 ? "s" : ""})</span>
-            {isDisputed && (
+            {isDisputed && !isDisputedResponded && (
               <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-300 text-[10px]">
                 Resolving Dispute
+              </Badge>
+            )}
+            {isDisputedResponded && (
+              <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px]">
+                Revised Claim Under PM Review
+              </Badge>
+            )}
+            {isPending && (
+              <Badge className="bg-blue-600 text-white font-medium px-2.5 py-0.5 text-xs gap-1">
+                <Clock className="size-3" />
+                Pending PM Review
               </Badge>
             )}
             {isApproved && (
@@ -883,39 +1028,52 @@ export const BillingRequestPage: React.FC = () => {
               className="flex-1 sm:flex-initial gap-1.5"
             >
               <ArrowLeft className="size-4" />
-              <span>{isApproved ? "Back to Completed Audits" : "Cancel"}</span>
+              <span>{isLocked ? (isApproved ? "Back to Completed Audits" : "Back to Billing") : "Cancel"}</span>
             </Button>
 
-            {!isApproved && (
-              <Button
-                type="button"
-                disabled={submitMutation.isPending || activeItems.some((i) => i.isUploading)}
-                onClick={() => submitMutation.mutate()}
-                className={`flex-1 sm:flex-initial gap-2 px-6 font-semibold shadow-xs ${
-                  isDisputed
-                    ? "bg-rose-600 hover:bg-rose-700 text-white"
-                    : "bg-primary hover:bg-primary/90 text-primary-foreground"
-                }`}
-              >
-                {submitMutation.isPending ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    <span>Submitting Claim...</span>
-                  </>
-                ) : isDisputed ? (
-                  <>
-                    <Receipt className="size-4" />
-                    <span>Re-submit Revised Bills for Approval</span>
-                  </>
+            {!isLocked && (
+              <>
+                {activeItems.length === 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setNoClaimDialogOpen(true)}
+                    disabled={noClaimMutation.isPending}
+                    className="flex-1 sm:flex-initial gap-1.5 border-emerald-400/80 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-medium cursor-pointer"
+                  >
+                    <CheckCircle2 className="size-4 text-emerald-600" />
+                    <span>Don't claim reimbursements</span>
+                  </Button>
                 ) : (
-                  <>
-                    <Receipt className="size-4" />
-                    <span>
-                      {isPending ? "Update Billing Request" : "Submit Billing for Approval"}
-                    </span>
-                  </>
+                  <Button
+                    type="button"
+                    disabled={submitMutation.isPending || activeItems.some((i) => i.isUploading)}
+                    onClick={() => submitMutation.mutate()}
+                    className={`flex-1 sm:flex-initial gap-2 px-6 font-semibold shadow-xs cursor-pointer ${
+                      isDisputed
+                        ? "bg-rose-600 hover:bg-rose-700 text-white"
+                        : "bg-primary hover:bg-primary/90 text-primary-foreground"
+                    }`}
+                  >
+                    {submitMutation.isPending ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Submitting Claim...</span>
+                      </>
+                    ) : isDisputed ? (
+                      <>
+                        <Receipt className="size-4" />
+                        <span>Re-submit Revised Bills for Approval</span>
+                      </>
+                    ) : (
+                      <>
+                        <Receipt className="size-4" />
+                        <span>Submit Billing for Approval</span>
+                      </>
+                    )}
+                  </Button>
                 )}
-              </Button>
+              </>
             )}
           </div>
         </div>
@@ -955,6 +1113,81 @@ export const BillingRequestPage: React.FC = () => {
               />
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog for "Do not claim reimbursements" */}
+      <Dialog open={noClaimDialogOpen} onOpenChange={setNoClaimDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="size-5 text-emerald-600" />
+              Confirm: Don't Claim Reimbursements
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2 text-sm text-muted-foreground">
+            <p>
+              Are you sure you want to proceed without claiming any reimbursements for{" "}
+              <span className="font-semibold text-foreground">Audit #{id}</span>?
+            </p>
+            <div className="bg-muted/50 p-3 rounded-lg border text-xs space-y-1.5">
+              <div className="flex items-center gap-2 font-medium text-foreground">
+                <Check className="size-3.5 text-emerald-600" />
+                <span>Total reimbursement claim amount will be ₹0</span>
+              </div>
+              <div className="flex items-center gap-2 font-medium text-foreground">
+                <Check className="size-3.5 text-emerald-600" />
+                <span>Audit will immediately move to your Completed Audits</span>
+              </div>
+              <div className="flex items-center gap-2 font-medium text-foreground">
+                <Check className="size-3.5 text-emerald-600" />
+                <span>Audit will immediately appear in the Project Manager's Completed Billing</span>
+              </div>
+            </div>
+            <div className="space-y-1.5 pt-1">
+              <Label htmlFor="no-claim-notes" className="text-xs">
+                Notes / Remarks (Optional)
+              </Label>
+              <Textarea
+                id="no-claim-notes"
+                placeholder="e.g., Local audit, no travel or stay expenses incurred"
+                value={noClaimNotes}
+                onChange={(e) => setNoClaimNotes(e.target.value)}
+                rows={2}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setNoClaimDialogOpen(false)}
+              disabled={noClaimMutation.isPending}
+            >
+              Back
+            </Button>
+            <Button
+              type="button"
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 cursor-pointer"
+              disabled={noClaimMutation.isPending}
+              onClick={() => {
+                noClaimMutation.mutate(noClaimNotes);
+                setNoClaimDialogOpen(false);
+              }}
+            >
+              {noClaimMutation.isPending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="size-4" />
+                  <span>Confirm (No Reimbursements)</span>
+                </>
+              )}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

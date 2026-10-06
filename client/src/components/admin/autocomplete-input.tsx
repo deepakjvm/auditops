@@ -88,6 +88,7 @@ export const AutocompleteInput = (
       inputText?:
         | React.ReactNode
         | ((option: any | undefined) => React.ReactNode);
+      shouldFilter?: boolean;
     } & Pick<PopoverProps, "modal">,
 ) => {
   const {
@@ -245,7 +246,7 @@ export const AutocompleteInput = (
             </PopoverTrigger>
             <PopoverContent className="w-full max-w-(--radix-popover-trigger-width) p-0">
               {/* We handle the filtering ourselves */}
-              <Command shouldFilter={!isFromReference}>
+              <Command shouldFilter={props.shouldFilter ?? true}>
                 <CommandInput
                   placeholder="Search..."
                   value={filterValue}
@@ -266,7 +267,7 @@ export const AutocompleteInput = (
                   <CommandGroup>
                     {finalChoices.map((choice) => {
                       const isCreateItem =
-                        !!createItem && choice?.id === createItem.id;
+                          !!createItem && choice?.id === createItem.id;
                       const disabled = getOptionDisabled(choice);
 
                       const choiceText = getChoiceText(
@@ -279,7 +280,7 @@ export const AutocompleteInput = (
                           keywords={
                             isCreateItem || React.isValidElement(choiceText)
                               ? undefined
-                              : [choiceText]
+                              : [String(choiceText), choice?.name, choice?.phoneNum].filter(Boolean)
                           }
                           value={
                             isCreateItem
@@ -287,7 +288,7 @@ export const AutocompleteInput = (
                                 // characters before and after the filter value are required
                                 // to show the option when the filter value starts or ends with a space
                                 `?${filterValue}?`
-                              : getChoiceValue(choice)
+                              : `${choiceText} ${getChoiceValue(choice)}`
                           }
                           onSelect={() => handleChangeWithCreateSupport(choice)}
                           disabled={disabled}

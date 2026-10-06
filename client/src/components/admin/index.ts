@@ -42,6 +42,7 @@ export * from "./loading";
 export * from "./locales-menu-button";
 export * from "./login-page";
 export * from "./notification";
+export * from "./notification-menu";
 export * from "./number-field";
 export * from "./number-input";
 export * from "./not-found";

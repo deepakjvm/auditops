@@ -77,6 +77,7 @@ export const AutocompleteArrayInput = (
       filterToQuery?: (searchText: string) => any;
       translateChoice?: boolean;
       placeholder?: string;
+      shouldFilter?: boolean;
       inputText?:
         | React.ReactNode
         | ((option: any | undefined) => React.ReactNode);
@@ -222,7 +223,7 @@ export const AutocompleteArrayInput = (
         <FormControl>
           <Command
             onKeyDown={handleKeyDown}
-            shouldFilter={!isFromReference}
+            shouldFilter={props.shouldFilter ?? true}
             className="overflow-visible bg-transparent"
           >
             <div className="group rounded-md bg-transparent dark:bg-input/30 border border-input px-3 py-1.75 text-sm transition-all ring-offset-background focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]">
@@ -292,12 +293,17 @@ export const AutocompleteArrayInput = (
                             value={
                               isCreateItem
                                 ? `?${filterValue}?`
-                                : String(getChoiceValue(choice))
+                                : `${choiceText} ${getChoiceValue(choice)}`
                             }
                             keywords={
                               isCreateItem || React.isValidElement(choiceText)
                                 ? undefined
-                                : [choiceText]
+                                : [
+                                    String(choiceText),
+                                    choice?.name,
+                                    choice?.email,
+                                    choice?.phoneNum,
+                                  ].filter(Boolean)
                             }
                             disabled={getOptionDisabled(choice)}
                             onMouseDown={(e) => {

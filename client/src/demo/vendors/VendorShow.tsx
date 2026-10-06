@@ -50,9 +50,14 @@ export const VendorShow = () => {
     <div className="space-y-4">
       <Breadcrumb>
         <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
           <Link to="/vendors">Vendors</Link>
         </Breadcrumb.Item>
-        <Breadcrumb.Item>Vendor Details</Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Vendor Details</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
       </Breadcrumb>
 
       <Show id={id} disableBreadcrumb>

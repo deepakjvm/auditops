@@ -20,13 +20,14 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Audit, AuditDetailResponse } from "../types";
 
 export interface RescheduleDialogProps {
   open: boolean;
   onClose: () => void;
-  audit?: any;
+  audit?: Audit | AuditDetailResponse | null;
   auditIds?: (number | string)[];
-  audits?: any[];
+  audits?: (Audit | AuditDetailResponse)[];
   resource?: string;
   onSuccess?: () => void;
 }
@@ -50,7 +51,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
 
   const effectiveIds = React.useMemo(() => {
     if (auditIds && auditIds.length > 0) return auditIds;
-    if (audits && audits.length > 0) return audits.map((a: any) => a.id);
+    if (audits && audits.length > 0) return audits.map((a) => a.id);
     if (audit?.id) return [audit.id];
     return [];
   }, [auditIds, audits, audit]);
@@ -66,7 +67,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
 
   const hasAssignedAuditors = React.useMemo(() => {
     return effectiveAudits.some(
-      (a: any) =>
+      (a) =>
         (a?.assignedEmps && a.assignedEmps.length > 0) ||
         a?.vendor ||
         (a?.assignedVars && a.assignedVars.length > 0)

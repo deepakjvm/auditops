@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   List,
   ListPagination,
@@ -14,10 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertTriangle, CalendarCheck, Eye, Mail } from "lucide-react";
 import { useState, useMemo } from "react";
-import { Link, useParams } from "react-router";
-import { RecordRepresentation, useListContext } from "ra-core";
+import { useParams } from "react-router";
+import { useListContext } from "ra-core";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
 
 import { getOverdueDays, isCriticalOverdue } from "./dueUtils";
 import { DateRangeInput } from "../../assigned/DateRangeInput";
@@ -84,17 +84,11 @@ export const AuditorDueShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/auditor/due">Due audits</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/auditor/due"
+        parentTitle="Due audits"
+        clientId={clientId}
+      />
 
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-2 mb-4 bg-muted/30 p-4 rounded-lg border">

@@ -18,7 +18,7 @@ setup_temp_app() {
   cp ./src/index.css ./src/main.tsx ./src/vite-env.d.ts "$target_dir/src"
 
   mkdir "$target_dir/src/demo"
-  cp ./src/demo/authProvider.ts ./src/demo/dataProvider.ts ./src/demo/users.json ./src/vite-env.d.ts "$target_dir/src/demo"
+  cp ./src/demo/authProvider.ts ./src/demo/dataProvider.ts ./src/vite-env.d.ts "$target_dir/src/demo"
   cp "$app_source" "$target_dir/src/demo/App.tsx"
 }
 

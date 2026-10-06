@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   List,
   ListPagination,
@@ -13,9 +12,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eye, Mail } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
-import { RecordRepresentation } from "ra-core";
+import { useParams } from "react-router";
 import { format } from "date-fns";
+import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
 
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
@@ -52,17 +51,11 @@ export const AuditorUpcomingShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/auditor/upcoming">Upcoming audits</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/auditor/upcoming"
+        parentTitle="Upcoming audits"
+        clientId={clientId}
+      />
 
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-2 mb-4 bg-muted/30 p-4 rounded-lg border">

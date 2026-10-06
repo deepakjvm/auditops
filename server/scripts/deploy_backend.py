@@ -78,19 +78,22 @@ def main():
 
     env_ecs = load_env_file(server_dir / ".env.ecs")
 
+    ecs_cluster = os.getenv("ECS_CLUSTER") or env_ecs.get("ECS_CLUSTER")
+    ecs_service = os.getenv("ECS_SERVICE") or env_ecs.get("ECS_SERVICE")
+
     # 1. Provision if .env.ecs is missing or stack not deployed
-    if not env_ecs.get("ECS_CLUSTER") or not env_ecs.get("ECS_SERVICE"):
+    if not ecs_cluster or not ecs_service:
         print("ECS configuration not found. Running provision_ecs.py first...")
         provision_res = subprocess.run([sys.executable, str(script_dir / "provision_ecs.py")])
         if provision_res.returncode != 0:
             print("Provisioning failed.")
             sys.exit(provision_res.returncode)
         env_ecs = load_env_file(server_dir / ".env.ecs")
+        ecs_cluster = os.getenv("ECS_CLUSTER") or env_ecs.get("ECS_CLUSTER")
+        ecs_service = os.getenv("ECS_SERVICE") or env_ecs.get("ECS_SERVICE")
 
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_ecs.get("AWS_REGION", "ap-south-1")
-    aws_profile = os.getenv("AWS_PROFILE") or env_ecs.get("AWS_PROFILE", "deepak")
-    ecs_cluster = env_ecs.get("ECS_CLUSTER")
-    ecs_service = env_ecs.get("ECS_SERVICE")
+    aws_profile = os.getenv("AWS_PROFILE") if os.getenv("AWS_PROFILE") is not None else env_ecs.get("AWS_PROFILE", "")
 
     aws_base_cmd = ["aws", "--region", aws_region]
     if aws_profile:

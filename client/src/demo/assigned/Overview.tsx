@@ -24,6 +24,8 @@ import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
 import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import { AssignAuditorsFormData, Audit } from "../types";
 
 const overviewFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -70,16 +72,16 @@ const overviewFilters = [
 const BulkReassignButton = ({
   onReassign,
 }: {
-  onReassign: (ids: (number | string)[], records: any[]) => void;
+  onReassign: (ids: (number | string)[], records: Audit[]) => void;
 }) => {
-  const { selectedIds, data } = useListContext();
+  const { selectedIds, data } = useListContext<Audit>();
   return (
     <Button
       variant="outline"
       size="sm"
       className="cursor-pointer"
       onClick={() => {
-        const selectedRecords = (data || []).filter((r: any) =>
+        const selectedRecords = ((data || []) as Audit[]).filter((r) =>
           selectedIds.includes(r.id)
         );
         onReassign(selectedIds, selectedRecords);
@@ -94,11 +96,11 @@ const BulkReassignButton = ({
 export const Overview = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
   const [reassignAuditIds, setReassignAuditIds] = React.useState<(number | string)[] | null>(null);
-  const [reassignInitialValues, setReassignInitialValues] = React.useState<any>(null);
+  const [reassignInitialValues, setReassignInitialValues] = React.useState<AssignAuditorsFormData | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = React.useState<{
-    audit?: any;
+    audit?: Audit;
     auditIds?: (number | string)[];
-    audits?: any[];
+    audits?: Audit[];
   } | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
@@ -119,7 +121,7 @@ export const Overview = () => {
 
   const handleOpenReassign = (
     ids: (number | string)[],
-    records?: any[]
+    records?: Audit[]
   ) => {
     setReassignAuditIds(ids);
     setReassignInitialValues(getReassignInitialValues(records || []));
@@ -135,6 +137,7 @@ export const Overview = () => {
       <List
         key={filterParam || "default"}
         resource="audits/assigned"
+        disableBreadcrumb
         filter={{ status: "upcoming" }}
         disableSyncWithLocation
         filters={overviewFilters}
@@ -162,6 +165,7 @@ export const Overview = () => {
                       setRescheduleTarget({ auditIds: ids, audits: records })
                     }
                   />
+                  <BulkCancelButton type="audit" />
                 </div>
               }
             >
@@ -175,9 +179,9 @@ export const Overview = () => {
               <DataTable.Col
                 label="Internal employees"
                 source="assignedEmps"
-                render={(record: any) => (
+                render={(record: Audit) => (
                   <>
-                    {record.assignedEmps?.map((ae: any, i: number) => (
+                    {record.assignedEmps?.map((ae, i: number) => (
                       <span key={ae.employee?.id ?? i} title={ae.employee?.phoneNum}>
                         {i > 0 && ", "}
                         {ae.employee?.name}
@@ -192,9 +196,9 @@ export const Overview = () => {
               <DataTable.Col
                 label="Vendor employees"
                 source="assignedVars"
-                render={(record: any) => (
+                render={(record: Audit) => (
                   <>
-                    {record.assignedVars?.map((av: any, i: number) => (
+                    {record.assignedVars?.map((av, i: number) => (
                       <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
                         {i > 0 && ", "}
                         {av.variable?.name}
@@ -207,11 +211,20 @@ export const Overview = () => {
               <DataTable.Col
                 label="Actions"
                 className="text-right"
-                render={(record: any) => (
+                render={(record: Audit) => (
                   <div
                     className="flex items-center justify-end gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="cursor-pointer h-7 text-xs px-2"
+                      onClick={() => handleOpenReassign([record.id], [record])}
+                    >
+                      <UserCheck className="h-3.5 w-3.5 mr-1" />
+                      Reassign
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"

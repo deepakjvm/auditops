@@ -7,7 +7,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useSearchParams } from "react-router";
+import { Breadcrumb } from "@/components/admin";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { GroupByClient } from "./GroupByClient";
 import { Overview } from "./Overview";
 import { Missed } from "./Missed";
@@ -65,35 +66,45 @@ export const ScheduledList = () => {
   };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList>
-        <TabsTrigger value="clients">Group by Client</TabsTrigger>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger
-          value="missed"
-          className="text-rose-600 hover:text-rose-700 hover:bg-rose-50/60 data-[state=active]:bg-rose-50 data-[state=active]:text-rose-700 data-[state=active]:border-rose-200 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-950/30 dark:data-[state=active]:bg-rose-950/50 dark:data-[state=active]:text-rose-300 dark:data-[state=active]:border-rose-900 gap-1.5 cursor-pointer"
-        >
-          <AlertTriangle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-          <span>Missed</span>
-          {typeof missedCount === "number" && missedCount > 0 && (
-            <Badge
-              variant="destructive"
-              className="ml-0.5 px-1.5 py-0 text-[11px] h-4 min-w-4 flex items-center justify-center font-bold rounded-full bg-rose-600 text-white hover:bg-rose-600 dark:bg-rose-600"
-            >
-              {missedCount}
-            </Badge>
-          )}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="clients">
-        <GroupByClient />
-      </TabsContent>
-      <TabsContent value="overview">
-        <Overview />
-      </TabsContent>
-      <TabsContent value="missed">
-        <Missed />
-      </TabsContent>
-    </Tabs>
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Scheduled audits</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="clients">Group by Client</TabsTrigger>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger
+            value="missed"
+            className="text-rose-600 hover:text-rose-700 hover:bg-rose-50/60 data-[state=active]:bg-rose-50 data-[state=active]:text-rose-700 data-[state=active]:border-rose-200 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-950/30 dark:data-[state=active]:bg-rose-950/50 dark:data-[state=active]:text-rose-300 dark:data-[state=active]:border-rose-900 gap-1.5 cursor-pointer"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+            <span>Missed</span>
+            {typeof missedCount === "number" && missedCount > 0 && (
+              <Badge
+                variant="destructive"
+                className="ml-0.5 px-1.5 py-0 text-[11px] h-4 min-w-4 flex items-center justify-center font-bold rounded-full bg-rose-600 text-white hover:bg-rose-600 dark:bg-rose-600"
+              >
+                {missedCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="clients">
+          <GroupByClient />
+        </TabsContent>
+        <TabsContent value="overview">
+          <Overview />
+        </TabsContent>
+        <TabsContent value="missed">
+          <Missed />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };

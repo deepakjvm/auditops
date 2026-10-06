@@ -13,6 +13,8 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
   // get free variables to assign auditors
   List<AssignedVariable> findByVariableInAndAuditCompletedIsNull(List<Variable> variables);
 
+  List<AssignedVariable> findByAuditCompletedIsNull();
+
   // for AuditService
   List<AssignedVariable> findByAuditIn(List<Audit> audits);
 

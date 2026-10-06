@@ -5,10 +5,10 @@ __pycache__/
 *.so
 
 # Environment files with credentials
-.env.deploy
-.env.rds
-.env.ecs
-.env*.local
+.env
+.env.*
+!.env*.example
+!.env*.template
 *.local
 
 # System & IDE files

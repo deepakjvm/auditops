@@ -36,9 +36,15 @@ public class AssignedVarSeeder {
 
     if (!variables.isEmpty() && audits.size() >= 2500) {
       Variable primaryVar = variables.get(0);
-      assignedVars.add(new AssignedVariable(null, audits.get(1), primaryVar));
-      assignedVars.add(new AssignedVariable(null, audits.get(2002), primaryVar));
-      assignedVars.add(new AssignedVariable(null, audits.get(2003), primaryVar));
+      if (assignedVars.stream().noneMatch(av -> av.getAudit().equals(audits.get(1)) && av.getVariable().equals(primaryVar))) {
+        assignedVars.add(new AssignedVariable(null, audits.get(1), primaryVar));
+      }
+      if (assignedVars.stream().noneMatch(av -> av.getAudit().equals(audits.get(2002)) && av.getVariable().equals(primaryVar))) {
+        assignedVars.add(new AssignedVariable(null, audits.get(2002), primaryVar));
+      }
+      if (assignedVars.stream().noneMatch(av -> av.getAudit().equals(audits.get(2003)) && av.getVariable().equals(primaryVar))) {
+        assignedVars.add(new AssignedVariable(null, audits.get(2003), primaryVar));
+      }
     }
 
     return assignedVarRepo.saveAll(assignedVars);

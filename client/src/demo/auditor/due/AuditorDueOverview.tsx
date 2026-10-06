@@ -99,6 +99,7 @@ export const AuditorDueOverview = () => {
       <List
         key={filterParam || "default"}
         resource="auditor/due"
+        disableBreadcrumb
         perPage={25}
         sort={{ field: "scheduledDate", order: "ASC" }}
         pagination={false}

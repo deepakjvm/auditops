@@ -11,13 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { AlertTriangle, CalendarClock, UserCheck } from "lucide-react";
+import { AlertTriangle, CalendarClock } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -25,8 +19,8 @@ import { cn } from "@/lib/utils";
 import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
 import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
 import { getOverdueDays, isCriticalOverdue, isDueToday } from "../auditor/due/dueUtils";
 
 const dueFilters = [
@@ -71,30 +65,6 @@ const dueFilters = [
   </ReferenceInput>,
 ];
 
-const BulkReassignButton = ({
-  onReassign,
-}: {
-  onReassign: (ids: (number | string)[], records: any[]) => void;
-}) => {
-  const { selectedIds, data } = useListContext();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="cursor-pointer"
-      onClick={() => {
-        const selectedRecords = (data || []).filter((r: any) =>
-          selectedIds.includes(r.id)
-        );
-        onReassign(selectedIds, selectedRecords);
-      }}
-    >
-      <UserCheck className="h-4 w-4 mr-1" />
-      Reassign auditors
-    </Button>
-  );
-};
-
 const AssignedDueAlertBanner = () => {
   const { data } = useListContext();
   const criticalCount = React.useMemo(() => {
@@ -123,8 +93,6 @@ const AssignedDueAlertBanner = () => {
 
 export const AssignedDue = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
-  const [reassignAuditIds, setReassignAuditIds] = React.useState<(number | string)[] | null>(null);
-  const [reassignInitialValues, setReassignInitialValues] = React.useState<any>(null);
   const [rescheduleTarget, setRescheduleTarget] = React.useState<{
     audit?: any;
     auditIds?: (number | string)[];
@@ -147,24 +115,12 @@ export const AssignedDue = () => {
     }
   }, [filterParam]);
 
-  const handleOpenReassign = (
-    ids: (number | string)[],
-    records?: any[]
-  ) => {
-    setReassignAuditIds(ids);
-    setReassignInitialValues(getReassignInitialValues(records || []));
-  };
-
-  const handleCloseReassign = () => {
-    setReassignAuditIds(null);
-    setReassignInitialValues(null);
-  };
-
   return (
     <>
       <List
         key={filterParam || "default"}
         resource="audits/assigned"
+        disableBreadcrumb
         filter={{ status: "due" }}
         disableSyncWithLocation
         filters={dueFilters}
@@ -190,14 +146,12 @@ export const AssignedDue = () => {
             }
             bulkActionButtons={
               <div className="flex items-center gap-2">
-                <BulkReassignButton
-                  onReassign={(ids, records) => handleOpenReassign(ids, records)}
-                />
                 <BulkRescheduleButton
                   onReschedule={(ids, records) =>
                     setRescheduleTarget({ auditIds: ids, audits: records })
                   }
                 />
+                <BulkCancelButton type="audit" />
               </div>
             }
           >
@@ -329,15 +283,6 @@ export const AssignedDue = () => {
                     variant="outline"
                     size="sm"
                     className="cursor-pointer h-7 text-xs px-2"
-                    onClick={() => handleOpenReassign([record.id], [record])}
-                  >
-                    <UserCheck className="h-3.5 w-3.5 mr-1" />
-                    Reassign
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="cursor-pointer h-7 text-xs px-2"
                     onClick={() => setRescheduleTarget({ audit: record })}
                   >
                     <CalendarClock className="h-3.5 w-3.5 mr-1" />
@@ -362,29 +307,6 @@ export const AssignedDue = () => {
         auditIds={rescheduleTarget?.auditIds}
         audits={rescheduleTarget?.audits}
       />
-      <Sheet
-        open={!!reassignAuditIds}
-        onOpenChange={(open) => {
-          if (!open) handleCloseReassign();
-        }}
-      >
-        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">
-          <SheetHeader className="p-4 border-b">
-            <SheetTitle className="text-lg font-semibold">
-              Reassign auditors
-            </SheetTitle>
-          </SheetHeader>
-          <div className="p-4 flex-1 overflow-y-auto">
-            <AssignAuditors
-              resource="audits/assigned"
-              auditIds={reassignAuditIds}
-              initialValues={reassignInitialValues}
-              submitLabel="Reassign"
-              onCancel={handleCloseReassign}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
     </>
   );
 };

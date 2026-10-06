@@ -39,7 +39,7 @@ const EmployeeWorkload = ({ dateRange }: EmployeeWorkloadProps) => {
             </div>
             <h2 className="text-xl font-semibold">Auditor work summary</h2>
           </div>
-          <DataTable hasBulkActions={false} striped className="max-h-[305px] overflow-y-auto">
+          <DataTable hasBulkActions={false} rowClick={false} striped className="max-h-[305px] overflow-y-auto">
             <DataTable.Col source="name" className="font-medium" />
             <DataTable.Col source="today" />
             <DataTable.Col source="assigned" />

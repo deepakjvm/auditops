@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   EditButton,
   List,
@@ -13,19 +12,19 @@ import {
 
 import { useCallback, useState } from "react";
 import {
-  Link,
   matchPath,
   useLocation,
   useParams,
   useNavigate,
 } from "react-router";
-import { RecordRepresentation } from "ra-core";
 import { Clock, UserPlus, X } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatStockistType } from "@/lib/formatters";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "./scheduledUtils";
 import {
   Sidebar,
@@ -83,17 +82,11 @@ export const ScheduledShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/audits/scheduled">Scheduled audits</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/audits/scheduled"
+        parentTitle="Scheduled audits"
+        clientId={clientId}
+      />
 
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-4 mb-4">
@@ -120,7 +113,7 @@ export const ScheduledShow = () => {
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
               bulkActionButtons={
-                <>
+                <div className="flex items-center gap-2">
                   <Button
                     variant="outline"
                     onClick={() => {
@@ -131,7 +124,8 @@ export const ScheduledShow = () => {
                     <UserPlus />
                     {"Assign auditors"}
                   </Button>
-                </>
+                  <BulkCancelButton type="audit" />
+                </div>
               }
               rowClick={(id) => {
                 setSelectedAuditId(id);

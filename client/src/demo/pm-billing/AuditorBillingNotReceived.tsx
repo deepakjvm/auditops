@@ -77,6 +77,7 @@ export const AuditorBillingNotReceived = () => {
 
       <List
         resource="audits/billing"
+        disableBreadcrumb
         filter={{ billingStatus: "NOT_SUBMITTED" }}
         perPage={25}
         sort={{ field: "scheduledDate", order: "DESC" }}

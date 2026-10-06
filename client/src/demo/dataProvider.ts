@@ -91,4 +91,16 @@ export const dataProvider: DataProvider = {
     }
     return baseDataProvider.update(resource, params);
   },
+  updateMany: (resource, params) => {
+    if (
+      (resource === "audits/scheduled" || resource === "audits/assigned") &&
+      !hasFile(params.data)
+    ) {
+      return httpClient(`${apiUrl}/${resource}/bulk-assign`, {
+        method: "PUT",
+        body: JSON.stringify({ auditIds: params.ids, ids: params.ids, ...params.data }),
+      }).then(() => ({ data: params.ids }));
+    }
+    return baseDataProvider.updateMany(resource, params);
+  },
 };

@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { Audit } from "../types";
 
 const filters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -61,6 +62,7 @@ export const Overview = () => {
     <>
       <List
         resource="audits/completed"
+        disableBreadcrumb
         perPage={25}
         sort={{ field: "scheduledDate", order: "DESC" }}
         pagination={false}
@@ -89,9 +91,9 @@ export const Overview = () => {
               <DataTable.Col
                 label="Internal employees"
                 source="assignedEmps"
-                render={(record: any) => (
+                render={(record: Audit) => (
                   <>
-                    {record.assignedEmps?.map((ae: any, i: number) => (
+                    {record.assignedEmps?.map((ae, i: number) => (
                       <span key={ae.employee?.id ?? i} title={ae.employee?.phoneNum}>
                         {i > 0 && ", "}
                         {ae.employee?.name}
@@ -106,9 +108,9 @@ export const Overview = () => {
               <DataTable.Col
                 label="Vendor employees"
                 source="assignedVars"
-                render={(record: any) => (
+                render={(record: Audit) => (
                   <>
-                    {record.assignedVars?.map((av: any, i: number) => (
+                    {record.assignedVars?.map((av, i: number) => (
                       <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
                         {i > 0 && ", "}
                         {av.variable?.name}

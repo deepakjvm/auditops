@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   List,
   ListPagination,
@@ -11,15 +10,12 @@ import {
 } from "@/components/admin";
 
 import { useState } from "react";
-import {
-  Link,
-  useParams,
-} from "react-router";
-import { RecordRepresentation } from "ra-core";
+import { useParams } from "react-router";
 import { format } from "date-fns";
 
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
 const filters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -65,17 +61,11 @@ export const CompletedShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/audits/completed">Completed audits</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/audits/completed"
+        parentTitle="Completed audits"
+        clientId={clientId}
+      />
 
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-4 mb-4">

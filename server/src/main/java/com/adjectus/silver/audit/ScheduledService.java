@@ -14,6 +14,7 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ import com.adjectus.silver.vendor.Variable;
 import com.adjectus.silver.vendor.VariableRepository;
 import com.adjectus.silver.vendor.Vendor;
 import com.adjectus.silver.vendor.VendorRepository;
+import com.adjectus.silver.vendor.dto.AvailableVendorDto;
 
 @Slf4j
 @Service
@@ -215,6 +217,89 @@ public class ScheduledService {
     }
 
     return vendorVariables.stream().filter(v -> !busyVariableIds.contains(v.getId())).toList();
+  }
+
+  public List<AvailableVendorDto> getAvailableVendors() {
+    return getAvailableVendors(null, null);
+  }
+
+  public List<AvailableVendorDto> getAvailableVendors(
+      List<Long> targetAuditIds, LocalDate targetDate) {
+    LocalDate earliestDate = targetDate;
+    if (targetAuditIds != null && !targetAuditIds.isEmpty()) {
+      List<Audit> targetAudits = repo.findAllById(targetAuditIds);
+      LocalDate minDate =
+          targetAudits.stream()
+              .map(Audit::getScheduledDate)
+              .filter(Objects::nonNull)
+              .min(LocalDate::compareTo)
+              .orElse(null);
+      if (earliestDate == null || (minDate != null && minDate.isBefore(earliestDate))) {
+        earliestDate = minDate;
+      }
+    }
+
+    LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
+    Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
+
+    List<AssignedVariable> assignedVars = assignedVarRepo.findByAuditCompletedIsNull();
+    Set<Long> busyVariableIds = new HashSet<>();
+
+    for (AssignedVariable av : assignedVars) {
+      Audit audit = av.getAudit();
+      if (audit == null) continue;
+      if (audit.getCompleted() != null) continue;
+      if (audit.getCancelled() != null) continue;
+      if (targetAuditIdSet.contains(audit.getId())) continue;
+
+      if (thresholdDate != null
+          && audit.getScheduledDate() != null
+          && !audit.getScheduledDate().isAfter(thresholdDate)) {
+        continue;
+      }
+
+      if (av.getVariable() != null) {
+        busyVariableIds.add(av.getVariable().getId());
+      }
+    }
+
+    List<Vendor> allVendors = vendorRepo.findAll(Sort.by("name").ascending());
+    List<Variable> allVariables = variableRepo.findAll();
+
+    Map<Long, Integer> totalVarsByVendor = new HashMap<>();
+    Map<Long, Integer> freeVarsByVendor = new HashMap<>();
+
+    for (Variable v : allVariables) {
+      if (v.getVendor() != null && v.getVendor().getId() != null) {
+        Long vId = v.getVendor().getId();
+        totalVarsByVendor.put(vId, totalVarsByVendor.getOrDefault(vId, 0) + 1);
+        if (!busyVariableIds.contains(v.getId())) {
+          freeVarsByVendor.put(vId, freeVarsByVendor.getOrDefault(vId, 0) + 1);
+        }
+      }
+    }
+
+    List<AvailableVendorDto> result = new ArrayList<>();
+    for (Vendor vendor : allVendors) {
+      int freeCount = freeVarsByVendor.getOrDefault(vendor.getId(), 0);
+      int totalCount = totalVarsByVendor.getOrDefault(vendor.getId(), 0);
+      result.add(
+          new AvailableVendorDto(
+              vendor.getId(), vendor.getName(), vendor.getPhoneNum(), freeCount, totalCount));
+    }
+
+    return result;
+  }
+
+  public Optional<AvailableVendorDto> getAvailableVendor(Long vendorId) {
+    return getAvailableVendor(vendorId, null, null);
+  }
+
+  public Optional<AvailableVendorDto> getAvailableVendor(
+      Long vendorId, List<Long> targetAuditIds, LocalDate targetDate) {
+    return getAvailableVendors(targetAuditIds, targetDate).stream()
+        .filter(v -> v.id().equals(vendorId))
+        .findFirst();
   }
 
   public List<Employee> getEmployeesByIds(List<Long> ids) {

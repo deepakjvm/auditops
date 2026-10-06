@@ -1,5 +1,6 @@
+import { Breadcrumb } from "@/components/admin";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { GroupByClient } from "./GroupByClient";
 import { Overview } from "./Overview";
@@ -21,17 +22,27 @@ export const PendingList = () => {
   };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList>
-        <TabsTrigger value="clients">Group by Client</TabsTrigger>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-      </TabsList>
-      <TabsContent value="clients">
-        <GroupByClient />
-      </TabsContent>
-      <TabsContent value="overview">
-        <Overview />
-      </TabsContent>
-    </Tabs>
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Pending audits</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="clients">Group by Client</TabsTrigger>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+        </TabsList>
+        <TabsContent value="clients">
+          <GroupByClient />
+        </TabsContent>
+        <TabsContent value="overview">
+          <Overview />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };

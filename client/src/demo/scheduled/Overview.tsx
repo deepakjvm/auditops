@@ -26,7 +26,9 @@ import { Aggregates } from "./Aggregates";
 import { AssignAuditors } from "./AssignAuditors";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "./scheduledUtils";
+import { Audit } from "../types";
 
 const overviewFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -87,7 +89,7 @@ export const Overview = () => {
     matchPath("audits/scheduled/:id", location.pathname);
 
   const handleClose = useCallback(() => {
-    navigate(`/audits/scheduled`);
+    navigate(`/audits/scheduled?tab=overview`);
   }, [navigate]);
 
   return (
@@ -95,6 +97,7 @@ export const Overview = () => {
       <List
         key={filterParam || "default"}
         resource="audits/scheduled"
+        disableBreadcrumb
         disableSyncWithLocation
         filters={overviewFilters}
         filterDefaultValues={filterDefaultValues}
@@ -111,24 +114,25 @@ export const Overview = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
-              rowClassName={(record: any) =>
+              rowClassName={(record: Audit) =>
                 isTomorrowOrDayAfter(record?.scheduledDate)
                   ? "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10] dark:hover:bg-amber-500/[0.16] transition-colors"
                   : undefined
               }
               bulkActionButtons={
-                <>
+                <div className="flex items-center gap-2">
                   <Button
                     variant="outline"
                     onClick={() => {
-                      navigate("/audits/scheduled/assignAuditors");
+                      navigate("/audits/scheduled/assignAuditors?tab=overview");
                     }}
                     className="cursor-pointer"
                   >
                     <UserPlus />
                     {"Assign auditors"}
                   </Button>
-                </>
+                  <BulkCancelButton type="audit" />
+                </div>
               }
             >
               <DataTable.Col source="id" />
@@ -139,7 +143,7 @@ export const Overview = () => {
               <DataTable.Col
                 label="Scheduled date"
                 source="scheduledDate"
-                render={(record: any) => {
+                render={(record: Audit) => {
                   const diff = getScheduledDaysDiff(record?.scheduledDate);
                   if (diff === 1 || diff === 2) {
                     return (

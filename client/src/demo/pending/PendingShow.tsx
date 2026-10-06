@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   RecordField,
   Show,
   DataTable,
@@ -11,13 +10,14 @@ import {
 } from "@/components/admin";
 
 import { useState } from "react";
-import { RecordRepresentation } from "ra-core";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { format } from "date-fns";
 
 import { DateRangeInput } from "./DateRangeInput";
 import { ScheduleButton } from "./ScheduleButton";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
 const filters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -54,17 +54,11 @@ export const PendingShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/audits/pending">Pending audits</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/audits/pending"
+        parentTitle="Pending audits"
+        clientId={clientId}
+      />
 
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-4 mb-4">
@@ -89,7 +83,7 @@ export const PendingShow = () => {
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-            hasBulkActions={false}
+            bulkActionButtons={<BulkCancelButton type="audit" />}
             rowClick={(id) => {
               setSelectedAuditId(id);
               return false;

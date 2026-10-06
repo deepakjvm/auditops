@@ -1,4 +1,5 @@
-import { useSearchParams } from "react-router";
+import { Breadcrumb } from "@/components/admin";
+import { Link, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -46,31 +47,41 @@ export const AuditorBillingList = () => {
   const disputedCount = aggregates?.disputedAuditsCount ?? 0;
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="clients">Group by Client</TabsTrigger>
-        <TabsTrigger value="disputed" className="gap-1.5 font-medium">
-          <span>Disputed</span>
-          {disputedCount > 0 && (
-            <Badge
-              variant="destructive"
-              className="px-1.5 py-0 text-[10px] font-bold rounded-full h-4 min-w-4 flex items-center justify-center bg-rose-600 text-white border-none"
-            >
-              {disputedCount}
-            </Badge>
-          )}
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="overview">
-        <AuditorBillingOverview />
-      </TabsContent>
-      <TabsContent value="clients">
-        <AuditorBillingGroupByClient />
-      </TabsContent>
-      <TabsContent value="disputed">
-        <AuditorBillingDisputed />
-      </TabsContent>
-    </Tabs>
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Billing</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="clients">Group by Client</TabsTrigger>
+          <TabsTrigger value="disputed" className="gap-1.5 font-medium">
+            <span>Disputed</span>
+            {disputedCount > 0 && (
+              <Badge
+                variant="destructive"
+                className="px-1.5 py-0 text-[10px] font-bold rounded-full h-4 min-w-4 flex items-center justify-center bg-rose-600 text-white border-none"
+              >
+                {disputedCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview">
+          <AuditorBillingOverview />
+        </TabsContent>
+        <TabsContent value="clients">
+          <AuditorBillingGroupByClient />
+        </TabsContent>
+        <TabsContent value="disputed">
+          <AuditorBillingDisputed />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };

@@ -39,15 +39,19 @@ def get_backend_domain(public_ip: str, aws_region: str) -> str:
     return f"ec2-{ip_dashed}.{aws_region}.compute.amazonaws.com"
 
 
-def sync_cloudfront(public_ip: str, aws_region: str = "ap-south-1", aws_profile: str = "deepak") -> bool:
+def sync_cloudfront(public_ip: str, aws_region: str = None, aws_profile: str = None) -> bool:
     server_dir = Path(__file__).resolve().parent.parent
     root_dir = server_dir.parent
     client_env_file = root_dir / "client" / ".env.deploy"
 
     client_env = load_env_file(client_env_file)
-    dist_id = client_env.get("CLOUDFRONT_DISTRIBUTION_ID")
+    aws_region = aws_region or os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or client_env.get("AWS_REGION", "ap-south-1")
+    if aws_profile is None:
+        aws_profile = os.getenv("AWS_PROFILE") or client_env.get("AWS_PROFILE", "")
+
+    dist_id = os.getenv("CLOUDFRONT_DISTRIBUTION_ID") or client_env.get("CLOUDFRONT_DISTRIBUTION_ID")
     if not dist_id:
-        print("Note: CLOUDFRONT_DISTRIBUTION_ID not found in client/.env.deploy. Skipping CloudFront sync.")
+        print("Note: CLOUDFRONT_DISTRIBUTION_ID not found in client/.env.deploy or environment. Skipping CloudFront sync.")
         return False
 
     backend_domain = get_backend_domain(public_ip, aws_region)
@@ -177,6 +181,6 @@ if __name__ == "__main__":
         print("Usage: sync_cloudfront.py <PUBLIC_IP> [AWS_REGION] [AWS_PROFILE]")
         sys.exit(1)
     ip = sys.argv[1]
-    region = sys.argv[2] if len(sys.argv) > 2 else "ap-south-1"
-    prof = sys.argv[3] if len(sys.argv) > 3 else "deepak"
+    region = sys.argv[2] if len(sys.argv) > 2 else (os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or "ap-south-1")
+    prof = sys.argv[3] if len(sys.argv) > 3 else os.getenv("AWS_PROFILE", "")
     sync_cloudfront(ip, region, prof)

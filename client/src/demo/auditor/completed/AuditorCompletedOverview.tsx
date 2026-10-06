@@ -62,6 +62,7 @@ export const AuditorCompletedOverview = () => {
     <>
       <List
         resource="auditor/completed"
+        disableBreadcrumb
         perPage={25}
         sort={{ field: "scheduledDate", order: "DESC" }}
         pagination={false}
@@ -148,7 +149,7 @@ export const AuditorCompletedOverview = () => {
                     className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium text-xs whitespace-nowrap"
                   >
                     <CheckCircle2 className="size-3 mr-1 inline" />
-                    Approved ({formatCurrency(billing.totalAmount)})
+                    {billing.totalAmount === 0 ? "No Claim (₹0)" : `Approved (${formatCurrency(billing.totalAmount)})`}
                   </Badge>
                 );
               }}

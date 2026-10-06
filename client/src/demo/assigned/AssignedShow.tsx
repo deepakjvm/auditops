@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { RecordRepresentation, useListContext } from "ra-core";
+import { useListContext, useNotify } from "ra-core";
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   List,
   ListPagination,
@@ -19,15 +18,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { CalendarClock, UserCheck } from "lucide-react";
-import {
-  Link,
-  useParams,
-} from "react-router";
+import { useParams } from "react-router";
 import { DateRangeInput } from "./DateRangeInput";
-import { format } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
 import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
 const filters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -74,6 +72,7 @@ const BulkReassignButton = ({
   onReassign: (ids: (number | string)[], records: any[]) => void;
 }) => {
   const { selectedIds, data } = useListContext();
+  const notify = useNotify();
   return (
     <Button
       variant="outline"
@@ -83,7 +82,27 @@ const BulkReassignButton = ({
         const selectedRecords = (data || []).filter((r: any) =>
           selectedIds.includes(r.id)
         );
-        onReassign(selectedIds, selectedRecords);
+        const futureRecords = selectedRecords.filter(
+          (r: any) =>
+            r.scheduledDate &&
+            differenceInCalendarDays(parseISO(r.scheduledDate), new Date()) > 0
+        );
+        if (futureRecords.length === 0) {
+          notify("Due audits cannot be reassigned. Please reschedule them first.", {
+            type: "warning",
+          });
+          return;
+        }
+        if (futureRecords.length < selectedRecords.length) {
+          notify(
+            `Due audits cannot be reassigned. Proceeding with ${futureRecords.length} future audit(s).`,
+            { type: "info" }
+          );
+        }
+        onReassign(
+          futureRecords.map((r: any) => r.id),
+          futureRecords
+        );
       }}
     >
       <UserCheck className="h-4 w-4 mr-1" />
@@ -115,17 +134,11 @@ export const AssignedShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/audits/assigned">Assigned audits</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Client "<RecordRepresentation />"
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/audits/assigned"
+        parentTitle="Assigned audits"
+        clientId={clientId}
+      />
 
       <Show disableBreadcrumb id={clientId} resource="clients">
         <div className="flex flex-col gap-4 mb-4">
@@ -165,6 +178,7 @@ export const AssignedShow = () => {
                       setRescheduleTarget({ auditIds: ids, audits: records })
                     }
                   />
+                  <BulkCancelButton type="audit" />
                 </div>
               }
             >
@@ -210,22 +224,38 @@ export const AssignedShow = () => {
               <DataTable.Col
                 label="Actions"
                 className="text-right"
-                render={(record: any) => (
-                  <div
-                    className="flex items-center justify-end gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="cursor-pointer h-7 text-xs px-2"
-                      onClick={() => setRescheduleTarget({ audit: record })}
+                render={(record: any) => {
+                  const isFuture =
+                    record.scheduledDate &&
+                    differenceInCalendarDays(parseISO(record.scheduledDate), new Date()) > 0;
+                  return (
+                    <div
+                      className="flex items-center justify-end gap-1"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <CalendarClock className="h-3.5 w-3.5 mr-1" />
-                      Reschedule
-                    </Button>
-                  </div>
-                )}
+                      {isFuture && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="cursor-pointer h-7 text-xs px-2"
+                          onClick={() => handleOpenReassign([record.id], [record])}
+                        >
+                          <UserCheck className="h-3.5 w-3.5 mr-1" />
+                          Reassign
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="cursor-pointer h-7 text-xs px-2"
+                        onClick={() => setRescheduleTarget({ audit: record })}
+                      >
+                        <CalendarClock className="h-3.5 w-3.5 mr-1" />
+                        Reschedule
+                      </Button>
+                    </div>
+                  );
+                }}
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />

@@ -27,6 +27,7 @@ import com.adjectus.silver.vendor.Variable;
 import com.adjectus.silver.vendor.VariableRepository;
 import com.adjectus.silver.vendor.Vendor;
 import com.adjectus.silver.vendor.VendorRepository;
+import com.adjectus.silver.vendor.dto.AvailableVendorDto;
 
 @SpringBootTest
 @ActiveProfiles("dev")
@@ -452,5 +453,119 @@ public class AssignedAndCompletedControllerTest {
 
     assertThat(apiFreeVarIds).contains(var1.getId());
     assertThat(apiFreeVarIds).doesNotContain(var2.getId());
+  }
+
+  @Test
+  void testVendorAvailabilityWithAvailableVariableCount() throws Exception {
+    String pmToken = getPmToken();
+
+    Vendor vendor =
+        vendorRepo.save(new Vendor(null, "Test Vendor Var Count", "9999933333", List.of()));
+    Variable var1 = variableRepo.save(new Variable(null, "Var 4DaysBefore 2", "9999944441", vendor));
+    Variable var2 = variableRepo.save(new Variable(null, "Var TooClose 2", "9999944442", vendor));
+
+    Audit sampleAudit = auditRepo.findAll().get(0);
+
+    // Audit 1: assigned to var1, scheduled on 2026-10-06 (4 days before Oct 10) -> free
+    Audit audit1 = new Audit();
+    audit1.setStore(sampleAudit.getStore());
+    audit1.setScheduledDate(LocalDate.of(2026, 10, 6));
+    audit1.setVendor(vendor);
+    audit1 = auditRepo.save(audit1);
+    assignedVarRepo.save(new AssignedVariable(null, audit1, var1));
+
+    // Audit 2: assigned to var2, scheduled on 2026-10-07 (3 days before Oct 10) -> busy
+    Audit audit2 = new Audit();
+    audit2.setStore(sampleAudit.getStore());
+    audit2.setScheduledDate(LocalDate.of(2026, 10, 7));
+    audit2.setVendor(vendor);
+    audit2 = auditRepo.save(audit2);
+    assignedVarRepo.save(new AssignedVariable(null, audit2, var2));
+
+    // Target audit on Oct 10
+    Audit targetAudit = new Audit();
+    targetAudit.setStore(sampleAudit.getStore());
+    targetAudit.setScheduledDate(LocalDate.of(2026, 10, 10));
+    targetAudit = auditRepo.save(targetAudit);
+
+    List<Long> targetIds = List.of(targetAudit.getId());
+
+    // Check service directly
+    List<AvailableVendorDto> availableVendors =
+        scheduledService.getAvailableVendors(targetIds, null);
+    AvailableVendorDto matchedDto =
+        availableVendors.stream()
+            .filter(v -> v.id().equals(vendor.getId()))
+            .findFirst()
+            .orElseThrow();
+
+    assertThat(matchedDto.totalVariablesCount()).isEqualTo(2);
+    assertThat(matchedDto.availableVariablesCount()).isEqualTo(1);
+    assertThat(matchedDto.displayName()).isEqualTo("Test Vendor Var Count (1)");
+
+    // Check REST API
+    MvcResult result =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled/getAvailableVendors")
+                    .header("Authorization", "Bearer " + pmToken)
+                    .param(
+                        "filter",
+                        objectMapper.writeValueAsString(Map.of("auditIds", targetIds))))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    List<Map<String, Object>> responseList =
+        objectMapper.readValue(result.getResponse().getContentAsString(), List.class);
+    Map<String, Object> apiVendor =
+        responseList.stream()
+            .filter(m -> ((Number) m.get("id")).longValue() == vendor.getId())
+            .findFirst()
+            .orElseThrow();
+
+    assertThat(((Number) apiVendor.get("availableVariablesCount")).intValue()).isEqualTo(1);
+    assertThat(((Number) apiVendor.get("totalVariablesCount")).intValue()).isEqualTo(2);
+    assertThat(apiVendor.get("displayName")).isEqualTo("Test Vendor Var Count (1)");
+  }
+
+  @Test
+  void testSeededAssignedAuditsDoNotAllHaveInternalEmployees() {
+    List<Audit> allAudits = auditRepo.findAll();
+
+    // Assigned audits are non-completed, non-cancelled audits that have either an employee or vendor assigned
+    List<Audit> assignedAudits =
+        allAudits.stream()
+            .filter(
+                a ->
+                    a.getCompleted() == null
+                        && a.getCancelled() == null
+                        && a.getScheduledDate() != null)
+            .filter(
+                a -> a.getVendor() != null || !assignedEmpRepo.findByAuditIn(List.of(a)).isEmpty())
+            .toList();
+
+    assertThat(assignedAudits).isNotEmpty();
+
+    // Verify that some assigned audits have NO internal employees assigned (vendor-only audits)
+    List<Audit> vendorOnlyAssignedAudits =
+        assignedAudits.stream()
+            .filter(a -> assignedEmpRepo.findByAuditIn(List.of(a)).isEmpty())
+            .toList();
+
+    assertThat(vendorOnlyAssignedAudits).isNotEmpty();
+
+    // Verify that every assigned audit without internal employees has a vendor assigned
+    for (Audit a : vendorOnlyAssignedAudits) {
+      assertThat(a.getVendor()).isNotNull();
+      assertThat(assignedVarRepo.findByAuditIn(List.of(a))).isNotEmpty();
+    }
+
+    // Verify that some assigned audits DO have internal employees assigned
+    List<Audit> auditsWithEmployees =
+        assignedAudits.stream()
+            .filter(a -> !assignedEmpRepo.findByAuditIn(List.of(a)).isEmpty())
+            .toList();
+
+    assertThat(auditsWithEmployees).isNotEmpty();
   }
 }

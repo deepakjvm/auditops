@@ -48,6 +48,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { apiUrl, httpClient } from "../dataProvider";
+import { AuditDetailResponse, BillingItem, BillingRequest } from "../types";
 
 interface ItemReviewState {
   pmStatus: "APPROVED" | "INVALID" | "AMOUNT_DISPUTED" | null;
@@ -68,7 +69,7 @@ export const PmBillingReviewPage: React.FC = () => {
   const [initialized, setInitialized] = useState<boolean>(false);
 
   // 1. Fetch Audit details
-  const auditQuery = useQuery({
+  const auditQuery = useQuery<AuditDetailResponse>({
     queryKey: ["pmAuditDetails", id],
     queryFn: async () => {
       const { json } = await httpClient(`${apiUrl}/audits/${id}`);
@@ -78,7 +79,7 @@ export const PmBillingReviewPage: React.FC = () => {
   });
 
   // 2. Fetch Billing Request
-  const billingQuery = useQuery({
+  const billingQuery = useQuery<BillingRequest>({
     queryKey: ["pmBillingRequest", id],
     queryFn: async () => {
       const { json } = await httpClient(`${apiUrl}/audits/billing/${id}/request`);
@@ -98,9 +99,9 @@ export const PmBillingReviewPage: React.FC = () => {
       }
       if (billing.items && billing.items.length > 0) {
         const initialReviews: Record<number, ItemReviewState> = {};
-        billing.items.forEach((item: any) => {
+        billing.items.forEach((item: BillingItem) => {
           initialReviews[item.id] = {
-            pmStatus: billing.status === "APPROVED" ? "APPROVED" : (item.pmStatus || null),
+            pmStatus: billing.status === "APPROVED" ? "APPROVED" : ((item.pmStatus as ItemReviewState["pmStatus"]) || null),
             pmAmount: item.pmAmount !== null && item.pmAmount !== undefined ? item.pmAmount : item.amount,
             pmNotes: item.pmNotes || "",
           };
@@ -219,21 +220,21 @@ export const PmBillingReviewPage: React.FC = () => {
   const isDisputedResponded = isDisputed && disputeStatus === "RESPONDED_BY_AUDITOR";
 
   // Compute total approved / verified amount based on current reviews
-  const activeItems = billing?.items?.filter((i: any) => !i.isDiscarded) || [];
-  const historyItems = billing?.items?.filter((i: any) => i.isDiscarded || i.reAmounted) || [];
+  const activeItems = billing?.items?.filter((i: BillingItem) => !i.isDiscarded) || [];
+  const historyItems = billing?.items?.filter((i: BillingItem) => i.isDiscarded || i.reAmounted) || [];
 
   const allBillsMarkedValid =
     activeItems.length > 0 &&
-    activeItems.every((item: any) => itemReviews[item.id]?.pmStatus === "APPROVED");
+    activeItems.every((item: BillingItem) => itemReviews[item.id]?.pmStatus === "APPROVED");
 
   const validCount = activeItems.filter(
-    (item: any) => itemReviews[item.id]?.pmStatus === "APPROVED"
+    (item: BillingItem) => itemReviews[item.id]?.pmStatus === "APPROVED"
   ).length;
 
   const handleMarkAllValid = () => {
     setItemReviews((prev) => {
       const updated = { ...prev };
-      activeItems.forEach((item: any) => {
+      activeItems.forEach((item: BillingItem) => {
         updated[item.id] = {
           ...updated[item.id],
           pmStatus: "APPROVED",
@@ -245,7 +246,7 @@ export const PmBillingReviewPage: React.FC = () => {
     toast.success("All active bills marked as valid.");
   };
 
-  const verifiedTotal = activeItems.reduce((sum: number, item: any) => {
+  const verifiedTotal = activeItems.reduce((sum: number, item: BillingItem) => {
     const review = itemReviews[item.id];
     if (!review) return sum + (item.amount || 0);
     if (review.pmStatus === "INVALID") return sum;
@@ -307,7 +308,7 @@ export const PmBillingReviewPage: React.FC = () => {
       <div>
         <Breadcrumb>
           <Breadcrumb.Item>
-            <Link to="/">Dashboard</Link>
+            <Link to="/">Home</Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
             <Link to={isApproved ? "/audits/completed-billing" : "/audits/billing"}>
@@ -315,7 +316,9 @@ export const PmBillingReviewPage: React.FC = () => {
             </Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
-            Audit #{id} - {audit?.store?.name || billing?.storeName || "Store"}
+            <Breadcrumb.PageItem>
+              Audit #{id} - {audit?.store?.name || billing?.storeName || "Store"}
+            </Breadcrumb.PageItem>
           </Breadcrumb.Item>
         </Breadcrumb>
 
@@ -621,16 +624,22 @@ export const PmBillingReviewPage: React.FC = () => {
         {activeItems.length === 0 ? (
           <div className="p-10 border-2 border-dashed rounded-xl text-center space-y-2 bg-muted/20">
             <Receipt className="size-10 mx-auto text-muted-foreground/40" />
-            <p className="font-semibold text-sm">No billing receipts submitted for this audit</p>
+            <p className="font-semibold text-sm">
+              {isApproved
+                ? "No reimbursement expenses claimed for this audit"
+                : "No billing receipts submitted for this audit"}
+            </p>
             <p className="text-xs text-muted-foreground">
-              {isNotSubmitted
-                ? "The assigned auditor has not submitted reimbursement bills yet."
-                : "All submitted bills were previously discarded or moved to history."}
+              {isApproved
+                ? "The assigned auditor opted not to claim any travel or accommodation expenses. Billing was finalized with ₹0."
+                : isNotSubmitted
+                  ? "The assigned auditor has not submitted reimbursement bills yet."
+                  : "All submitted bills were previously discarded or moved to history."}
             </p>
           </div>
         ) : (
           <div className="space-y-4">
-            {activeItems.map((item: any, idx: number) => {
+            {activeItems.map((item: BillingItem, idx: number) => {
               const review = itemReviews[item.id] || {
                 pmStatus: isApproved ? "APPROVED" : (item.pmStatus || null),
                 pmAmount: item.pmAmount !== null && item.pmAmount !== undefined ? item.pmAmount : item.amount,
@@ -723,7 +732,7 @@ export const PmBillingReviewPage: React.FC = () => {
                               className="flex-1 w-full flex items-center justify-center cursor-pointer overflow-hidden p-1"
                               onClick={() =>
                                 setPreviewImageUrl({
-                                  url: item.fileUrl,
+                                  url: item.fileUrl!,
                                   title: `Bill #${idx + 1} - ${item.fileName || "Receipt"}`,
                                 })
                               }
@@ -757,7 +766,7 @@ export const PmBillingReviewPage: React.FC = () => {
                                   title="View Proof in Lightbox"
                                   onClick={() =>
                                     setPreviewImageUrl({
-                                      url: item.fileUrl,
+                                      url: item.fileUrl!,
                                       title: `Bill #${idx + 1} - ${item.fileName || "Receipt"}`,
                                     })
                                   }
@@ -952,7 +961,7 @@ export const PmBillingReviewPage: React.FC = () => {
                 </div>
               </AccordionTrigger>
               <AccordionContent className="px-4 pb-4 pt-1 space-y-3">
-                {historyItems.map((hItem: any, hIdx: number) => (
+                {historyItems.map((hItem: BillingItem, hIdx: number) => (
                   <div key={hItem.id ?? hIdx} className="border rounded-lg p-3 bg-muted/20 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -976,7 +985,7 @@ export const PmBillingReviewPage: React.FC = () => {
                           variant="ghost"
                           size="sm"
                           className="h-6 px-2 text-xs text-primary gap-1"
-                          onClick={() => setPreviewImageUrl({ url: hItem.fileUrl, title: `History Bill Proof - ${hItem.fileName || "Proof"}` })}
+                          onClick={() => setPreviewImageUrl({ url: hItem.fileUrl!, title: `History Bill Proof - ${hItem.fileName || "Proof"}` })}
                         >
                           <Eye className="size-3" />
                           View Proof

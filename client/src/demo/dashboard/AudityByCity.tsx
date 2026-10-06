@@ -8,7 +8,7 @@ const AuditsByCity = () => {
       <CardContent>
         <ListBase resource="audits/byCity" >
           <h2 className="text-xl mb-2">Audits by City</h2>
-          <DataTable hasBulkActions={false} className="max-h-[305px] overflow-y-auto">
+          <DataTable hasBulkActions={false} rowClick={false} className="max-h-[305px] overflow-y-auto">
             <DataTable.Col source="city" />
             <DataTable.Col source="pending" />
             <DataTable.Col source="scheduled" />

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import {
   Calendar,
   CalendarClock,
@@ -22,6 +22,7 @@ import {
   ExternalLink,
   ReceiptText,
   AlertCircle,
+  RotateCcw,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -40,7 +41,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../dataProvider";
 import { RescheduleDialog } from "../assigned/RescheduleDialog";
+import { CancelDialog } from "./CancelDialog";
+import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
+import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
 import { formatStockistType } from "@/lib/formatters";
+import { AuditDetailResponse } from "../types";
 
 interface AuditDetailsSheetProps {
   auditId: number | string | null;
@@ -63,11 +68,14 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
       : !isAuditor && (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_ADMIN");
 
   const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
+  const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [resetOpen, setResetOpen] = React.useState(false);
+  const [reassignOpen, setReassignOpen] = React.useState(false);
   const {
     data: audit,
     isLoading,
     isError,
-  } = useQuery({
+  } = useQuery<AuditDetailResponse | null>({
     queryKey: ["auditDetails", auditId],
     queryFn: async () => {
       if (!auditId) return null;
@@ -801,6 +809,25 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
         {/* Footer */}
         <SheetFooter className="p-4 border-t bg-muted/10 flex flex-row items-center justify-end gap-2">
+          {canReschedule &&
+            audit &&
+            !audit.completed &&
+            !audit.cancelled &&
+            audit.scheduledDate &&
+            differenceInCalendarDays(parseISO(audit.scheduledDate), new Date()) > 0 &&
+            ((audit.assignedEmps?.length ?? 0) > 0 ||
+              (audit.assignedVars?.length ?? 0) > 0 ||
+              audit.vendor ||
+              audit.status?.toLowerCase() === "assigned") && (
+              <Button
+                variant="outline"
+                onClick={() => setReassignOpen(true)}
+                className="cursor-pointer gap-1.5"
+              >
+                <UserCheck className="h-4 w-4" />
+                Reassign auditors
+              </Button>
+            )}
           {canReschedule && audit && !audit.completed && !audit.cancelled && audit.scheduledDate && (
             <Button
               variant="outline"
@@ -811,12 +838,57 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               Reschedule audit
             </Button>
           )}
+          {canReschedule && audit && !audit.completed && !audit.cancelled && (
+            <Button
+              variant="outline"
+              onClick={() => setCancelOpen(true)}
+              className="cursor-pointer gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <XCircle className="h-4 w-4" />
+              Cancel audit
+            </Button>
+          )}
+          {canReschedule && audit && audit.cancelled && (
+            <Button
+              variant="outline"
+              onClick={() => setResetOpen(true)}
+              className="cursor-pointer gap-1.5 text-primary hover:bg-primary/10"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reset to pending
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose} className="cursor-pointer">
             Close
           </Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>
+    {reassignOpen && audit && (
+      <Sheet
+        open={reassignOpen}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setReassignOpen(false);
+        }}
+      >
+        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col z-[60]">
+          <SheetHeader className="p-4 border-b">
+            <SheetTitle className="text-lg font-semibold">
+              Reassign auditors
+            </SheetTitle>
+          </SheetHeader>
+          <div className="p-4 flex-1 overflow-y-auto">
+            <AssignAuditors
+              resource="audits/assigned"
+              auditIds={[audit.id]}
+              initialValues={getReassignInitialValues([audit])}
+              submitLabel="Reassign"
+              onCancel={() => setReassignOpen(false)}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+    )}
     {canReschedule && (
       <RescheduleDialog
         open={rescheduleOpen}
@@ -824,6 +896,29 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
         audit={audit}
         onSuccess={() => {
           setRescheduleOpen(false);
+          onClose();
+        }}
+      />
+    )}
+    {cancelOpen && audit && (
+      <CancelDialog
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        type="audit"
+        ids={[audit.id]}
+        onSuccess={() => {
+          setCancelOpen(false);
+          onClose();
+        }}
+      />
+    )}
+    {resetOpen && audit && (
+      <ResetToPendingDialog
+        open={resetOpen}
+        onClose={() => setResetOpen(false)}
+        auditIds={[audit.id]}
+        onSuccess={() => {
+          setResetOpen(false);
           onClose();
         }}
       />

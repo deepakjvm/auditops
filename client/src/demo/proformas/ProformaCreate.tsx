@@ -16,6 +16,7 @@ import { Link } from "react-router";
 import { required, useDataProvider, useGetOne } from "ra-core";
 import { Download } from "lucide-react";
 import { apiUrl } from "../dataProvider";
+import { piNumberFormat, positiveNumber, phoneNumber } from "@/lib/validators";
 
 const ClientSection = () => {
   const [isNewClient, setIsNewClient] = useState(false);
@@ -100,7 +101,7 @@ const ClientSection = () => {
         source="regionalBizMgr"
         label="Regional business manager (rbm)"
       />
-      <TextInput source="rbmNum" label="RBM no." />
+      <TextInput source="rbmNum" label="RBM no." validate={[phoneNumber()]} />
     </div>
   );
 };
@@ -109,26 +110,35 @@ export const ProformaCreate = () => {
   const dataProvider = useDataProvider();
 
   const transform = async (data: any) => {
-    if (data.isNewClient && data.client) {
+    const cleanNumber =
+      typeof data.number === "string"
+        ? data.number.toUpperCase().replace(/[^A-Z0-9]/g, "")
+        : data.number;
+    let nextData = {
+      ...data,
+      number: cleanNumber,
+    };
+
+    if (nextData.isNewClient && nextData.client) {
       try {
         const res = await dataProvider.create("clients", {
           data: {
-            name: data.client,
-            regionalBizMgr: data.regionalBizMgr || "",
-            rbmNum: data.rbmNum || "",
+            name: nextData.client,
+            regionalBizMgr: nextData.regionalBizMgr || "",
+            rbmNum: nextData.rbmNum || "",
           },
         });
         return {
-          ...data,
+          ...nextData,
           clientId: res.data.id,
-          client: data.client,
+          client: nextData.client,
         };
       } catch (err) {
         console.error("Error creating client:", err);
-        return data;
+        return nextData;
       }
     }
-    return data;
+    return nextData;
   };
 
   const handleDownloadTemplate = async (e: React.MouseEvent) => {
@@ -160,12 +170,14 @@ export const ProformaCreate = () => {
     <div>
       <Breadcrumb>
         <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
+          <Link to="/">Home</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
           <Link to="/proformas">Proforma invoices</Link>
         </Breadcrumb.Item>
-        <Breadcrumb.Item>Create PI</Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Create PI</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
       </Breadcrumb>
 
       <Create
@@ -175,8 +187,12 @@ export const ProformaCreate = () => {
         transform={transform}
       >
       <SimpleForm>
-        <TextInput source="number" label="PI No." validate={required()} />
-        <NumberInput source="amount" label="PI Amount" validate={required()} />
+        <TextInput
+          source="number"
+          label="PI No."
+          validate={[required(), piNumberFormat()]}
+        />
+        <NumberInput source="amount" label="PI Amount" validate={[required(), positiveNumber()]} />
         <ClientSection />
         <FileInput
           source="invoiceDocument"

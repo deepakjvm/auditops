@@ -2,8 +2,10 @@ package com.adjectus.silver.audit;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,6 +29,7 @@ import com.adjectus.silver.client.dto.ClientListItem;
 import com.adjectus.silver.common.util.RaQueryParser;
 import com.adjectus.silver.employee.Employee;
 import com.adjectus.silver.vendor.Variable;
+import com.adjectus.silver.vendor.dto.AvailableVendorDto;
 
 @RestController
 public class ScheduledController {
@@ -182,6 +185,7 @@ public class ScheduledController {
     }
     LocalDate effectiveDate = scheduledDate;
 
+    String effectiveQ = null;
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         JsonNode root = mapper.readTree(filter);
@@ -200,11 +204,25 @@ public class ScheduledController {
         if (root.has("scheduledDate") && effectiveDate == null) {
           effectiveDate = LocalDate.parse(root.get("scheduledDate").asText());
         }
+        if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
+          effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
       } catch (Exception ignored) {
       }
     }
 
     List<Employee> freeEmployees = svc.getFreeEmployees(effectiveAuditIds, effectiveDate);
+    if (effectiveQ != null && !effectiveQ.isBlank()) {
+      final String q = effectiveQ;
+      freeEmployees =
+          freeEmployees.stream()
+              .filter(
+                  e ->
+                      (e.getName() != null && e.getName().toLowerCase().contains(q))
+                          || (e.getEmail() != null && e.getEmail().toLowerCase().contains(q))
+                          || (e.getPhoneNum() != null && e.getPhoneNum().contains(q)))
+              .toList();
+    }
 
     HttpHeaders headers = new HttpHeaders();
     int size = freeEmployees.size();
@@ -225,6 +243,78 @@ public class ScheduledController {
   }
 
   @GetMapping({
+    "/api/audits/scheduled/getAvailableVendors",
+    "/api/audits/assigned/getAvailableVendors"
+  })
+  public ResponseEntity<List<AvailableVendorDto>> getFreeVendors(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) List<Long> auditIds,
+      @RequestParam(required = false) LocalDate scheduledDate) {
+    List<Long> effectiveAuditIds = new ArrayList<>();
+    if (auditIds != null) {
+      effectiveAuditIds.addAll(auditIds);
+    }
+    LocalDate effectiveDate = scheduledDate;
+    String effectiveQ = null;
+    List<Long> requestedIds = null;
+
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode root = mapper.readTree(filter);
+        if (root.has("id")) {
+          requestedIds = parseLongList(root.get("id"));
+        }
+        if (root.has("auditIds")) {
+          effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
+        }
+        if (root.has("scheduledDate") && effectiveDate == null) {
+          effectiveDate = LocalDate.parse(root.get("scheduledDate").asText());
+        }
+        if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
+          effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+
+    List<AvailableVendorDto> availableVendors =
+        svc.getAvailableVendors(effectiveAuditIds, effectiveDate);
+
+    if (requestedIds != null && !requestedIds.isEmpty()) {
+      Set<Long> idSet = new HashSet<>(requestedIds);
+      availableVendors = availableVendors.stream().filter(v -> idSet.contains(v.id())).toList();
+    }
+
+    if (effectiveQ != null && !effectiveQ.isBlank()) {
+      final String q = effectiveQ;
+      availableVendors =
+          availableVendors.stream()
+              .filter(
+                  v ->
+                      (v.name() != null && v.name().toLowerCase().contains(q))
+                          || (v.phoneNum() != null && v.phoneNum().contains(q)))
+              .toList();
+    }
+
+    HttpHeaders headers = new HttpHeaders();
+    int size = availableVendors.size();
+    long end = size > 0 ? size - 1 : 0;
+    headers.add("Content-Range", "availableVendors 0-" + end + "/" + size);
+
+    return ResponseEntity.ok().headers(headers).body(availableVendors);
+  }
+
+  @GetMapping({
+    "/api/audits/scheduled/getAvailableVendors/{id}",
+    "/api/audits/assigned/getAvailableVendors/{id}"
+  })
+  public ResponseEntity<AvailableVendorDto> getOneAvailableVendor(@PathVariable Long id) {
+    return svc.getAvailableVendor(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  @GetMapping({
     "/api/audits/scheduled/getAvailableVariables",
     "/api/audits/assigned/getAvailableVariables"
   })
@@ -239,6 +329,7 @@ public class ScheduledController {
       effectiveAuditIds.addAll(auditIds);
     }
     LocalDate effectiveDate = scheduledDate;
+    String effectiveQ = null;
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
@@ -261,6 +352,9 @@ public class ScheduledController {
         if (root.has("scheduledDate") && effectiveDate == null) {
           effectiveDate = LocalDate.parse(root.get("scheduledDate").asText());
         }
+        if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
+          effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
       } catch (Exception ignored) {
       }
     }
@@ -273,6 +367,17 @@ public class ScheduledController {
 
     List<Variable> freeVariables =
         svc.getFreeVariables(effectiveVendorId, effectiveAuditIds, effectiveDate);
+    if (effectiveQ != null && !effectiveQ.isBlank()) {
+      final String q = effectiveQ;
+      freeVariables =
+          freeVariables.stream()
+              .filter(
+                  v ->
+                      (v.getName() != null && v.getName().toLowerCase().contains(q))
+                          || (v.getEmail() != null && v.getEmail().toLowerCase().contains(q))
+                          || (v.getPhoneNum() != null && v.getPhoneNum().contains(q)))
+              .toList();
+    }
 
     HttpHeaders headers = new HttpHeaders();
     int size = freeVariables.size();

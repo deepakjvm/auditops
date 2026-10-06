@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Translate, usePermissions } from "ra-core";
 import { Navigate } from "react-router";
-import { Breadcrumb, BreadcrumbPage } from "@/components/admin";
+import { Breadcrumb } from "@/components/admin";
 import { DateRange } from "react-day-picker";
 import { format } from "date-fns";
 
@@ -102,9 +102,11 @@ export const Dashboard = () => {
   return (
     <>
       <Breadcrumb>
-        <BreadcrumbPage>
-          <Translate i18nKey="ra.page.dashboard">Home</Translate>
-        </BreadcrumbPage>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>
+            <Translate i18nKey="ra.page.dashboard">Home</Translate>
+          </Breadcrumb.PageItem>
+        </Breadcrumb.Item>
       </Breadcrumb>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -149,13 +151,12 @@ export const Dashboard = () => {
                 ? {
                     Unassigned: unassignedQry.data ?? 0,
                     Assigned: assignedQry.data ?? 0,
-                    Completed: completedQry.data ?? 0,
                   }
                 : {
                     Pending: pendingQry.data ?? 0,
                     Unassigned: unassignedQry.data ?? 0,
                     Assigned: assignedQry.data ?? 0,
-                    Completed: completedQry.data ?? 0,
+                    "Next 7 days": next7DaysQry.data ?? 0,
                   }
             }
           />

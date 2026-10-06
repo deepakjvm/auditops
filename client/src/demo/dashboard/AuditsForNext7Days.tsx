@@ -43,6 +43,7 @@ const AuditsForNext7Days = () => {
           </div>
           <DataTable<UpcomingAudit>
             hasBulkActions={false}
+            rowClick={false}
             striped
             className="max-h-[305px] overflow-y-auto"
             rowClassName={(record) =>

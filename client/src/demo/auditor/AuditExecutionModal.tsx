@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { apiUrl, httpClient } from "../dataProvider";
 import { CheckCircle2, FileCheck, Loader2, Store as StoreIcon, Upload, User } from "lucide-react";
-import { format } from "date-fns";
 
 interface AuditExecutionModalProps {
   audit: any | null;
@@ -38,9 +37,6 @@ export const AuditExecutionModal = ({
     audit?.completed?.stockValue?.toString() ||
       audit?.stockValue?.toString() ||
       ""
-  );
-  const [date, setDate] = useState<string>(
-    audit?.completed?.date || format(new Date(), "yyyy-MM-dd")
   );
   const [notes, setNotes] = useState<string>(
     audit?.completed?.notes || ""
@@ -69,7 +65,6 @@ export const AuditExecutionModal = ({
       const formData = new FormData();
       formData.append("stockQty", parseInt(stockQty, 10).toString());
       formData.append("stockValue", parseInt(stockValue, 10).toString());
-      formData.append("date", date);
       if (notes.trim()) {
         formData.append("notes", notes.trim());
       }
@@ -133,8 +128,16 @@ export const AuditExecutionModal = ({
                 {audit.store?.brand?.name || "Brand"}
               </span>
             </div>
+            {audit.scheduledDate && (
+              <div>
+                <span>Scheduled Date: </span>
+                <span className="font-medium text-foreground">
+                  {audit.scheduledDate}
+                </span>
+              </div>
+            )}
             {audit.projectManager && (
-              <div className="sm:col-span-2 flex items-center gap-1 text-muted-foreground">
+              <div className={`${audit.scheduledDate ? "" : "sm:col-span-2 "}flex items-center gap-1 text-muted-foreground`}>
                 <User className="h-3.5 w-3.5" />
                 <span>Project Manager: </span>
                 <span className="font-medium text-foreground">
@@ -182,19 +185,6 @@ export const AuditExecutionModal = ({
                 onChange={(e) => setStockValue(e.target.value)}
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="date" className="text-xs font-semibold">
-              Date of Audit Completion *
-            </Label>
-            <Input
-              id="date"
-              type="date"
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
           </div>
 
           <div className="space-y-1.5">

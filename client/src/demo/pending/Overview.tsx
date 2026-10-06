@@ -14,6 +14,8 @@ import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
 import { ScheduleButton } from "./ScheduleButton";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import { Audit } from "../types";
 
 const overviewFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -65,6 +67,7 @@ export const Overview = () => {
       <List
         key={filterParam || "default"}
         resource="audits/pending"
+        disableBreadcrumb
         disableSyncWithLocation
         filters={overviewFilters}
         filterDefaultValues={filterDefaultValues}
@@ -81,7 +84,7 @@ export const Overview = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
-              bulkActionButtons="false"
+              bulkActionButtons={<BulkCancelButton type="audit" />}
             >
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
@@ -95,7 +98,7 @@ export const Overview = () => {
               <DataTable.Col
                 source="schedule"
                 label="Scheduled date"
-                render={(record) => <ScheduleButton id={Number(record.id)} />}
+                render={(record: Audit) => <ScheduleButton id={Number(record.id)} />}
               />
             </DataTable>
             <ListPagination className="justify-start mt-2" />

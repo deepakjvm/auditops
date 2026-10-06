@@ -12,12 +12,14 @@ import {
   Show,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
-
+import { useGetOne } from "ra-core";
 import { Link, useParams } from "react-router";
 import { format } from "date-fns";
 
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
+import type { ProformaInvoice } from "../types";
 
 const statusChoices = [
   { id: "pending", name: "Pending" },
@@ -61,22 +63,34 @@ const filters = [
 
 export const ProformaAudits = () => {
   const { proformaId } = useParams();
+  const numericProformaId = proformaId !== undefined ? Number(proformaId) : undefined;
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
+  const { data: proforma } = useGetOne<ProformaInvoice>(
+    "proformas",
+    { id: numericProformaId },
+    { enabled: !!proformaId && !isNaN(Number(proformaId)) }
+  );
 
   return (
     <div>
       <Breadcrumb>
         <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
+          <Link to="/">Home</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
-          <Link to="/proformas">Proforma Invoices</Link>
+          <Link to="/proformas">Proforma invoices</Link>
         </Breadcrumb.Item>
+        {proforma?.client && (
+          <Breadcrumb.Item>
+            <Link to={`/proformas/forClient/${proforma.client.id}`}>
+              Client "{proforma.client.name}"
+            </Link>
+          </Breadcrumb.Item>
+        )}
         <Breadcrumb.Item>
-          <Link to="/proformas/forClient">forClient</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          Audits
+          <Breadcrumb.PageItem>
+            {proforma?.number ? `PI #${proforma.number}` : "Audits"}
+          </Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>
 
@@ -136,7 +150,7 @@ export const ProformaAudits = () => {
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-            hasBulkActions={false}
+            bulkActionButtons={<BulkCancelButton type="audit" />}
             rowClick={(id) => {
               setSelectedAuditId(id);
               return false;

@@ -1,7 +1,6 @@
-import { Breadcrumb, DataTable, List, ListPagination, SearchInput } from "@/components/admin";
+import { DataTable, List, ListPagination, SearchInput } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
 import { Clock } from "lucide-react";
-import { Link } from "react-router";
 
 import { Aggregates } from "./Aggregates";
 
@@ -18,15 +17,6 @@ const isRecentlyAssigned = (dateString?: string | null): boolean => {
 
 export const GroupByClient = () => (
   <div>
-    <Breadcrumb>
-      <Breadcrumb.Item>
-        <Link to="/">Dashboard</Link>
-      </Breadcrumb.Item>
-      <Breadcrumb.Item>
-        <Link to="/audits/assigned">Assigned audits</Link>
-      </Breadcrumb.Item>
-    </Breadcrumb>
-    
     <List
       disableBreadcrumb
       disableSyncWithLocation

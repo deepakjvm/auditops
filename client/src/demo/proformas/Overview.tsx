@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   CreateButton,
   DataTable,
   ExportButton,
@@ -9,7 +8,6 @@ import {
   ReferenceInput,
   SearchInput,
 } from "@/components/admin";
-import { Link } from "react-router";
 import { format, parseISO } from "date-fns";
 import {
   Tooltip,
@@ -18,6 +16,7 @@ import {
 } from "@/components/ui/tooltip";
 
 import { Aggregates } from "./Aggregates";
+import { BulkCancelButton } from "../audits/BulkCancelButton";
 
 interface TruncatedListCellProps {
   items?: string[] | string;
@@ -62,23 +61,14 @@ const overviewFilters = [
 export const Overview = () => {
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/proformas">Proforma invoices</Link>
-        </Breadcrumb.Item>
-      </Breadcrumb>
-
       <List
+        disableBreadcrumb
         actions={
           <div className="flex items-center gap-2">
             <CreateButton resource="proformas" label="Create PI" />
             <ExportButton />
           </div>
         }
-        disableBreadcrumb
         disableSyncWithLocation
         filters={overviewFilters}
         perPage={25}
@@ -91,7 +81,7 @@ export const Overview = () => {
 
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-              hasBulkActions={false}
+              bulkActionButtons={<BulkCancelButton type="proforma" />}
               rowClick={(id) => `/proformas/${id}/audits`}
             >
               <DataTable.Col label="PI No." source="proformaNum" />

@@ -1,5 +1,4 @@
-import { Breadcrumb, DataTable, List, ListPagination, SearchInput } from "@/components/admin";
-import { Link } from "react-router";
+import { DataTable, List, ListPagination, SearchInput } from "@/components/admin";
 
 import { AuditorCompletedAggregates } from "./AuditorCompletedAggregates";
 
@@ -9,15 +8,6 @@ const filters = [
 
 export const AuditorCompletedGroupByClient = () => (
   <div>
-    <Breadcrumb>
-      <Breadcrumb.Item>
-        <Link to="/">Dashboard</Link>
-      </Breadcrumb.Item>
-      <Breadcrumb.Item>
-        <Link to="/auditor/completed">Completed audits</Link>
-      </Breadcrumb.Item>
-    </Breadcrumb>
-
     <List
       disableBreadcrumb
       disableSyncWithLocation

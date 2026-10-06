@@ -58,6 +58,18 @@ export const Breadcrumb = ({ children, ref }: BreadcrumbProps) => {
   const breadcrumbPortal = document.getElementById("breadcrumb");
   const isMobile = useIsMobile();
   const [open, setOpen] = React.useState(false);
+  const validChildren = React.Children.toArray(children)
+    .filter(Boolean)
+    .map((child) => {
+      if (
+        React.isValidElement(child) &&
+        (child.type === BreadcrumbPage ||
+          (child.props as any)?.["data-slot"] === "breadcrumb-page")
+      ) {
+        return <BreadcrumbItem>{child}</BreadcrumbItem>;
+      }
+      return child;
+    });
   if (!breadcrumbPortal) return null;
   return createPortal(
     <>
@@ -68,7 +80,7 @@ export const Breadcrumb = ({ children, ref }: BreadcrumbProps) => {
       />
       <BaseBreadcrumb ref={ref}>
         <BreadcrumbList>
-          {isMobile && React.Children.count(children) > 2 ? (
+          {isMobile && validChildren.length > 2 ? (
             <React.Fragment>
               <BreadcrumbItem>
                 <Drawer open={open} onOpenChange={setOpen}>
@@ -89,9 +101,7 @@ export const Breadcrumb = ({ children, ref }: BreadcrumbProps) => {
                       </DrawerDescription>
                     </DrawerHeader>
                     <ol className="grid gap-1 px-4">
-                      {React.Children.toArray(children)
-                        .slice(0, -1)
-                        .map((item) => item)}
+                      {validChildren.slice(0, -1)}
                     </ol>
                     <DrawerFooter className="pt-4">
                       <DrawerClose asChild>
@@ -104,21 +114,17 @@ export const Breadcrumb = ({ children, ref }: BreadcrumbProps) => {
                 </Drawer>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
-              {React.Children.toArray(children).slice(-1)}
+              {validChildren.slice(-1)}
             </React.Fragment>
           ) : (
-            React.Children.map(
-              children,
-              (child, index) =>
-                child && (
-                  <React.Fragment key={index}>
-                    {child}
-                    {index < React.Children.count(children) - 1 ? (
-                      <BreadcrumbSeparator />
-                    ) : null}
-                  </React.Fragment>
-                ),
-            )
+            validChildren.map((child, index) => (
+              <React.Fragment key={index}>
+                {child}
+                {index < validChildren.length - 1 ? (
+                  <BreadcrumbSeparator />
+                ) : null}
+              </React.Fragment>
+            ))
           )}
         </BreadcrumbList>
       </BaseBreadcrumb>

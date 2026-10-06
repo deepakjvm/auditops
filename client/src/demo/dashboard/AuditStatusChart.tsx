@@ -4,6 +4,8 @@ import { BarChart3 } from "lucide-react";
 import * as echarts from "echarts";
 
 const statusColorGradients: Record<string, [string, string]> = {
+  "Next 7 days": ["#99f6e4", "#0d9488"],
+  "Next 7 Days": ["#99f6e4", "#0d9488"],
   Pending: ["#fde68a", "#f59e0b"],
   Unassigned: ["#7dd3fc", "#0284c7"],
   Assigned: ["#a5b4fc", "#6366f1"],
@@ -49,10 +51,11 @@ const AuditStatusChart = ({ items }: { items: Record<string, number> }) => {
           padding: [8, 12],
         },
         grid: {
-          left: "20%",
+          left: "8%",
           right: "10%",
           top: "8%",
           bottom: "10%",
+          containLabel: true,
         },
         xAxis: {
           type: "value",

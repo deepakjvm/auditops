@@ -1,4 +1,5 @@
-import { useSearchParams } from "react-router";
+import { Breadcrumb } from "@/components/admin";
+import { Link, useSearchParams } from "react-router";
 
 import {
   Tabs,
@@ -26,17 +27,27 @@ export const CompletedBillingList = () => {
   };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="clients">Group by Client</TabsTrigger>
-      </TabsList>
-      <TabsContent value="overview">
-        <CompletedBillingOverview />
-      </TabsContent>
-      <TabsContent value="clients">
-        <CompletedBillingGroupByClient />
-      </TabsContent>
-    </Tabs>
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Completed billing</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="clients">Group by Client</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview">
+          <CompletedBillingOverview />
+        </TabsContent>
+        <TabsContent value="clients">
+          <CompletedBillingGroupByClient />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };

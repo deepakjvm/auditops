@@ -1,6 +1,5 @@
 import {
   AutocompleteInput,
-  Breadcrumb,
   DataTable,
   List,
   ListPagination,
@@ -17,9 +16,9 @@ import {
   Eye,
   Mail,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router";
-import { RecordRepresentation } from "ra-core";
+import { useNavigate, useParams } from "react-router";
 import { format } from "date-fns";
+import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
 import { DateRangeInput } from "../assigned/DateRangeInput";
 
@@ -66,20 +65,11 @@ export const CompletedBillingShow = () => {
 
   return (
     <div>
-      <Breadcrumb>
-        <Breadcrumb.Item>
-          <Link to="/">Dashboard</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/audits/completed-billing">Completed billing</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          <Link to="/audits/completed-billing?tab=clients">By client</Link>
-        </Breadcrumb.Item>
-        <Breadcrumb.Item>
-          {clientId && <RecordRepresentation record={{ id: clientId }} resource="clients" />}
-        </Breadcrumb.Item>
-      </Breadcrumb>
+      <ClientAuditBreadcrumb
+        parentPath="/audits/completed-billing"
+        parentTitle="Completed billing"
+        clientId={clientId}
+      />
 
       <Show resource="clients" id={clientId} disableBreadcrumb>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 border rounded-md mb-4 bg-muted/40">
@@ -116,8 +106,9 @@ export const CompletedBillingShow = () => {
       </Show>
 
       <List
+        disableBreadcrumb
         resource={`audits/completed-billing/forClient/${clientId}`}
-        sort={{ field: "scheduledDate", order: "DESC" }}
+        sort={{ field: "billing.approvedAt", order: "DESC" }}
         filters={filters}
         title="Completed billing audits for client"
       >
@@ -143,6 +134,20 @@ export const CompletedBillingShow = () => {
                     Approved ({formatCurrency(approvedAmount)})
                   </Badge>
                 );
+              }}
+            />
+
+            <DataTable.Col
+              label="Approval Date"
+              source="billing.approvedAt"
+              render={(record: any) => {
+                const dateStr = record.billing?.approvedAt;
+                if (!dateStr) return <span className="text-xs text-muted-foreground">—</span>;
+                try {
+                  return <span className="text-xs font-medium">{format(new Date(dateStr), "dd MMM yyyy")}</span>;
+                } catch {
+                  return <span className="text-xs">{dateStr}</span>;
+                }
               }}
             />
 

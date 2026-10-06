@@ -18,16 +18,54 @@ public class AssignedEmpSeeder {
   }
 
   public List<AssignedEmployee> seed(List<Audit> audits, List<Employee> employees) {
+    if (employees == null || employees.isEmpty()) {
+      return List.of();
+    }
+
     List<AssignedEmployee> assignedEmps = new ArrayList<>();
-    // 2000 completed + 500 assigned
-    for (int i = 0; i < 2500; i++) {
+
+    // 2000 completed audits (indices 0 to 1999)
+    for (int i = 0; i < Math.min(2000, audits.size()); i++) {
       AssignedEmployee assignedEmp = new AssignedEmployee();
       assignedEmp.setAudit(audits.get(i));
       assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
       assignedEmps.add(assignedEmp);
     }
 
-    if (!employees.isEmpty() && audits.size() >= 2500) {
+    // 500 assigned audits (indices 2000 to 2499)
+    // Not all assigned audits have to have an internal employee assigned:
+    // audits with an assigned vendor can have only vendor auditors, while
+    // audits without a vendor must have an internal employee assigned.
+    int assignedEnd = Math.min(2500, audits.size());
+    for (int i = 2000; i < assignedEnd; i++) {
+      Audit audit = audits.get(i);
+      if (i == 2000 || i == 2001 || i == 2002) {
+        // Explicit primary employee assignment is handled below
+        continue;
+      }
+      if (i == 2003) {
+        // Pure vendor audit - deliberately no employee assigned
+        continue;
+      }
+
+      if (audit.getVendor() == null) {
+        // No vendor: internal employee is required for the audit to be assigned
+        AssignedEmployee assignedEmp = new AssignedEmployee();
+        assignedEmp.setAudit(audit);
+        assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
+        assignedEmps.add(assignedEmp);
+      } else {
+        // Vendor assigned: internal employee is optional (~20% dual-assigned, rest vendor-only)
+        if (ThreadLocalRandom.current().nextInt(1, 5 + 1) == 1) {
+          AssignedEmployee assignedEmp = new AssignedEmployee();
+          assignedEmp.setAudit(audit);
+          assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
+          assignedEmps.add(assignedEmp);
+        }
+      }
+    }
+
+    if (audits.size() >= 2500) {
       Employee primaryEmp = employees.get(0);
       assignedEmps.add(new AssignedEmployee(null, audits.get(0), primaryEmp));
       assignedEmps.add(new AssignedEmployee(null, audits.get(2000), primaryEmp));

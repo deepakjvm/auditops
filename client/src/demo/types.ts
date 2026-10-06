@@ -1,7 +1,9 @@
 import * as DataGenerator from "data-generator-retail";
+import type { RaRecord } from "ra-core";
 
 export type ThemeName = "light" | "dark";
 
+// Retail demo types (preserved for backward compatibility)
 export type Category = DataGenerator.Category;
 export type Product = DataGenerator.Product;
 export type Customer = DataGenerator.Customer;
@@ -9,3 +11,263 @@ export type Order = DataGenerator.Order;
 export type Invoice = DataGenerator.Invoice;
 export type Review = DataGenerator.Review;
 export type BasketItem = DataGenerator.BasketItem;
+
+// ==========================================
+// Silver Audit Domain Types & Interfaces
+// ==========================================
+
+export interface City extends RaRecord {
+  id: number;
+  name: string;
+  state: string;
+}
+
+export interface Brand extends RaRecord {
+  id: number;
+  name: string;
+  client?: Client;
+  clientName?: string;
+}
+
+export interface Client extends RaRecord {
+  id: number;
+  name: string;
+  regionalBizMgr: string;
+  rbmNum: string;
+  brands?: Brand[];
+  auditsCnt?: number;
+  latestScheduledAt?: string;
+}
+
+export interface StoreType extends RaRecord {
+  id: number;
+  name: string;
+}
+
+export interface Store extends RaRecord {
+  id: number;
+  name: string;
+  code?: string;
+  address?: string;
+  phoneNum?: string;
+  city?: City;
+  brand?: Brand;
+  storeType?: StoreType;
+}
+
+export interface Employee extends RaRecord {
+  id: number;
+  name: string;
+  phoneNum: string;
+  email: string;
+  designation?: "L1" | "L2" | "L3" | string;
+  vehicle?: "Car" | "Bike" | "None" | string;
+  city?: City;
+  role?: string;
+}
+
+export interface Variable extends RaRecord {
+  id: number;
+  name: string;
+  phoneNum: string;
+  email?: string;
+  vendor?: Vendor;
+  role?: string;
+}
+
+export interface Vendor extends RaRecord {
+  id: number;
+  name: string;
+  phoneNum?: string;
+  variables?: Variable[];
+  availableVariablesCount?: number;
+  totalVariablesCount?: number;
+  displayName?: string;
+}
+
+export interface AssignedEmployee {
+  id: number;
+  employee: Employee;
+  assignedAt?: string;
+}
+
+export interface AssignedVariable {
+  id: number;
+  variable: Variable;
+  assignedAt?: string;
+}
+
+export interface CompletedAudit {
+  id: number;
+  date?: string;
+  stockQty?: number;
+  stockValue?: number;
+  notes?: string;
+  signOffCopyUrl?: string;
+  employee?: Employee;
+  completedAt?: string;
+  conductedBy?: string;
+  reportUrl?: string;
+}
+
+export interface CancelledAudit {
+  id: number;
+  date?: string;
+  reason: string;
+  cancelledAt?: string;
+}
+
+export interface ProformaInvoice extends RaRecord {
+  id: number;
+  number: string;
+  amount: number;
+  creationDate: string;
+  client: Client;
+  invoiceDocumentUrl?: string;
+  purchaseOrderDocumentUrl?: string;
+  auditsCnt?: number;
+  cancelled?: CancelledAudit | null;
+}
+
+export type AuditStatus = "pending" | "scheduled" | "assigned" | "completed" | "cancelled";
+
+export interface Audit extends RaRecord {
+  id: number;
+  store: Store;
+  proforma?: ProformaInvoice;
+  scheduledDate?: string;
+  assignedAt?: string;
+  stockQty?: number;
+  stockValue?: number;
+  auditType?: string;
+  status?: AuditStatus;
+  vendor?: Vendor | null;
+  assignedEmps?: AssignedEmployee[];
+  assignedVars?: AssignedVariable[];
+  completed?: CompletedAudit | null;
+  cancelled?: CancelledAudit | null;
+  latestScheduledAt?: string;
+}
+
+export interface AuditDetailBilling {
+  status?: string;
+  totalAmount?: number;
+  travelAmount?: number;
+  accommodationAmount?: number;
+  rejectionReason?: string;
+}
+
+export interface AuditDetailResponse {
+  id: number;
+  status?: string;
+  store: Store;
+  proforma?: ProformaInvoice;
+  scheduledDate?: string;
+  scheduledAt?: string;
+  assignedAt?: string;
+  stockQty?: number;
+  stockValue?: number;
+  vendor?: Vendor | null;
+  assignedEmps?: AssignedEmployee[];
+  assignedVars?: AssignedVariable[];
+  completed?: CompletedAudit | null;
+  cancelled?: CancelledAudit | null;
+  billing?: AuditDetailBilling | null;
+}
+
+export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";
+export type AuditorType = "EMPLOYEE" | "VARIABLE";
+
+export interface BillingItem {
+  id: number;
+  category?: string;
+  expenseType?: string;
+  amount: number;
+  originalAmount?: number;
+  pmStatus?: "APPROVED" | "INVALID" | "AMOUNT_DISPUTED" | string | null;
+  pmAmount?: number;
+  pmNotes?: string;
+  auditorNotes?: string;
+  isDiscarded?: boolean;
+  reAmounted?: boolean;
+  billDate?: string;
+  billNumber?: string;
+  description?: string;
+  fileUrl?: string;
+  fileName?: string;
+  receiptUrl?: string;
+  status?: BillingStatus;
+  disputeReason?: string;
+}
+
+export interface BillingRequest extends RaRecord {
+  id: number;
+  auditId: number;
+  auditorId?: number;
+  auditorType?: AuditorType;
+  status: BillingStatus | string;
+  disputeStatus?: string;
+  totalAmount: number;
+  travelAmount?: number;
+  accommodationAmount?: number;
+  otherAmount?: number;
+  notes?: string;
+  rejectionReason?: string;
+  submittedAt?: string;
+  approvedAt?: string;
+  disputedAt?: string;
+  lastInteractionAt?: string;
+  items: BillingItem[];
+  auditorName?: string;
+  projectManagerName?: string;
+  storeName?: string;
+  storeCode?: string;
+  clientName?: string;
+  brandName?: string;
+  cityName?: string;
+  disputeReason?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AppNotification extends RaRecord {
+  id: number;
+  message: string;
+  read: boolean;
+  createdAt: string;
+  auditId?: number;
+}
+
+export interface EmployeeWorkload extends RaRecord {
+  id: number;
+  name: string;
+  today: number;
+  future: number;
+  completed: number;
+  total: number;
+}
+
+export interface VendorWorkload extends RaRecord {
+  id: number;
+  name: string;
+  assigned: number;
+  variables: number;
+  today: number;
+  completed: number;
+  total: number;
+}
+
+export interface AuditSummaryResponse {
+  total: number;
+  completed: number;
+  pending: number;
+  scheduled: number;
+  assigned: number;
+  cancelled: number;
+}
+
+export interface AssignAuditorsFormData {
+  employeeIds?: number[];
+  vendorId?: number | string;
+  variableIds?: number[];
+}

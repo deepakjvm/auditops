@@ -62,6 +62,11 @@ export const VariableManager = ({
     const trimmedName = newName.trim();
     if (!trimmedName) return;
 
+    if (newPhone.trim() && !/^[0-9]{10}$/.test(newPhone.trim())) {
+      notify("Phone number must be a 10-digit number", { type: "warning" });
+      return;
+    }
+
     setIsAdding(true);
     try {
       await dataProvider.create("variables", {
@@ -99,6 +104,11 @@ export const VariableManager = ({
   const handleSaveEdit = async (id: number) => {
     const trimmed = editName.trim();
     if (!trimmed) return;
+
+    if (editPhone.trim() && !/^[0-9]{10}$/.test(editPhone.trim())) {
+      notify("Phone number must be a 10-digit number", { type: "warning" });
+      return;
+    }
 
     try {
       await dataProvider.update("variables", {

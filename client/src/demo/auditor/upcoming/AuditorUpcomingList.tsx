@@ -1,3 +1,4 @@
+import { Breadcrumb } from "@/components/admin";
 import {
   Tabs,
   TabsContent,
@@ -6,7 +7,7 @@ import {
 } from "@/components/ui/tabs";
 import { AuditorUpcomingGroupByClient } from "./AuditorUpcomingGroupByClient";
 import { AuditorUpcomingOverview } from "./AuditorUpcomingOverview";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 export const AuditorUpcomingList = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -25,17 +26,27 @@ export const AuditorUpcomingList = () => {
   };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="clients">Group by Client</TabsTrigger>
-      </TabsList>
-      <TabsContent value="overview">
-        <AuditorUpcomingOverview />
-      </TabsContent>
-      <TabsContent value="clients">
-        <AuditorUpcomingGroupByClient />
-      </TabsContent>
-    </Tabs>
+    <div>
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Upcoming audits</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="clients">Group by Client</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview">
+          <AuditorUpcomingOverview />
+        </TabsContent>
+        <TabsContent value="clients">
+          <AuditorUpcomingGroupByClient />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 };

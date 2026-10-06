@@ -72,9 +72,10 @@ export const AuditorBillingOverview = () => {
     <>
       <List
         resource="audits/billing"
+        disableBreadcrumb
         filter={{ billingStatus: "PENDING_APPROVAL" }}
         perPage={25}
-        sort={{ field: "scheduledDate", order: "DESC" }}
+        sort={{ field: "billing.submittedAt", order: "DESC" }}
         pagination={false}
         disableSyncWithLocation
         filters={filters}
@@ -136,6 +137,20 @@ export const AuditorBillingOverview = () => {
                     Pending PM Review ({formatCurrency(billing.totalAmount)})
                   </Badge>
                 );
+              }}
+            />
+
+            <DataTable.Col
+              label="Received Date"
+              source="billing.submittedAt"
+              render={(record: any) => {
+                const dateStr = record.billing?.submittedAt;
+                if (!dateStr) return <span className="text-xs text-muted-foreground">—</span>;
+                try {
+                  return <span className="text-xs font-medium">{format(new Date(dateStr), "dd MMM yyyy")}</span>;
+                } catch {
+                  return <span className="text-xs">{dateStr}</span>;
+                }
               }}
             />
 

@@ -89,9 +89,10 @@ export const AuditorBillingDisputed: React.FC = () => {
 
       <List
         resource="auditor/billing"
+        disableBreadcrumb
         filter={{ billingStatus: "DISPUTED" }}
         perPage={25}
-        sort={{ field: "scheduledDate", order: "DESC" }}
+        sort={{ field: "billing.lastInteractionAt", order: "DESC" }}
         pagination={false}
         disableSyncWithLocation
         filters={filters}
@@ -112,15 +113,25 @@ export const AuditorBillingDisputed: React.FC = () => {
               render={(record: any) => {
                 const billing = record.billing;
                 const disputedCount = billing?.disputedItemsCount ?? 0;
+                const isResponded = billing?.disputeStatus === "RESPONDED_BY_AUDITOR";
                 return (
                   <div className="flex flex-col gap-1 items-start">
-                    <Badge
-                      variant="outline"
-                      className="bg-rose-50 text-rose-700 border-rose-300 font-semibold gap-1 text-xs"
-                    >
-                      <AlertCircle className="size-3 text-rose-600 inline shrink-0" />
-                      Disputed by PM
-                    </Badge>
+                    {isResponded ? (
+                      <Badge
+                        variant="outline"
+                        className="bg-blue-50 text-blue-700 border-blue-300 font-semibold gap-1 text-xs"
+                      >
+                        Responded (Under PM Review)
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="bg-rose-50 text-rose-700 border-rose-300 font-semibold gap-1 text-xs"
+                      >
+                        <AlertCircle className="size-3 text-rose-600 inline shrink-0" />
+                        Disputed by PM
+                      </Badge>
+                    )}
                     {disputedCount > 0 && (
                       <span className="text-[11px] font-medium text-rose-600">
                         {disputedCount} bill{disputedCount !== 1 ? "s" : ""} flagged
@@ -128,6 +139,20 @@ export const AuditorBillingDisputed: React.FC = () => {
                     )}
                   </div>
                 );
+              }}
+            />
+
+            <DataTable.Col
+              label="Last Interaction"
+              source="billing.lastInteractionAt"
+              render={(record: any) => {
+                const dateStr = record.billing?.lastInteractionAt || record.billing?.disputedAt;
+                if (!dateStr) return <span className="text-xs text-muted-foreground">—</span>;
+                try {
+                  return <span className="text-xs font-medium">{format(new Date(dateStr), "dd MMM yyyy")}</span>;
+                } catch {
+                  return <span className="text-xs">{dateStr}</span>;
+                }
               }}
             />
 
