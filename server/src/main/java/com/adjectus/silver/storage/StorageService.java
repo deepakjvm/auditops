@@ -1,9 +1,12 @@
 package com.adjectus.silver.storage;
 
 import jakarta.annotation.PostConstruct;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +17,7 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -34,6 +38,8 @@ public class StorageService {
   private final String bucket;
   private final String endpoint;
   private final String region;
+  private final boolean inMemory;
+  private final Map<String, byte[]> inMemoryStorage = new ConcurrentHashMap<>();
 
   public StorageService(
       @Value("${storage.minio.endpoint:}") String endpoint,
@@ -44,6 +50,13 @@ public class StorageService {
     this.endpoint = (endpoint != null && !endpoint.isBlank()) ? endpoint.trim() : null;
     this.bucket = bucket;
     this.region = (region != null && !region.isBlank()) ? region.trim() : "us-east-1";
+    this.inMemory = "in-memory".equalsIgnoreCase(this.endpoint);
+
+    if (this.inMemory) {
+      this.s3Client = null;
+      log.info("StorageService initialized in IN-MEMORY mode for bucket '{}'.", this.bucket);
+      return;
+    }
 
     var s3Builder = S3Client.builder().region(Region.of(this.region));
 
@@ -66,6 +79,10 @@ public class StorageService {
 
   @PostConstruct
   public void init() {
+    if (inMemory) {
+      log.info("StorageService running in in-memory mode; skipping bucket verification.");
+      return;
+    }
     try {
       s3Client.headBucket(HeadBucketRequest.builder().bucket(bucket).build());
       log.info("Storage bucket '{}' already exists.", bucket);
@@ -125,6 +142,13 @@ public class StorageService {
         originalFilename != null ? originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_") : "file";
     String key = folder + "/" + UUID.randomUUID() + "-" + safeFilename;
 
+    if (inMemory) {
+      inMemoryStorage.put(key, file.getBytes());
+      String url = getUrl(key);
+      log.info("[In-Memory] Uploaded file '{}' ({} bytes) to '{}'", safeFilename, file.getSize(), url);
+      return url;
+    }
+
     PutObjectRequest putObjectRequest =
         PutObjectRequest.builder()
             .bucket(bucket)
@@ -151,6 +175,13 @@ public class StorageService {
 
   public byte[] download(String keyOrUrl) {
     String key = extractKey(keyOrUrl);
+    if (inMemory) {
+      byte[] data = inMemoryStorage.get(key);
+      if (data == null) {
+        throw new RuntimeException("File not found in in-memory storage: " + key);
+      }
+      return data;
+    }
     return s3Client
         .getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build())
         .asByteArray();
@@ -158,11 +189,22 @@ public class StorageService {
 
   public ResponseInputStream<GetObjectResponse> getObjectStream(String keyOrUrl) {
     String key = extractKey(keyOrUrl);
+    if (inMemory) {
+      byte[] data = inMemoryStorage.get(key);
+      if (data == null) {
+        throw new RuntimeException("File not found in in-memory storage: " + key);
+      }
+      GetObjectResponse response = GetObjectResponse.builder().contentLength((long) data.length).build();
+      return new ResponseInputStream<>(response, AbortableInputStream.create(new ByteArrayInputStream(data)));
+    }
     return s3Client.getObject(GetObjectRequest.builder().bucket(bucket).key(key).build());
   }
 
   public String getUrl(String key) {
     if (key == null) return null;
+    if (inMemory) {
+      return "http://localhost:8081/" + bucket + "/" + key;
+    }
     if (endpoint != null && !endpoint.isBlank()) {
       return endpoint + "/" + bucket + "/" + key;
     }
