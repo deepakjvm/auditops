@@ -82,7 +82,7 @@ jobs:
           VITE_BASE_PATH: "/"
           VITE_API_URL: ${{ vars.VITE_API_URL || '/api' }}
         run: |
-          pnpm --dir client run demo:build
+          pnpm --dir client run build
 
       - name: Sync Static Assets to S3 (Immutable Cache)
         run: |

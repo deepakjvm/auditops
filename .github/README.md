@@ -17,12 +17,12 @@ This directory contains the GitHub Actions workflows and configuration for autom
    ▼                     ▼                         ▼                     ▼
 [ CI: Typecheck ]   [ CD: S3 + CF ]             [ CI: Maven Test ]   [ CD: ECR + ECS ]
 (pnpm typecheck &   (Sync to S3 bucket &        (JDK 21 + Postgres   (Build Docker, push to
- vite demo:build)    invalidate CloudFront)      service container)   ECR, update Fargate)
+ vite build)         invalidate CloudFront)      service container)   ECR, update Fargate)
 ```
 
 ### 1. `ci.yml` (Continuous Integration)
 - **Triggers**: On all pushes across branches and pull requests targeting `main`.
-- **Client Job**: Sets up Node 22 and `pnpm`, installs dependencies with frozen lockfile, runs `pnpm run typecheck`, and verifies production build `pnpm run demo:build`.
+- **Client Job**: Sets up Node 22 and `pnpm`, installs dependencies with frozen lockfile, runs `pnpm run typecheck`, and verifies production build `pnpm run build`.
 - **Server Job**: Spins up a containerized PostgreSQL 16 test database, sets up JDK 21 (Temurin) with Maven caching, executes `mvn -B -f server/pom.xml test`, and validates Docker container build.
 
 ### 2. `deploy-client-s3.yml` (Frontend CD)

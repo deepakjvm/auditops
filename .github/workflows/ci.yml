@@ -57,7 +57,7 @@ jobs:
         env:
           VITE_BASE_PATH: "/"
           VITE_API_URL: "/api"
-        run: pnpm --dir client run demo:build
+        run: pnpm --dir client run build
 
   server-ci:
     name: Server (Maven Test & Docker Build)

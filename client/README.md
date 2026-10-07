@@ -24,7 +24,7 @@ The application starts at `http://localhost:5173`.
 pnpm typecheck
 
 # Build for production
-pnpm demo:build
+pnpm build
 ```
 The output bundle will be placed in `client/dist/`.
 
@@ -32,7 +32,7 @@ The output bundle will be placed in `client/dist/`.
 
 ## 🏛️ Architecture
 
-- **`src/demo/`**: Core application source code.
+- **`src/app/`**: Core application source code.
   - `admin/`: Admin Executive Dashboard, KPI analytics, PM portfolio monitoring.
   - `dashboard/`: PM & Auditor dashboards.
   - `audits/`, `pending/`, `scheduled/`, `assigned/`, `completed/`, `cancelled/`: Audit lifecycle management.

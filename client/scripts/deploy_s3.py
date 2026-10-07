@@ -120,7 +120,7 @@ def main():
         build_env["VITE_API_URL"] = vite_api_url
 
     pkg_manager = "pnpm" if shutil.which("pnpm") else "npm"
-    build_cmd = [pkg_manager, "run", "demo:build"]
+    build_cmd = [pkg_manager, "run", "build"]
     build_res = run_cmd(build_cmd, check=False, env=build_env, cwd=client_dir)
     if build_res.returncode != 0:
         print("\nBuild failed!")

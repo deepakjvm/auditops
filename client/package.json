@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "demo:build": "tsc -b && vite build",
     "infra:deploy": "python3 ./scripts/provision_infra.py",
     "deploy": "python3 ./scripts/deploy_s3.py",
     "destroy": "python3 ./scripts/destroy_infra.py",
