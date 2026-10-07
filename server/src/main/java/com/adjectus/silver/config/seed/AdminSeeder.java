@@ -17,7 +17,7 @@ public class AdminSeeder {
     String defaultPassword = passwordEncoder.encode("password");
 
     Admin admin = new Admin();
-    admin.setName("Admin");
+    admin.setName("Demo Business Head 1");
     admin.setEmail("admin@adjectus.com");
     admin.setPassword(defaultPassword);
     admin.setRole("ROLE_ADMIN");

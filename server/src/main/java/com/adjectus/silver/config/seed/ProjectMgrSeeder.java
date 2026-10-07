@@ -28,7 +28,7 @@ public class ProjectMgrSeeder {
 
     // Seed dedicated primary dev account
     ProjectManager primaryPm = new ProjectManager();
-    primaryPm.setName("Jane Doe");
+    primaryPm.setName("Demo PM 3");
     primaryPm.setEmail("pm@adjectus.com");
     primaryPm.setPassword(defaultPassword);
     primaryPm.setRole("ROLE_PROJECT_MANAGER");
