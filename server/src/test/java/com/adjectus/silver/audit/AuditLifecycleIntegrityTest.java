@@ -85,7 +85,11 @@ public class AuditLifecycleIntegrityTest {
     completedAudit.setStore(sample.getStore());
     completedAudit.setProforma(sample.getProforma());
     completedAudit.setScheduledDate(LocalDate.now().minusDays(5));
-    Completed completed = completedRepo.save(new Completed(null, LocalDate.now().minusDays(5), 100, 50000));
+    Completed completed = new Completed();
+    completed.setDate(LocalDate.now().minusDays(5));
+    completed.setStockQty(100);
+    completed.setStockValue(50000);
+    completed = completedRepo.save(completed);
     completedAudit.setCompleted(completed);
     completedAudit = auditRepo.save(completedAudit);
 
@@ -234,7 +238,11 @@ public class AuditLifecycleIntegrityTest {
     completedAudit.setStore(sample.getStore());
     completedAudit.setProforma(sample.getProforma());
     completedAudit.setScheduledDate(LocalDate.now().plusDays(5));
-    Completed completed = completedRepo.save(new Completed(null, LocalDate.now(), 100, 50000));
+    Completed completed = new Completed();
+    completed.setDate(LocalDate.now());
+    completed.setStockQty(100);
+    completed.setStockValue(50000);
+    completed = completedRepo.save(completed);
     completedAudit.setCompleted(completed);
     completedAudit = auditRepo.save(completedAudit);
 
@@ -308,7 +316,11 @@ public class AuditLifecycleIntegrityTest {
     audit.setStore(sample.getStore());
     audit.setProforma(sample.getProforma());
     audit.setScheduledDate(LocalDate.now());
-    Completed completed = completedRepo.save(new Completed(null, LocalDate.now(), 150, 75000));
+    Completed completed = new Completed();
+    completed.setDate(LocalDate.now());
+    completed.setStockQty(150);
+    completed.setStockValue(75000);
+    completed = completedRepo.save(completed);
     audit.setCompleted(completed);
     audit = auditRepo.save(audit);
 

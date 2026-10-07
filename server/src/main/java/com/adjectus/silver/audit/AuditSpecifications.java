@@ -64,7 +64,29 @@ public class AuditSpecifications {
       if (vendorId == null) {
         return null;
       }
-      return cb.equal(root.get("vendor").get("id"), vendorId);
+      Subquery<AssignedVendor> subquery = query.subquery(AssignedVendor.class);
+      Root<AssignedVendor> av = subquery.from(AssignedVendor.class);
+      subquery
+          .select(av)
+          .where(
+              cb.equal(av.get("audit"), root), cb.equal(av.get("vendor").get("id"), vendorId));
+      return cb.or(cb.equal(root.get("vendor").get("id"), vendorId), cb.exists(subquery));
+    };
+  }
+
+  public static Specification<Audit> hasFreelancerId(Long freelancerId) {
+    return (root, query, cb) -> {
+      if (freelancerId == null) {
+        return null;
+      }
+      Subquery<AssignedFreelancer> subquery = query.subquery(AssignedFreelancer.class);
+      Root<AssignedFreelancer> af = subquery.from(AssignedFreelancer.class);
+      subquery
+          .select(af)
+          .where(
+              cb.equal(af.get("audit"), root),
+              cb.equal(af.get("freelancer").get("id"), freelancerId));
+      return cb.exists(subquery);
     };
   }
 
@@ -193,13 +215,40 @@ public class AuditSpecifications {
 
           return cb.not(cb.exists(subquery));
         };
+    Specification<Audit> hasNoAssignedFreelancer =
+        (root, query, cb) -> {
+          Subquery<AssignedFreelancer> subquery = query.subquery(AssignedFreelancer.class);
+          Root<AssignedFreelancer> assignedFreelancer = subquery.from(AssignedFreelancer.class);
+
+          subquery
+              .select(assignedFreelancer)
+              .where(cb.equal(assignedFreelancer.get("audit"), root));
+
+          return cb.not(cb.exists(subquery));
+        };
+    Specification<Audit> hasNoAssignedVariable =
+        (root, query, cb) -> {
+          Subquery<AssignedVariable> subquery = query.subquery(AssignedVariable.class);
+          Root<AssignedVariable> assignedVariable = subquery.from(AssignedVariable.class);
+
+          subquery.select(assignedVariable).where(cb.equal(assignedVariable.get("audit"), root));
+
+          return cb.not(cb.exists(subquery));
+        };
     Specification<Audit> hasNoAssignedVendor =
         (root, query, cb) -> {
-          return cb.isNull(root.get("vendor"));
+          Subquery<AssignedVendor> subquery = query.subquery(AssignedVendor.class);
+          Root<AssignedVendor> assignedVendor = subquery.from(AssignedVendor.class);
+
+          subquery.select(assignedVendor).where(cb.equal(assignedVendor.get("audit"), root));
+
+          return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
         };
     Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
     return scheduled
         .and(hasNoAssignedEmployee)
+        .and(hasNoAssignedFreelancer)
+        .and(hasNoAssignedVariable)
         .and(hasNoAssignedVendor)
         .and(isNotCancelled())
         .and(notCompleted);
@@ -227,12 +276,41 @@ public class AuditSpecifications {
 
           return cb.exists(subquery);
         };
+    Specification<Audit> hasAssignedFreelancers =
+        (root, query, cb) -> {
+          Subquery<AssignedFreelancer> subquery = query.subquery(AssignedFreelancer.class);
+          Root<AssignedFreelancer> assignedFreelancer = subquery.from(AssignedFreelancer.class);
+
+          subquery
+              .select(assignedFreelancer)
+              .where(cb.equal(assignedFreelancer.get("audit"), root));
+
+          return cb.exists(subquery);
+        };
+    Specification<Audit> hasAssignedVariables =
+        (root, query, cb) -> {
+          Subquery<AssignedVariable> subquery = query.subquery(AssignedVariable.class);
+          Root<AssignedVariable> assignedVariable = subquery.from(AssignedVariable.class);
+
+          subquery.select(assignedVariable).where(cb.equal(assignedVariable.get("audit"), root));
+
+          return cb.exists(subquery);
+        };
     Specification<Audit> hasAssignedVendor =
         (root, query, cb) -> {
-          return cb.isNotNull(root.get("vendor"));
+          Subquery<AssignedVendor> subquery = query.subquery(AssignedVendor.class);
+          Root<AssignedVendor> assignedVendor = subquery.from(AssignedVendor.class);
+
+          subquery.select(assignedVendor).where(cb.equal(assignedVendor.get("audit"), root));
+
+          return cb.or(cb.isNotNull(root.get("vendor")), cb.exists(subquery));
         };
     Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
-    return Specification.where(hasAssignedEmployees.or(hasAssignedVendor))
+    return Specification.where(
+            hasAssignedEmployees
+                .or(hasAssignedFreelancers)
+                .or(hasAssignedVariables)
+                .or(hasAssignedVendor))
         .and(notCompleted)
         .and(isNotCancelled());
   }

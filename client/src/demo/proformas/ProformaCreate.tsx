@@ -14,6 +14,7 @@ import {
 } from "@/components/admin";
 import { Link } from "react-router";
 import { required, useDataProvider, useGetOne } from "ra-core";
+import { useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { apiUrl } from "../dataProvider";
 import { piNumberFormat, positiveNumber, phoneNumber } from "@/lib/validators";
@@ -108,6 +109,7 @@ const ClientSection = () => {
 
 export const ProformaCreate = () => {
   const dataProvider = useDataProvider();
+  const queryClient = useQueryClient();
 
   const transform = async (data: any) => {
     const cleanNumber =
@@ -185,6 +187,16 @@ export const ProformaCreate = () => {
         title="Create proforma invoice"
         redirect="list"
         transform={transform}
+        mutationOptions={{
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["audits/pending"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/scheduled/groupedByClient"] });
+            queryClient.invalidateQueries({ queryKey: ["proformas"] });
+            queryClient.invalidateQueries({ queryKey: ["proformas/groupedByClient"] });
+          },
+        }}
       >
       <SimpleForm>
         <TextInput

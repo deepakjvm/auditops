@@ -147,6 +147,7 @@ function App() {
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
             <Resource name="employees" recordRepresentation="name" />
+            <Resource name="freelancers" recordRepresentation="name" />
             <Resource name="vendors" recordRepresentation="name" />
             <Resource name="variables" recordRepresentation="name" />
             <Resource name="cities" recordRepresentation="name" />

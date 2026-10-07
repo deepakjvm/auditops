@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useUpdate, useNotify, useRecordContext } from "ra-core";
+import { useUpdate, useNotify, useRecordContext, useRefresh } from "ra-core";
+import { useQueryClient } from "@tanstack/react-query";
 import { Calendar } from "@/components/ui/calendar";
 import {
   Popover,
@@ -7,8 +8,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
-import { ChevronDownIcon } from "lucide-react";
+import { CalendarIcon } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { cn } from "@/lib/utils";
 
 interface ScheduleButtonProps {
   id: number;
@@ -16,6 +18,8 @@ interface ScheduleButtonProps {
 
 export const ScheduleButton = ({ id }: ScheduleButtonProps) => {
   const notify = useNotify();
+  const refresh = useRefresh();
+  const queryClient = useQueryClient();
   const [update, { isPending }] = useUpdate();
   const [open, setOpen] = useState(false);
   const record = useRecordContext();
@@ -45,15 +49,23 @@ export const ScheduleButton = ({ id }: ScheduleButtonProps) => {
         previousData: record,
       },
       {
-        mutationMode: "undoable",
+        mutationMode: "pessimistic",
         onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ["audits/pending"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/scheduled/groupedByClient"] });
+          queryClient.invalidateQueries({ queryKey: ["audits"] });
+          queryClient.invalidateQueries({ queryKey: ["auditDetails"] });
+          queryClient.invalidateQueries({ queryKey: ["proformas"] });
           notify("Audit scheduled successfully", {
             type: "info",
-            undoable: true,
           });
+          refresh();
         },
         onError: (error: any) => {
-          notify(error?.message || "Failed to schedule audit", {
+          const msg = error?.message || error?.body?.message || "Failed to schedule audit";
+          notify(msg, {
             type: "error",
           });
           setDate(currentDate);
@@ -63,33 +75,43 @@ export const ScheduleButton = ({ id }: ScheduleButtonProps) => {
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          data-empty={!date}
-          className="w-[140px] justify-between text-left font-normal"
-          disabled={isPending}
+    <div onClick={(e) => e.stopPropagation()}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            className={cn(
+              "w-[190px] justify-start text-left font-normal",
+              !date && "text-muted-foreground",
+            )}
+            disabled={isPending}
+            onClick={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            <CalendarIcon className="mr-2 h-4 w-4" />
+            <span className="truncate">
+              {date ? format(date, "dd MMM yyyy") : "Choose audit date"}
+            </span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent
+          className="w-auto p-0"
+          align="start"
+          onClick={(e) => e.stopPropagation()}
         >
-          <span className="truncate">
-            {date ? format(date, "dd MMM yyyy") : "Pick date"}
-          </span>
-          <ChevronDownIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="start">
-        <Calendar
-          mode="single"
-          selected={date}
-          onSelect={(selectedDate) => {
-            if (selectedDate) {
-              handleSelect(selectedDate);
-            }
-          }}
-          disabled={(d) => d <= new Date(new Date().setHours(0, 0, 0, 0))}
-          required={false}
-        />
-      </PopoverContent>
-    </Popover>
+          <Calendar
+            mode="single"
+            selected={date}
+            onSelect={(selectedDate) => {
+              if (selectedDate) {
+                handleSelect(selectedDate);
+              }
+            }}
+            disabled={(d) => d <= new Date(new Date().setHours(0, 0, 0, 0))}
+          />
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 };

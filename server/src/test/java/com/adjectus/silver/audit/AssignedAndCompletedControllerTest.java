@@ -316,8 +316,17 @@ public class AssignedAndCompletedControllerTest {
     String pmToken = getPmToken();
 
     // Create 2 test employees
-    Employee emp1 = employeeRepo.save(new Employee(null, "Emp 4DaysBefore", "9999900001"));
-    Employee emp2 = employeeRepo.save(new Employee(null, "Emp TooClose", "9999900002"));
+    Employee emp1 = new Employee();
+    emp1.setName("Emp 4DaysBefore");
+    emp1.setPhoneNum("9999900001");
+    emp1.setRole("ROLE_AUDITOR");
+    emp1 = employeeRepo.save(emp1);
+
+    Employee emp2 = new Employee();
+    emp2.setName("Emp TooClose");
+    emp2.setPhoneNum("9999900002");
+    emp2.setRole("ROLE_AUDITOR");
+    emp2 = employeeRepo.save(emp2);
 
     // Find any store to attach test audits to
     Audit sampleAudit = auditRepo.findAll().get(0);

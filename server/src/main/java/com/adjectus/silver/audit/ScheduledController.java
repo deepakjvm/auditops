@@ -28,6 +28,7 @@ import com.adjectus.silver.audit.dto.ScheduledFilters;
 import com.adjectus.silver.client.dto.ClientListItem;
 import com.adjectus.silver.common.util.RaQueryParser;
 import com.adjectus.silver.employee.Employee;
+import com.adjectus.silver.freelancer.Freelancer;
 import com.adjectus.silver.vendor.Variable;
 import com.adjectus.silver.vendor.dto.AvailableVendorDto;
 
@@ -243,6 +244,77 @@ public class ScheduledController {
   }
 
   @GetMapping({
+    "/api/audits/scheduled/getAvailableFreelancers",
+    "/api/audits/assigned/getAvailableFreelancers"
+  })
+  public ResponseEntity<List<Freelancer>> getFreeFreelancers(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) List<Long> auditIds,
+      @RequestParam(required = false) LocalDate scheduledDate) {
+    List<Long> effectiveAuditIds = new ArrayList<>();
+    if (auditIds != null) {
+      effectiveAuditIds.addAll(auditIds);
+    }
+    LocalDate effectiveDate = scheduledDate;
+
+    String effectiveQ = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode root = mapper.readTree(filter);
+        if (root.has("id")) {
+          List<Long> ids = parseLongList(root.get("id"));
+          List<Freelancer> fls = svc.getFreelancersByIds(ids);
+          HttpHeaders headers = new HttpHeaders();
+          int size = fls.size();
+          long end = size > 0 ? size - 1 : 0;
+          headers.add("Content-Range", "availableFreelancers 0-" + end + "/" + size);
+          return ResponseEntity.ok().headers(headers).body(fls);
+        }
+        if (root.has("auditIds")) {
+          effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
+        }
+        if (root.has("scheduledDate") && effectiveDate == null) {
+          effectiveDate = LocalDate.parse(root.get("scheduledDate").asText());
+        }
+        if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
+          effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+
+    List<Freelancer> freeFreelancers = svc.getFreeFreelancers(effectiveAuditIds, effectiveDate);
+    if (effectiveQ != null && !effectiveQ.isBlank()) {
+      final String q = effectiveQ;
+      freeFreelancers =
+          freeFreelancers.stream()
+              .filter(
+                  f ->
+                      (f.getName() != null && f.getName().toLowerCase().contains(q))
+                          || (f.getEmail() != null && f.getEmail().toLowerCase().contains(q))
+                          || (f.getPhoneNum() != null && f.getPhoneNum().contains(q)))
+              .toList();
+    }
+
+    HttpHeaders headers = new HttpHeaders();
+    int size = freeFreelancers.size();
+    long end = size > 0 ? size - 1 : 0;
+    headers.add("Content-Range", "availableFreelancers 0-" + end + "/" + size);
+
+    return ResponseEntity.ok().headers(headers).body(freeFreelancers);
+  }
+
+  @GetMapping({
+    "/api/audits/scheduled/getAvailableFreelancers/{id}",
+    "/api/audits/assigned/getAvailableFreelancers/{id}"
+  })
+  public ResponseEntity<Freelancer> getOneAvailableFreelancer(@PathVariable Long id) {
+    return svc.getFreelancer(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  @GetMapping({
     "/api/audits/scheduled/getAvailableVendors",
     "/api/audits/assigned/getAvailableVendors"
   })
@@ -321,9 +393,16 @@ public class ScheduledController {
   public ResponseEntity<List<Variable>> getFreeVariables(
       @RequestParam(required = false) String filter,
       @RequestParam(required = false) Long vendorId,
+      @RequestParam(required = false) List<Long> vendorIds,
       @RequestParam(required = false) List<Long> auditIds,
       @RequestParam(required = false) LocalDate scheduledDate) {
-    Long effectiveVendorId = vendorId;
+    List<Long> effectiveVendorIds = new ArrayList<>();
+    if (vendorIds != null) {
+      effectiveVendorIds.addAll(vendorIds);
+    }
+    if (vendorId != null && !effectiveVendorIds.contains(vendorId)) {
+      effectiveVendorIds.add(vendorId);
+    }
     List<Long> effectiveAuditIds = new ArrayList<>();
     if (auditIds != null) {
       effectiveAuditIds.addAll(auditIds);
@@ -343,8 +422,14 @@ public class ScheduledController {
           headers.add("Content-Range", "availableVariables 0-" + end + "/" + size);
           return ResponseEntity.ok().headers(headers).body(vars);
         }
-        if (root.has("vendorId") && effectiveVendorId == null) {
-          effectiveVendorId = root.get("vendorId").asLong();
+        if (root.has("vendorId")) {
+          Long vId = root.get("vendorId").asLong();
+          if (!effectiveVendorIds.contains(vId)) {
+            effectiveVendorIds.add(vId);
+          }
+        }
+        if (root.has("vendorIds")) {
+          effectiveVendorIds.addAll(parseLongList(root.get("vendorIds")));
         }
         if (root.has("auditIds")) {
           effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
@@ -359,14 +444,16 @@ public class ScheduledController {
       }
     }
 
-    if (effectiveVendorId == null) {
+    effectiveVendorIds = effectiveVendorIds.stream().distinct().toList();
+
+    if (effectiveVendorIds.isEmpty()) {
       HttpHeaders headers = new HttpHeaders();
       headers.add("Content-Range", "availableVariables 0-0/0");
       return ResponseEntity.ok().headers(headers).body(List.of());
     }
 
     List<Variable> freeVariables =
-        svc.getFreeVariables(effectiveVendorId, effectiveAuditIds, effectiveDate);
+        svc.getFreeVariables(effectiveVendorIds, effectiveAuditIds, effectiveDate);
     if (effectiveQ != null && !effectiveQ.isBlank()) {
       final String q = effectiveQ;
       freeVariables =
@@ -409,14 +496,22 @@ public class ScheduledController {
   public Audit assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (reqBody.containsKey("scheduledDate")
         && !reqBody.containsKey("employeeIds")
-        && !reqBody.containsKey("vendorId")) {
+        && !reqBody.containsKey("vendorId")
+        && !reqBody.containsKey("vendorIds")
+        && !reqBody.containsKey("freelancerIds")) {
       Object dateVal = reqBody.get("scheduledDate");
       LocalDate date = dateVal != null ? LocalDate.parse(dateVal.toString()) : null;
       return svc.setScheduledDate(id, date);
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
     return svc.assignAuditors(
-        id, assignReq.employeeIds(), assignReq.vendorId(), assignReq.variableIds());
+        id,
+        assignReq.employeeIds(),
+        assignReq.getEffectiveVendorIds(),
+        assignReq.variableIds(),
+        assignReq.freelancerIds(),
+        assignReq.getParsedTimeFrom(),
+        assignReq.getParsedTimeTo());
   }
 
   @PutMapping({
@@ -435,7 +530,9 @@ public class ScheduledController {
     auditIds = auditIds.stream().distinct().toList();
     if (reqBody.containsKey("scheduledDate")
         && !reqBody.containsKey("employeeIds")
-        && !reqBody.containsKey("vendorId")) {
+        && !reqBody.containsKey("vendorId")
+        && !reqBody.containsKey("vendorIds")
+        && !reqBody.containsKey("freelancerIds")) {
       Object dateVal = reqBody.get("scheduledDate");
       LocalDate date =
           (dateVal != null && !dateVal.toString().isBlank())
@@ -445,7 +542,13 @@ public class ScheduledController {
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
     return svc.assignAuditorsBulk(
-        auditIds, assignReq.employeeIds(), assignReq.vendorId(), assignReq.variableIds());
+        auditIds,
+        assignReq.employeeIds(),
+        assignReq.getEffectiveVendorIds(),
+        assignReq.variableIds(),
+        assignReq.freelancerIds(),
+        assignReq.getParsedTimeFrom(),
+        assignReq.getParsedTimeTo());
   }
 
   @GetMapping({"/api/audits/scheduled/next7DaysCnt", "/api/audits/scheduled/thisWeekCnt"})

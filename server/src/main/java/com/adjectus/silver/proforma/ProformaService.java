@@ -3,8 +3,12 @@ package com.adjectus.silver.proforma;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -14,6 +18,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -133,7 +138,8 @@ public class ProformaService {
         "City*",
         "Brand*",
         "SOH*",
-        "Stock Value*"
+        "Stock Value*",
+        "Scheduled Date"
       };
 
       for (int i = 0; i < headers.length; i++) {
@@ -260,7 +266,7 @@ public class ProformaService {
         processLegacyRow(row, legacyStores, defaultStoreType, defaultBrand);
       }
       for (Store s : legacyStores) {
-        parsedRows.add(new ParsedAuditRow(s, null, null));
+        parsedRows.add(new ParsedAuditRow(s, null, null, null));
       }
     } else {
       validateRequiredHeaders(mapping);
@@ -290,6 +296,10 @@ public class ProformaService {
                   audit.setProforma(proforma);
                   audit.setStockQty(p.stockQty());
                   audit.setStockValue(p.stockValue());
+                  if (p.scheduledDate() != null) {
+                    audit.setScheduledDate(p.scheduledDate());
+                    audit.setScheduledAt(LocalDateTime.now());
+                  }
                   return audit;
                 })
             .toList();
@@ -473,8 +483,77 @@ public class ProformaService {
     store.setAddress(address.trim());
     store.setCity(city);
     store.setBrand(brand);
+    LocalDate scheduledDate =
+        mapping.scheduledDateCol != -1
+            ? parseLocalDate(row.getCell(mapping.scheduledDateCol), "Scheduled date", rowNum)
+            : null;
 
-    return new ParsedAuditRow(store, soh, stockValue);
+    return new ParsedAuditRow(store, soh, stockValue, scheduledDate);
+  }
+
+  private static final List<DateTimeFormatter> DATE_FORMATTERS =
+      List.of(
+          DateTimeFormatter.ISO_LOCAL_DATE,
+          DateTimeFormatter.ofPattern("d-M-yyyy"),
+          DateTimeFormatter.ofPattern("d/M/yyyy"),
+          DateTimeFormatter.ofPattern("yyyy/M/d"),
+          DateTimeFormatter.ofPattern("d-MMM-yyyy", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH));
+
+  private LocalDate parseLocalDate(Cell cell, String fieldName, int rowNum) {
+    if (cell == null) {
+      return null;
+    }
+    if (cell.getCellType() == CellType.BLANK) {
+      return null;
+    }
+    if (cell.getCellType() == CellType.NUMERIC) {
+      if (DateUtil.isCellDateFormatted(cell)) {
+        LocalDate date = cell.getLocalDateTimeCellValue().toLocalDate();
+        validateScheduledDateFuture(date, rowNum);
+        return date;
+      }
+    }
+    String str = ssDataFormatter.formatCellValue(cell).trim();
+    if (str.isEmpty()
+        || str.equalsIgnoreCase("null")
+        || str.equalsIgnoreCase("n/a")
+        || str.equalsIgnoreCase("-")) {
+      return null;
+    }
+    for (DateTimeFormatter formatter : DATE_FORMATTERS) {
+      try {
+        LocalDate date = LocalDate.parse(str, formatter);
+        validateScheduledDateFuture(date, rowNum);
+        return date;
+      } catch (DateTimeParseException ignored) {
+      }
+    }
+    try {
+      LocalDate date = LocalDateTime.parse(str, DateTimeFormatter.ISO_DATE_TIME).toLocalDate();
+      validateScheduledDateFuture(date, rowNum);
+      return date;
+    } catch (Exception ignored) {
+    }
+
+    throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "Invalid scheduled date '"
+            + str
+            + "' at row "
+            + (rowNum + 1)
+            + ". Expected format: YYYY-MM-DD or DD/MM/YYYY.");
+  }
+
+  private void validateScheduledDateFuture(LocalDate date, int rowNum) {
+    if (date != null && !date.isAfter(LocalDate.now())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Scheduled date must be after the current date at row " + (rowNum + 1) + ".");
+    }
   }
 
   private Integer parseInteger(Cell cell, String fieldName, int rowNum) {
@@ -797,7 +876,8 @@ public class ProformaService {
     return val != null ? val.trim() : null;
   }
 
-  private record ParsedAuditRow(Store store, Integer stockQty, Integer stockValue) {}
+  private record ParsedAuditRow(
+      Store store, Integer stockQty, Integer stockValue, LocalDate scheduledDate) {}
 
   private static class ColumnMapping {
     boolean isLegacy = false;
@@ -813,6 +893,7 @@ public class ProformaService {
     int brandCol = -1;
     int sohCol = -1;
     int stockValueCol = -1;
+    int scheduledDateCol = -1;
 
     static ColumnMapping fromHeaderRow(Row headerRow, DataFormatter formatter) {
       ColumnMapping mapping = new ColumnMapping();
@@ -877,6 +958,13 @@ public class ProformaService {
           case "stockvalue":
           case "value":
             if (mapping.stockValueCol == -1) mapping.stockValueCol = i;
+            break;
+          case "scheduleddate":
+          case "scheduleddateoptional":
+          case "scheduledauditdate":
+          case "auditdate":
+          case "scheduledon":
+            if (mapping.scheduledDateCol == -1) mapping.scheduledDateCol = i;
             break;
           default:
             break;

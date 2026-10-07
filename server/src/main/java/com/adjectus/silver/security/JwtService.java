@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class JwtService {
-  @Value("${app.jwt.secret:${JWT_SECRET:}}")
+  @Value("${app.jwt.secret:${JWT_SECRET:${JWT_SECRET:}}}")
   private String secretKey;
 
   @Value("${app.jwt.expiration-ms:86400000}") // 24 hours default

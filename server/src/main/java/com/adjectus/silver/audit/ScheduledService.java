@@ -32,15 +32,22 @@ import com.adjectus.silver.vendor.Vendor;
 import com.adjectus.silver.vendor.VendorRepository;
 import com.adjectus.silver.vendor.dto.AvailableVendorDto;
 
+import java.time.LocalTime;
+import com.adjectus.silver.freelancer.Freelancer;
+import com.adjectus.silver.freelancer.FreelancerRepository;
+
 @Slf4j
 @Service
 public class ScheduledService {
   private final AuditRepository repo;
   private final EmployeeRepository employeeRepo;
   private final AssignedEmpRepository assignedEmpRepo;
+  private final FreelancerRepository freelancerRepo;
+  private final AssignedFreelancerRepository assignedFreelancerRepo;
   private final VendorRepository vendorRepo;
   private final VariableRepository variableRepo;
   private final AssignedVarRepository assignedVarRepo;
+  private final AssignedVendorRepository assignedVendorRepo;
   private final AuditService auditService;
   private final NotificationService notificationService;
 
@@ -48,17 +55,23 @@ public class ScheduledService {
       AuditRepository auditRepository,
       EmployeeRepository employeeRepository,
       AssignedEmpRepository assignedEmpRepository,
+      FreelancerRepository freelancerRepository,
+      AssignedFreelancerRepository assignedFreelancerRepository,
       VendorRepository vendorRepository,
       VariableRepository variableRepository,
       AssignedVarRepository assignedVarRepository,
+      AssignedVendorRepository assignedVendorRepository,
       AuditService auditService,
       NotificationService notificationService) {
     this.repo = auditRepository;
     this.employeeRepo = employeeRepository;
     this.assignedEmpRepo = assignedEmpRepository;
+    this.freelancerRepo = freelancerRepository;
+    this.assignedFreelancerRepo = assignedFreelancerRepository;
     this.vendorRepo = vendorRepository;
     this.variableRepo = variableRepository;
     this.assignedVarRepo = assignedVarRepository;
+    this.assignedVendorRepo = assignedVendorRepository;
     this.auditService = auditService;
     this.notificationService = notificationService;
   }
@@ -165,14 +178,83 @@ public class ScheduledService {
     return all.stream().filter(emp -> !busyEmployeeIds.contains(emp.getId())).toList();
   }
 
+  public List<Freelancer> getFreeFreelancers() {
+    return getFreeFreelancers(null, null);
+  }
+
+  public List<Freelancer> getFreeFreelancers(List<Long> targetAuditIds, LocalDate targetDate) {
+    LocalDate earliestDate = targetDate;
+    if (targetAuditIds != null && !targetAuditIds.isEmpty()) {
+      List<Audit> targetAudits = repo.findAllById(targetAuditIds);
+      LocalDate minDate =
+          targetAudits.stream()
+              .map(Audit::getScheduledDate)
+              .filter(Objects::nonNull)
+              .min(LocalDate::compareTo)
+              .orElse(null);
+      if (earliestDate == null || (minDate != null && minDate.isBefore(earliestDate))) {
+        earliestDate = minDate;
+      }
+    }
+
+    LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
+    Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
+
+    List<AssignedFreelancer> assignedFreelancers =
+        assignedFreelancerRepo.findByAuditCompletedIsNull();
+    Set<Long> busyFreelancerIds = new HashSet<>();
+
+    for (AssignedFreelancer af : assignedFreelancers) {
+      Audit audit = af.getAudit();
+      if (audit == null) continue;
+      if (audit.getCompleted() != null) continue;
+      if (audit.getCancelled() != null) continue;
+      if (targetAuditIdSet.contains(audit.getId())) continue;
+
+      if (thresholdDate != null
+          && audit.getScheduledDate() != null
+          && !audit.getScheduledDate().isAfter(thresholdDate)) {
+        continue;
+      }
+
+      if (af.getFreelancer() != null) {
+        busyFreelancerIds.add(af.getFreelancer().getId());
+      }
+    }
+
+    List<Freelancer> all = freelancerRepo.findAll();
+    return all.stream().filter(f -> !busyFreelancerIds.contains(f.getId())).toList();
+  }
+
+  public List<Freelancer> getFreelancersByIds(List<Long> ids) {
+    return freelancerRepo.findByIdIn(ids);
+  }
+
+  public Optional<Freelancer> getFreelancer(Long id) {
+    return freelancerRepo.findById(id);
+  }
+
   public List<Variable> getFreeVariables(Long vendorId) {
-    return getFreeVariables(vendorId, null, null);
+    return getFreeVariables(vendorId != null ? List.of(vendorId) : List.of(), null, null);
   }
 
   public List<Variable> getFreeVariables(
       Long vendorId, List<Long> targetAuditIds, LocalDate targetDate) {
-    Optional<Vendor> optVendor = vendorRepo.findById(vendorId);
-    if (optVendor.isEmpty()) {
+    return getFreeVariables(
+        vendorId != null ? List.of(vendorId) : List.of(), targetAuditIds, targetDate);
+  }
+
+  public List<Variable> getFreeVariables(List<Long> vendorIds) {
+    return getFreeVariables(vendorIds, null, null);
+  }
+
+  public List<Variable> getFreeVariables(
+      List<Long> vendorIds, List<Long> targetAuditIds, LocalDate targetDate) {
+    if (vendorIds == null || vendorIds.isEmpty()) {
+      return List.of();
+    }
+    List<Vendor> vendors = vendorRepo.findAllById(vendorIds);
+    if (vendors.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor with given id not found.");
     }
 
@@ -193,7 +275,7 @@ public class ScheduledService {
     LocalDate thresholdDate = earliestDate != null ? earliestDate.minusDays(4) : null;
     Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
-    List<Variable> vendorVariables = variableRepo.findByVendorId(vendorId);
+    List<Variable> vendorVariables = variableRepo.findByVendorIdIn(vendorIds);
     List<AssignedVariable> assignedVars =
         assignedVarRepo.findByVariableInAndAuditCompletedIsNull(vendorVariables);
 
@@ -320,7 +402,13 @@ public class ScheduledService {
 
   @Transactional(rollbackFor = Exception.class)
   public List<Audit> assignAuditorsBulk(
-      List<Long> auditIds, List<Long> employeeIds, Long vendorId, List<Long> variableIds) {
+      List<Long> auditIds,
+      List<Long> employeeIds,
+      List<Long> vendorIds,
+      List<Long> variableIds,
+      List<Long> freelancerIds,
+      LocalTime timeFrom,
+      LocalTime timeTo) {
     if (auditIds == null || auditIds.isEmpty()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Please provide at least one audit to assign.");
@@ -332,9 +420,24 @@ public class ScheduledService {
           HttpStatus.BAD_REQUEST, "Please provide at least one audit to assign.");
     }
 
+    if (timeFrom != null && timeTo != null && !timeTo.isAfter(timeFrom)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "End time must be strictly after start time.");
+    }
+
     List<Long> distinctEmployeeIds =
         employeeIds != null
             ? employeeIds.stream().filter(Objects::nonNull).distinct().toList()
+            : List.of();
+
+    List<Long> distinctFreelancerIds =
+        freelancerIds != null
+            ? freelancerIds.stream().filter(Objects::nonNull).distinct().toList()
+            : List.of();
+
+    List<Long> distinctVendorIds =
+        vendorIds != null
+            ? vendorIds.stream().filter(Objects::nonNull).distinct().toList()
             : List.of();
 
     List<Long> distinctVariableIds =
@@ -342,20 +445,22 @@ public class ScheduledService {
             ? variableIds.stream().filter(Objects::nonNull).distinct().toList()
             : List.of();
 
-    if (vendorId == null && !distinctVariableIds.isEmpty()) {
+    if (distinctVendorIds.isEmpty() && !distinctVariableIds.isEmpty()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Please select a vendor if assigning variables.");
     }
 
-    if (vendorId != null && distinctVariableIds.isEmpty()) {
+    if (!distinctVendorIds.isEmpty() && distinctVariableIds.isEmpty()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Please select a variable if choosing a vendor.");
     }
 
-    if (distinctEmployeeIds.isEmpty() && vendorId == null) {
+    if (distinctEmployeeIds.isEmpty()
+        && distinctFreelancerIds.isEmpty()
+        && distinctVendorIds.isEmpty()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "Either internal employees or a vendor must be assigned for auditing.");
+          "Either internal employees or a vendor (or freelancers) must be assigned for auditing.");
     }
 
     List<Employee> employees = List.of();
@@ -367,14 +472,22 @@ public class ScheduledService {
       }
     }
 
-    Vendor vendor = null;
-    List<Variable> variables = List.of();
-    if (vendorId != null) {
-      Optional<Vendor> optVendor = vendorRepo.findById(vendorId);
-      if (optVendor.isEmpty()) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor not found");
+    List<Freelancer> freelancers = List.of();
+    if (!distinctFreelancerIds.isEmpty()) {
+      freelancers = freelancerRepo.findByIdIn(distinctFreelancerIds);
+      if (freelancers.size() < distinctFreelancerIds.size()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Some of these freelancers do not exist");
       }
-      vendor = optVendor.get();
+    }
+
+    List<Vendor> vendors = List.of();
+    List<Variable> variables = List.of();
+    if (!distinctVendorIds.isEmpty()) {
+      vendors = vendorRepo.findAllById(distinctVendorIds);
+      if (vendors.size() < distinctVendorIds.size()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Some vendors not found");
+      }
 
       variables = variableRepo.findByIdIn(distinctVariableIds);
       if (variables.size() < distinctVariableIds.size()) {
@@ -382,12 +495,12 @@ public class ScheduledService {
             HttpStatus.BAD_REQUEST, "Some of these variables do not exist.");
       }
 
-      final Long vId = vendor.getId();
-      final String vName = vendor.getName();
-      if (!variables.stream().allMatch((vari) -> vari.getVendor().getId().equals(vId))) {
+      Set<Long> vendorIdSet = new HashSet<>(distinctVendorIds);
+      if (!variables.stream()
+          .allMatch((vari) -> vari.getVendor() != null && vendorIdSet.contains(vari.getVendor().getId()))) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
-            "At least one of these variables does not belong to the vendor '" + vName + "'.");
+            "At least one of these variables does not belong to the selected vendor(s).");
       }
     }
 
@@ -421,7 +534,9 @@ public class ScheduledService {
 
       // Clean up previous assignments for reassignment support
       assignedEmpRepo.deleteByAudit(audit);
+      assignedFreelancerRepo.deleteByAudit(audit);
       assignedVarRepo.deleteByAudit(audit);
+      assignedVendorRepo.deleteByAudit(audit);
 
       if (!employees.isEmpty()) {
         List<AssignedEmployee> assignedEmps = new ArrayList<>();
@@ -434,7 +549,29 @@ public class ScheduledService {
         assignedEmpRepo.saveAll(assignedEmps);
       }
 
-      audit.setVendor(vendor);
+      if (!freelancers.isEmpty()) {
+        List<AssignedFreelancer> assignedFreelancers = new ArrayList<>();
+        for (Freelancer freelancer : freelancers) {
+          AssignedFreelancer assignedFreelancer = new AssignedFreelancer();
+          assignedFreelancer.setAudit(audit);
+          assignedFreelancer.setFreelancer(freelancer);
+          assignedFreelancers.add(assignedFreelancer);
+        }
+        assignedFreelancerRepo.saveAll(assignedFreelancers);
+      }
+
+      audit.setVendor(!vendors.isEmpty() ? vendors.get(0) : null);
+
+      if (!vendors.isEmpty()) {
+        List<AssignedVendor> assignedVendors = new ArrayList<>();
+        for (Vendor v : vendors) {
+          AssignedVendor assignedVendor = new AssignedVendor();
+          assignedVendor.setAudit(audit);
+          assignedVendor.setVendor(v);
+          assignedVendors.add(assignedVendor);
+        }
+        assignedVendorRepo.saveAll(assignedVendors);
+      }
 
       if (!variables.isEmpty()) {
         List<AssignedVariable> assignedVars = new ArrayList<>();
@@ -447,22 +584,40 @@ public class ScheduledService {
         assignedVarRepo.saveAll(assignedVars);
       }
 
+      audit.setTimeFrom(timeFrom);
+      audit.setTimeTo(timeTo);
       audit.setAssignedAt(LocalDateTime.now());
       savedAudits.add(repo.save(audit));
     }
 
     log.info(
-        "Assigned auditors to {} audit(s): {} employee(s) {}, vendorId={}, {} variable(s) {}",
+        "Assigned auditors to {} audit(s): {} employee(s) {}, {} freelancer(s) {}, {} vendor(s) {}, {} variable(s) {}",
         savedAudits.size(),
         employees.size(),
         distinctEmployeeIds,
-        vendorId,
+        freelancers.size(),
+        distinctFreelancerIds,
+        vendors.size(),
+        distinctVendorIds,
         variables.size(),
         distinctVariableIds);
 
-    sendAuditAssignmentNotificationsBulk(savedAudits, employees, variables);
+    sendAuditAssignmentNotificationsBulk(savedAudits, employees, variables, freelancers);
 
     return savedAudits;
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public List<Audit> assignAuditorsBulk(
+      List<Long> auditIds, List<Long> employeeIds, Long vendorId, List<Long> variableIds) {
+    return assignAuditorsBulk(
+        auditIds,
+        employeeIds,
+        vendorId != null ? List.of(vendorId) : List.of(),
+        variableIds,
+        List.of(),
+        null,
+        null);
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -472,8 +627,26 @@ public class ScheduledService {
     return audits.get(0);
   }
 
+  @Transactional(rollbackFor = Exception.class)
+  public Audit assignAuditors(
+      Long id,
+      List<Long> employeeIds,
+      List<Long> vendorIds,
+      List<Long> variableIds,
+      List<Long> freelancerIds,
+      LocalTime timeFrom,
+      LocalTime timeTo) {
+    List<Audit> audits =
+        assignAuditorsBulk(
+            List.of(id), employeeIds, vendorIds, variableIds, freelancerIds, timeFrom, timeTo);
+    return audits.get(0);
+  }
+
   private void sendAuditAssignmentNotificationsBulk(
-      List<Audit> audits, List<Employee> employees, List<Variable> variables) {
+      List<Audit> audits,
+      List<Employee> employees,
+      List<Variable> variables,
+      List<Freelancer> freelancers) {
     if (notificationService == null || audits == null || audits.isEmpty()) {
       return;
     }
@@ -492,6 +665,13 @@ public class ScheduledService {
       for (Variable var : variables) {
         if (var != null && var.getEmail() != null && !var.getEmail().isBlank()) {
           recipientEmails.add(var.getEmail().toLowerCase().trim());
+        }
+      }
+    }
+    if (freelancers != null) {
+      for (Freelancer f : freelancers) {
+        if (f != null && f.getEmail() != null && !f.getEmail().isBlank()) {
+          recipientEmails.add(f.getEmail().toLowerCase().trim());
         }
       }
     }
@@ -583,18 +763,26 @@ public class ScheduledService {
     LocalDate prevDate = audit.getScheduledDate();
     List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
     List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+    List<AssignedFreelancer> freelancers =
+        assignedFreelancerRepo.findByAuditIn(List.of(audit));
 
     assignedEmpRepo.deleteByAudit(audit);
+    assignedFreelancerRepo.deleteByAudit(audit);
     assignedVarRepo.deleteByAudit(audit);
+    assignedVendorRepo.deleteByAudit(audit);
     audit.setVendor(null);
+    audit.setTimeFrom(null);
+    audit.setTimeTo(null);
     audit.setAssignedAt(null);
     audit.setScheduledDate(scheduledDate);
     audit.setScheduledAt(LocalDateTime.now());
     Audit saved = repo.save(audit);
     log.info("Audit ID {} rescheduled to {} (previous date: {})", id, scheduledDate, prevDate);
 
-    if (prevDate != null && !prevDate.equals(scheduledDate) && (!emps.isEmpty() || !vars.isEmpty())) {
-      sendAuditRescheduledNotificationsBulk(List.of(saved), emps, vars, scheduledDate);
+    if (prevDate != null
+        && !prevDate.equals(scheduledDate)
+        && (!emps.isEmpty() || !vars.isEmpty() || !freelancers.isEmpty())) {
+      sendAuditRescheduledNotificationsBulk(List.of(saved), emps, vars, freelancers, scheduledDate);
     }
 
     return saved;
@@ -637,11 +825,16 @@ public class ScheduledService {
 
     List<AssignedEmployee> allEmps = assignedEmpRepo.findByAuditIn(audits);
     List<AssignedVariable> allVars = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedFreelancer> allFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
 
     for (Audit audit : audits) {
       assignedEmpRepo.deleteByAudit(audit);
+      assignedFreelancerRepo.deleteByAudit(audit);
       assignedVarRepo.deleteByAudit(audit);
+      assignedVendorRepo.deleteByAudit(audit);
       audit.setVendor(null);
+      audit.setTimeFrom(null);
+      audit.setTimeTo(null);
       audit.setAssignedAt(null);
       audit.setScheduledDate(scheduledDate);
       audit.setScheduledAt(LocalDateTime.now());
@@ -650,8 +843,9 @@ public class ScheduledService {
     List<Audit> savedAudits = repo.saveAll(audits);
     log.info("Rescheduled {} audit(s) to {}", savedAudits.size(), scheduledDate);
 
-    if (!allEmps.isEmpty() || !allVars.isEmpty()) {
-      sendAuditRescheduledNotificationsBulk(savedAudits, allEmps, allVars, scheduledDate);
+    if (!allEmps.isEmpty() || !allVars.isEmpty() || !allFreelancers.isEmpty()) {
+      sendAuditRescheduledNotificationsBulk(
+          savedAudits, allEmps, allVars, allFreelancers, scheduledDate);
     }
 
     return savedAudits;
@@ -661,6 +855,7 @@ public class ScheduledService {
       List<Audit> audits,
       List<AssignedEmployee> emps,
       List<AssignedVariable> vars,
+      List<AssignedFreelancer> freelancers,
       LocalDate newDate) {
     if (notificationService == null || audits == null || audits.isEmpty()) {
       return;
@@ -688,6 +883,18 @@ public class ScheduledService {
           auditsByAuditorEmail
               .computeIfAbsent(av.getVariable().getEmail().toLowerCase().trim(), k -> new ArrayList<>())
               .add(av.getAudit());
+        }
+      }
+    }
+    if (freelancers != null) {
+      for (AssignedFreelancer af : freelancers) {
+        if (af.getFreelancer() != null
+            && af.getFreelancer().getEmail() != null
+            && !af.getFreelancer().getEmail().isBlank()) {
+          auditsByAuditorEmail
+              .computeIfAbsent(
+                  af.getFreelancer().getEmail().toLowerCase().trim(), k -> new ArrayList<>())
+              .add(af.getAudit());
         }
       }
     }

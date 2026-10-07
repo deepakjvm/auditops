@@ -6,22 +6,30 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Component;
 import com.adjectus.silver.audit.AssignedVarRepository;
 import com.adjectus.silver.audit.AssignedVariable;
+import com.adjectus.silver.audit.AssignedVendor;
+import com.adjectus.silver.audit.AssignedVendorRepository;
 import com.adjectus.silver.audit.Audit;
 import com.adjectus.silver.vendor.Variable;
 
 @Component
 public class AssignedVarSeeder {
   private final AssignedVarRepository assignedVarRepo;
+  private final AssignedVendorRepository assignedVendorRepo;
 
-  public AssignedVarSeeder(AssignedVarRepository assignedVarRepository) {
+  public AssignedVarSeeder(
+      AssignedVarRepository assignedVarRepository,
+      AssignedVendorRepository assignedVendorRepository) {
     this.assignedVarRepo = assignedVarRepository;
+    this.assignedVendorRepo = assignedVendorRepository;
   }
 
   public List<AssignedVariable> seed(List<Audit> audits, List<Variable> variables) {
     List<AssignedVariable> assignedVars = new ArrayList<>();
+    List<AssignedVendor> assignedVendors = new ArrayList<>();
 
     for (Audit audit : audits) {
       if (audit.getVendor() != null) {
+        assignedVendors.add(new AssignedVendor(null, audit, audit.getVendor()));
         int variablesCnt = ThreadLocalRandom.current().nextInt(2, 4 + 1);
         List<Variable> vendorVars =
             variables.stream().filter(vari -> vari.getVendor().equals(audit.getVendor())).toList();
@@ -32,6 +40,10 @@ public class AssignedVarSeeder {
           assignedVars.add(assignedVariable);
         }
       }
+    }
+
+    if (!assignedVendors.isEmpty()) {
+      assignedVendorRepo.saveAll(assignedVendors);
     }
 
     if (!variables.isEmpty() && audits.size() >= 2500) {

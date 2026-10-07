@@ -17,7 +17,6 @@ dev-dist
 !.env*.example
 !.env*.template
 
-
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -31,20 +30,9 @@ dev-dist
 
 public/*
 !public/favicon.ico
-!public/shadcn-admin-kit.webp
 !public/icon.png
 !public/official-website-logo.jpg
 !public/pwa-*.png
 !public/apple-touch-icon-*.png
 
 temp
-
-*storybook.log
-storybook-static
-
-# Vitest
-
-**/__screenshots__/*
-
-.claude/settings.local.json
-.vitest-attachments

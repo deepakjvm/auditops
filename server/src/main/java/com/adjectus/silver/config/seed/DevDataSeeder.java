@@ -3,6 +3,7 @@ package com.adjectus.silver.config.seed;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import com.adjectus.silver.audit.Audit;
@@ -14,6 +15,7 @@ import com.adjectus.silver.brand.Brand;
 import com.adjectus.silver.city.City;
 import com.adjectus.silver.client.Client;
 import com.adjectus.silver.employee.Employee;
+import com.adjectus.silver.freelancer.Freelancer;
 import com.adjectus.silver.proforma.ProformaInvoice;
 import com.adjectus.silver.store.Store;
 import com.adjectus.silver.store.StoreType;
@@ -21,6 +23,7 @@ import com.adjectus.silver.vendor.Variable;
 import com.adjectus.silver.vendor.Vendor;
 
 @Component
+@Profile("dev")
 @RequiredArgsConstructor
 public class DevDataSeeder implements CommandLineRunner {
   private final AdminSeeder adminSeeder;
@@ -30,6 +33,8 @@ public class DevDataSeeder implements CommandLineRunner {
   private final ClientSeeder clientSeeder;
   private final BrandSeeder brandSeeder;
   private final CancelledSeeder cancelledSeeder;
+  private final FreelancerSeeder freelancerSeeder;
+  private final AssignedFreelancerSeeder assignedFreelancerSeeder;
   private final EmployeeSeeder employeeSeeder;
   private final VendorSeeder vendorSeeder;
   private final VariableSeeder variableSeeder;
@@ -53,6 +58,7 @@ public class DevDataSeeder implements CommandLineRunner {
       List<Cancelled> cancelleds = cancelledSeeder.seed(9);
       List<Vendor> vendors = vendorSeeder.seed(25);
       List<Variable> variables = variableSeeder.seed(vendors);
+      List<Freelancer> freelancers = freelancerSeeder.seed(50, cities);
       List<Employee> employees = employeeSeeder.seed(300, cities);
       List<ProjectManager> projectMgrs = projectMgrSeeder.seed(5);
       List<ProformaInvoice> proformas = proformaSeeder.seed(projectMgrs);
@@ -63,6 +69,7 @@ public class DevDataSeeder implements CommandLineRunner {
       List<Audit> audits = auditSeeder.seed(completeds, cancelleds, vendors, proformas, stores);
       assignedVarSeeder.seed(audits, variables);
       assignedEmpSeeder.seed(audits, employees);
+      assignedFreelancerSeeder.seed(audits, freelancers);
       List<Audit> completedAudits =
           audits.stream().filter(a -> a.getCompleted() != null).toList();
       billingSeeder.seed(completedAudits, employees);

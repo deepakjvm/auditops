@@ -48,6 +48,8 @@ public class AuditSeeder {
 
       audit.setCompleted(completeds.get(i));
       audit.setScheduledDate(completeds.get(i).getDate());
+      audit.setTimeFrom(java.time.LocalTime.of(10, 0));
+      audit.setTimeTo(java.time.LocalTime.of(18, 0));
 
       audits.add(audit);
     }
@@ -61,6 +63,9 @@ public class AuditSeeder {
       if (auditorType == 1) {
         audit.setVendor(faker.options().nextElement(vendors));
       }
+
+      audit.setTimeFrom(java.time.LocalTime.of(9, 30));
+      audit.setTimeTo(java.time.LocalTime.of(17, 30));
 
       if (i < 50) {
         audit.setScheduledDate(LocalDate.now());

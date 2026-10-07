@@ -12,13 +12,12 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import {
   AutocompleteArrayInput,
-  AutocompleteInput,
   CancelButton,
   FormToolbar,
   ReferenceArrayInput,
-  ReferenceInput,
   SaveButton,
   SimpleForm,
+  TextInput,
 } from "@/components/admin";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "react-router";
@@ -41,8 +40,11 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
   if (!selectedRecords || selectedRecords.length === 0) {
     return {
       employeeIds: [],
-      vendorId: "",
+      freelancerIds: [],
+      vendorIds: [],
       variableIds: [],
+      timeFrom: "",
+      timeTo: "",
       initialVariables: [],
     };
   }
@@ -53,12 +55,29 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
       record.assignedVars
         ?.map((av: any) => av.variable ?? (av.name ? av : null))
         .filter((v: any) => v != null) ?? [];
+
+    const vendorIds: number[] = [];
+    if (record.assignedVendors && record.assignedVendors.length > 0) {
+      record.assignedVendors.forEach((av: any) => {
+        const vid = av.vendor?.id ?? av.id;
+        if (vid != null && !vendorIds.includes(vid)) vendorIds.push(vid);
+      });
+    } else if (record.vendor?.id) {
+      vendorIds.push(record.vendor.id);
+    }
+
     return {
+      timeFrom: record.timeFrom ? record.timeFrom.slice(0, 5) : "",
+      timeTo: record.timeTo ? record.timeTo.slice(0, 5) : "",
       employeeIds:
         record.assignedEmps
           ?.map((ae: any) => ae.employee?.id ?? (ae.name ? ae.id : null))
           .filter((id: any) => id != null) ?? [],
-      vendorId: record.vendor?.id ?? "",
+      freelancerIds:
+        record.assignedFreelancers
+          ?.map((af: any) => af.freelancer?.id ?? (af.name ? af.id : null))
+          .filter((id: any) => id != null) ?? [],
+      vendorIds,
       variableIds: initialVars.map((v: any) => v.id),
       initialVariables: initialVars,
     };
@@ -76,30 +95,64 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
     )
   );
 
-  const firstVendorId = firstRecord.vendor?.id ?? null;
-  const allSameVendor = selectedRecords.every(
-    (r: any) => (r.vendor?.id ?? null) === firstVendorId
+  const firstFls = (firstRecord.assignedFreelancers || [])
+    .map((af: any) => af.freelancer?.id ?? (af.name ? af.id : null))
+    .filter((id: any) => id != null);
+
+  const commonFreelancerIds = firstFls.filter((flId: any) =>
+    selectedRecords.every((r: any) =>
+      (r.assignedFreelancers || []).some((af: any) => (af.freelancer?.id ?? af.id) === flId)
+    )
   );
-  const vendorId = allSameVendor && firstVendorId != null ? firstVendorId : "";
 
-  let commonVariables: any[] = [];
-  if (vendorId) {
-    const firstVars = (firstRecord.assignedVars || [])
-      .map((av: any) => av.variable ?? (av.name ? av : null))
-      .filter((v: any) => v != null && v.id != null);
+  const getRecordVendorIds = (r: any): number[] => {
+    if (r.assignedVendors && r.assignedVendors.length > 0) {
+      return r.assignedVendors
+        .map((av: any) => av.vendor?.id ?? av.id)
+        .filter((id: any) => id != null);
+    }
+    if (r.vendor?.id) {
+      return [r.vendor.id];
+    }
+    return [];
+  };
 
-    commonVariables = firstVars.filter((v: any) =>
-      selectedRecords.every((r: any) =>
-        (r.assignedVars || []).some(
-          (av: any) => (av.variable?.id ?? av.id) === v.id
-        )
+  const firstVendorIds = getRecordVendorIds(firstRecord);
+  const commonVendorIds = firstVendorIds.filter((vId: any) =>
+    selectedRecords.every((r: any) => getRecordVendorIds(r).includes(vId))
+  );
+
+  const firstVars = (firstRecord.assignedVars || [])
+    .map((av: any) => av.variable ?? (av.name ? av : null))
+    .filter((v: any) => v != null && v.id != null);
+
+  const commonVariables = firstVars.filter((v: any) =>
+    selectedRecords.every((r: any) =>
+      (r.assignedVars || []).some(
+        (av: any) => (av.variable?.id ?? av.id) === v.id
       )
-    );
-  }
+    )
+  );
+
+  const allSameTimeFrom = selectedRecords.every(
+    (r: any) =>
+      (r.timeFrom ? r.timeFrom.slice(0, 5) : "") ===
+      (firstRecord.timeFrom ? firstRecord.timeFrom.slice(0, 5) : "")
+  );
+  const allSameTimeTo = selectedRecords.every(
+    (r: any) =>
+      (r.timeTo ? r.timeTo.slice(0, 5) : "") ===
+      (firstRecord.timeTo ? firstRecord.timeTo.slice(0, 5) : "")
+  );
 
   return {
+    timeFrom:
+      allSameTimeFrom && firstRecord.timeFrom ? firstRecord.timeFrom.slice(0, 5) : "",
+    timeTo:
+      allSameTimeTo && firstRecord.timeTo ? firstRecord.timeTo.slice(0, 5) : "",
     employeeIds: commonEmployeeIds,
-    vendorId,
+    freelancerIds: commonFreelancerIds,
+    vendorIds: commonVendorIds,
     variableIds: commonVariables.map((v: any) => v.id),
     initialVariables: commonVariables,
   };
@@ -196,9 +249,11 @@ export const AssignAuditors = ({
         queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/assigned/groupedByClient"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled/getAvailableEmployees"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/scheduled/getAvailableFreelancers"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled/getAvailableVariables"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled/getAvailableVendors"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/assigned/getAvailableEmployees"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/assigned/getAvailableFreelancers"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/assigned/getAvailableVariables"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/assigned/getAvailableVendors"] }),
         queryClient.invalidateQueries({ queryKey: ["audits"] }),
@@ -284,6 +339,25 @@ export const AssignAuditors = ({
         </div>
       )}
 
+      {/* From and To time fields */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <TextInput
+          source="timeFrom"
+          label="From Time"
+          type="time"
+          isRequired
+          helperText="Expected auditor arrival time"
+        />
+        <TextInput
+          source="timeTo"
+          label="To Time"
+          type="time"
+          isRequired
+          helperText="Expected auditor departure time"
+        />
+      </div>
+
+      {/* Internal Employees */}
       <ReferenceArrayInput
         source="employeeIds"
         reference="audits/scheduled/getAvailableEmployees"
@@ -295,15 +369,28 @@ export const AssignAuditors = ({
         <AutocompleteArrayInput label="Employees" optionText="name" />
       </ReferenceArrayInput>
 
-      <ReferenceInput
-        source="vendorId"
+      {/* Freelancers */}
+      <ReferenceArrayInput
+        source="freelancerIds"
+        reference="audits/scheduled/getAvailableFreelancers"
+        filter={{
+          auditIds: effectiveIds,
+          ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
+        }}
+      >
+        <AutocompleteArrayInput label="Freelancers" optionText="name" />
+      </ReferenceArrayInput>
+
+      {/* Multiple Vendors */}
+      <ReferenceArrayInput
+        source="vendorIds"
         reference="audits/scheduled/getAvailableVendors"
         filter={{
           auditIds: effectiveIds,
           ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
         }}
       >
-        <AutocompleteInput
+        <AutocompleteArrayInput
           label="Vendors"
           optionText={(choice: Vendor) =>
             choice?.displayName ||
@@ -312,8 +399,9 @@ export const AssignAuditors = ({
               : choice?.name || "")
           }
         />
-      </ReferenceInput>
+      </ReferenceArrayInput>
 
+      {/* Vendor Variables */}
       <VariablesInput
         resource={resource}
         auditIds={effectiveIds}
@@ -334,35 +422,28 @@ const VariablesInput = ({
   scheduledDate?: string | null;
   initialValues?: any;
 }) => {
-  const vendorId = useWatch({ name: "vendorId" });
-  const { setValue } = useFormContext();
-  const prevVendorIdRef = React.useRef<any>(initialValues?.vendorId);
+  const vendorIds = useWatch({ name: "vendorIds" }) || [];
+  const { setValue, getValues } = useFormContext();
+  const prevVendorIdsRef = React.useRef<any>(initialValues?.vendorIds || []);
 
-  React.useEffect(() => {
-    if (
-      prevVendorIdRef.current !== undefined &&
-      prevVendorIdRef.current !== "" &&
-      vendorId !== undefined &&
-      vendorId !== "" &&
-      String(prevVendorIdRef.current) !== String(vendorId)
-    ) {
-      setValue("variableIds", []);
-    }
-    prevVendorIdRef.current = vendorId;
-  }, [vendorId, setValue]);
+  const normalizedVendorIds = React.useMemo(() => {
+    if (Array.isArray(vendorIds)) return vendorIds.map(String);
+    if (vendorIds) return [String(vendorIds)];
+    return [];
+  }, [vendorIds]);
 
   const reference = "audits/scheduled/getAvailableVariables";
   const { data: variables } = useGetList(
     reference,
     {
       filter: {
-        vendorId,
+        vendorIds: normalizedVendorIds,
         auditIds,
         ...(scheduledDate ? { scheduledDate } : {}),
       },
       pagination: { page: 1, perPage: 100 },
     },
-    { enabled: !!vendorId },
+    { enabled: normalizedVendorIds.length > 0 },
   );
 
   const combinedChoices = React.useMemo(() => {
@@ -380,12 +461,36 @@ const VariablesInput = ({
     return Array.from(map.values());
   }, [initialValues?.initialVariables, variables]);
 
+  // When vendorIds change, remove selected variables that don't belong to any chosen vendor
+  React.useEffect(() => {
+    const currentVars: number[] = getValues("variableIds") || [];
+    if (currentVars.length > 0 && combinedChoices.length > 0) {
+      const allowedIds = new Set(
+        combinedChoices
+          .filter((v: any) => {
+            const vVendorId = v.vendor?.id ?? v.vendorId;
+            return normalizedVendorIds.includes(String(vVendorId));
+          })
+          .map((v: any) => v.id)
+      );
+      const filteredVars = currentVars.filter((id) => allowedIds.has(id));
+      if (filteredVars.length !== currentVars.length) {
+        setValue("variableIds", filteredVars);
+      }
+    } else if (normalizedVendorIds.length === 0 && currentVars.length > 0) {
+      setValue("variableIds", []);
+    }
+    prevVendorIdsRef.current = normalizedVendorIds;
+  }, [normalizedVendorIds, combinedChoices, getValues, setValue]);
+
   return (
     <AutocompleteArrayInput
       label="Variables"
       source="variableIds"
       choices={combinedChoices}
-      optionText="name"
+      optionText={(choice: any) =>
+        choice?.vendor?.name ? `${choice.name} (${choice.vendor.name})` : choice?.name || ""
+      }
     />
   );
 };

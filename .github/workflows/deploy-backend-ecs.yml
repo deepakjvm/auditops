@@ -17,7 +17,6 @@ on:
       - ci-cd-test
     paths:
       - "server/**"
-      - "ecs-task-definition.json"
       - ".github/workflows/deploy-backend-ecs.yml"
 
 permissions:

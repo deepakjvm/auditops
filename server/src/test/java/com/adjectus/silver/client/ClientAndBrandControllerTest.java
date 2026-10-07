@@ -136,7 +136,7 @@ public class ClientAndBrandControllerTest {
                     .header("Authorization", "Bearer " + token))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.name").value("Acme Anvil"))
-            .andExpect(jsonPath("$.clientId").value(clientId))
+            .andExpect(jsonPath("$.client.id").value(clientId))
             .andReturn();
 
     long brandId =

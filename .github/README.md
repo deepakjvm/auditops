@@ -35,7 +35,7 @@ This directory contains the GitHub Actions workflows and configuration for autom
   5. Creates CloudFront cache invalidation (`/*`).
 
 ### 3. `deploy-backend-ecs.yml` (Backend CD)
-- **Triggers**: On push to `main` touching `server/**`, `ecs-task-definition.json`, or manually via `workflow_dispatch`.
+- **Triggers**: On push to `main` touching `server/**` or manually via `workflow_dispatch`.
 - **Actions**:
   1. Authenticates to AWS via IAM OIDC or static access keys.
   2. Logs into Amazon ECR (`aws-actions/amazon-ecr-login@v2`).

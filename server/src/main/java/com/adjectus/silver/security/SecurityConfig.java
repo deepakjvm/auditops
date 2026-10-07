@@ -125,11 +125,13 @@ public class SecurityConfig {
 
   @Bean
   public CorsConfigurationSource corsConfigurationSource(
-      @Value("${app.cors.allowed-origin:http://localhost:5173}") String allowedOrigin) {
+      @Value("${app.cors.allowed-origin:${CORS_ALLOWED_ORIGIN:http://localhost:5173}}")
+          String allowedOrigin) {
     CorsConfiguration configuration = new CorsConfiguration();
     List<String> origins = new java.util.ArrayList<>();
     origins.add("http://localhost:*");
     origins.add("http://127.0.0.1:*");
+    origins.add("https://*.cloudfront.net");
     if (allowedOrigin != null && !allowedOrigin.isBlank()) {
       for (String o : allowedOrigin.split(",")) {
         String trimmed = o.trim();
@@ -195,10 +197,12 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
+                    .requestMatchers("/api/admin", "/api/admin/**")
+                    .hasRole("ADMIN")
                     .requestMatchers("/api/auditor", "/api/auditor/**")
                     .hasRole("AUDITOR")
                     .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
-                    .hasAnyRole("PROJECT_MANAGER", "AUDITOR")
+                    .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/employees/workload")
                     .hasAnyRole("ADMIN", "PROJECT_MANAGER")
                     .requestMatchers(
@@ -208,7 +212,8 @@ public class SecurityConfig {
                         "/api/variables/**",
                         "/api/cities/**",
                         "/api/clients/**",
-                        "/api/brands/**")
+                        "/api/brands/**",
+                        "/api/freelancers/**")
                     .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers(
                         "/api/employees/**",
@@ -216,7 +221,8 @@ public class SecurityConfig {
                         "/api/variables/**",
                         "/api/cities/**",
                         "/api/clients/**",
-                        "/api/brands/**")
+                        "/api/brands/**",
+                        "/api/freelancers/**")
                     .hasRole("ADMIN")
                     .requestMatchers(
                         "/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")

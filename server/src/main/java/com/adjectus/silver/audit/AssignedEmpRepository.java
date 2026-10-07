@@ -17,7 +17,8 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
   // AllocatedService
   List<AssignedEmployee> findByAuditIdIn(List<Long> id);
 
-  // AuditService
+  List<AssignedEmployee> findByAudit(Audit audit);
+
   List<AssignedEmployee> findByAuditIn(List<Audit> audits);
 
   void deleteByAudit(Audit audit);

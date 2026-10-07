@@ -22,6 +22,11 @@ public interface VariableRepository
       @org.springframework.data.repository.query.Param("vendorId") Long vendorId,
       Pageable pageable);
 
+  @org.springframework.data.jpa.repository.Query(
+      "SELECT v FROM Variable v WHERE v.vendor.id IN :vendorIds")
+  List<Variable> findByVendorIdIn(
+      @org.springframework.data.repository.query.Param("vendorIds") List<Long> vendorIds);
+
   List<Variable> findByIdIn(List<Long> variableIds);
 
   Optional<Variable> findByEmailIgnoreCase(String email);

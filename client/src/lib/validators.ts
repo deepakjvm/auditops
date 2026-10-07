@@ -56,25 +56,52 @@ export const piNumberFormat = (message = "PI number must contain alphanumeric ch
 
 /**
  * Form-level validator for AssignAuditors form.
- * Ensures either internal employee(s) or a vendor is chosen, and vendor has variables selected.
+ * Ensures time window is valid, at least one auditor type (employees, freelancers, vendors)
+ * is selected, and vendors match variables.
  */
 export const validateAssignAuditors = (values: {
   employeeIds?: any[];
   vendorId?: any;
+  vendorIds?: any[];
   variableIds?: any[];
+  freelancerIds?: any[];
+  timeFrom?: string;
+  timeTo?: string;
 }) => {
   const errors: Record<string, string> = {};
-  const hasEmployees = Boolean(values?.employeeIds && values.employeeIds.length > 0);
-  const hasVendor = Boolean(values?.vendorId && String(values.vendorId).trim() !== "");
-  const hasVariables = Boolean(values?.variableIds && values.variableIds.length > 0);
 
-  if (!hasEmployees && !hasVendor) {
-    errors.employeeIds = "Assign either internal employee(s) or a vendor.";
-    errors.vendorId = "Assign either internal employee(s) or a vendor.";
+  if (!values?.timeFrom || String(values.timeFrom).trim() === "") {
+    errors.timeFrom = "Please enter arrival time.";
+  }
+  if (!values?.timeTo || String(values.timeTo).trim() === "") {
+    errors.timeTo = "Please enter departure time.";
+  } else if (values?.timeFrom && values.timeTo <= values.timeFrom) {
+    errors.timeTo = "Departure time must be strictly after arrival time.";
   }
 
-  if (hasVendor && !hasVariables) {
-    errors.variableIds = "Please select at least one variable auditor for the chosen vendor.";
+  const hasEmployees = Boolean(values?.employeeIds && values.employeeIds.length > 0);
+  const hasFreelancers = Boolean(values?.freelancerIds && values.freelancerIds.length > 0);
+  const vendorIds =
+    values?.vendorIds && values.vendorIds.length > 0
+      ? values.vendorIds
+      : values?.vendorId && String(values.vendorId).trim() !== ""
+      ? [values.vendorId]
+      : [];
+  const hasVendors = vendorIds.length > 0;
+  const hasVariables = Boolean(values?.variableIds && values.variableIds.length > 0);
+
+  if (!hasEmployees && !hasFreelancers && !hasVendors) {
+    errors.employeeIds = "Assign either internal employee(s), freelancers, or a vendor.";
+    errors.freelancerIds = "Assign either internal employee(s), freelancers, or a vendor.";
+    errors.vendorIds = "Assign either internal employee(s), freelancers, or a vendor.";
+  }
+
+  if (hasVendors && !hasVariables) {
+    errors.variableIds = "Please select at least one variable auditor for the chosen vendor(s).";
+  }
+
+  if (hasVariables && !hasVendors) {
+    errors.vendorIds = "Please select a vendor for the chosen variable auditor(s).";
   }
 
   return errors;

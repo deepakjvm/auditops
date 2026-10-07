@@ -454,6 +454,7 @@ public class NotificationControllerTest {
       Audit a = pAudits.get(i);
       if (a.getCompleted() == null) {
         a.setScheduledDate(LocalDate.now());
+        a.setCancelled(null);
         auditRepository.save(a);
         assignedEmpRepository.deleteByAudit(a);
         assignedEmpRepository.save(new AssignedEmployee(null, a, employee));
@@ -486,6 +487,7 @@ public class NotificationControllerTest {
     Audit lastAudit = pAudits.get(pAudits.size() - 1);
     lastAudit.setScheduledDate(LocalDate.now());
     lastAudit.setCompleted(null);
+    lastAudit.setCancelled(null);
     auditRepository.save(lastAudit);
     assignedEmpRepository.deleteByAudit(lastAudit);
     assignedEmpRepository.save(new AssignedEmployee(null, lastAudit, employee));

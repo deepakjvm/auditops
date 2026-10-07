@@ -46,6 +46,11 @@ public class BillingRequest {
   private Employee employee;
 
   @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "freelancer_id")
+  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
+  private com.adjectus.silver.freelancer.Freelancer freelancer;
+
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "variable_id")
   @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
   private Variable variable;

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Translate, usePermissions } from "ra-core";
-import { Navigate } from "react-router";
 import { Breadcrumb } from "@/components/admin";
 import { DateRange } from "react-day-picker";
 import { format } from "date-fns";
@@ -23,6 +22,7 @@ import VendorWorkload from "./VendorWorkload";
 import NeedsAttention from "./NeedsAttention";
 import DateRangeFilter from "./DateRangeFilter";
 import { AuditorDashboard } from "../auditor";
+import { AdminDashboard } from "../admin";
 
 export const Dashboard = () => {
   const { permissions, isPending: isPermissionsPending } = usePermissions();
@@ -92,7 +92,7 @@ export const Dashboard = () => {
   });
 
   if (!isPermissionsPending && permissions === "ROLE_ADMIN") {
-    return <Navigate to="/employees" replace />;
+    return <AdminDashboard />;
   }
 
   if (!isPermissionsPending && permissions === "ROLE_AUDITOR") {

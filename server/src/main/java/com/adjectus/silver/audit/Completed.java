@@ -34,14 +34,6 @@ public class Completed {
 
   @ManyToOne
   @JoinColumn(name = "employee_id")
-  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
+  @JsonIgnoreProperties("password")
   private Employee employee;
-
-  public Completed(Long id, LocalDate date, Integer stockQty, Integer stockValue) {
-    this(id, date, stockQty, stockValue, null, null, null);
-  }
-
-  public Completed(Long id, LocalDate date, Integer stockQty, Integer stockValue, String notes) {
-    this(id, date, stockQty, stockValue, notes, null, null);
-  }
 }

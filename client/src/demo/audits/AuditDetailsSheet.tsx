@@ -94,6 +94,14 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     }
   };
 
+  const formatTimeRange = (timeFrom?: string | null, timeTo?: string | null) => {
+    if (!timeFrom && !timeTo) return null;
+    const fromStr = timeFrom ? timeFrom.slice(0, 5) : "";
+    const toStr = timeTo ? timeTo.slice(0, 5) : "";
+    if (fromStr && toStr) return `${fromStr} - ${toStr}`;
+    return fromStr || toStr;
+  };
+
   const formatDateTime = (dateTimeStr?: string | null) => {
     if (!dateTimeStr) return "-";
     try {
@@ -260,6 +268,11 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   <span className="text-base font-semibold">
                     {formatDate(audit.scheduledDate)}
                   </span>
+                  {formatTimeRange(audit.timeFrom, audit.timeTo) && (
+                    <span className="text-xs text-muted-foreground block font-normal">
+                      {formatTimeRange(audit.timeFrom, audit.timeTo)}
+                    </span>
+                  )}
                 </div>
                 {!isAuditor ? (
                   <div>
@@ -514,12 +527,18 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <span className="text-xs text-muted-foreground block">
-                        Scheduled Date
+                        Scheduled Date & Time
                       </span>
                       <span className="font-medium flex items-center gap-1 text-sm">
                         <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
                         {formatDate(audit.scheduledDate)}
                       </span>
+                      {formatTimeRange(audit.timeFrom, audit.timeTo) && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                          <Clock className="h-3 w-3" />
+                          {formatTimeRange(audit.timeFrom, audit.timeTo)}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="text-xs text-muted-foreground block">
@@ -532,25 +551,35 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   </div>
 
                   {/* Vendor Details */}
-                  {audit.vendor ? (
-                    <div className="bg-muted/30 p-2.5 rounded border text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
-                          <Briefcase className="h-3.5 w-3.5 text-muted-foreground" />
-                          Vendor: {audit.vendor.name}
-                        </span>
-                        {audit.vendor.phoneNum && (
-                          <span className="text-muted-foreground flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            {audit.vendor.phoneNum}
-                          </span>
-                        )}
-                      </div>
-                      {audit.vendor.email && (
-                        <span className="text-muted-foreground block">
-                          {audit.vendor.email}
-                        </span>
-                      )}
+                  {((audit.assignedVendors && audit.assignedVendors.length > 0) || audit.vendor) ? (
+                    <div className="space-y-1.5">
+                      <span className="text-xs font-medium text-muted-foreground block">
+                        Vendor Partners ({(audit.assignedVendors?.length || (audit.vendor ? 1 : 0))})
+                      </span>
+                      {(audit.assignedVendors && audit.assignedVendors.length > 0
+                        ? audit.assignedVendors.map((av: any) => av.vendor ?? av)
+                        : audit.vendor ? [audit.vendor] : []
+                      ).map((v: any, idx: number) => (
+                        <div key={v.id || idx} className="bg-muted/30 p-2.5 rounded border text-xs space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
+                              <Briefcase className="h-3.5 w-3.5 text-muted-foreground" />
+                              Vendor: {v.name}
+                            </span>
+                            {v.phoneNum && (
+                              <span className="text-muted-foreground flex items-center gap-1">
+                                <Phone className="h-3 w-3" />
+                                {v.phoneNum}
+                              </span>
+                            )}
+                          </div>
+                          {v.email && (
+                            <span className="text-muted-foreground block">
+                              {v.email}
+                            </span>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <div className="text-xs text-muted-foreground italic">
@@ -593,6 +622,45 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       ) : (
                         <span className="text-xs text-muted-foreground italic">
                           No internal employees assigned.
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Freelance Auditors */}
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground block mb-1">
+                        Freelance Auditors ({audit.assignedFreelancers?.length || 0})
+                      </span>
+                      {audit.assignedFreelancers && audit.assignedFreelancers.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {audit.assignedFreelancers.map((af: any, idx: number) => (
+                            <div
+                              key={af.id || af.freelancer?.id || idx}
+                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold">
+                                  {af.freelancer?.name || `Freelancer #${af.freelancer?.id}`}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400">
+                                  Freelancer
+                                </Badge>
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                <span>{af.freelancer?.email || "—"}</span>
+                                {af.freelancer?.phoneNum && (
+                                  <span className="flex items-center gap-1">
+                                    <Phone className="h-3 w-3" />
+                                    {af.freelancer.phoneNum}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground italic">
+                          No freelancers assigned.
                         </span>
                       )}
                     </div>

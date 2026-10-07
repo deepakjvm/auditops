@@ -35,6 +35,8 @@ public class AuditService {
   private final AuditRepository repo;
   private final AssignedEmpRepository assignedEmpRepo;
   private final AssignedVarRepository assignedVarRepo;
+  private final AssignedFreelancerRepository assignedFreelancerRepo;
+  private final AssignedVendorRepository assignedVendorRepo;
   private final CancelledRepository cancelledRepo;
   private final NotificationService notificationService;
 
@@ -44,11 +46,15 @@ public class AuditService {
       AuditRepository auditRepository,
       AssignedEmpRepository assignedEmpRepository,
       AssignedVarRepository assignedVarRepository,
+      AssignedFreelancerRepository assignedFreelancerRepository,
+      AssignedVendorRepository assignedVendorRepository,
       CancelledRepository cancelledRepository,
       NotificationService notificationService) {
     this.repo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
     this.assignedVarRepo = assignedVarRepository;
+    this.assignedFreelancerRepo = assignedFreelancerRepository;
+    this.assignedVendorRepo = assignedVendorRepository;
     this.cancelledRepo = cancelledRepository;
     this.notificationService = notificationService;
   }
@@ -247,6 +253,9 @@ public class AuditService {
     Audit audit = opt.get();
     List<AssignedEmployee> assignedEmps = assignedEmpRepo.findByAuditIn(List.of(audit));
     List<AssignedVariable> assignedVars = assignedVarRepo.findByAuditIn(List.of(audit));
+    List<AssignedFreelancer> assignedFreelancers =
+        assignedFreelancerRepo.findByAuditIn(List.of(audit));
+    List<AssignedVendor> assignedVendors = assignedVendorRepo.findByAuditIn(List.of(audit));
 
     String status = "pending";
     if (audit.getCancelled() != null) {
@@ -255,7 +264,11 @@ public class AuditService {
       status = "completed";
     } else if (audit.getScheduledDate() == null) {
       status = "pending";
-    } else if (audit.getVendor() != null || !assignedEmps.isEmpty()) {
+    } else if (audit.getVendor() != null
+        || !assignedEmps.isEmpty()
+        || !assignedVars.isEmpty()
+        || !assignedFreelancers.isEmpty()
+        || !assignedVendors.isEmpty()) {
       status = "assigned";
     } else {
       if (audit.getScheduledDate() != null && !audit.getScheduledDate().isAfter(LocalDate.now())) {
@@ -272,6 +285,8 @@ public class AuditService {
             audit.getStockQty(),
             audit.getStockValue(),
             audit.getScheduledDate(),
+            audit.getTimeFrom(),
+            audit.getTimeTo(),
             audit.getScheduledAt(),
             audit.getAssignedAt(),
             audit.getStore(),
@@ -280,7 +295,9 @@ public class AuditService {
             audit.getCompleted(),
             audit.getCancelled(),
             assignedEmps,
-            assignedVars));
+            assignedVars,
+            assignedFreelancers,
+            assignedVendors));
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -302,6 +319,8 @@ public class AuditService {
 
     List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
     List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+    List<AssignedFreelancer> freelancers =
+        assignedFreelancerRepo.findByAuditIn(List.of(audit));
 
     Cancelled cancelled =
         new Cancelled(
@@ -313,7 +332,7 @@ public class AuditService {
     audit.setCancelled(cancelled);
     Audit saved = repo.save(audit);
 
-    notifyCancelledAuditors(saved, emps, vars, reason);
+    notifyCancelledAuditors(saved, emps, vars, freelancers, reason);
 
     return saved;
   }
@@ -322,6 +341,7 @@ public class AuditService {
       Audit audit,
       List<AssignedEmployee> emps,
       List<AssignedVariable> vars,
+      List<AssignedFreelancer> freelancers,
       String reason) {
     if (notificationService == null || audit == null) {
       return;
@@ -343,6 +363,15 @@ public class AuditService {
             && av.getVariable().getEmail() != null
             && !av.getVariable().getEmail().isBlank()) {
           recipientEmails.add(av.getVariable().getEmail().toLowerCase().trim());
+        }
+      }
+    }
+    if (freelancers != null) {
+      for (AssignedFreelancer af : freelancers) {
+        if (af.getFreelancer() != null
+            && af.getFreelancer().getEmail() != null
+            && !af.getFreelancer().getEmail().isBlank()) {
+          recipientEmails.add(af.getFreelancer().getEmail().toLowerCase().trim());
         }
       }
     }

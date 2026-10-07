@@ -20,16 +20,22 @@ public class AllocatedService {
   private final AuditRepository repo;
   private final AssignedEmpRepository assignedEmpRepo;
   private final AssignedVarRepository assignedVarRepo;
+  private final AssignedFreelancerRepository assignedFreelancerRepo;
+  private final AssignedVendorRepository assignedVendorRepo;
   private final AuditService auditService;
 
   public AllocatedService(
       AuditRepository auditRepository,
       AssignedEmpRepository assignedEmpRepository,
       AssignedVarRepository assignedVarRepository,
+      AssignedFreelancerRepository assignedFreelancerRepository,
+      AssignedVendorRepository assignedVendorRepository,
       AuditService auditService) {
     this.repo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
     this.assignedVarRepo = assignedVarRepository;
+    this.assignedFreelancerRepo = assignedFreelancerRepository;
+    this.assignedVendorRepo = assignedVendorRepository;
     this.auditService = auditService;
   }
 
@@ -67,6 +73,9 @@ public class AllocatedService {
       }
       if (filters.employeeId() != null) {
         spec = spec.and(AuditSpecifications.hasEmployeeId(filters.employeeId()));
+      }
+      if (filters.freelancerId() != null) {
+        spec = spec.and(AuditSpecifications.hasFreelancerId(filters.freelancerId()));
       }
       if (filters.variableId() != null) {
         spec = spec.and(AuditSpecifications.hasVariableId(filters.variableId()));
@@ -122,6 +131,7 @@ public class AllocatedService {
                     filters != null ? filters.effectiveDateRange() : null))
             .and(AuditSpecifications.hasVendorId(filters != null ? filters.vendorId() : null))
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
+            .and(AuditSpecifications.hasFreelancerId(filters != null ? filters.freelancerId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
     if (filters != null) {
@@ -142,6 +152,7 @@ public class AllocatedService {
                     filters != null ? filters.effectiveDateRange() : null))
             .and(AuditSpecifications.hasVendorId(filters != null ? filters.vendorId() : null))
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
+            .and(AuditSpecifications.hasFreelancerId(filters != null ? filters.freelancerId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
     if (filters != null) {
@@ -159,10 +170,18 @@ public class AllocatedService {
     }
     List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
     List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedFreelancer> assignedFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
+    List<AssignedVendor> assignedVendors = assignedVendorRepo.findByAuditIn(audits);
+
     Map<Long, List<AssignedEmployee>> assiEmpsByAudits =
         assignedEmployees.stream().collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
     Map<Long, List<AssignedVariable>> assiVarsByAudits =
         assignedVariables.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+    Map<Long, List<AssignedFreelancer>> assiFreeByAudits =
+        assignedFreelancers.stream().collect(Collectors.groupingBy(af -> af.getAudit().getId()));
+    Map<Long, List<AssignedVendor>> assiVendorsByAudits =
+        assignedVendors.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+
     return new PageImpl<>(
         audits.stream()
             .map(
@@ -172,13 +191,17 @@ public class AllocatedService {
                         aud.getStockQty(),
                         aud.getStockValue(),
                         aud.getScheduledDate(),
+                        aud.getTimeFrom(),
+                        aud.getTimeTo(),
                         aud.getStore(),
                         aud.getStore().getCity(),
                         aud.getVendor(),
                         aud.getCompleted(),
                         aud.getCancelled(),
                         assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
-                        assiVarsByAudits.getOrDefault(aud.getId(), List.of())))
+                        assiVarsByAudits.getOrDefault(aud.getId(), List.of()),
+                        assiFreeByAudits.getOrDefault(aud.getId(), List.of()),
+                        assiVendorsByAudits.getOrDefault(aud.getId(), List.of())))
             .toList(),
         auditsPage.getPageable(),
         auditsPage.getTotalElements());

@@ -100,9 +100,17 @@ export const PendingShow = () => {
             <DataTable.Col source="proforma.creationDate" label="Requested on" />
             <DataTable.Col
               disableSort
-              source="schedule"
-              label="Scheduled date"
-              render={(record) => <ScheduleButton id={Number(record.id)} />}
+              source="actions"
+              label="Actions"
+              className="text-right"
+              render={(record) => (
+                <div
+                  className="flex items-center justify-end"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <ScheduleButton id={Number(record.id)} />
+                </div>
+              )}
             />
           </DataTable>
           <ListPagination className="justify-start mt-2" />

@@ -29,11 +29,10 @@ public class ProformaInvoice {
   private Integer amount;
   private Integer gst;
   private LocalDate creationDate;
+  private String purchaseOrderDocumentUrl;
+  private String invoiceDocumentUrl;
 
   @ManyToOne
   @JoinColumn(name = "project_manager_id")
   private ProjectManager projectManager;
-
-  private String invoiceDocumentUrl;
-  private String purchaseOrderDocumentUrl;
 }

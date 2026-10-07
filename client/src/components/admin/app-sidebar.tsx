@@ -92,7 +92,7 @@ export function AppSidebar() {
                 </>
               ) : (
                 <>
-                  {hasDashboard && permissions !== "ROLE_ADMIN" ? (
+                  {hasDashboard ? (
                     <DashboardMenuItem onClick={handleClick} />
                   ) : null}
                   {Object.keys(resources)

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDate;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -243,7 +244,8 @@ public class ProformaAuditsControllerTest {
         "City*",
         "Brand*",
         "SOH*",
-        "Stock Value*"
+        "Stock Value*",
+        "Scheduled Date"
       };
 
       for (int i = 0; i < expectedHeaders.length; i++) {
@@ -487,5 +489,190 @@ public class ProformaAuditsControllerTest {
                 .param("amount", "50000")
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void testCreateProformaWithScheduledAuditDateDirectlyScheduled() throws Exception {
+    String pmToken = getPmToken();
+
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    LocalDate futureDate = LocalDate.now().plusDays(5);
+    String uniqueStoreName = "Scheduled Store " + System.currentTimeMillis();
+    String uniqueStoreCode = "STORE-SCHED-" + System.currentTimeMillis();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Store*",
+        "Store Code*",
+        "Phone*",
+        "Email",
+        "Stockist Type*",
+        "Store Type*",
+        "Shift*",
+        "Address*",
+        "City*",
+        "Brand*",
+        "SOH*",
+        "Stock Value*",
+        "Scheduled Date"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue(uniqueStoreName);
+      row.createCell(1).setCellValue(uniqueStoreCode);
+      row.createCell(2).setCellValue("9123456780");
+      row.createCell(3).setCellValue("sched@store.com");
+      row.createCell(4).setCellValue("Super stockist");
+      row.createCell(5).setCellValue("Wholesaler");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("123 Future Lane");
+      row.createCell(8).setCellValue(city.getName());
+      row.createCell(9).setCellValue("Scheduled Brand");
+      row.createCell(10).setCellValue(50);
+      row.createCell(11).setCellValue(20000);
+      row.createCell(12).setCellValue(futureDate.toString());
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    String uniquePiNumber = "PI-SCHED-" + System.currentTimeMillis();
+    MvcResult result =
+        mockMvc
+            .perform(
+                multipart("/api/proformas")
+                    .file(auditsFile)
+                    .param("number", uniquePiNumber)
+                    .param("amount", "250000")
+                    .param("clientId", String.valueOf(client.getId()))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode jsonNode = objectMapper.readTree(result.getResponse().getContentAsString());
+    long createdId = jsonNode.get("id").asLong();
+
+    MvcResult auditsResult =
+        mockMvc
+            .perform(
+                get("/api/proformas/" + createdId + "/audits")
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"id\",\"ASC\"]")
+                    .param("filter", "{}")
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode auditsJson = objectMapper.readTree(auditsResult.getResponse().getContentAsString());
+    assertThat(auditsJson.size()).isEqualTo(1);
+    JsonNode firstAudit = auditsJson.get(0);
+    assertThat(firstAudit.get("status").asText()).isEqualTo("scheduled");
+    assertThat(firstAudit.get("scheduledDate").asText()).isEqualTo(futureDate.toString());
+
+    long auditId = firstAudit.get("id").asLong();
+
+    // Verify it is present in scheduled audits details
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled/" + auditId)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.scheduledDate").value(futureDate.toString()))
+        .andExpect(jsonPath("$.status").value("scheduled"));
+
+    // Verify it is returned in scheduled audits list
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled")
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"DESC\"]")
+                .param("filter", "{\"q\":\"" + uniqueStoreName + "\"}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].scheduledDate").value(futureDate.toString()));
+  }
+
+  @Test
+  void testCreateProformaWithPastScheduledDateRejected() throws Exception {
+    String pmToken = getPmToken();
+
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    LocalDate pastDate = LocalDate.now().minusDays(1);
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Store*",
+        "Store Code*",
+        "Phone*",
+        "Email",
+        "Stockist Type*",
+        "Store Type*",
+        "Shift*",
+        "Address*",
+        "City*",
+        "Brand*",
+        "SOH*",
+        "Stock Value*",
+        "Scheduled Date"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Past Date Store");
+      row.createCell(1).setCellValue("STORE-PAST-" + System.currentTimeMillis());
+      row.createCell(2).setCellValue("9123456781");
+      row.createCell(3).setCellValue("past@store.com");
+      row.createCell(4).setCellValue("Super stockist");
+      row.createCell(5).setCellValue("Wholesaler");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("123 Past Lane");
+      row.createCell(8).setCellValue(city.getName());
+      row.createCell(9).setCellValue("Past Brand");
+      row.createCell(10).setCellValue(50);
+      row.createCell(11).setCellValue(20000);
+      row.createCell(12).setCellValue(pastDate.toString());
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas")
+                .file(auditsFile)
+                .param("number", "PI-PAST-" + System.currentTimeMillis())
+                .param("amount", "250000")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Scheduled date must be after the current date"));
   }
 }

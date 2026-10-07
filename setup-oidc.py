@@ -2,7 +2,6 @@
 """One-time setup for AWS IAM OpenID Connect (OIDC) and Role for GitHub Actions CI/CD."""
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -216,7 +215,7 @@ def main():
     print("=" * 65)
     print("\nNext step: Add this secret to your GitHub repository:")
     print("  Go to: https://github.com/" + repo + "/settings/secrets/actions")
-    print(f"\n  Secret Name:  AWS_ROLE_ARN")
+    print("\n  Secret Name:  AWS_ROLE_ARN")
     print(f"  Secret Value: {role_arn}\n")
 
 

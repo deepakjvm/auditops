@@ -32,40 +32,4 @@ public class Employee {
   private String vehicle;
 
   @Embedded private Address address;
-
-  public Employee(Long id, String name, String phoneNum) {
-    this.id = id;
-    this.name = name;
-    this.phoneNum = phoneNum;
-    this.role = "ROLE_AUDITOR";
-  }
-
-  public Employee(
-      Long id, String name, String phoneNum, String email, String designation, String vehicle) {
-    this.id = id;
-    this.name = name;
-    this.phoneNum = phoneNum;
-    this.email = email;
-    this.designation = designation;
-    this.vehicle = vehicle;
-    this.role = "ROLE_AUDITOR";
-  }
-
-  public Employee(
-      Long id,
-      String name,
-      String phoneNum,
-      String email,
-      String designation,
-      String vehicle,
-      Address address) {
-    this.id = id;
-    this.name = name;
-    this.phoneNum = phoneNum;
-    this.email = email;
-    this.designation = designation;
-    this.vehicle = vehicle;
-    this.address = address;
-    this.role = "ROLE_AUDITOR";
-  }
 }

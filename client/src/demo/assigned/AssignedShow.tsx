@@ -55,6 +55,9 @@ const filters = [
   <ReferenceInput source="employeeId" reference="employees" alwaysOn>
     <AutocompleteInput placeholder="Filter by employee" label={false} optionText="name" />
   </ReferenceInput>,
+  <ReferenceInput source="freelancerId" reference="freelancers" alwaysOn>
+    <AutocompleteInput placeholder="Filter by freelancer" label={false} optionText="name" />
+  </ReferenceInput>,
   <ReferenceInput source="vendorId" reference="vendors" alwaysOn>
     <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />
   </ReferenceInput>,
@@ -187,7 +190,20 @@ export const AssignedShow = () => {
               <DataTable.Col source="store.code" />
               <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col source="store.city.name" label="City" />
-              <DataTable.Col source="scheduledDate" label="Scheduled date" />
+              <DataTable.Col
+                source="scheduledDate"
+                label="Scheduled date"
+                render={(record: any) => (
+                  <div className="flex flex-col">
+                    <span>{record.scheduledDate}</span>
+                    {record.timeFrom && record.timeTo && (
+                      <span className="text-[11px] text-muted-foreground font-normal">
+                        {record.timeFrom.slice(0, 5)} - {record.timeTo.slice(0, 5)}
+                      </span>
+                    )}
+                  </div>
+                )}
+              />
 
               <DataTable.Col
                 label="Internal employees"
@@ -204,7 +220,40 @@ export const AssignedShow = () => {
                 )}
               />
 
-              <DataTable.Col label="Vendor" source="vendor.name" />
+              <DataTable.Col
+                label="Freelancers"
+                source="assignedFreelancers"
+                render={(record: any) => (
+                  <>
+                    {record.assignedFreelancers?.map((af: any, i: number) => (
+                      <span key={af.freelancer?.id ?? i} title={af.freelancer?.phoneNum}>
+                        {i > 0 && ", "}
+                        {af.freelancer?.name}
+                      </span>
+                    ))}
+                  </>
+                )}
+              />
+
+              <DataTable.Col
+                label="Vendors"
+                source="assignedVendors"
+                render={(record: any) => {
+                  if (record.assignedVendors && record.assignedVendors.length > 0) {
+                    return (
+                      <>
+                        {record.assignedVendors.map((av: any, i: number) => (
+                          <span key={av.vendor?.id ?? i}>
+                            {i > 0 && ", "}
+                            {av.vendor?.name}
+                          </span>
+                        ))}
+                      </>
+                    );
+                  }
+                  return record.vendor?.name || "-";
+                }}
+              />
 
               <DataTable.Col
                 label="Variables"

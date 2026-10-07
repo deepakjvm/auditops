@@ -306,5 +306,3 @@ Create Table notifications (
 
 Create Index idx_notifications_recipient On notifications(recipient_email, is_read);
 Create Index idx_notifications_role On notifications(recipient_role, is_read);
-
-

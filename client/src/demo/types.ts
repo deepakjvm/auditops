@@ -85,9 +85,31 @@ export interface Vendor extends RaRecord {
   displayName?: string;
 }
 
+export interface Freelancer extends RaRecord {
+  id: number;
+  name: string;
+  phoneNum: string;
+  email: string;
+  city?: City;
+  role?: string;
+  avatar?: string;
+}
+
 export interface AssignedEmployee {
   id: number;
   employee: Employee;
+  assignedAt?: string;
+}
+
+export interface AssignedFreelancer {
+  id: number;
+  freelancer: Freelancer;
+  assignedAt?: string;
+}
+
+export interface AssignedVendor {
+  id: number;
+  vendor: Vendor;
   assignedAt?: string;
 }
 
@@ -136,6 +158,8 @@ export interface Audit extends RaRecord {
   store: Store;
   proforma?: ProformaInvoice;
   scheduledDate?: string;
+  timeFrom?: string;
+  timeTo?: string;
   assignedAt?: string;
   stockQty?: number;
   stockValue?: number;
@@ -144,6 +168,8 @@ export interface Audit extends RaRecord {
   vendor?: Vendor | null;
   assignedEmps?: AssignedEmployee[];
   assignedVars?: AssignedVariable[];
+  assignedFreelancers?: AssignedFreelancer[];
+  assignedVendors?: AssignedVendor[];
   completed?: CompletedAudit | null;
   cancelled?: CancelledAudit | null;
   latestScheduledAt?: string;
@@ -164,19 +190,23 @@ export interface AuditDetailResponse {
   proforma?: ProformaInvoice;
   scheduledDate?: string;
   scheduledAt?: string;
+  timeFrom?: string;
+  timeTo?: string;
   assignedAt?: string;
   stockQty?: number;
   stockValue?: number;
   vendor?: Vendor | null;
   assignedEmps?: AssignedEmployee[];
   assignedVars?: AssignedVariable[];
+  assignedFreelancers?: AssignedFreelancer[];
+  assignedVendors?: AssignedVendor[];
   completed?: CompletedAudit | null;
   cancelled?: CancelledAudit | null;
   billing?: AuditDetailBilling | null;
 }
 
 export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";
-export type AuditorType = "EMPLOYEE" | "VARIABLE";
+export type AuditorType = "EMPLOYEE" | "VARIABLE" | "FREELANCER";
 
 export interface BillingItem {
   id: number;
@@ -205,6 +235,8 @@ export interface BillingRequest extends RaRecord {
   auditId: number;
   auditorId?: number;
   auditorType?: AuditorType;
+  freelancer?: Freelancer;
+  freelancerId?: number;
   status: BillingStatus | string;
   disputeStatus?: string;
   totalAmount: number;
@@ -267,7 +299,11 @@ export interface AuditSummaryResponse {
 }
 
 export interface AssignAuditorsFormData {
+  timeFrom?: string;
+  timeTo?: string;
   employeeIds?: number[];
   vendorId?: number | string;
+  vendorIds?: number[];
   variableIds?: number[];
+  freelancerIds?: number[];
 }
