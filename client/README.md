@@ -43,7 +43,6 @@ The output bundle will be placed in `client/dist/`.
   - `dataProvider.ts`: Custom REST data provider communicating with Spring Boot backend API (`/api/*`).
 - **`src/components/admin/`**: Admin UI framework components (Lists, Forms, DataTables, Filters, Views).
 - **`src/components/ui/`**: Base Shadcn/Radix UI primitive components.
-- **`src/components/rich-text-input/`**: TipTap WYSIWYG editor integration.
 - **`src/hooks/`**: Shared custom hooks (`useMobile`, `usePwaInstall`).
 - **`src/lib/`**: Helpers, formatters, i18n configurations, and validators.
 

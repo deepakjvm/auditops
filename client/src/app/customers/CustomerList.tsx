@@ -25,7 +25,6 @@ import {
   startOfMonth,
   subMonths,
 } from "date-fns";
-import segments from "../segments/data";
 
 import { FullNameField } from "./FullNameField";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -117,9 +116,7 @@ const SegmentList = () => {
     <div className="flex flex-wrap gap-1">
       {record.groups.map((segment: string) => (
         <Badge variant="outline" key={segment}>
-          <Translate
-            i18nKey={segments.find((s) => s.id === segment)?.name || segment}
-          />
+          {segment}
         </Badge>
       ))}
     </div>
@@ -217,18 +214,7 @@ const SidebarFilters = () => {
           value={{ has_newsletter: false }}
         />
       </FilterCategory>
-      <FilterCategory
-        icon={<Mail size={16} />}
-        label="resources.customers.filters.group"
-      >
-        {segments.map((segment) => (
-          <ToggleFilterButton
-            key={segment.id}
-            label={segment.name}
-            value={{ groups: segment.id }}
-          />
-        ))}
-      </FilterCategory>
+
     </div>
   );
 };
