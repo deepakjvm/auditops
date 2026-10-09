@@ -1,5 +1,5 @@
 import { Create, SimpleForm, TextInput, FormToolbar } from "@/components/admin";
-import { required, email, Translate } from "ra-core";
+import { required, email } from "ra-core";
 
 export const CustomerCreate = () => (
   <Create>
@@ -11,7 +11,7 @@ export const CustomerCreate = () => (
     >
       <div className="flex flex-col md:flex-row gap-4 mb-2">
         <h3 className="min-w-32 text-sm font-semibold">
-          <Translate i18nKey="resources.customers.fieldGroups.identity" />
+          Identity
         </h3>
         <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
           <div className="flex flex-col md:flex-row gap-4">
@@ -35,7 +35,7 @@ export const CustomerCreate = () => (
       </div>
       <div className="flex flex-col md:flex-row gap-4 mb-2">
         <h3 className="min-w-32 text-sm font-semibold">
-          <Translate i18nKey="resources.customers.fieldGroups.address" />
+          Address
         </h3>
         <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
           <TextInput source="address" className="[&>input]:bg-white" />

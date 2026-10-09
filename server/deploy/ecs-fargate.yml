@@ -4,7 +4,7 @@ Description: "AWS CloudFormation template for Spring Boot on ECS Fargate with Di
 Parameters:
   ProjectName:
     Type: String
-    Default: "silver"
+    Default: "audit-ops"
     Description: "Project prefix"
 
   Environment:
@@ -40,7 +40,7 @@ Parameters:
 
   DBUsername:
     Type: String
-    Default: "silver_admin"
+    Default: "audit_ops_admin"
     Description: "Database master username"
 
   DBPassword:
@@ -56,7 +56,7 @@ Parameters:
   JWTSecret:
     Type: String
     NoEcho: true
-    Default: "${JWT_SECRET:}"
+    Default: ""
     Description: "JWT secret token"
 
   ContainerCpu:
@@ -270,7 +270,7 @@ Resources:
   ECSSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: "Security group for Silver Backend ECS Fargate tasks (Direct Public IP)"
+      GroupDescription: "Security group for Audit Ops Backend ECS Fargate tasks (Direct Public IP)"
       VpcId: !Ref VpcId
       SecurityGroupIngress:
         - IpProtocol: tcp
@@ -295,7 +295,7 @@ Resources:
       ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
       TaskRoleArn: !GetAtt ECSTaskRole.Arn
       ContainerDefinitions:
-        - Name: silver-backend
+        - Name: audit-ops-backend
           Image: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/${ECRRepository}:latest"
           Essential: true
           PortMappings:

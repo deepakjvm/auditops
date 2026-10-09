@@ -72,7 +72,7 @@ def main():
         print(f"  ✓ Created OIDC Provider: {oidc_arn}")
 
     # 3. Create or update IAM Role with Trust Policy
-    role_name = "github-actions-silver-deploy-role"
+    role_name = "github-actions-audit-ops-deploy-role"
     print(f"\n[3/4] Configuring IAM Role '{role_name}'...")
 
     trust_policy = {
@@ -157,6 +157,7 @@ def main():
                 "Effect": "Allow",
                 "Action": "iam:PassRole",
                 "Resource": [
+                    f"arn:aws:iam::{account_id}:role/audit-ops-*",
                     f"arn:aws:iam::{account_id}:role/silver-*",
                     f"arn:aws:iam::{account_id}:role/ecsTaskExecutionRole"
                 ]
@@ -171,6 +172,7 @@ def main():
                     "s3:DeleteObject"
                 ],
                 "Resource": [
+                    "arn:aws:s3:::*audit-ops*",
                     "arn:aws:s3:::*silver*",
                     "arn:aws:s3:::*silver*/*",
                     "arn:aws:s3:::*proforma*",

@@ -1,7 +1,6 @@
 import * as React from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import * as echarts from "echarts";
-import { useTranslate } from "ra-core";
 import { format, subDays, addDays } from "date-fns";
 
 import { Order } from "../types";
@@ -38,7 +37,6 @@ const getRevenuePerDay = (orders: Order[]): TotalByDay[] => {
 
 const OrderChart = (props: { orders?: Order[] }) => {
   const { orders } = props;
-  const translate = useTranslate();
   const chartRef = React.useRef<HTMLDivElement>(null);
   const chartInstance = React.useRef<echarts.ECharts | null>(null);
 
@@ -154,7 +152,7 @@ const OrderChart = (props: { orders?: Order[] }) => {
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
-        <h2 className="text-xl">{translate("pos.dashboard.month_history")}</h2>
+        <h2 className="text-xl">30 Day Revenue History</h2>
         <div>
           <div ref={chartRef} style={{ width: "100%", height: 300 }} />
         </div>

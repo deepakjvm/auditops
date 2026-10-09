@@ -86,7 +86,7 @@ jobs:
 
       - name: Sync Static Assets to S3 (Immutable Cache)
         run: |
-          aws s3 sync client/dist/ "s3://${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'silver-frontend-production-123456789012' }}/" \
+          aws s3 sync client/dist/ "s3://${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'audit-ops-frontend-production-123456789012' }}/" \
             --delete \
             --exclude "*.html" \
             --exclude "sw.js" \
@@ -96,7 +96,7 @@ jobs:
 
       - name: Sync Entry Points to S3 (No Cache)
         run: |
-          aws s3 sync client/dist/ "s3://${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'silver-frontend-production-123456789012' }}/" \
+          aws s3 sync client/dist/ "s3://${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'audit-ops-frontend-production-123456789012' }}/" \
             --exclude "*" \
             --include "*.html" \
             --include "sw.js" \

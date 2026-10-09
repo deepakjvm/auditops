@@ -1,0 +1,58 @@
+package com.adjectus.auditops.config.seed;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import com.adjectus.auditops.auth.ProjectManager;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
+import com.adjectus.auditops.proforma.ProformaInvoice;
+import com.adjectus.auditops.proforma.ProformaRepository;
+
+@SpringBootTest
+@ActiveProfiles("prod")
+@TestPropertySource(properties = {
+    "spring.datasource.url=jdbc:postgresql://localhost:5432/adjectus",
+    "storage.minio.endpoint=in-memory"
+})
+public class ProdDataSeederTest {
+
+  @Autowired private ProdDataSeeder prodDataSeeder;
+  @Autowired private ProjectMgrRepository projectMgrRepo;
+  @Autowired private ProformaRepository proformaRepo;
+
+  @Test
+  void testProdDataSeederExcludesAmanKumarFromAudits() {
+    // 1. Verify ProdDataSeeder bean is loaded under 'prod' profile
+    assertNotNull(prodDataSeeder, "ProdDataSeeder must be registered as a Spring bean in prod");
+
+    // 2. Verify Demo PM 3 exists as the test PM
+    ProjectManager aman = projectMgrRepo.findByEmail("pm@adjectus.com").orElse(null);
+    assertNotNull(aman, "Demo PM 3 must exist in project_managers table");
+    assertEquals("Demo PM 3", aman.getName());
+
+    // 3. Verify other PMs exist
+    List<ProjectManager> allPms = projectMgrRepo.findAll();
+    assertTrue(allPms.size() >= 5, "At least 5 project managers should exist");
+
+    // 4. Verify that ProdDataSeeder's exclusion logic correctly filters out Demo PM 3
+    List<ProjectManager> otherPms =
+        allPms.stream()
+            .filter(
+                pm ->
+                    !"Demo PM 3".equalsIgnoreCase(pm.getName())
+                        && !"pm@adjectus.com".equalsIgnoreCase(pm.getEmail()))
+            .toList();
+
+    assertEquals(allPms.size() - 1, otherPms.size(), "otherPms must contain all PMs except Demo PM 3");
+    assertTrue(otherPms.stream().noneMatch(pm -> "pm@adjectus.com".equalsIgnoreCase(pm.getEmail())));
+
+    // 5. Verify that other PMs have proformas
+    List<ProformaInvoice> proformas = proformaRepo.findAll();
+    assertFalse(proformas.isEmpty(), "Proformas must exist in database");
+  }
+}

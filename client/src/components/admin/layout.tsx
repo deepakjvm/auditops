@@ -1,4 +1,4 @@
-import type { ErrorInfo } from "react";
+import type { ComponentType, ErrorInfo } from "react";
 import { Suspense, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { CoreLayoutProps } from "ra-core";
@@ -14,6 +14,10 @@ import { LocalesMenuButton } from "@/components/admin/locales-menu-button";
 import { Error } from "@/components/admin/error";
 import { Loading } from "@/components/admin/loading";
 
+export interface LayoutProps extends CoreLayoutProps {
+  sidebar?: ComponentType;
+}
+
 /**
  * The main application layout with sidebar, header, and content area.
  *
@@ -22,14 +26,17 @@ import { Loading } from "@/components/admin/loading";
  *
  * @see {@link https://marmelab.com/shadcn-admin-kit/docs/layout/ Layout documentation}
  */
-export const Layout = (props: CoreLayoutProps) => {
+export const Layout = ({
+  sidebar: SidebarComponent = AppSidebar,
+  ...props
+}: LayoutProps) => {
   const [errorInfo, setErrorInfo] = useState<ErrorInfo | undefined>(undefined);
   const handleError = (_: unknown, info: ErrorInfo) => {
     setErrorInfo(info);
   };
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <SidebarComponent />
       <main
         className={cn(
           "ml-auto w-full max-w-full min-w-0",

@@ -1,0 +1,64 @@
+package com.adjectus.auditops.audit;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import com.adjectus.auditops.billing.BillingRequest;
+import com.adjectus.auditops.proforma.ProformaInvoice;
+import com.adjectus.auditops.store.Store;
+import com.adjectus.auditops.vendor.Vendor;
+
+@NoArgsConstructor
+@AllArgsConstructor
+@Getter
+@Setter
+@Entity
+@Table(name = "audits")
+public class Audit {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  private Integer stockQty;
+  private Integer stockValue;
+  private LocalDate scheduledDate;
+  private LocalTime timeFrom;
+  private LocalTime timeTo;
+  private LocalDateTime scheduledAt;
+  private LocalDateTime assignedAt;
+
+  @OneToOne
+  @JoinColumn(name = "store_id")
+  private Store store;
+
+  @ManyToOne
+  @JoinColumn(name = "vendor_id")
+  private Vendor vendor;
+
+  @ManyToOne
+  @JoinColumn(name = "proforma_id")
+  private ProformaInvoice proforma;
+
+  @OneToOne
+  @JoinColumn(name = "completed_id")
+  private Completed completed;
+
+  @OneToOne
+  @JoinColumn(name = "cancelled_id")
+  private Cancelled cancelled;
+
+  @OneToOne(mappedBy = "audit", fetch = jakarta.persistence.FetchType.LAZY)
+  private BillingRequest billingRequest;
+}

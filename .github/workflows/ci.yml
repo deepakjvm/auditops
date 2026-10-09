@@ -106,4 +106,4 @@ jobs:
 
       - name: Verify Docker Container Build
         if: steps.filter.outputs.server == 'true'
-        run: docker build -t silver-backend:ci server/
+        run: docker build -t audit-ops-backend:ci server/

@@ -1,0 +1,537 @@
+package com.adjectus.auditops.audit;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
+import com.adjectus.auditops.audit.dto.PendingRequest;
+import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.vendor.Variable;
+import com.adjectus.auditops.vendor.VariableRepository;
+import com.adjectus.auditops.vendor.Vendor;
+import com.adjectus.auditops.vendor.VendorRepository;
+
+@SpringBootTest
+@ActiveProfiles("dev")
+public class PendingAndScheduledValidityTest {
+
+  @Autowired private WebApplicationContext webApplicationContext;
+  @Autowired private AuditRepository auditRepo;
+  @Autowired private CancelledRepository cancelledRepo;
+  @Autowired private CompletedRepository completedRepo;
+  @Autowired private EmployeeRepository employeeRepo;
+  @Autowired private VendorRepository vendorRepo;
+  @Autowired private VariableRepository variableRepo;
+  @Autowired private AssignedEmpRepository assignedEmpRepo;
+  @Autowired private AssignedVarRepository assignedVarRepo;
+  @Autowired private com.adjectus.auditops.freelancer.FreelancerRepository freelancerRepo;
+  @Autowired private AssignedFreelancerRepository assignedFreelancerRepo;
+  @Autowired private AssignedVendorRepository assignedVendorRepo;
+
+  private MockMvc mockMvc;
+  private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+
+  @BeforeEach
+  void setUp() {
+    this.mockMvc =
+        MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
+  }
+
+  private String getPmToken() throws Exception {
+    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+  }
+
+  @Test
+  void testSetScheduledDateValidationCases() throws Exception {
+    String token = getPmToken();
+
+    // 1. scheduledDate == null
+    mockMvc
+        .perform(
+            put("/api/audits/pending/1")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString()).contains("must not be null"));
+
+    // 2. scheduledDate <= today
+    PendingRequest pastReq =
+        new PendingRequest(1L, null, null, null, LocalDate.now(), null, null, null, null, null);
+    mockMvc
+        .perform(
+            put("/api/audits/pending/1")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(pastReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("must be after the current date"));
+
+    // 3. Non-existent audit
+    PendingRequest futureReq =
+        new PendingRequest(
+            999999L, null, null, null, LocalDate.now().plusDays(5), null, null, null, null, null);
+    mockMvc
+        .perform(
+            put("/api/audits/pending/999999")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(futureReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString()).contains("does not exist"));
+
+    // 4. Cancelled audit cannot be scheduled
+    Audit cancelledAudit =
+        auditRepo.findAll().stream().filter(a -> a.getCancelled() != null).findFirst().orElse(null);
+    assertThat(cancelledAudit).isNotNull();
+    PendingRequest cancelSchedReq =
+        new PendingRequest(
+            cancelledAudit.getId(),
+            null,
+            null,
+            null,
+            LocalDate.now().plusDays(10),
+            null,
+            null,
+            null,
+            null,
+            null);
+    mockMvc
+        .perform(
+            put("/api/audits/pending/" + cancelledAudit.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(cancelSchedReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Cannot schedule a cancelled audit"));
+
+    // 5. Valid scheduling on an unscheduled audit
+    Audit pendingAudit =
+        auditRepo.findAll().stream()
+            .filter(a -> a.getScheduledDate() == null && a.getCancelled() == null)
+            .findFirst()
+            .orElse(null);
+    assertThat(pendingAudit).isNotNull();
+    PendingRequest validReq =
+        new PendingRequest(
+            pendingAudit.getId(),
+            null,
+            null,
+            null,
+            LocalDate.now().plusDays(7),
+            null,
+            null,
+            null,
+            null,
+            null);
+    mockMvc
+        .perform(
+            put("/api/audits/pending/" + pendingAudit.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(validReq)))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void testAssignAuditorsValidationCases() throws Exception {
+    String token = getPmToken();
+
+    // 1. Audit not found
+    AssignAuditorsRequest reqNotFound =
+        new AssignAuditorsRequest(List.of(999999L), List.of(1L), null, null);
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/999999")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reqNotFound)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result -> assertThat(result.getResponse().getContentAsString()).contains("not found"));
+
+    // 2. Cancelled audit cannot be assigned
+    Audit cancelledAudit =
+        auditRepo.findAll().stream().filter(a -> a.getCancelled() != null).findFirst().orElse(null);
+    assertThat(cancelledAudit).isNotNull();
+    AssignAuditorsRequest reqCancel =
+        new AssignAuditorsRequest(List.of(cancelledAudit.getId()), List.of(1L), null, null);
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + cancelledAudit.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reqCancel)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString()).contains("cancelled audit"));
+
+    // 3. Neither employees nor vendor
+    Audit validScheduled =
+        auditRepo.findAll().stream()
+            .filter(
+                a ->
+                    a.getScheduledDate() != null
+                        && a.getScheduledDate().isAfter(LocalDate.now())
+                        && a.getCancelled() == null)
+            .findFirst()
+            .orElse(null);
+    assertThat(validScheduled).isNotNull();
+
+    AssignAuditorsRequest emptyReq =
+        new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of());
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + validScheduled.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(emptyReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Either internal employees or a vendor"));
+
+    // 4. Vendor without variables
+    Vendor vendor = vendorRepo.findAll().get(0);
+    AssignAuditorsRequest vendorWithoutVar =
+        new AssignAuditorsRequest(
+            List.of(validScheduled.getId()), List.of(), vendor.getId(), List.of());
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + validScheduled.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(vendorWithoutVar)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Please select a variable"));
+
+    // 5. Variables without vendor
+    AssignAuditorsRequest varWithoutVendor =
+        new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of(1L));
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + validScheduled.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(varWithoutVendor)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Please select a vendor"));
+
+    // 6. Duplicate employee IDs in list are deduplicated without false "employee does not exist"
+    // error
+    Employee employee = employeeRepo.findAll().get(0);
+    AssignAuditorsRequest dupEmpReq =
+        new AssignAuditorsRequest(
+            List.of(validScheduled.getId()),
+            List.of(employee.getId(), employee.getId()),
+            null,
+            List.of());
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + validScheduled.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(dupEmpReq)))
+        .andExpect(status().isOk());
+
+    // 7. Both employees AND vendor with variables can be chosen simultaneously
+    List<Variable> vendorVars = variableRepo.findByVendorId(vendor.getId());
+    if (!vendorVars.isEmpty()) {
+      AssignAuditorsRequest combinedReq =
+          new AssignAuditorsRequest(
+              List.of(validScheduled.getId()),
+              List.of(employee.getId()),
+              vendor.getId(),
+              List.of(vendorVars.get(0).getId()));
+      mockMvc
+          .perform(
+              put("/api/audits/scheduled/" + validScheduled.getId())
+                  .header("Authorization", "Bearer " + token)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(objectMapper.writeValueAsString(combinedReq)))
+          .andExpect(status().isOk());
+    }
+  }
+
+  @Test
+  void testPendingAndScheduledBrandFilter() throws Exception {
+    String token = getPmToken();
+
+    mockMvc
+        .perform(
+            get("/api/audits/pending")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{\"brandId\":1}"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"));
+
+    mockMvc
+        .perform(
+            get("/api/audits/pending/aggregates")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", "{\"brandId\":1}"))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{\"brandId\":1}"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"));
+
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled/aggregates")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", "{\"brandId\":1}"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void testScheduledAuditsSeparationAndMissedTab() throws Exception {
+    String token = getPmToken();
+
+    // 1. Check missed count endpoint
+    MvcResult missedCountResult =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled/missedCount").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andReturn();
+    long missedCount = Long.parseLong(missedCountResult.getResponse().getContentAsString());
+    assertThat(missedCount).isGreaterThan(0);
+
+    // 2. Scheduled overview (future scheduled audits only)
+    MvcResult futureResult =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled")
+                    .header("Authorization", "Bearer " + token)
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"scheduledDate\",\"ASC\"]")
+                    .param("filter", "{}"))
+            .andExpect(status().isOk())
+            .andExpect(header().exists("Content-Range"))
+            .andReturn();
+    var futureNodes = objectMapper.readTree(futureResult.getResponse().getContentAsString());
+    assertThat(futureNodes.isArray()).isTrue();
+    for (var node : futureNodes) {
+      if (node.hasNonNull("scheduledDate")) {
+        LocalDate sDate = LocalDate.parse(node.get("scheduledDate").asText());
+        assertThat(sDate).isAfter(LocalDate.now());
+      }
+    }
+
+    // 3. Missed audits endpoint (?filter={"missed":true})
+    MvcResult missedResult =
+        mockMvc
+            .perform(
+                get("/api/audits/scheduled")
+                    .header("Authorization", "Bearer " + token)
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"scheduledDate\",\"DESC\"]")
+                    .param("filter", "{\"missed\":true}"))
+            .andExpect(status().isOk())
+            .andExpect(header().exists("Content-Range"))
+            .andReturn();
+    var missedNodes = objectMapper.readTree(missedResult.getResponse().getContentAsString());
+    assertThat(missedNodes.isArray()).isTrue();
+    assertThat(missedNodes.size()).isGreaterThan(0);
+    for (var node : missedNodes) {
+      if (node.hasNonNull("scheduledDate")) {
+        LocalDate sDate = LocalDate.parse(node.get("scheduledDate").asText());
+        assertThat(sDate).isBeforeOrEqualTo(LocalDate.now());
+      }
+    }
+
+    // 4. Attempting to assign auditors to a missed audit must fail
+    long missedAuditId = missedNodes.get(0).get("id").asLong();
+    Employee employee = employeeRepo.findAll().get(0);
+    AssignAuditorsRequest assignReq =
+        new AssignAuditorsRequest(List.of(missedAuditId), List.of(employee.getId()), null, null);
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + missedAuditId)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains(
+                        "Cannot assign auditors to an audit whose scheduled date has arrived or passed."));
+
+    // 5. Grouped by client endpoint only returns future audits
+    mockMvc
+        .perform(
+            get("/api/audits/scheduled/groupedByClient")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{}"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"));
+  }
+
+  @Test
+  void testAssignAuditorsWithFreelancersTimeWindowAndMultipleVendors() throws Exception {
+    String token = getPmToken();
+
+    Audit scheduled =
+        auditRepo.findAll().stream()
+            .filter(
+                a ->
+                    a.getScheduledDate() != null
+                        && a.getScheduledDate().isAfter(LocalDate.now())
+                        && a.getCancelled() == null
+                        && a.getCompleted() == null
+                        && assignedEmpRepo.findByAudit(a).isEmpty()
+                        && assignedVarRepo.findByAudit(a).isEmpty())
+            .findFirst()
+            .orElse(null);
+    assertThat(scheduled).isNotNull();
+
+    // 1. Invalid time window (timeTo <= timeFrom) should fail with 400
+    Map<String, Object> invalidTimeReq =
+        Map.of(
+            "employeeIds", List.of(employeeRepo.findAll().get(0).getId()),
+            "timeFrom", "18:00",
+            "timeTo", "09:00");
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + scheduled.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(invalidTimeReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("End time must be strictly after start time"));
+
+    // 2. Assigning Freelancer and valid time window
+    var freelancers = freelancerRepo.findAll();
+    assertThat(freelancers).isNotEmpty();
+    var freelancer = freelancers.get(0);
+
+    Map<String, Object> freelancerReq =
+        Map.of(
+            "freelancerIds", List.of(freelancer.getId()),
+            "timeFrom", "09:30",
+            "timeTo", "17:30");
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/" + scheduled.getId())
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(freelancerReq)))
+        .andExpect(status().isOk());
+
+    Audit assignedAudit = auditRepo.findById(scheduled.getId()).orElseThrow();
+    assertThat(assignedAudit.getTimeFrom()).isEqualTo(java.time.LocalTime.of(9, 30));
+    assertThat(assignedAudit.getTimeTo()).isEqualTo(java.time.LocalTime.of(17, 30));
+    var assignedFls = assignedFreelancerRepo.findByAudit(assignedAudit);
+    assertThat(assignedFls).hasSize(1);
+    assertThat(assignedFls.get(0).getFreelancer().getId()).isEqualTo(freelancer.getId());
+
+    // 3. Multi-vendor assignment
+    var vendors = vendorRepo.findAll();
+    if (vendors.size() >= 2) {
+      Vendor v1 = vendors.get(0);
+      Vendor v2 = vendors.get(1);
+      List<Variable> v1Vars = variableRepo.findByVendorId(v1.getId());
+      List<Variable> v2Vars = variableRepo.findByVendorId(v2.getId());
+
+      if (!v1Vars.isEmpty() && !v2Vars.isEmpty()) {
+        Audit anotherScheduled =
+            auditRepo.findAll().stream()
+                .filter(
+                    a ->
+                        !a.getId().equals(scheduled.getId())
+                            && a.getScheduledDate() != null
+                            && a.getScheduledDate().isAfter(LocalDate.now())
+                            && a.getCancelled() == null
+                            && a.getCompleted() == null
+                            && assignedEmpRepo.findByAudit(a).isEmpty()
+                            && assignedVarRepo.findByAudit(a).isEmpty())
+                .findFirst()
+                .orElse(null);
+
+        if (anotherScheduled != null) {
+          Map<String, Object> multiVendorReq =
+              Map.of(
+                  "vendorIds", List.of(v1.getId(), v2.getId()),
+                  "variableIds", List.of(v1Vars.get(0).getId(), v2Vars.get(0).getId()),
+                  "timeFrom", "10:00",
+                  "timeTo", "18:00");
+
+          mockMvc
+              .perform(
+                  put("/api/audits/scheduled/" + anotherScheduled.getId())
+                      .header("Authorization", "Bearer " + token)
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content(objectMapper.writeValueAsString(multiVendorReq)))
+              .andExpect(status().isOk());
+
+          Audit multiAssigned = auditRepo.findById(anotherScheduled.getId()).orElseThrow();
+          var assignedVendors = assignedVendorRepo.findByAudit(multiAssigned);
+          assertThat(assignedVendors).hasSize(2);
+          var assignedVariables = assignedVarRepo.findByAudit(multiAssigned);
+          assertThat(assignedVariables).hasSize(2);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1611 @@
+package com.adjectus.auditops.audit;
+
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.audit.dto.AuditorAuditItem;
+import com.adjectus.auditops.audit.dto.AuditorCompleteRequest;
+import com.adjectus.auditops.audit.dto.AuditorCompletedAggregates;
+import com.adjectus.auditops.audit.dto.AuditorDueAggregates;
+import com.adjectus.auditops.audit.dto.AuditorProfileResponse;
+import com.adjectus.auditops.audit.dto.AuditorUpcomingAggregates;
+import com.adjectus.auditops.billing.BillingItem;
+import com.adjectus.auditops.billing.BillingRequest;
+import com.adjectus.auditops.billing.BillingRequestRepository;
+import com.adjectus.auditops.billing.dto.BillingItemDto;
+import com.adjectus.auditops.billing.dto.BillingRequestDto;
+import com.adjectus.auditops.billing.dto.BillingSummary;
+import com.adjectus.auditops.billing.dto.SubmitBillingRequest;
+import com.adjectus.auditops.client.Client;
+import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.notification.NotificationService;
+import com.adjectus.auditops.proforma.ProformaInvoice;
+import com.adjectus.auditops.storage.StorageService;
+import com.adjectus.auditops.vendor.Variable;
+import com.adjectus.auditops.vendor.VariableRepository;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AuditorService {
+
+  private final AuditRepository auditRepository;
+  private final EmployeeRepository employeeRepository;
+  private final VariableRepository variableRepository;
+  private final AssignedEmpRepository assignedEmpRepository;
+  private final AssignedVarRepository assignedVarRepository;
+  private final CompletedRepository completedRepository;
+  private final BillingRequestRepository billingRequestRepository;
+  private final StorageService storageService;
+  private final NotificationService notificationService;
+
+  public record AuditorIdentity(
+      Long id,
+      String name,
+      String email,
+      String phoneNum,
+      String type,
+      Long vendorId,
+      String vendorName,
+      String avatar) {}
+
+  public AuditorIdentity getAuditorIdentity(String email) {
+    String cleanEmail = email.toLowerCase().trim();
+
+    var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
+    if (empOpt.isPresent()) {
+      Employee emp = empOpt.get();
+      return new AuditorIdentity(
+          emp.getId(),
+          emp.getName(),
+          emp.getEmail(),
+          emp.getPhoneNum(),
+          "EMPLOYEE",
+          null,
+          null,
+          emp.getAvatar());
+    }
+
+    var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
+    if (varOpt.isPresent()) {
+      Variable v = varOpt.get();
+      Long vendorId = v.getVendor() != null ? v.getVendor().getId() : null;
+      String vendorName = v.getVendor() != null ? v.getVendor().getName() : null;
+      return new AuditorIdentity(
+          v.getId(),
+          v.getName(),
+          v.getEmail(),
+          v.getPhoneNum(),
+          "VARIABLE",
+          vendorId,
+          vendorName,
+          v.getAvatar());
+    }
+
+    throw new ResponseStatusException(
+        HttpStatus.NOT_FOUND, "Auditor not found with email: " + email);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorProfileResponse getProfile(String email) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> baseAuditorSpec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    Specification<Audit> assignedSpec =
+        baseAuditorSpec
+            .and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
+
+    LocalDate today = LocalDate.now();
+    LocalDate next7Days = today.plusDays(7);
+
+    Specification<Audit> todaySpec =
+        assignedSpec.and((root, query, cb) -> cb.equal(root.get("scheduledDate"), today));
+
+    Specification<Audit> next7DaysSpec =
+        assignedSpec.and(
+            (root, query, cb) -> cb.between(root.get("scheduledDate"), today, next7Days));
+
+    Specification<Audit> completedSpec =
+        baseAuditorSpec.and((root, query, cb) -> cb.isNotNull(root.get("completed")));
+
+    Specification<Audit> dueSpec =
+        assignedSpec
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), today));
+
+    long assignedCount = auditRepository.count(assignedSpec);
+    long todayCount = auditRepository.count(todaySpec);
+    long dueCount = auditRepository.count(dueSpec);
+    long next7DaysCount = auditRepository.count(next7DaysSpec);
+
+    List<Audit> completedAudits = auditRepository.findAll(completedSpec);
+    List<Long> completedAuditIds = completedAudits.stream().map(Audit::getId).toList();
+    java.util.Set<Long> approvedAuditIds = new java.util.HashSet<>();
+    if (!completedAuditIds.isEmpty()) {
+      approvedAuditIds =
+          billingRequestRepository.findByAuditIdIn(completedAuditIds).stream()
+              .filter(b -> "APPROVED".equalsIgnoreCase(b.getStatus()) && b.getAudit() != null)
+              .map(b -> b.getAudit().getId())
+              .collect(Collectors.toSet());
+    }
+    long fullyCompletedCount = approvedAuditIds.size();
+    long billingCount = completedAudits.size() - fullyCompletedCount;
+
+    long totalStockCounted =
+        completedAudits.stream()
+            .mapToLong(
+                a -> {
+                  if (a.getCompleted() != null && a.getCompleted().getStockQty() != null) {
+                    return a.getCompleted().getStockQty();
+                  }
+                  return a.getStockQty() != null ? a.getStockQty() : 0;
+                })
+            .sum();
+
+    long totalStockValueCounted =
+        completedAudits.stream()
+            .mapToLong(
+                a -> {
+                  if (a.getCompleted() != null && a.getCompleted().getStockValue() != null) {
+                    return a.getCompleted().getStockValue();
+                  }
+                  return a.getStockValue() != null ? a.getStockValue() : 0;
+                })
+            .sum();
+
+    return new AuditorProfileResponse(
+        identity.id(),
+        identity.name(),
+        identity.email(),
+        identity.phoneNum(),
+        "ROLE_AUDITOR",
+        identity.type(),
+        identity.vendorId(),
+        identity.vendorName(),
+        identity.avatar(),
+        new AuditorProfileResponse.AuditorStats(
+            assignedCount,
+            todayCount,
+            next7DaysCount,
+            fullyCompletedCount,
+            totalStockCounted,
+            totalStockValueCounted,
+            dueCount,
+            billingCount));
+  }
+
+  @Transactional(readOnly = true)
+  public long getNext7DaysCount(String email) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> baseAuditorSpec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    Specification<Audit> assignedSpec =
+        baseAuditorSpec
+            .and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
+
+    LocalDate today = LocalDate.now();
+    LocalDate next7Days = today.plusDays(7);
+
+    Specification<Audit> next7DaysSpec =
+        assignedSpec.and(
+            (root, query, cb) -> cb.between(root.get("scheduledDate"), today, next7Days));
+
+    return auditRepository.count(next7DaysSpec);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<AuditorAuditItem> getAudits(
+      String email, String status, String q, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
+      switch (status.toLowerCase().trim()) {
+        case "assigned" ->
+            spec =
+                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                    .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
+        case "today" ->
+            spec =
+                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                    .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+                    .and((root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now()));
+        case "upcoming" ->
+            spec =
+                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                    .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+                    .and(
+                        (root, query, cb) ->
+                            cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+        case "due" ->
+            spec =
+                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                    .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+                    .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+                    .and(
+                        (root, query, cb) ->
+                            cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+        case "completed" -> spec = spec.and(AuditSpecifications.isCompleted());
+        case "cancelled" ->
+            spec = spec.and((root, query, cb) -> cb.isNotNull(root.get("cancelled")));
+        default -> {}
+      }
+    }
+
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    return getAuditorAuditItemsPage(spec, identity, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<AuditorAuditItem> getUpcomingAudits(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange,
+      String status,
+      Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec =
+        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
+      if ("today".equalsIgnoreCase(status.trim())) {
+        spec = spec.and((root, query, cb) -> cb.disjunction());
+      } else if ("upcoming".equalsIgnoreCase(status.trim()) || "assigned".equalsIgnoreCase(status.trim())) {
+        spec =
+            spec.and(
+                (root, query, cb) ->
+                    cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+      }
+    }
+
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    return getAuditorAuditItemsPage(spec, identity, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorUpcomingAggregates getUpcomingAggregates(
+      String email, Long clientId, Long cityId, Long brandId, String q, DateRange dateRange) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec =
+        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    long auditsCount = matchingAudits.size();
+    long todayCount = 0L;
+    long clientsCount =
+        matchingAudits.stream()
+            .map(
+                a ->
+                    a.getStore() != null
+                            && a.getStore().getBrand() != null
+                            && a.getStore().getBrand().getClient() != null
+                        ? a.getStore().getBrand().getClient().getId()
+                        : null)
+            .filter(Objects::nonNull)
+            .distinct()
+            .count();
+    long storesCount =
+        matchingAudits.stream()
+            .map(a -> a.getStore() != null ? a.getStore().getId() : null)
+            .filter(Objects::nonNull)
+            .distinct()
+            .count();
+
+    return new AuditorUpcomingAggregates(clientsCount, auditsCount, todayCount, storesCount);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ClientListItem> getUpcomingGroupedByClient(
+      String email, String q, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec =
+        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    return groupAuditsByClient(matchingAudits, q, pageable);
+  }
+
+  // --- DUE AUDITS RESOURCE ---
+
+  @Transactional(readOnly = true)
+  public Page<AuditorAuditItem> getDueAudits(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange,
+      String status,
+      Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec =
+        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and(
+                (root, query, cb) ->
+                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
+      if ("today".equalsIgnoreCase(status.trim())) {
+        spec = spec.and((root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now()));
+      } else if ("overdue".equalsIgnoreCase(status.trim()) || "missed".equalsIgnoreCase(status.trim())) {
+        spec = spec.and((root, query, cb) -> cb.lessThan(root.get("scheduledDate"), LocalDate.now()));
+      } else if ("critical".equalsIgnoreCase(status.trim())
+          || "critical_overdue".equalsIgnoreCase(status.trim())
+          || "warning".equalsIgnoreCase(status.trim())) {
+        spec =
+            spec.and(
+                (root, query, cb) ->
+                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now().minusDays(3)));
+      }
+    }
+
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    return getAuditorAuditItemsPage(spec, identity, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorDueAggregates getDueAggregates(
+      String email, Long clientId, Long cityId, Long brandId, String q, DateRange dateRange) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec =
+        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and(
+                (root, query, cb) ->
+                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    long auditsCount = matchingAudits.size();
+    long todayCount =
+        matchingAudits.stream()
+            .filter(
+                a -> a.getScheduledDate() != null && a.getScheduledDate().isEqual(LocalDate.now()))
+            .count();
+    long overdueCount =
+        matchingAudits.stream()
+            .filter(
+                a -> a.getScheduledDate() != null && a.getScheduledDate().isBefore(LocalDate.now()))
+            .count();
+    long criticalOverdueCount =
+        matchingAudits.stream()
+            .filter(
+                a ->
+                    a.getScheduledDate() != null
+                        && !a.getScheduledDate().isAfter(LocalDate.now().minusDays(3)))
+            .count();
+    long clientsCount =
+        matchingAudits.stream()
+            .map(
+                a ->
+                    a.getStore() != null
+                            && a.getStore().getBrand() != null
+                            && a.getStore().getBrand().getClient() != null
+                        ? a.getStore().getBrand().getClient().getId()
+                        : null)
+            .filter(Objects::nonNull)
+            .distinct()
+            .count();
+    long storesCount =
+        matchingAudits.stream()
+            .map(a -> a.getStore() != null ? a.getStore().getId() : null)
+            .filter(Objects::nonNull)
+            .distinct()
+            .count();
+
+    return new AuditorDueAggregates(
+        clientsCount, auditsCount, todayCount, overdueCount, storesCount, criticalOverdueCount);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ClientListItem> getDueGroupedByClient(
+      String email, String q, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec =
+        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and(
+                (root, query, cb) ->
+                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    return groupAuditsByClient(matchingAudits, q, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<AuditorAuditItem> getCompletedAudits(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange,
+      String billingStatus,
+      Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec = spec.and(AuditSpecifications.isCompleted());
+
+    if (billingStatus != null && !billingStatus.isBlank()) {
+      spec = spec.and(AuditSpecifications.hasBillingStatus(billingStatus));
+    }
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    return getAuditorAuditItemsPage(spec, identity, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<AuditorAuditItem> getCompletedAudits(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange,
+      Pageable pageable) {
+    return getCompletedAudits(email, clientId, cityId, brandId, q, dateRange, null, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorCompletedAggregates getCompletedAggregates(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange,
+      String billingStatus) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec = spec.and(AuditSpecifications.isCompleted());
+
+    if (billingStatus != null && !billingStatus.isBlank()) {
+      spec = spec.and(AuditSpecifications.hasBillingStatus(billingStatus));
+    }
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    long auditsCount = matchingAudits.size();
+    long totalStockCounted =
+        matchingAudits.stream()
+            .mapToLong(
+                a -> {
+                  if (a.getCompleted() != null && a.getCompleted().getStockQty() != null) {
+                    return a.getCompleted().getStockQty();
+                  }
+                  return a.getStockQty() != null ? a.getStockQty() : 0;
+                })
+            .sum();
+    long totalStockValueCounted =
+        matchingAudits.stream()
+            .mapToLong(
+                a -> {
+                  if (a.getCompleted() != null && a.getCompleted().getStockValue() != null) {
+                    return a.getCompleted().getStockValue();
+                  }
+                  return a.getStockValue() != null ? a.getStockValue() : 0;
+                })
+            .sum();
+    long clientsCount =
+        matchingAudits.stream()
+            .map(
+                a ->
+                    a.getStore() != null
+                            && a.getStore().getBrand() != null
+                            && a.getStore().getBrand().getClient() != null
+                        ? a.getStore().getBrand().getClient().getId()
+                        : null)
+            .filter(Objects::nonNull)
+            .distinct()
+            .count();
+
+    List<Long> auditIds = matchingAudits.stream().map(Audit::getId).toList();
+    long disputedAuditsCount = 0;
+    if (!auditIds.isEmpty()) {
+      disputedAuditsCount =
+          billingRequestRepository.findByAuditIdIn(auditIds).stream()
+              .filter(b -> "DISPUTED".equalsIgnoreCase(b.getStatus()))
+              .count();
+    }
+
+    return new AuditorCompletedAggregates(
+        clientsCount, auditsCount, totalStockCounted, totalStockValueCounted, disputedAuditsCount);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorCompletedAggregates getCompletedAggregates(
+      String email, Long clientId, Long cityId, Long brandId, String q, DateRange dateRange) {
+    return getCompletedAggregates(email, clientId, cityId, brandId, q, dateRange, null);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ClientListItem> getCompletedGroupedByClient(
+      String email, String q, String billingStatus, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec = spec.and(AuditSpecifications.isCompleted());
+
+    if (billingStatus != null && !billingStatus.isBlank()) {
+      spec = spec.and(AuditSpecifications.hasBillingStatus(billingStatus));
+    }
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    return groupAuditsByClient(matchingAudits, q, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ClientListItem> getCompletedGroupedByClient(
+      String email, String q, Pageable pageable) {
+    return getCompletedGroupedByClient(email, q, null, pageable);
+  }
+
+  private Page<ClientListItem> groupAuditsByClient(
+      List<Audit> audits, String q, Pageable pageable) {
+    Map<Client, Long> clientCounts =
+        audits.stream()
+            .filter(
+                a ->
+                    a.getStore() != null
+                        && a.getStore().getBrand() != null
+                        && a.getStore().getBrand().getClient() != null)
+            .collect(
+                Collectors.groupingBy(
+                    a -> a.getStore().getBrand().getClient(), Collectors.counting()));
+
+    String qLower = (q != null && !q.isBlank()) ? q.toLowerCase().trim() : null;
+
+    List<ClientListItem> items =
+        clientCounts.entrySet().stream()
+            .filter(
+                entry -> {
+                  if (qLower == null) return true;
+                  Client c = entry.getKey();
+                  return (c.getName() != null && c.getName().toLowerCase().contains(qLower))
+                      || (c.getRegionalBizMgr() != null
+                          && c.getRegionalBizMgr().toLowerCase().contains(qLower));
+                })
+            .map(
+                entry ->
+                    new ClientListItem(
+                        entry.getKey().getId(),
+                        entry.getKey().getName(),
+                        entry.getKey().getRegionalBizMgr(),
+                        entry.getKey().getRbmNum(),
+                        entry.getValue()))
+            .sorted(Comparator.comparing(ClientListItem::auditsCnt).reversed())
+            .toList();
+
+    int start = (int) pageable.getOffset();
+    if (start >= items.size()) {
+      return new PageImpl<>(Collections.emptyList(), pageable, items.size());
+    }
+    int end = Math.min(start + pageable.getPageSize(), items.size());
+    return new PageImpl<>(items.subList(start, end), pageable, items.size());
+  }
+
+  private Page<AuditorAuditItem> getAuditorAuditItemsPage(
+      Specification<Audit> spec, AuditorIdentity identity, Pageable pageable) {
+    Page<Audit> auditsPage = auditRepository.findAll(spec, pageable);
+    if (auditsPage.isEmpty()) {
+      return Page.empty(pageable);
+    }
+
+    List<Audit> audits = auditsPage.getContent();
+    Map<Long, List<AssignedEmployee>> empsByAudit =
+        assignedEmpRepository.findByAuditIn(audits).stream()
+            .filter(ae -> ae.getAudit() != null)
+            .collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
+
+    Map<Long, List<AssignedVariable>> varsByAudit =
+        assignedVarRepository.findByAuditIn(audits).stream()
+            .filter(av -> av.getAudit() != null)
+            .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+
+    List<Long> auditIds = audits.stream().map(Audit::getId).toList();
+    Map<Long, BillingRequest> billingByAudit =
+        billingRequestRepository.findByAuditIdInWithItems(auditIds).stream()
+            .filter(b -> b.getAudit() != null)
+            .collect(Collectors.toMap(b -> b.getAudit().getId(), b -> b, (b1, b2) -> b1));
+
+    List<AuditorAuditItem> items =
+        audits.stream()
+            .map(
+                a ->
+                    toAuditorAuditItem(
+                        a,
+                        identity,
+                        empsByAudit.getOrDefault(a.getId(), Collections.emptyList()),
+                        varsByAudit.getOrDefault(a.getId(), Collections.emptyList()),
+                        billingByAudit.get(a.getId())))
+            .toList();
+
+    return new PageImpl<>(items, pageable, auditsPage.getTotalElements());
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorAuditItem getAuditById(String email, Long auditId) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+
+    boolean isAssigned =
+        "EMPLOYEE".equals(identity.type())
+            ? emps.stream()
+                .anyMatch(
+                    ae ->
+                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+            : vars.stream()
+                .anyMatch(
+                    av ->
+                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+
+    if (!isAssigned) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not assigned to this audit");
+    }
+
+    BillingRequest billing = billingRequestRepository.findByAuditIdWithItems(auditId).orElse(null);
+    return toAuditorAuditItem(audit, identity, emps, vars, billing);
+  }
+
+  @Transactional(readOnly = true)
+  public BillingRequestDto getBillingRequest(String email, Long auditId) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+
+    boolean isAssigned =
+        "EMPLOYEE".equals(identity.type())
+            ? emps.stream()
+                .anyMatch(
+                    ae ->
+                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+            : vars.stream()
+                .anyMatch(
+                    av ->
+                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+
+    if (!isAssigned) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not assigned to this audit");
+    }
+
+    BillingRequest billing = billingRequestRepository.findByAuditIdWithItems(auditId).orElse(null);
+    return toBillingRequestDto(billing, audit);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public BillingRequestDto submitBillingRequest(
+      String email,
+      Long auditId,
+      String notes,
+      List<SubmitBillingRequest.SubmitBillingItem> items,
+      List<MultipartFile> files)
+      throws IOException {
+
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+
+    boolean isAssigned =
+        "EMPLOYEE".equals(identity.type())
+            ? emps.stream()
+                .anyMatch(
+                    ae ->
+                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+            : vars.stream()
+                .anyMatch(
+                    av ->
+                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+
+    if (!isAssigned) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not authorized to submit billing for this audit");
+    }
+
+    if (audit.getCompleted() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Billing can only be submitted for completed audits");
+    }
+
+    BillingRequest billing =
+        billingRequestRepository
+            .findByAuditIdWithItems(auditId)
+            .orElseGet(
+                () -> {
+                  BillingRequest br = new BillingRequest();
+                  br.setAudit(audit);
+                  br.setCreatedAt(LocalDateTime.now());
+                  return br;
+                });
+
+    if (billing.getId() != null) {
+      if ("PENDING_APPROVAL".equalsIgnoreCase(billing.getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot update billing request while it is pending project manager review");
+      }
+      if ("APPROVED".equalsIgnoreCase(billing.getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot update billing request that has already been approved");
+      }
+      if ("DISPUTED".equalsIgnoreCase(billing.getStatus())
+          && "RESPONDED_BY_AUDITOR".equalsIgnoreCase(billing.getDisputeStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot update billing request while revised response is pending project manager review");
+      }
+    }
+
+    if ("EMPLOYEE".equals(identity.type())) {
+      billing.setEmployee(employeeRepository.findById(identity.id()).orElse(null));
+    } else {
+      billing.setVariable(variableRepository.findById(identity.id()).orElse(null));
+    }
+
+    if (audit.getProforma() != null && audit.getProforma().getProjectManager() != null) {
+      billing.setProjectManager(audit.getProforma().getProjectManager());
+    }
+
+    billing.setNotes(notes);
+    LocalDateTime now = LocalDateTime.now();
+    if ("DISPUTED".equalsIgnoreCase(billing.getStatus())) {
+      billing.setStatus("DISPUTED");
+      billing.setDisputeStatus("RESPONDED_BY_AUDITOR");
+    } else {
+      billing.setStatus("PENDING_APPROVAL");
+      billing.setDisputeStatus(null);
+      billing.setSubmittedAt(now);
+    }
+    if (billing.getSubmittedAt() == null) {
+      billing.setSubmittedAt(now);
+    }
+    billing.setLastInteractionAt(now);
+
+    if (billing.getItems() == null) {
+      billing.setItems(new ArrayList<>());
+    } else {
+      billing.getItems().clear();
+    }
+
+    int travelTotal = 0;
+    int stayTotal = 0;
+    int otherTotal = 0;
+
+    int fileIdx = 0;
+    if (items != null) {
+      for (SubmitBillingRequest.SubmitBillingItem itemDto : items) {
+        BillingItem item = new BillingItem();
+        item.setBillingRequest(billing);
+        item.setCategory(
+            itemDto.category() != null && !itemDto.category().isBlank()
+                ? itemDto.category().toUpperCase().trim()
+                : "EXPENSE");
+        item.setExpenseType(
+            itemDto.expenseType() != null && !itemDto.expenseType().isBlank()
+                ? itemDto.expenseType().toUpperCase().trim()
+                : "EXPENSE");
+        int amt = itemDto.amount() != null ? Math.max(0, itemDto.amount()) : 0;
+        item.setAmount(amt);
+        item.setOriginalAmount(
+            itemDto.originalAmount() != null ? itemDto.originalAmount() : amt);
+        item.setPmStatus(itemDto.pmStatus());
+        item.setPmAmount(itemDto.pmAmount());
+        item.setPmNotes(itemDto.pmNotes());
+        item.setAuditorNotes(itemDto.auditorNotes());
+        boolean isDiscarded = Boolean.TRUE.equals(itemDto.isDiscarded());
+        item.setIsDiscarded(isDiscarded);
+        item.setReAmounted(Boolean.TRUE.equals(itemDto.reAmounted()));
+        item.setBillDate(itemDto.billDate());
+        item.setBillNumber(itemDto.billNumber());
+        item.setDescription(itemDto.description());
+        item.setCreatedAt(LocalDateTime.now());
+        item.setUpdatedAt(LocalDateTime.now());
+
+        String fileUrl = itemDto.fileUrl();
+        String fileName = itemDto.fileName();
+
+        if (files != null && fileIdx < files.size()) {
+          MultipartFile file = files.get(fileIdx++);
+          if (file != null && !file.isEmpty()) {
+            fileUrl = storageService.upload(file, "billing-bills");
+            fileName = file.getOriginalFilename();
+          }
+        }
+
+        item.setFileUrl(fileUrl);
+        item.setFileName(fileName);
+        billing.addItem(item);
+
+        if (!isDiscarded) {
+          if ("TRAVEL".equalsIgnoreCase(item.getCategory())) {
+            travelTotal += amt;
+          } else if ("ACCOMMODATION".equalsIgnoreCase(item.getCategory())) {
+            stayTotal += amt;
+          } else {
+            otherTotal += amt;
+          }
+        }
+      }
+    }
+
+    billing.setTravelAmount(travelTotal);
+    billing.setAccommodationAmount(stayTotal);
+    billing.setOtherAmount(otherTotal);
+    billing.setTotalAmount(travelTotal + stayTotal + otherTotal);
+
+    billing = billingRequestRepository.save(billing);
+    log.info(
+        "Billing claim ID {} submitted for audit ID {} by '{}' for amount ₹{}",
+        billing.getId(),
+        auditId,
+        email,
+        billing.getTotalAmount());
+
+    return toBillingRequestDto(billing, audit);
+  }
+
+  @Transactional
+  public BillingRequestDto submitNoClaim(String email, Long auditId, String notes) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+
+    boolean isAssigned =
+        "EMPLOYEE".equals(identity.type())
+            ? emps.stream()
+                .anyMatch(
+                    ae ->
+                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+            : vars.stream()
+                .anyMatch(
+                    av ->
+                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+
+    if (!isAssigned) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not authorized to submit billing for this audit");
+    }
+
+    if (audit.getCompleted() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Billing can only be submitted for completed audits");
+    }
+
+    BillingRequest billing =
+        billingRequestRepository
+            .findByAuditIdWithItems(auditId)
+            .orElseGet(
+                () -> {
+                  BillingRequest br = new BillingRequest();
+                  br.setAudit(audit);
+                  br.setCreatedAt(LocalDateTime.now());
+                  return br;
+                });
+
+    if (billing.getId() != null) {
+      if ("PENDING_APPROVAL".equalsIgnoreCase(billing.getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot update billing request while it is pending project manager review");
+      }
+      if ("APPROVED".equalsIgnoreCase(billing.getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot update billing request that has already been approved");
+      }
+      if ("DISPUTED".equalsIgnoreCase(billing.getStatus())
+          && "RESPONDED_BY_AUDITOR".equalsIgnoreCase(billing.getDisputeStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Cannot update billing request while revised response is pending project manager review");
+      }
+    }
+
+    if ("EMPLOYEE".equals(identity.type())) {
+      billing.setEmployee(employeeRepository.findById(identity.id()).orElse(null));
+    } else {
+      billing.setVariable(variableRepository.findById(identity.id()).orElse(null));
+    }
+
+    if (audit.getProforma() != null && audit.getProforma().getProjectManager() != null) {
+      billing.setProjectManager(audit.getProforma().getProjectManager());
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    billing.setStatus("APPROVED");
+    billing.setDisputeStatus(null);
+    billing.setRejectionReason(null);
+    billing.setSubmittedAt(now);
+    billing.setApprovedAt(now);
+    billing.setLastInteractionAt(now);
+    billing.setTravelAmount(0);
+    billing.setAccommodationAmount(0);
+    billing.setOtherAmount(0);
+    billing.setTotalAmount(0);
+
+    if (notes != null && !notes.isBlank()) {
+      billing.setNotes(notes.trim());
+    } else if (billing.getNotes() == null || billing.getNotes().isBlank()) {
+      billing.setNotes("No reimbursements claimed by auditor");
+    }
+
+    if (billing.getItems() != null) {
+      billing.getItems().clear();
+    }
+
+    billing = billingRequestRepository.save(billing);
+    log.info(
+        "Billing claim ID {} marked as NO CLAIM / APPROVED for audit ID {} by '{}'",
+        billing.getId(),
+        auditId,
+        email);
+
+    return toBillingRequestDto(billing, audit);
+  }
+
+  public BillingRequestDto toBillingRequestDto(BillingRequest billing, Audit audit) {
+    String pmName =
+        (audit.getProforma() != null && audit.getProforma().getProjectManager() != null)
+            ? audit.getProforma().getProjectManager().getName()
+            : null;
+    String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
+    String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
+    String clientName =
+        (audit.getStore() != null
+                && audit.getStore().getBrand() != null
+                && audit.getStore().getBrand().getClient() != null)
+            ? audit.getStore().getBrand().getClient().getName()
+            : null;
+    String brandName =
+        (audit.getStore() != null && audit.getStore().getBrand() != null)
+            ? audit.getStore().getBrand().getName()
+            : null;
+    String cityName =
+        (audit.getStore() != null && audit.getStore().getCity() != null)
+            ? audit.getStore().getCity().getName()
+            : null;
+
+    if (billing == null) {
+      return new BillingRequestDto(
+          null,
+          audit.getId(),
+          "NOT_SUBMITTED",
+          null,
+          0,
+          0,
+          0,
+          0,
+          null,
+          null,
+          null,
+          null,
+          null,
+          Collections.emptyList(),
+          null,
+          pmName,
+          storeName,
+          storeCode,
+          clientName,
+          brandName,
+          cityName);
+    }
+
+    List<BillingItemDto> itemDtos =
+        (billing.getItems() != null)
+            ? billing.getItems().stream()
+                .map(
+                    i ->
+                        new BillingItemDto(
+                            i.getId(),
+                            i.getCategory(),
+                            i.getExpenseType(),
+                            i.getAmount(),
+                            i.getOriginalAmount() != null ? i.getOriginalAmount() : i.getAmount(),
+                            i.getPmStatus(),
+                            i.getPmAmount(),
+                            i.getPmNotes(),
+                            i.getAuditorNotes(),
+                            Boolean.TRUE.equals(i.getIsDiscarded()),
+                            Boolean.TRUE.equals(i.getReAmounted()),
+                            i.getBillDate(),
+                            i.getBillNumber(),
+                            i.getDescription(),
+                            i.getFileUrl(),
+                            i.getFileName()))
+                .toList()
+            : Collections.emptyList();
+
+    String auditorName =
+        billing.getEmployee() != null
+            ? billing.getEmployee().getName()
+            : (billing.getVariable() != null ? billing.getVariable().getName() : null);
+
+    String assignedPmName =
+        billing.getProjectManager() != null
+            ? billing.getProjectManager().getName()
+            : pmName;
+
+    return new BillingRequestDto(
+        billing.getId(),
+        audit.getId(),
+        billing.getStatus(),
+        billing.getDisputeStatus(),
+        billing.getTotalAmount(),
+        billing.getTravelAmount(),
+        billing.getAccommodationAmount(),
+        billing.getOtherAmount(),
+        billing.getNotes(),
+        billing.getRejectionReason(),
+        billing.getSubmittedAt(),
+        billing.getApprovedAt(),
+        billing.getDisputedAt(),
+        billing.getLastInteractionAt(),
+        itemDtos,
+        auditorName,
+        assignedPmName,
+        storeName,
+        storeCode,
+        clientName,
+        brandName,
+        cityName);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public AuditorAuditItem completeAudit(
+      String email, Long auditId, AuditorCompleteRequest request, MultipartFile signOffCopy)
+      throws IOException {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+
+    boolean isAssigned =
+        "EMPLOYEE".equals(identity.type())
+            ? emps.stream()
+                .anyMatch(
+                    ae ->
+                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+            : vars.stream()
+                .anyMatch(
+                    av ->
+                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+
+    if (!isAssigned) {
+      log.warn(
+          "Auditor '{}' (type: {}, ID: {}) attempted unauthorized completion for audit ID {}",
+          email,
+          identity.type(),
+          identity.id(),
+          auditId);
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not authorized to complete this audit");
+    }
+
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot complete a cancelled audit");
+    }
+
+    if (audit.getCompleted() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Audit has already been completed");
+    }
+
+    if (audit.getScheduledDate() != null && audit.getScheduledDate().isAfter(LocalDate.now())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Audits can only be completed on or after the scheduled date");
+    }
+
+    Completed completed = new Completed();
+    completed.setDate(
+        audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
+    completed.setStockQty(request.stockQty());
+    completed.setStockValue(request.stockValue());
+    completed.setNotes(request.notes());
+
+    if ("EMPLOYEE".equals(identity.type())) {
+      Employee submittingEmp = employeeRepository.findById(identity.id()).orElse(null);
+      completed.setEmployee(submittingEmp);
+    }
+
+    if (signOffCopy != null && !signOffCopy.isEmpty()) {
+      String signOffUrl = storageService.upload(signOffCopy, "sign-offs");
+      completed.setSignOffCopyUrl(signOffUrl);
+    } else if (request.signOffCopyUrl() != null && !request.signOffCopyUrl().isBlank()) {
+      completed.setSignOffCopyUrl(request.signOffCopyUrl());
+    }
+
+    completed = completedRepository.save(completed);
+
+    audit.setCompleted(completed);
+    audit.setStockQty(request.stockQty());
+    audit.setStockValue(request.stockValue());
+    audit = auditRepository.save(audit);
+    log.info(
+        "Audit ID {} marked COMPLETED by auditor '{}' (type: {}, ID: {}), stockQty={}, stockValue={}, signOffUrl={}",
+        auditId,
+        email,
+        identity.type(),
+        identity.id(),
+        request.stockQty(),
+        request.stockValue(),
+        completed.getSignOffCopyUrl());
+
+    checkAndTriggerProformaCompletion(audit.getProforma());
+
+    return toAuditorAuditItem(audit, identity, emps, vars, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public AuditorAuditItem completeAudit(
+      String email, Long auditId, AuditorCompleteRequest request) {
+    try {
+      return completeAudit(email, auditId, request, null);
+    } catch (IOException e) {
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "Failed to upload sign-off copy", e);
+    }
+  }
+
+  private AuditorAuditItem toAuditorAuditItem(
+      Audit audit,
+      AuditorIdentity currentIdentity,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      BillingRequest billingRequest) {
+
+    String status;
+    if (audit.getCompleted() != null) {
+      status = "COMPLETED";
+    } else if (audit.getCancelled() != null) {
+      status = "CANCELLED";
+    } else if (audit.getScheduledDate() != null) {
+      if (audit.getScheduledDate().isEqual(LocalDate.now())) {
+        status = "TODAY";
+      } else if (audit.getScheduledDate().isBefore(LocalDate.now())) {
+        status = "MISSED";
+      } else {
+        status = "ASSIGNED";
+      }
+    } else {
+      status = "PENDING";
+    }
+
+    AuditorAuditItem.PmSummary pmSummary = null;
+    String proformaNumber = null;
+    if (audit.getProforma() != null) {
+      proformaNumber = audit.getProforma().getNumber();
+      if (audit.getProforma().getProjectManager() != null) {
+        var pm = audit.getProforma().getProjectManager();
+        pmSummary = new AuditorAuditItem.PmSummary(pm.getId(), pm.getName(), pm.getEmail());
+      }
+    }
+
+    List<AuditorAuditItem.CoAuditorSummary> coAuditors = new ArrayList<>();
+    for (AssignedEmployee ae : assignedEmps) {
+      if (ae.getEmployee() != null) {
+        boolean isCurrent =
+            "EMPLOYEE".equals(currentIdentity.type())
+                && ae.getEmployee().getId().equals(currentIdentity.id());
+        coAuditors.add(
+            new AuditorAuditItem.CoAuditorSummary(
+                ae.getEmployee().getId(),
+                ae.getEmployee().getName(),
+                ae.getEmployee().getPhoneNum(),
+                "EMPLOYEE",
+                isCurrent));
+      }
+    }
+
+    for (AssignedVariable av : assignedVars) {
+      if (av.getVariable() != null) {
+        boolean isCurrent =
+            "VARIABLE".equals(currentIdentity.type())
+                && av.getVariable().getId().equals(currentIdentity.id());
+        coAuditors.add(
+            new AuditorAuditItem.CoAuditorSummary(
+                av.getVariable().getId(),
+                av.getVariable().getName(),
+                av.getVariable().getPhoneNum(),
+                "VARIABLE",
+                isCurrent));
+      }
+    }
+
+    BillingSummary billingSummary = null;
+    if (billingRequest != null) {
+      int disputedCount = 0;
+      if (billingRequest.getItems() != null) {
+        disputedCount =
+            (int)
+                billingRequest.getItems().stream()
+                    .filter(
+                        i ->
+                            !Boolean.TRUE.equals(i.getIsDiscarded())
+                                && i.getPmStatus() != null
+                                && ("INVALID".equalsIgnoreCase(i.getPmStatus())
+                                    || "AMOUNT_DISPUTED".equalsIgnoreCase(i.getPmStatus())))
+                    .count();
+      }
+      billingSummary =
+          new BillingSummary(
+              billingRequest.getId(),
+              billingRequest.getStatus(),
+              billingRequest.getDisputeStatus(),
+              billingRequest.getTotalAmount(),
+              billingRequest.getTravelAmount(),
+              billingRequest.getAccommodationAmount(),
+              billingRequest.getOtherAmount(),
+              billingRequest.getNotes(),
+              billingRequest.getSubmittedAt(),
+              billingRequest.getApprovedAt(),
+              billingRequest.getDisputedAt(),
+              billingRequest.getLastInteractionAt(),
+              billingRequest.getItems() != null ? billingRequest.getItems().size() : 0,
+              disputedCount,
+              billingRequest.getRejectionReason());
+    }
+
+    return new AuditorAuditItem(
+        audit.getId(),
+        status,
+        audit.getStockQty(),
+        audit.getStockValue(),
+        audit.getScheduledDate(),
+        audit.getScheduledAt(),
+        audit.getAssignedAt(),
+        audit.getStore(),
+        audit.getVendor(),
+        pmSummary,
+        proformaNumber,
+        coAuditors,
+        audit.getCompleted(),
+        audit.getCancelled(),
+        billingSummary);
+  }
+
+  private void checkAndTriggerProformaCompletion(ProformaInvoice proforma) {
+    if (proforma == null || proforma.getId() == null || notificationService == null) {
+      return;
+    }
+    List<Audit> proformaAudits = auditRepository.findByProforma(proforma);
+    if (proformaAudits == null || proformaAudits.isEmpty()) {
+      return;
+    }
+
+    boolean allFinished =
+        proformaAudits.stream()
+            .allMatch(a -> a.getCompleted() != null || a.getCancelled() != null);
+    long completedCount =
+        proformaAudits.stream().filter(a -> a.getCompleted() != null).count();
+
+    if (allFinished && completedCount > 0) {
+      String link = "/proformas/" + proforma.getId() + "/audits";
+      boolean alreadySent =
+          notificationService.existsNotificationForRoleAndLink("ROLE_PROJECT_MANAGER", "SUCCESS", link)
+          || notificationService.existsNotificationForRoleAndLink("ROLE_PM", "SUCCESS", link);
+      if (!alreadySent) {
+        String clientName = null;
+        if (!proformaAudits.isEmpty()
+            && proformaAudits.get(0).getStore() != null
+            && proformaAudits.get(0).getStore().getBrand() != null
+            && proformaAudits.get(0).getStore().getBrand().getClient() != null) {
+          clientName = proformaAudits.get(0).getStore().getBrand().getClient().getName();
+        }
+
+        String piNum =
+            proforma.getNumber() != null ? proforma.getNumber() : String.valueOf(proforma.getId());
+        String title = "Proforma PI #" + piNum + " 100% Completed";
+        String message =
+            "All "
+                + proformaAudits.size()
+                + " audits for PI #"
+                + piNum
+                + (clientName != null ? " (" + clientName + ")" : "")
+                + " have been completed. Ready for final billing.";
+
+        notificationService.createNotification(
+            null, "ROLE_PROJECT_MANAGER", title, message, "SUCCESS", link);
+        log.info("Triggered 100% completion notification for Proforma PI #{}", piNum);
+      }
+    }
+  }
+}

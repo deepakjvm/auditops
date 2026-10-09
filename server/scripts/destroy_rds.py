@@ -31,7 +31,7 @@ def main():
 
     env_rds = load_env_file(server_dir / ".env.rds")
 
-    stack_name = os.getenv("STACK_NAME") or env_rds.get("STACK_NAME", "silver-rds-stack")
+    stack_name = os.getenv("STACK_NAME") or env_rds.get("STACK_NAME", "audit-ops-rds-stack")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_rds.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_rds.get("AWS_PROFILE", "deepak")
 

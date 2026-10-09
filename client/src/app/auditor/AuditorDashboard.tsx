@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "react-router";
 import { Breadcrumb } from "@/components/admin";
-import { Translate } from "ra-core";
 import { AuditExecutionModal } from "./AuditExecutionModal";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { addDays, format } from "date-fns";
@@ -103,7 +102,7 @@ export const AuditorDashboard = () => {
       <Breadcrumb>
         <Breadcrumb.Item>
           <Breadcrumb.PageItem>
-            <Translate i18nKey="ra.page.dashboard">Home</Translate>
+            Home
           </Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>

@@ -32,7 +32,7 @@ RUN addgroup -g 10001 -S appgroup && \
 WORKDIR /app
 
 # Copy the built executable WAR from the builder stage
-COPY --from=builder --chown=appuser:appgroup /build/target/silver-*.war /app/app.war
+COPY --from=builder --chown=appuser:appgroup /build/target/audit-ops-*.war /app/app.war
 
 # Set default environment variables for ECS / Containerized Java
 ENV SERVER_PORT=8080 \

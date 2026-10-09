@@ -1,6 +1,6 @@
 # AWS RDS PostgreSQL Deployment Guide
 
-This guide explains how to provision, connect to, and tear down an AWS RDS PostgreSQL database for the `silver` Spring Boot backend.
+This guide explains how to provision, connect to, and tear down an AWS RDS PostgreSQL database for the `audit-ops` Spring Boot backend.
 
 ---
 
@@ -27,12 +27,12 @@ From the project root:
 What this script does:
 1. Detects your default VPC and subnets across Availability Zones in `ap-south-1`.
 2. Generates a secure master password (if not already set in `server/.env.rds`).
-3. Deploys the CloudFormation stack defined in [`server/deploy/rds-postgres.yml`](file:///home/deepak/adjectus/silver2/server/deploy/rds-postgres.yml).
+3. Deploys the CloudFormation stack defined in [`server/deploy/rds-postgres.yml`](file:///home/deepak/adjectus/audit-ops/server/deploy/rds-postgres.yml).
 4. Creates:
    - **DB Security Group**: Opens port `5432` for connections.
    - **DB Subnet Group**: Configured across your default VPC subnets.
    - **PostgreSQL 16 RDS Instance**: Configured with `db.t4g.micro`, 20GB `gp3`.
-5. Saves all credentials and JDBC URLs into [`server/.env.rds`](file:///home/deepak/adjectus/silver2/server/.env.rds.example).
+5. Saves all credentials and JDBC URLs into [`server/.env.rds`](file:///home/deepak/adjectus/audit-ops/server/.env.rds.example).
 
 *(Note: RDS provisioning takes around 5–8 minutes while AWS provisions and initializes the database engine).*
 
@@ -47,7 +47,7 @@ Once provisioned, view connection details at any time:
 
 ### Direct `psql` connection:
 ```bash
-psql "postgresql://silver_admin:<PASSWORD>@<DB_ENDPOINT>:5432/adjectus_production"
+psql "postgresql://audit_ops_admin:<PASSWORD>@<DB_ENDPOINT>:5432/adjectus_production"
 ```
 
 ### Run Spring Boot backend locally pointing to RDS:

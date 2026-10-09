@@ -34,7 +34,7 @@ def main():
 
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_rds.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_rds.get("AWS_PROFILE", "deepak")
-    db_instance_id = os.getenv("DB_INSTANCE_IDENTIFIER") or env_rds.get("DB_INSTANCE_IDENTIFIER", "silver-production-postgres")
+    db_instance_id = os.getenv("DB_INSTANCE_IDENTIFIER") or env_rds.get("DB_INSTANCE_IDENTIFIER", "audit-ops-production-postgres")
 
     action = sys.argv[1] if len(sys.argv) > 1 else "status"
 
@@ -95,7 +95,7 @@ def main():
             print(f"Instance '{db_instance_id}' not found or error occurred.")
 
     elif action == "snapshot":
-        default_snap = f"silver-postgres-snapshot-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        default_snap = f"audit-ops-postgres-snapshot-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
         snapshot_name = sys.argv[2] if len(sys.argv) > 2 else default_snap
         print(f"Creating manual snapshot '{snapshot_name}' for '{db_instance_id}'...")
         res = run_cmd(

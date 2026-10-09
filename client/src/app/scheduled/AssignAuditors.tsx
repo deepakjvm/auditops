@@ -65,6 +65,16 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
     } else if (record.vendor?.id) {
       vendorIds.push(record.vendor.id);
     }
+    initialVars.forEach((v: any) => {
+      const vid = v.vendor?.id;
+      if (vid != null && !vendorIds.includes(vid)) vendorIds.push(vid);
+    });
+    if (record.assignedVars && record.assignedVars.length > 0) {
+      record.assignedVars.forEach((av: any) => {
+        const vid = av.variable?.vendor?.id ?? av.vendor?.id;
+        if (vid != null && !vendorIds.includes(vid)) vendorIds.push(vid);
+      });
+    }
 
     return {
       timeFrom: record.timeFrom ? record.timeFrom.slice(0, 5) : "",
@@ -106,15 +116,22 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
   );
 
   const getRecordVendorIds = (r: any): number[] => {
+    const ids: number[] = [];
     if (r.assignedVendors && r.assignedVendors.length > 0) {
-      return r.assignedVendors
-        .map((av: any) => av.vendor?.id ?? av.id)
-        .filter((id: any) => id != null);
+      r.assignedVendors.forEach((av: any) => {
+        const vid = av.vendor?.id ?? av.id;
+        if (vid != null && !ids.includes(vid)) ids.push(vid);
+      });
+    } else if (r.vendor?.id) {
+      ids.push(r.vendor.id);
     }
-    if (r.vendor?.id) {
-      return [r.vendor.id];
+    if (r.assignedVars && r.assignedVars.length > 0) {
+      r.assignedVars.forEach((av: any) => {
+        const vid = av.variable?.vendor?.id ?? av.vendor?.id;
+        if (vid != null && !ids.includes(vid)) ids.push(vid);
+      });
     }
-    return [];
+    return ids;
   };
 
   const firstVendorIds = getRecordVendorIds(firstRecord);

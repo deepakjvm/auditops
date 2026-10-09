@@ -2,14 +2,13 @@ import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { UserPlus } from "lucide-react";
 import { Link } from "react-router";
-import { ListBase, WithListContext, useTranslate } from "ra-core";
+import { ListBase, WithListContext } from "ra-core";
 import { subDays } from "date-fns";
 
 import CardWithIcon from "./CardWithIcon";
 import { Customer } from "../types";
 
 const NewCustomers = () => {
-  const translate = useTranslate();
 
   const aMonthAgo = subDays(new Date(), 30);
   aMonthAgo.setDate(aMonthAgo.getDate() - 30);
@@ -32,7 +31,7 @@ const NewCustomers = () => {
         <CardWithIcon
           to="/customers"
           icon={UserPlus}
-          title={translate("pos.dashboard.new_customers")}
+          title="New Customers"
           subtitle={<WithListContext render={({ total }) => <>{total}</>} />}
         >
           <div className="px-4 flex flex-col gap-4">
@@ -65,7 +64,7 @@ const NewCustomers = () => {
             className={buttonVariants({ variant: "outline" })}
             to="/customers"
           >
-            {translate("pos.dashboard.all_customers")}
+            See all customers
           </Link>
         </CardWithIcon>
       )}

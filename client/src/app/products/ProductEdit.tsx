@@ -12,7 +12,6 @@ import {
   RecordContextProvider,
   required,
   useRecordContext,
-  Translate,
   WithRecord,
 } from "ra-core";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -32,7 +31,7 @@ export const ProductEdit = () => {
         >
           <div className="flex flex-col md:flex-row gap-4 mb-2">
             <h3 className="min-w-32 text-sm font-semibold">
-              <Translate i18nKey="resources.products.tabs.image" />
+              Image
             </h3>
             <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
               <WithRecord
@@ -58,7 +57,7 @@ export const ProductEdit = () => {
           </div>
           <div className="flex flex-col md:flex-row gap-4 mb-2">
             <h3 className="min-w-32 text-sm font-semibold">
-              <Translate i18nKey="resources.products.tabs.details" />
+              Details
             </h3>
             <div className="border rounded-sm p-4 bg-secondary flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
               <TextInput
@@ -95,7 +94,7 @@ export const ProductEdit = () => {
           </div>
           <div className="flex flex-col md:flex-row gap-4">
             <h3 className="min-w-32 text-sm font-semibold">
-              <Translate i18nKey="resources.products.tabs.description" />
+              Description
             </h3>
             <div className="border rounded-sm p-4 bg-secondary flex-1 ">
               <TextInput
@@ -124,12 +123,7 @@ const ProductReviews = () => (
       data.length > 0 && (
         <div className="hidden lg:block max-w-100 border rounded-sm p-4">
           <div className="flex flex-col items-center mb-6 gap-2">
-            <h3 className="text-sm font-semibold">
-              <Translate
-                i18nKey="resources.reviews.name"
-                options={{ smart_count: 10 }}
-              />
-            </h3>
+            <h3 className="text-sm font-semibold">Reviews</h3>
             <div className="text-3xl font-semibold">
               {data && data.length > 0
                 ? (
@@ -155,10 +149,9 @@ const ProductReviews = () => (
               />
             </div>
             <p className="text-muted-foreground text-sm">
-              <Translate
-                i18nKey="resources.reviews.based_on"
-                options={{ smart_count: data?.length }}
-              />
+              {data?.length === 1
+                ? "based on 1 review"
+                : `based on ${data?.length} reviews`}
             </p>
           </div>
           <div className="flex flex-col gap-6">

@@ -3,7 +3,6 @@ import {
   useNotify,
   useUnselectAll,
   useListContext,
-  Translate,
   type Identifier,
 } from "ra-core";
 import { Button } from "@/components/ui/button";
@@ -22,14 +21,14 @@ export const BulkApproveButton = () => {
     {
       mutationMode: "undoable",
       onSuccess: () => {
-        notify("resources.reviews.notifications.approved_success", {
+        notify("Review approved", {
           type: "info",
           undoable: true,
         });
         unselectAll();
       },
       onError: () => {
-        notify("resources.reviews.notifications.approved_error", {
+        notify("Error: Review not approved", {
           type: "error",
         });
       },
@@ -39,7 +38,7 @@ export const BulkApproveButton = () => {
   return (
     <Button onClick={() => updateMany()} disabled={isPending}>
       <ThumbsUp />
-      <Translate i18nKey="ra.action.bulk_approve">Approve</Translate>
+      Approve
     </Button>
   );
 };

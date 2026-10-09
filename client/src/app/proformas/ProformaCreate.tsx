@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import {
   AutocompleteInput,
@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { apiUrl } from "../dataProvider";
 import { piNumberFormat, positiveNumber, phoneNumber } from "@/lib/validators";
+import { AuditsFilePreview } from "./AuditsFilePreview";
 
 const ClientSection = () => {
   const [isNewClient, setIsNewClient] = useState(false);
@@ -103,6 +104,99 @@ const ClientSection = () => {
         label="Regional business manager (rbm)"
       />
       <TextInput source="rbmNum" label="RBM no." validate={[phoneNumber()]} />
+    </div>
+  );
+};
+
+const AuditsFileSection = ({
+  handleDownloadTemplate,
+}: {
+  handleDownloadTemplate: (e: React.MouseEvent) => void;
+}) => {
+  const auditsFileValue = useWatch({ name: "auditsFile" });
+  const clientId = useWatch({ name: "clientId" });
+  const clientName = useWatch({ name: "client" });
+  const { setError, clearErrors } = useFormContext();
+
+  const file = useMemo(() => {
+    if (!auditsFileValue) return null;
+    if (auditsFileValue instanceof File) return auditsFileValue;
+    if (
+      typeof auditsFileValue === "object" &&
+      "rawFile" in auditsFileValue &&
+      auditsFileValue.rawFile instanceof File
+    ) {
+      return auditsFileValue.rawFile;
+    }
+    if (Array.isArray(auditsFileValue) && auditsFileValue.length > 0) {
+      const first = auditsFileValue[0];
+      if (first instanceof File) return first;
+      if (
+        typeof first === "object" &&
+        "rawFile" in first &&
+        first.rawFile instanceof File
+      ) {
+        return first.rawFile;
+      }
+    }
+    return null;
+  }, [auditsFileValue]);
+
+  const handleValidationChange = useCallback(
+    (isValid: boolean | null, errorCount: number) => {
+      if (isValid === false && errorCount > 0) {
+        setError("auditsFile", {
+          type: "manual",
+          message: `The uploaded audits file contains ${errorCount} mistake${
+            errorCount > 1 ? "s" : ""
+          }. Please review the highlighted cells in the table below.`,
+        });
+      } else {
+        clearErrors("auditsFile");
+      }
+    },
+    [setError, clearErrors]
+  );
+
+  return (
+    <div className="flex flex-col gap-2 w-full border-t pt-4">
+      <FileInput
+        source="auditsFile"
+        label={
+          <span className="flex items-center justify-between w-full">
+            <span>
+              Audits file <span className="text-destructive">*</span>
+            </span>
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={handleDownloadTemplate}
+              className="text-xs font-normal text-primary hover:underline cursor-pointer inline-flex items-center gap-1 normal-case"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download Excel format
+            </span>
+          </span>
+        }
+        validate={required()}
+        accept={{
+          "application/vnd.ms-excel": [".xls"],
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+            ".xlsx",
+          ],
+        }}
+      >
+        <FileField source="src" title="title" />
+      </FileInput>
+
+      {file && (
+        <AuditsFilePreview
+          file={file}
+          clientId={clientId}
+          clientName={clientName}
+          onValidationChange={handleValidationChange}
+        />
+      )}
     </div>
   );
 };
@@ -198,7 +292,7 @@ export const ProformaCreate = () => {
           },
         }}
       >
-      <SimpleForm>
+      <SimpleForm className="max-w-6xl">
         <TextInput
           source="number"
           label="PI No."
@@ -225,33 +319,7 @@ export const ProformaCreate = () => {
         >
           <FileField source="src" title="title" />
         </FileInput>
-        <FileInput
-          source="auditsFile"
-          label={
-            <span className="flex items-center justify-between w-full">
-              <span>
-                Audits file <span className="text-destructive">*</span>
-              </span>
-              <span
-                role="button"
-                tabIndex={0}
-                onClick={handleDownloadTemplate}
-                className="text-xs font-normal text-primary hover:underline cursor-pointer inline-flex items-center gap-1 normal-case"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Download Excel format
-              </span>
-            </span>
-          }
-          validate={required()}
-          accept={{
-            "application/vnd.ms-excel": [".xls"],
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-              [".xlsx"],
-          }}
-        >
-          <FileField source="src" title="title" />
-        </FileInput>
+        <AuditsFileSection handleDownloadTemplate={handleDownloadTemplate} />
       </SimpleForm>
     </Create>
   </div>

@@ -1,4 +1,4 @@
-# CI/CD Workflows for Audit Ops (Silver)
+# CI/CD Workflows for Audit Ops
 
 This directory contains the GitHub Actions workflows and configuration for automated Continuous Integration (CI) and Continuous Deployment (CD) to AWS.
 
@@ -61,14 +61,14 @@ aws login
 # 2. Run the OIDC configuration helper
 python3 setup-oidc.py
 ```
-This provisions the IAM Role (`github-actions-silver-deploy-role`) with trust policy bound to your repository (`MidStein/audit-ops`).
+This provisions the IAM Role (`github-actions-audit-ops-deploy-role`) with trust policy bound to your repository (`MidStein/audit-ops`).
 
 Then configure:
 
 #### **Repository Secrets**
 | Secret Name | Description | Example / Source |
 | :--- | :--- | :--- |
-| `AWS_ROLE_ARN` | IAM Role ARN for GitHub Actions | `arn:aws:iam::123456789012:role/github-actions-silver-deploy-role` |
+| `AWS_ROLE_ARN` | IAM Role ARN for GitHub Actions | `arn:aws:iam::123456789012:role/github-actions-audit-ops-deploy-role` |
 
 *(Optional alternative if not using OIDC)*:
 - `AWS_ACCESS_KEY_ID`: IAM user access key
@@ -80,9 +80,9 @@ Then configure:
 | Variable Name | Required By | Description | Example |
 | :--- | :--- | :--- | :--- |
 | `AWS_REGION` | Both | AWS Region | `ap-south-1` |
-| `S3_BUCKET` | Client CD | S3 Bucket name for frontend static hosting | `silver-frontend-production-...` |
+| `S3_BUCKET` | Client CD | S3 Bucket name for frontend static hosting | `audit-ops-frontend-production-...` |
 | `CLOUDFRONT_DISTRIBUTION_ID` | Both | CloudFront Distribution ID for CDN & API routing | `E1ABC2XYZ345` |
 | `VITE_API_URL` | Client CD | API base URL (defaults to `/api` for CloudFront proxy) | `/api` |
-| `ECR_REPOSITORY` | Backend CD | Amazon ECR repository name | `silver` |
-| `ECS_CLUSTER` | Backend CD | Amazon ECS cluster name | `silver-cluster` |
-| `ECS_SERVICE` | Backend CD | Amazon ECS service name | `silver-backend-service` |
+| `ECR_REPOSITORY` | Backend CD | Amazon ECR repository name | `audit-ops` |
+| `ECS_CLUSTER` | Backend CD | Amazon ECS cluster name | `audit-ops-cluster` |
+| `ECS_SERVICE` | Backend CD | Amazon ECS service name | `audit-ops-backend-service` |

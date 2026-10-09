@@ -3,7 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { MessageCircle } from "lucide-react";
 import { Link } from "react-router";
 
-import { WithRecord, useGetList, useTranslate } from "ra-core";
+import { WithRecord, useGetList } from "ra-core";
 import { ReferenceField } from "@/components/admin/reference-field";
 
 import CardWithIcon from "./CardWithIcon";
@@ -11,7 +11,6 @@ import CardWithIcon from "./CardWithIcon";
 import { Customer, Review } from "../types";
 
 const PendingReviews = () => {
-  const translate = useTranslate();
   const {
     data: reviews,
     total,
@@ -31,7 +30,7 @@ const PendingReviews = () => {
         }),
       }}
       icon={MessageCircle}
-      title={translate("pos.dashboard.pending_reviews")}
+      title="Pending Reviews"
       subtitle={total}
     >
       {!isPending && (
@@ -78,7 +77,7 @@ const PendingReviews = () => {
         })}
         to="/reviews"
       >
-        {translate("pos.dashboard.all_reviews")}
+        See all reviews
       </Link>
     </CardWithIcon>
   );

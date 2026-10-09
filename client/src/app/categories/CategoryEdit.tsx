@@ -4,7 +4,7 @@ import {
   SimpleForm,
   TextInput,
 } from "@/components/admin";
-import { required, Translate } from "ra-core";
+import { required } from "ra-core";
 import { Link } from "react-router";
 
 export const CategoryEdit = () => (
@@ -22,10 +22,7 @@ export const CategoryEdit = () => (
           data && (
             <div>
               <h3 className="font-semibold text-sm mb-2">
-                <Translate
-                  i18nKey="resources.products.name"
-                  options={{ smart_count: 10 }}
-                />
+                Posters
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4 max-w-lg">
                 {data.map((product) => (

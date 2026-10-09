@@ -80,8 +80,8 @@ def main():
 
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_ecs.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_ecs.get("AWS_PROFILE", "deepak")
-    ecs_cluster = os.getenv("ECS_CLUSTER") or env_ecs.get("ECS_CLUSTER", "silver-backend-cluster")
-    ecs_service = os.getenv("ECS_SERVICE") or env_ecs.get("ECS_SERVICE", "silver-backend-service")
+    ecs_cluster = os.getenv("ECS_CLUSTER") or env_ecs.get("ECS_CLUSTER", "audit-ops-backend-cluster")
+    ecs_service = os.getenv("ECS_SERVICE") or env_ecs.get("ECS_SERVICE", "audit-ops-backend-service")
 
     action = sys.argv[1] if len(sys.argv) > 1 else "status"
 
@@ -189,7 +189,7 @@ def main():
         )
 
     elif action == "logs":
-        log_group = f"/ecs/silver-backend"
+        log_group = f"/ecs/audit-ops-backend"
         print(f"Fetching latest logs from CloudWatch group '{log_group}'...")
         run_cmd(
             aws_base_cmd + [

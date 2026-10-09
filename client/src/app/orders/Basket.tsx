@@ -8,14 +8,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
-import { useTranslate, useGetMany, useRecordContext } from "ra-core";
+import { useGetMany, useRecordContext } from "ra-core";
 import { Link } from "react-router";
 
 import { Order, Product } from "../types";
 
 export const Basket = () => {
   const record = useRecordContext<Order>();
-  const translate = useTranslate();
 
   const productIds = record ? record.basket.map((item) => item.product_id) : [];
 
@@ -36,22 +35,22 @@ export const Basket = () => {
   return (
     <>
       <Label className="mt-2">
-        {translate("resources.orders.section.items")}
+        Items
       </Label>
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>
-              {translate("resources.orders.fields.basket.reference")}
+              Reference
             </TableHead>
             <TableHead className="text-right">
-              {translate("resources.orders.fields.basket.unit_price")}
+              Unit Price
             </TableHead>
             <TableHead className="text-right">
-              {translate("resources.orders.fields.basket.quantity")}
+              Quantity
             </TableHead>
             <TableHead className="text-right">
-              {translate("resources.orders.fields.basket.total")}
+              Total
             </TableHead>
           </TableRow>
         </TableHeader>

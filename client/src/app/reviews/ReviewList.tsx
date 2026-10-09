@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import { useCallback } from "react";
-import { useCreatePath, useTranslate } from "ra-core";
+import { useCreatePath } from "ra-core";
 import { Link, matchPath, useLocation, useNavigate } from "react-router";
 import { X } from "lucide-react";
 import {
@@ -81,7 +81,6 @@ const filters = [
 export const ReviewList = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const translate = useTranslate();
 
   const handleClose = useCallback(() => {
     navigate("/reviews");
@@ -121,7 +120,7 @@ export const ReviewList = () => {
             <>
               <SidebarHeader>
                 <h3 className="flex justify-between items-center text-lg font-semibold mb-1 ml-1">
-                  {translate("resources.reviews.detail")}
+                  Review detail
                   <Button
                     variant="ghost"
                     size="icon"

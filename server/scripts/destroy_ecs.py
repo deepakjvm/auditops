@@ -31,11 +31,11 @@ def main():
 
     env_ecs = load_env_file(server_dir / ".env.ecs")
 
-    stack_name = os.getenv("STACK_NAME") or env_ecs.get("STACK_NAME", "silver-ecs-stack")
+    stack_name = os.getenv("STACK_NAME") or env_ecs.get("STACK_NAME", "audit-ops-ecs-stack")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_ecs.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_ecs.get("AWS_PROFILE", "deepak")
     artifacts_bucket = env_ecs.get("BUILD_ARTIFACTS_BUCKET", "")
-    ecr_repo_name = "silver-backend"
+    ecr_repo_name = "audit-ops-backend"
 
     aws_base_cmd = ["aws", "--region", aws_region]
     if aws_profile:

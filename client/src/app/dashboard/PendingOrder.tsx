@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
-import { useTranslate, useReference } from "ra-core";
+import { useReference } from "ra-core";
 
 import { Customer, Order } from "../types";
 
@@ -10,11 +10,18 @@ interface Props {
 
 export const PendingOrder = (props: Props) => {
   const { order } = props;
-  const translate = useTranslate();
   const { referenceRecord: customer, isPending } = useReference<Customer>({
     reference: "customers",
     id: order.customer_id,
   });
+
+  const customerName = customer
+    ? `${customer.first_name} ${customer.last_name}`
+    : "";
+  const itemsText =
+    order.basket.length === 1
+      ? "one item"
+      : `${order.basket.length} items`;
 
   return (
     <Link to={`/orders/${order.id}`} className="flex-1 flex flex-row">
@@ -33,13 +40,7 @@ export const PendingOrder = (props: Props) => {
       <div className="flex-1 flex flex-col flex-1 items-start justify-center text-sm">
         <div>{new Date(order.date).toLocaleString("en-GB")}</div>
         <div className="text-muted-foreground">
-          {translate("pos.dashboard.order.items", {
-            smart_count: order.basket.length,
-            nb_items: order.basket.length,
-            customer_name: customer
-              ? `${customer.first_name} ${customer.last_name}`
-              : "",
-          })}
+          {`by ${customerName}, ${itemsText}`}
         </div>
       </div>
 

@@ -36,17 +36,17 @@ def main():
     env_ecs = load_env_file(server_dir / ".env.ecs")
     env_client = load_env_file(client_dir / ".env.deploy")
 
-    stack_name = os.getenv("STACK_NAME") or env_ecs.get("STACK_NAME", "silver-ecs-stack")
+    stack_name = os.getenv("STACK_NAME") or env_ecs.get("STACK_NAME", "audit-ops-ecs-stack")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_rds.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_rds.get("AWS_PROFILE", "deepak")
-    project_name = os.getenv("PROJECT_NAME") or env_rds.get("PROJECT_NAME", "silver")
+    project_name = os.getenv("PROJECT_NAME") or env_rds.get("PROJECT_NAME", "audit-ops")
     environment = os.getenv("ENVIRONMENT") or env_rds.get("ENVIRONMENT", "production")
 
     # DB Connection details
     db_host = os.getenv("DB_HOST") or env_rds.get("DB_HOST", "")
     db_port = os.getenv("DB_PORT") or env_rds.get("DB_PORT", "5432")
     db_name = os.getenv("DB_NAME") or env_rds.get("DB_NAME", "adjectus_production")
-    db_username = os.getenv("DB_USERNAME") or env_rds.get("DB_USERNAME", "silver_admin")
+    db_username = os.getenv("DB_USERNAME") or env_rds.get("DB_USERNAME", "audit_ops_admin")
     db_password = os.getenv("DB_PASSWORD") or env_rds.get("DB_PASSWORD", "")
 
     # Frontend CORS origin

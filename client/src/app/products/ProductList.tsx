@@ -13,8 +13,6 @@ import {
   useGetList,
   useListContext,
   useRecordContext,
-  useTranslate,
-  Translate,
 } from "ra-core";
 import { Link } from "react-router";
 import { DollarSign, ChartNoAxesColumn, Bookmark } from "lucide-react";
@@ -91,7 +89,6 @@ const ImageThumbnail = () => {
 };
 
 const SidebarFilters = () => {
-  const translate = useTranslate();
   const { data } = useGetList<Category>("categories", {
     pagination: { page: 1, perPage: 100 },
     sort: { field: "name", order: "ASC" },
@@ -101,17 +98,17 @@ const SidebarFilters = () => {
       <FilterLiveForm>
         <TextInput
           source="q"
-          placeholder={translate("ra.action.search")}
+          placeholder="Search"
           label={false}
           className="mb-6"
         />
       </FilterLiveForm>
       <FilterCategory
         icon={<DollarSign size={16} />}
-        label="resources.products.filters.sales"
+        label="Sales"
       >
         <ToggleFilterButton
-          label="resources.products.filters.best_sellers"
+          label="Best sellers"
           value={{
             sales_lte: undefined,
             sales_gt: 25,
@@ -119,7 +116,7 @@ const SidebarFilters = () => {
           }}
         />
         <ToggleFilterButton
-          label="resources.products.filters.average_sellers"
+          label="Average"
           value={{
             sales_lte: 25,
             sales_gt: 10,
@@ -127,7 +124,7 @@ const SidebarFilters = () => {
           }}
         />
         <ToggleFilterButton
-          label="resources.products.filters.low_sellers"
+          label="Low"
           value={{
             sales_lte: 10,
             sales_gt: 0,
@@ -135,7 +132,7 @@ const SidebarFilters = () => {
           }}
         />
         <ToggleFilterButton
-          label="resources.products.filters.never_sold"
+          label="Never sold"
           value={{
             sales_lte: undefined,
             sales_gt: undefined,
@@ -145,10 +142,10 @@ const SidebarFilters = () => {
       </FilterCategory>
       <FilterCategory
         icon={<ChartNoAxesColumn size={16} />}
-        label="resources.products.filters.stock"
+        label="Stock"
       >
         <ToggleFilterButton
-          label="resources.products.filters.no_stock"
+          label="Out of stock"
           value={{
             stock_lt: undefined,
             stock_gt: undefined,
@@ -156,7 +153,7 @@ const SidebarFilters = () => {
           }}
         />
         <ToggleFilterButton
-          label="resources.products.filters.low_stock"
+          label="1 - 9 items"
           value={{
             stock_lt: 10,
             stock_gt: 0,
@@ -164,7 +161,7 @@ const SidebarFilters = () => {
           }}
         />
         <ToggleFilterButton
-          label="resources.products.filters.average_stock"
+          label="10 - 49 items"
           value={{
             stock_lt: 50,
             stock_gt: 9,
@@ -172,7 +169,7 @@ const SidebarFilters = () => {
           }}
         />
         <ToggleFilterButton
-          label="resources.products.filters.enough_stock"
+          label="50 items & more"
           value={{
             stock_lt: undefined,
             stock_gt: 49,
@@ -182,7 +179,7 @@ const SidebarFilters = () => {
       </FilterCategory>
       <FilterCategory
         icon={<Bookmark size={16} />}
-        label="resources.products.filters.categories"
+        label="Categories"
       >
         {data &&
           data.map((record) => (
@@ -209,7 +206,7 @@ const FilterCategory = ({
   <>
     <h3 className="flex flex-row items-center gap-2 mb-1 font-bold text-sm">
       {icon}
-      <Translate i18nKey={label} />
+      {label}
     </h3>
     <div className="flex flex-col items-start ml-3 mb-4">{children}</div>
   </>

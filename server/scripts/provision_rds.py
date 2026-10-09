@@ -32,13 +32,13 @@ def main():
 
     env_rds = load_env_file(server_dir / ".env.rds")
 
-    stack_name = os.getenv("STACK_NAME") or env_rds.get("STACK_NAME", "silver-rds-stack")
+    stack_name = os.getenv("STACK_NAME") or env_rds.get("STACK_NAME", "audit-ops-rds-stack")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_rds.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_rds.get("AWS_PROFILE", "deepak")
-    project_name = os.getenv("PROJECT_NAME") or env_rds.get("PROJECT_NAME", "silver")
+    project_name = os.getenv("PROJECT_NAME") or env_rds.get("PROJECT_NAME", "audit-ops")
     environment = os.getenv("ENVIRONMENT") or env_rds.get("ENVIRONMENT", "production")
     db_name = os.getenv("DB_NAME") or env_rds.get("DB_NAME", "adjectus_production")
-    db_username = os.getenv("DB_USERNAME") or env_rds.get("DB_USERNAME", "silver_admin")
+    db_username = os.getenv("DB_USERNAME") or env_rds.get("DB_USERNAME", "audit_ops_admin")
     db_password = os.getenv("DB_PASSWORD") or env_rds.get("DB_PASSWORD", "")
     db_instance_class = os.getenv("DB_INSTANCE_CLASS") or env_rds.get("DB_INSTANCE_CLASS", "db.t4g.micro")
     postgres_version = os.getenv("POSTGRES_VERSION") or env_rds.get("POSTGRES_VERSION", "16.12")

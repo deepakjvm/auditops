@@ -40,7 +40,7 @@ This guide explains how to deploy, manage, and tear down the Spring Boot backend
 ./deploy-backend.py
 # or: python3 deploy-backend.py deploy
 ```
-1. Provisions the lightweight CloudFormation stack (`silver-ecs-stack`) with ECS Cluster, ECR Repository, and CodeBuild.
+1. Provisions the lightweight CloudFormation stack (`audit-ops-ecs-stack`) with ECS Cluster, ECR Repository, and CodeBuild.
 2. Builds your container image (from `server/Dockerfile`) and pushes it to ECR.
 3. Launches the Fargate task, discovers its public IP address, and updates `client/.env.deploy`.
 
@@ -61,7 +61,7 @@ Displays:
 ```bash
 ./deploy-backend.py logs
 ```
-Streams real-time container output and Spring Boot startup logs from AWS CloudWatch (`/ecs/silver-backend`).
+Streams real-time container output and Spring Boot startup logs from AWS CloudWatch (`/ecs/audit-ops-backend`).
 
 ---
 

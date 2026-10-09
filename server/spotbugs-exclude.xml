@@ -11,7 +11,7 @@
 
   <!-- Exclude seeders and demo/dev configuration from strict SpotBugs checks -->
   <!-- <Match> -->
-  <!--   <Package name="~com\.adjectus\.silver\.config\.seed.*"/> -->
+  <!--   <Package name="~com\.adjectus\.auditops\.config\.seed.*"/> -->
   <!-- </Match> -->
 
 </FindBugsFilter>

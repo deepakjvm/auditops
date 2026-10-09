@@ -1,0 +1,251 @@
+package com.adjectus.auditops.security;
+
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import com.adjectus.auditops.auth.AdminRepository;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
+import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.vendor.VariableRepository;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+public class SecurityConfig {
+
+  @Bean
+  public UserDetailsService userDetailsService(
+      AdminRepository adminRepository,
+      ProjectMgrRepository projectMgrRepository,
+      EmployeeRepository employeeRepository,
+      VariableRepository variableRepository) {
+    return username -> {
+      String cleanEmail = username.toLowerCase().trim();
+      var adminOpt = adminRepository.findByEmailIgnoreCase(cleanEmail);
+      if (adminOpt.isPresent()) {
+        var admin = adminOpt.get();
+        return User.builder()
+            .username(admin.getEmail())
+            .password(admin.getPassword() != null ? admin.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        admin.getRole() != null && !admin.getRole().isBlank()
+                            ? admin.getRole()
+                            : "ROLE_ADMIN")))
+            .build();
+      }
+      var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
+      if (pmOpt.isPresent()) {
+        var pm = pmOpt.get();
+        return User.builder()
+            .username(pm.getEmail())
+            .password(pm.getPassword() != null ? pm.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        pm.getRole() != null && !pm.getRole().isBlank()
+                            ? pm.getRole()
+                            : "ROLE_PROJECT_MANAGER")))
+            .build();
+      }
+      var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
+      if (empOpt.isPresent()) {
+        var emp = empOpt.get();
+        return User.builder()
+            .username(emp.getEmail())
+            .password(emp.getPassword() != null ? emp.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        emp.getRole() != null && !emp.getRole().isBlank()
+                            ? emp.getRole()
+                            : "ROLE_AUDITOR")))
+            .build();
+      }
+      var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
+      if (varOpt.isPresent()) {
+        var variable = varOpt.get();
+        return User.builder()
+            .username(variable.getEmail())
+            .password(variable.getPassword() != null ? variable.getPassword() : "")
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        variable.getRole() != null && !variable.getRole().isBlank()
+                            ? variable.getRole()
+                            : "ROLE_AUDITOR")))
+            .build();
+      }
+      throw new UsernameNotFoundException("User not found with email: " + username);
+    };
+  }
+
+  @Bean
+  public PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+  }
+
+  @Bean
+  public AuthenticationProvider authenticationProvider(
+      UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
+    DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
+    authProvider.setPasswordEncoder(passwordEncoder);
+    return authProvider;
+  }
+
+  @Bean
+  public AuthenticationManager authenticationManager(AuthenticationConfiguration config)
+      throws Exception {
+    return config.getAuthenticationManager();
+  }
+
+  @Bean
+  public CorsConfigurationSource corsConfigurationSource(
+      @Value("${app.cors.allowed-origin:${CORS_ALLOWED_ORIGIN:http://localhost:5173}}")
+          String allowedOrigin) {
+    CorsConfiguration configuration = new CorsConfiguration();
+    List<String> origins = new java.util.ArrayList<>();
+    origins.add("http://localhost:*");
+    origins.add("http://127.0.0.1:*");
+    origins.add("https://*.cloudfront.net");
+    if (allowedOrigin != null && !allowedOrigin.isBlank()) {
+      for (String o : allowedOrigin.split(",")) {
+        String trimmed = o.trim();
+        if (!trimmed.isEmpty()) {
+          origins.add(trimmed);
+        }
+      }
+    }
+    configuration.setAllowedOriginPatterns(origins);
+    configuration.setAllowedMethods(
+        List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"));
+    configuration.setAllowedHeaders(List.of("*"));
+    configuration.setExposedHeaders(List.of("Content-Range", "Authorization", "X-Total-Count"));
+    configuration.setAllowCredentials(true);
+    configuration.setMaxAge(3600L);
+
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/**", configuration);
+    return source;
+  }
+
+  @Bean
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http,
+      JwtAuthenticationFilter jwtAuthFilter,
+      AuthenticationProvider authenticationProvider,
+      CorsConfigurationSource corsConfigurationSource)
+      throws Exception {
+    http.cors(cors -> cors.configurationSource(corsConfigurationSource))
+        .csrf(AbstractHttpConfigurer::disable)
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authenticationProvider(authenticationProvider)
+        .authorizeHttpRequests(
+            auth ->
+                auth.requestMatchers(
+                        "/",
+                        "/index.html",
+                        "/assets/**",
+                        "/favicon.ico",
+                        "/*.webp",
+                        "/*.ico",
+                        "/*.png",
+                        "/*.svg",
+                        "/*.jpg",
+                        "/*.jpeg",
+                        "/*.json",
+                        "/*.js",
+                        "/manifest.webmanifest",
+                        "/*.webmanifest",
+                        "/sw.js",
+                        "/workbox-*.js",
+                        "/api/auth/**",
+                        "/api/proformas/audits-template",
+                        "/error",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html",
+                        "/v3/api-docs/**",
+                        "/v3/api-docs",
+                        "/actuator/health",
+                        "/actuator/health/**",
+                        "/actuator/info")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.OPTIONS, "/**")
+                    .permitAll()
+                    .requestMatchers("/api/admin", "/api/admin/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers("/api/auditor", "/api/auditor/**")
+                    .hasRole("AUDITOR")
+                    .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
+                    .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
+                    .requestMatchers("/api/employees/workload")
+                    .hasAnyRole("ADMIN", "PROJECT_MANAGER")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/employees/**",
+                        "/api/vendors/**",
+                        "/api/variables/**",
+                        "/api/cities/**",
+                        "/api/clients/**",
+                        "/api/brands/**",
+                        "/api/freelancers/**")
+                    .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
+                    .requestMatchers(
+                        "/api/employees/**",
+                        "/api/vendors/**",
+                        "/api/variables/**",
+                        "/api/cities/**",
+                        "/api/clients/**",
+                        "/api/brands/**",
+                        "/api/freelancers/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers(
+                        "/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")
+                    .hasRole("PROJECT_MANAGER")
+                    .requestMatchers("/api/**")
+                    .authenticated()
+                    .anyRequest()
+                    .permitAll())
+        .exceptionHandling(
+            ex ->
+                ex.authenticationEntryPoint(
+                    (request, response, authException) -> {
+                      response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                      response.setContentType("application/json");
+                      response
+                          .getWriter()
+                          .write(
+                              "{\"error\": \"Unauthorized\", \"message\": \""
+                                  + authException.getMessage()
+                                  + "\"}");
+                    }))
+        .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+
+    return http.build();
+  }
+}

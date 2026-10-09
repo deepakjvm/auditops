@@ -78,7 +78,7 @@ Edit `client/.env.deploy` (or `client/.env.production`):
 ```bash
 VITE_API_URL=https://api.yourdomain.com/api
 # Or Application Load Balancer DNS:
-# VITE_API_URL=http://silver-alb-123456789.ap-south-1.elb.amazonaws.com/api
+# VITE_API_URL=http://audit-ops-alb-123456789.ap-south-1.elb.amazonaws.com/api
 ```
 
 ---

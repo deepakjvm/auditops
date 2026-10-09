@@ -4,7 +4,6 @@ import { Route } from "react-router";
 
 import { dataProvider } from "./dataProvider";
 import { authProvider } from "./authProvider";
-import { i18nProvider } from "./i18nProvider";
 
 import { pending } from "./pending";
 import { scheduled } from "./scheduled";
@@ -53,7 +52,6 @@ function App() {
     <Admin
       dataProvider={dataProvider}
       authProvider={authProvider}
-      i18nProvider={i18nProvider}
       dashboard={Dashboard}
     >
       {(permissions) => {

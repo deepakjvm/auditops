@@ -45,7 +45,7 @@ def main():
 
     aws_profile = os.getenv("AWS_PROFILE") or env_deploy.get("AWS_PROFILE", "deepak")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_deploy.get("AWS_REGION", "ap-south-1")
-    stack_name = os.getenv("STACK_NAME") or env_deploy.get("STACK_NAME", "silver-frontend-stack")
+    stack_name = os.getenv("STACK_NAME") or env_deploy.get("STACK_NAME", "audit-ops-frontend-stack")
     vite_api_url = (
         os.getenv("VITE_API_URL")
         or env_deploy.get("VITE_API_URL")

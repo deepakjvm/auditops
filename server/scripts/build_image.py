@@ -62,7 +62,7 @@ def main():
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_ecs.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") if os.getenv("AWS_PROFILE") is not None else env_ecs.get("AWS_PROFILE", "")
     ecr_repo_uri = os.getenv("ECR_REPO_URI") or env_ecs.get("ECR_REPO_URI", "")
-    codebuild_project = os.getenv("CODEBUILD_PROJECT") or env_ecs.get("CODEBUILD_PROJECT", "silver-backend-builder")
+    codebuild_project = os.getenv("CODEBUILD_PROJECT") or env_ecs.get("CODEBUILD_PROJECT", "audit-ops-backend-builder")
     artifacts_bucket = os.getenv("BUILD_ARTIFACTS_BUCKET") or env_ecs.get("BUILD_ARTIFACTS_BUCKET", "")
 
     aws_base_cmd = ["aws", "--region", aws_region]

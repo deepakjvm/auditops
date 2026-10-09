@@ -1,0 +1,72 @@
+package com.adjectus.auditops.audit.dto;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import com.adjectus.auditops.audit.AssignedEmployee;
+import com.adjectus.auditops.audit.AssignedFreelancer;
+import com.adjectus.auditops.audit.AssignedVariable;
+import com.adjectus.auditops.audit.AssignedVendor;
+import com.adjectus.auditops.audit.Cancelled;
+import com.adjectus.auditops.audit.Completed;
+import com.adjectus.auditops.proforma.ProformaInvoice;
+import com.adjectus.auditops.store.Store;
+import com.adjectus.auditops.vendor.Vendor;
+
+public record AuditDetailResponse(
+    Long id,
+    String status,
+    Integer stockQty,
+    Integer stockValue,
+    LocalDate scheduledDate,
+    LocalTime timeFrom,
+    LocalTime timeTo,
+    LocalDateTime scheduledAt,
+    LocalDateTime assignedAt,
+    Store store,
+    ProformaInvoice proforma,
+    Vendor vendor,
+    Completed completed,
+    Cancelled cancelled,
+    List<AssignedEmployee> assignedEmps,
+    List<AssignedVariable> assignedVars,
+    List<AssignedFreelancer> assignedFreelancers,
+    List<AssignedVendor> assignedVendors) {
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        null,
+        null,
+        scheduledAt,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedVars,
+        List.of(),
+        List.of());
+  }
+}

@@ -13,7 +13,7 @@ export type Review = DataGenerator.Review;
 export type BasketItem = DataGenerator.BasketItem;
 
 // ==========================================
-// Silver Audit Domain Types & Interfaces
+// Audit Ops Domain Types & Interfaces
 // ==========================================
 
 export interface City extends RaRecord {
@@ -62,6 +62,7 @@ export interface Employee extends RaRecord {
   email: string;
   designation?: "L1" | "L2" | "L3" | string;
   vehicle?: "Car" | "Bike" | "None" | string;
+  detailedAddress?: string;
   city?: City;
   role?: string;
 }

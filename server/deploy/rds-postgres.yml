@@ -4,7 +4,7 @@ Description: "AWS CloudFormation template to provision a PostgreSQL RDS instance
 Parameters:
   ProjectName:
     Type: String
-    Default: "silver"
+    Default: "audit-ops"
     Description: "Project prefix name"
 
   Environment:
@@ -23,7 +23,7 @@ Parameters:
 
   DBUsername:
     Type: String
-    Default: "silver_admin"
+    Default: "audit_ops_admin"
     Description: "Master username for database admin"
 
   DBPassword:

@@ -10,11 +10,11 @@
     <relativePath /> <!-- lookup parent from repository -->
   </parent>
   <groupId>com.adjectus</groupId>
-  <artifactId>silver</artifactId>
+  <artifactId>audit-ops</artifactId>
   <version>0.0.1-SNAPSHOT</version>
   <packaging>war</packaging>
-  <name />
-  <description />
+  <name>Audit Ops</name>
+  <description>Audit Operations Application</description>
   <url />
   <licenses>
     <license />
@@ -98,6 +98,16 @@
       <groupId>net.datafaker</groupId>
       <artifactId>datafaker</artifactId>
       <version>2.7.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>1.13.0</version>
+    </dependency>
+    <dependency>
+      <groupId>me.xdrop</groupId>
+      <artifactId>fuzzywuzzy</artifactId>
+      <version>1.4.0</version>
     </dependency>
     <dependency>
       <groupId>software.amazon.awssdk</groupId>

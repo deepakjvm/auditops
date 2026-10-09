@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import {
   useRecordContext,
-  Translate,
-  useTranslate,
   FilterLiveForm,
 } from "ra-core";
 import {
@@ -58,14 +56,14 @@ export const CustomerList = () => {
         <div className="flex-1 min-w-0 w-full max-w-full">
           <DataTable>
             <DataTable.Col
-              label="resources.customers.fields.name"
+              label="Name"
               source="last_name"
             >
               <FullNameField />
             </DataTable.Col>
             <DataTable.Col
               source="nb_orders"
-              label="resources.customers.fields.orders"
+              label="Orders"
               className="hidden md:table-cell text-right"
               render={(record) =>
                 record.nb_orders > 0 ? record.nb_orders : ""
@@ -94,7 +92,7 @@ export const CustomerList = () => {
               <BooleanField source="has_newsletter" />
             </DataTable.Col>
             <DataTable.Col
-              label="resources.customers.fields.groups"
+              label="Segments"
               className="hidden md:table-cell"
             >
               <SegmentList />
@@ -124,58 +122,57 @@ const SegmentList = () => {
 };
 
 const SidebarFilters = () => {
-  const translate = useTranslate();
   return (
     <div className="min-w-48 hidden md:block">
       <FilterLiveForm>
         <TextInput
           source="q"
-          placeholder={translate("ra.action.search")}
+          placeholder="Search"
           label={false}
           className="mb-6"
         />
       </FilterLiveForm>
       <FilterCategory
         icon={<Clock size={16} />}
-        label="resources.customers.filters.last_visited"
+        label="Last visited"
       >
         <ToggleFilterButton
-          label="resources.customers.filters.today"
+          label="Today"
           value={{
             last_seen_gte: endOfYesterday().toISOString(),
             last_seen_lte: undefined,
           }}
         />
         <ToggleFilterButton
-          label="resources.customers.filters.this_week"
+          label="This week"
           value={{
             last_seen_gte: startOfWeek(new Date()).toISOString(),
             last_seen_lte: undefined,
           }}
         />
         <ToggleFilterButton
-          label="resources.customers.filters.last_week"
+          label="Last week"
           value={{
             last_seen_gte: subWeeks(startOfWeek(new Date()), 1).toISOString(),
             last_seen_lte: startOfWeek(new Date()).toISOString(),
           }}
         />
         <ToggleFilterButton
-          label="resources.customers.filters.this_month"
+          label="This month"
           value={{
             last_seen_gte: startOfMonth(new Date()).toISOString(),
             last_seen_lte: undefined,
           }}
         />
         <ToggleFilterButton
-          label="resources.customers.filters.last_month"
+          label="Last month"
           value={{
             last_seen_gte: subMonths(startOfMonth(new Date()), 1).toISOString(),
             last_seen_lte: startOfMonth(new Date()).toISOString(),
           }}
         />
         <ToggleFilterButton
-          label="resources.customers.filters.earlier"
+          label="Earlier"
           value={{
             last_seen_gte: undefined,
             last_seen_lte: subMonths(startOfMonth(new Date()), 1).toISOString(),
@@ -184,17 +181,17 @@ const SidebarFilters = () => {
       </FilterCategory>
       <FilterCategory
         icon={<DollarSign size={16} />}
-        label="resources.customers.filters.has_ordered"
+        label="Has ordered"
       >
         <ToggleFilterButton
-          label="ra.boolean.true"
+          label="Yes"
           value={{
             nb_orders_gte: 1,
             nb_orders_lte: undefined,
           }}
         />
         <ToggleFilterButton
-          label="ra.boolean.false"
+          label="No"
           value={{
             nb_orders_gte: undefined,
             nb_orders_lte: 0,
@@ -203,14 +200,14 @@ const SidebarFilters = () => {
       </FilterCategory>
       <FilterCategory
         icon={<Mail size={16} />}
-        label="resources.customers.filters.has_newsletter"
+        label="Has newsletter"
       >
         <ToggleFilterButton
-          label="ra.boolean.true"
+          label="Yes"
           value={{ has_newsletter: true }}
         />
         <ToggleFilterButton
-          label="ra.boolean.false"
+          label="No"
           value={{ has_newsletter: false }}
         />
       </FilterCategory>
@@ -231,7 +228,7 @@ const FilterCategory = ({
   <>
     <h3 className="flex flex-row items-center gap-2 mb-1 font-bold text-sm">
       {icon}
-      <Translate i18nKey={label} />
+      {label}
     </h3>
     <div className="flex flex-col items-start ml-3 mb-4">{children}</div>
   </>

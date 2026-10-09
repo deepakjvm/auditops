@@ -4,7 +4,6 @@ import {
   useCreatePath,
   useGetResourceLabel,
   useHasDashboard,
-  usePermissions,
   useResourceDefinitions,
   useTranslate,
   LinkBase,
@@ -41,7 +40,6 @@ export function AppSidebar() {
   const hasDashboard = useHasDashboard();
   const resources = useResourceDefinitions();
   const { isMobile, setOpenMobile } = useSidebar();
-  const { permissions } = usePermissions();
 
   const handleClick = () => {
     if (isMobile) {
@@ -70,42 +68,18 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {permissions === "ROLE_AUDITOR" ? (
-                <>
-                  <DashboardMenuItem onClick={handleClick} />
+              {hasDashboard ? (
+                <DashboardMenuItem onClick={handleClick} />
+              ) : null}
+              {Object.keys(resources)
+                .filter((name) => resources[name].hasList)
+                .map((name) => (
                   <ResourceMenuItem
-                    name="auditor/upcoming"
+                    key={name}
+                    name={name}
                     onClick={handleClick}
                   />
-                  <ResourceMenuItem
-                    name="auditor/due"
-                    onClick={handleClick}
-                  />
-                  <ResourceMenuItem
-                    name="auditor/billing"
-                    onClick={handleClick}
-                  />
-                  <ResourceMenuItem
-                    name="auditor/completed"
-                    onClick={handleClick}
-                  />
-                </>
-              ) : (
-                <>
-                  {hasDashboard ? (
-                    <DashboardMenuItem onClick={handleClick} />
-                  ) : null}
-                  {Object.keys(resources)
-                    .filter((name) => resources[name].hasList)
-                    .map((name) => (
-                      <ResourceMenuItem
-                        key={name}
-                        name={name}
-                        onClick={handleClick}
-                      />
-                    ))}
-                </>
-              )}
+                ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

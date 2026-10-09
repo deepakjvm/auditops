@@ -39,10 +39,10 @@ def main():
     # Load from .env.deploy if present
     env_deploy = load_env_file(client_dir / ".env.deploy")
 
-    stack_name = os.getenv("STACK_NAME") or env_deploy.get("STACK_NAME", "silver-frontend-stack")
+    stack_name = os.getenv("STACK_NAME") or env_deploy.get("STACK_NAME", "audit-ops-frontend-stack")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_deploy.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_deploy.get("AWS_PROFILE", "deepak")
-    project_name = os.getenv("PROJECT_NAME") or env_deploy.get("PROJECT_NAME", "silver-frontend")
+    project_name = os.getenv("PROJECT_NAME") or env_deploy.get("PROJECT_NAME", "audit-ops-frontend")
     environment = os.getenv("ENVIRONMENT") or env_deploy.get("ENVIRONMENT", "production")
     vite_api_url = os.getenv("VITE_API_URL") or env_deploy.get("VITE_API_URL", "")
 

@@ -37,7 +37,7 @@ def main():
 
     env_deploy = load_env_file(client_dir / ".env.deploy")
 
-    stack_name = os.getenv("STACK_NAME") or env_deploy.get("STACK_NAME", "silver-frontend-stack")
+    stack_name = os.getenv("STACK_NAME") or env_deploy.get("STACK_NAME", "audit-ops-frontend-stack")
     aws_region = os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or env_deploy.get("AWS_REGION", "ap-south-1")
     aws_profile = os.getenv("AWS_PROFILE") or env_deploy.get("AWS_PROFILE", "deepak")
 

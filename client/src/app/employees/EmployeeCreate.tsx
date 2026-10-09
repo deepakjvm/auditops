@@ -72,13 +72,13 @@ export const EmployeeCreate = () => (
         <h3 className="min-w-32 text-sm font-semibold">Address</h3>
         <div className="border rounded-sm p-4 bg-secondary flex-1 flex flex-col gap-4">
           <TextInput
-            source="address.detailedAddress"
+            source="detailedAddress"
             label="Detailed Address"
             multiline
             rows={3}
             className="[&>textarea]:bg-white"
           />
-          <ReferenceInput source="address.city.id" reference="cities">
+          <ReferenceInput source="city.id" reference="cities">
             <AutocompleteInput
               label="City"
               optionText="name"

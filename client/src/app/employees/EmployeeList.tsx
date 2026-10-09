@@ -63,11 +63,11 @@ export const EmployeeList = () => {
             }
           />
           <DataTable.Col
-            source="address.city.name"
+            source="city.name"
             label="City"
             render={(record) =>
-              record?.address?.city?.name ? (
-                <span className="text-xs">{record.address.city.name}</span>
+              record?.city?.name ? (
+                <span className="text-xs">{record.city.name}</span>
               ) : (
                 <span className="text-muted-foreground text-xs">-</span>
               )

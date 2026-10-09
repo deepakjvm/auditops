@@ -4,7 +4,7 @@ Description: "AWS CloudFormation template to host React Single Page Application 
 Parameters:
   ProjectName:
     Type: String
-    Default: "silver-frontend"
+    Default: "audit-ops-frontend"
     Description: "Prefix name for the project resources."
 
   Environment:
