@@ -24,7 +24,49 @@ public record AuditorAuditItem(
     List<CoAuditorSummary> coAuditors,
     Completed completed,
     Cancelled cancelled,
-    BillingSummary billing) {
+    BillingSummary billing,
+    String reachedSelfieUrl,
+    LocalDateTime reachedAt,
+    String leavingSelfieUrl,
+    LocalDateTime leavingAt) {
+
+  public AuditorAuditItem(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      Vendor vendor,
+      PmSummary projectManager,
+      String proformaNumber,
+      List<CoAuditorSummary> coAuditors,
+      Completed completed,
+      Cancelled cancelled,
+      BillingSummary billing) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        scheduledAt,
+        assignedAt,
+        store,
+        vendor,
+        projectManager,
+        proformaNumber,
+        coAuditors,
+        completed,
+        cancelled,
+        billing,
+        null,
+        null,
+        null,
+        null);
+  }
 
   public AuditorAuditItem(
       Long id,
@@ -56,11 +98,28 @@ public record AuditorAuditItem(
         coAuditors,
         completed,
         cancelled,
+        null,
+        null,
+        null,
+        null,
         null);
   }
 
   public record PmSummary(Long id, String name, String email) {}
 
   public record CoAuditorSummary(
-      Long id, String name, String phoneNum, String type, boolean isCurrent) {}
+      Long id,
+      String name,
+      String phoneNum,
+      String type,
+      boolean isCurrent,
+      String reachedSelfieUrl,
+      LocalDateTime reachedAt,
+      String leavingSelfieUrl,
+      LocalDateTime leavingAt) {
+    public CoAuditorSummary(
+        Long id, String name, String phoneNum, String type, boolean isCurrent) {
+      this(id, name, phoneNum, type, isCurrent, null, null, null, null);
+    }
+  }
 }

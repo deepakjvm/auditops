@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
 import com.adjectus.auditops.audit.dto.Upcoming;
+import com.adjectus.auditops.audit.dto.UpcomingFilters;
 import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
@@ -75,7 +76,12 @@ public class AuditService {
     return res != null ? res : 0L;
   }
 
-  public List<Upcoming> getAuditsForNext7Days(Sort sort) {
+  public List<Upcoming> getUpcomingAudits(Sort sort, DateRange dateRange) {
+    return getUpcomingAudits(
+        sort, new UpcomingFilters(null, null, null, null, null, null, dateRange, dateRange));
+  }
+
+  public List<Upcoming> getUpcomingAudits(Sort sort, UpcomingFilters filters) {
     Sort sorting = Sort.by("scheduledDate").ascending();
     if (sort != null && sort.isSorted()) {
       List<Sort.Order> mappedOrders = new ArrayList<>();
@@ -99,25 +105,112 @@ public class AuditService {
         sorting = Sort.by(mappedOrders);
       }
     }
+
+    Specification<Audit> spec =
+        Specification.where(AuditSpecifications.isNotCancelled())
+            .and(AuditSpecifications.scopeToCurrentUser());
+
+    DateRange effectiveRange = filters != null ? filters.effectiveDateRange() : null;
+    if (effectiveRange != null && (effectiveRange.from() != null || effectiveRange.to() != null)) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(effectiveRange));
+    } else {
+      Specification<Audit> hasScheduledDate =
+          (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
+      Specification<Audit> isFutureOrToday =
+          (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("scheduledDate"), LocalDate.now());
+      Specification<Audit> notCompleted =
+          (root, query, cb) -> cb.isNull(root.get("completed"));
+
+      if (filters != null && "completed".equalsIgnoreCase(filters.status())) {
+        spec = spec.and(hasScheduledDate);
+      } else {
+        spec = spec.and(hasScheduledDate).and(isFutureOrToday).and(notCompleted);
+      }
+    }
+
+    if (filters != null) {
+      if (filters.clientId() != null) {
+        spec = spec.and(AuditSpecifications.hasClientId(filters.clientId()));
+      }
+      if (filters.cityId() != null) {
+        spec = spec.and(AuditSpecifications.hasCityId(filters.cityId()));
+      }
+      if (filters.q() != null && !filters.q().isBlank()) {
+        String q = filters.q().trim();
+        spec =
+            spec.and(
+                Specification.where(AuditSpecifications.hasStoreNameLike(q))
+                    .or(AuditSpecifications.hasClientNameLike(q)));
+      }
+      if (filters.vendorId() != null) {
+        spec = spec.and(AuditSpecifications.hasVendorId(filters.vendorId()));
+      }
+      if (filters.employeeId() != null) {
+        spec = spec.and(AuditSpecifications.hasEmployeeId(filters.employeeId()));
+      }
+      if (filters.status() != null
+          && !filters.status().isBlank()
+          && !"all".equalsIgnoreCase(filters.status().trim())) {
+        String st = filters.status().trim().toLowerCase();
+        switch (st) {
+          case "scheduled", "unassigned" -> spec = spec.and(AuditSpecifications.isScheduled());
+          case "assigned", "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
+          case "completed" -> spec = spec.and(AuditSpecifications.isCompleted());
+          default -> {}
+        }
+      }
+    }
+
     Pageable pageable = PageRequest.of(0, 1000, sorting);
-    List<Audit> audits = repo.findAll(AuditSpecifications.isNext7Days(), pageable).getContent();
+    List<Audit> audits = repo.findAll(spec, pageable).getContent();
+    if (audits.isEmpty()) {
+      return List.of();
+    }
+
     List<AssignedEmployee> assignedEmps = assignedEmpRepo.findByAuditIn(audits);
+    List<AssignedFreelancer> assignedFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
 
     List<Upcoming> result =
         audits.stream()
             .map(
-                (aud) ->
-                    new Upcoming(
-                        aud.getId(),
-                        aud.getScheduledDate(),
-                        aud.getStore().getName(),
-                        aud.getStore().getCity().getName(),
-                        aud.getStore().getBrand().getClient().getName(),
-                        assignedEmps.stream()
-                            .filter((ae) -> ae.getAudit().getId().equals(aud.getId()))
-                            .map((ae) -> ae.getEmployee().getName())
-                            .toList(),
-                        aud.getVendor() != null ? aud.getVendor().getName() : null))
+                (aud) -> {
+                  List<String> auditors = new ArrayList<>();
+                  if (aud.getCompleted() != null && aud.getCompleted().getEmployee() != null) {
+                    auditors.add(aud.getCompleted().getEmployee().getName());
+                  } else {
+                    assignedEmps.stream()
+                        .filter((ae) -> ae.getAudit().getId().equals(aud.getId()))
+                        .map((ae) -> ae.getEmployee().getName())
+                        .forEach(auditors::add);
+                    assignedFreelancers.stream()
+                        .filter((af) -> af.getAudit().getId().equals(aud.getId()))
+                        .map((af) -> af.getFreelancer().getName() + " (Freelancer)")
+                        .forEach(auditors::add);
+                  }
+
+                  String status;
+                  if (aud.getCancelled() != null) {
+                    status = "cancelled";
+                  } else if (aud.getCompleted() != null) {
+                    status = "completed";
+                  } else if (aud.getVendor() != null || !auditors.isEmpty()) {
+                    status = "assigned";
+                  } else {
+                    status = "scheduled";
+                  }
+
+                  String vendorName = aud.getVendor() != null ? aud.getVendor().getName() : null;
+
+                  return new Upcoming(
+                      aud.getId(),
+                      aud.getScheduledDate(),
+                      aud.getStore().getName(),
+                      aud.getStore().getCity().getName(),
+                      aud.getStore().getBrand().getClient().getName(),
+                      auditors,
+                      vendorName,
+                      status);
+                })
             .toList();
 
     if (sort != null && sort.isSorted()) {
@@ -136,6 +229,16 @@ public class AuditService {
           }
           result = result.stream().sorted(comp).toList();
           break;
+        } else if ("status".equals(order.getProperty())) {
+          Comparator<Upcoming> comp =
+              Comparator.comparing(
+                  u -> u.status() != null ? u.status() : "",
+                  String.CASE_INSENSITIVE_ORDER);
+          if (order.isDescending()) {
+            comp = comp.reversed();
+          }
+          result = result.stream().sorted(comp).toList();
+          break;
         }
       }
     }
@@ -143,8 +246,12 @@ public class AuditService {
     return result;
   }
 
+  public List<Upcoming> getAuditsForNext7Days(Sort sort) {
+    return getUpcomingAudits(sort, (UpcomingFilters) null);
+  }
+
   public List<Upcoming> getUpcoming() {
-    return getAuditsForNext7Days(null);
+    return getUpcomingAudits(null, (UpcomingFilters) null);
   }
 
   public Long getTodayCount() {

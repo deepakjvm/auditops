@@ -10,4 +10,17 @@ public record Upcoming(
     String city,
     String client,
     List<String> internalEmployees,
-    String vendor) {}
+    String vendor,
+    String status) {
+
+  public Upcoming(
+      Long id,
+      LocalDate scheduledDate,
+      String store,
+      String city,
+      String client,
+      List<String> internalEmployees,
+      String vendor) {
+    this(id, scheduledDate, store, city, client, internalEmployees, vendor, null);
+  }
+}

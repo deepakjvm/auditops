@@ -10,7 +10,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangle, CalendarCheck, Eye, Mail } from "lucide-react";
+import { AlertTriangle, CalendarCheck, Camera, CheckCircle2, Eye, Mail } from "lucide-react";
 import { format } from "date-fns";
 import { useListContext } from "ra-core";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ import { getOverdueDays, isCriticalOverdue } from "./dueUtils";
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
+import { SelfieModal } from "../SelfieModal";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code, client, city..." alwaysOn />,
@@ -81,6 +82,10 @@ const AuditorDueAlertBanner = () => {
 export const AuditorDueOverview = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
   const [executingAudit, setExecutingAudit] = React.useState<any | null>(null);
+  const [selfieAudit, setSelfieAudit] = React.useState<{
+    audit: any;
+    type: "reached" | "leaving";
+  } | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
   const filterDefaultValues = React.useMemo(() => {
@@ -238,11 +243,55 @@ export const AuditorDueOverview = () => {
               label="Actions"
               source="id"
               render={(record: any) => {
+                const hasReached = !!record.reachedSelfieUrl;
+                const hasLeft = !!record.leavingSelfieUrl;
                 return (
                   <div
-                    className="flex items-center gap-2"
+                    className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <Button
+                      size="sm"
+                      variant={hasReached ? "outline" : "default"}
+                      className={cn(
+                        "h-8 gap-1 text-xs cursor-pointer",
+                        hasReached
+                          ? "border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                          : "bg-blue-600 hover:bg-blue-700 text-white"
+                      )}
+                      onClick={() => setSelfieAudit({ audit: record, type: "reached" })}
+                      title={
+                        record.reachedAt
+                          ? `Reached at: ${format(new Date(record.reachedAt), "hh:mm a, dd MMM")}`
+                          : "Upload reached selfie"
+                      }
+                    >
+                      <Camera className="size-3.5" />
+                      <span>Reached selfie</span>
+                      {hasReached && <CheckCircle2 className="size-3 text-emerald-600 ml-0.5" />}
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant={hasLeft ? "outline" : "default"}
+                      className={cn(
+                        "h-8 gap-1 text-xs cursor-pointer",
+                        hasLeft
+                          ? "border-purple-300 text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300"
+                          : "bg-purple-600 hover:bg-purple-700 text-white"
+                      )}
+                      onClick={() => setSelfieAudit({ audit: record, type: "leaving" })}
+                      title={
+                        record.leavingAt
+                          ? `Left at: ${format(new Date(record.leavingAt), "hh:mm a, dd MMM")}`
+                          : "Upload leaving selfie"
+                      }
+                    >
+                      <Camera className="size-3.5" />
+                      <span>Leaving selfie</span>
+                      {hasLeft && <CheckCircle2 className="size-3 text-purple-600 ml-0.5" />}
+                    </Button>
+
                     <Button
                       size="sm"
                       variant="default"
@@ -250,7 +299,7 @@ export const AuditorDueOverview = () => {
                       onClick={() => setExecutingAudit(record)}
                     >
                       <CalendarCheck className="size-3.5" />
-                      <span>Submit results</span>
+                      <span>Submit report</span>
                     </Button>
                     <Button
                       size="sm"
@@ -269,6 +318,17 @@ export const AuditorDueOverview = () => {
           <ListPagination className="justify-start mt-2" />
         </div>
       </List>
+
+      <SelfieModal
+        audit={selfieAudit?.audit}
+        type={selfieAudit?.type || "reached"}
+        isOpen={!!selfieAudit}
+        onClose={() => setSelfieAudit(null)}
+        onSuccess={() => {
+          setSelfieAudit(null);
+          window.location.reload();
+        }}
+      />
 
       <AuditExecutionModal
         audit={executingAudit}

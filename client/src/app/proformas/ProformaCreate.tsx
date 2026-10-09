@@ -12,8 +12,8 @@ import {
   SimpleForm,
   TextInput,
 } from "@/components/admin";
-import { Link } from "react-router";
-import { required, useDataProvider, useGetOne } from "ra-core";
+import { Link, useNavigate } from "react-router";
+import { required, useDataProvider, useGetOne, useNotify } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { apiUrl } from "../dataProvider";
@@ -204,6 +204,8 @@ const AuditsFileSection = ({
 export const ProformaCreate = () => {
   const dataProvider = useDataProvider();
   const queryClient = useQueryClient();
+  const notify = useNotify();
+  const navigate = useNavigate();
 
   const transform = async (data: any) => {
     const cleanNumber =
@@ -279,16 +281,23 @@ export const ProformaCreate = () => {
       <Create
         disableBreadcrumb
         title="Create proforma invoice"
-        redirect="list"
+        redirect={false}
         transform={transform}
         mutationOptions={{
-          onSuccess: () => {
+          onSuccess: (data: any) => {
+            notify("Proforma invoice created successfully", { type: "info" });
             queryClient.invalidateQueries({ queryKey: ["audits/pending"] });
             queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] });
             queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] });
             queryClient.invalidateQueries({ queryKey: ["audits/scheduled/groupedByClient"] });
             queryClient.invalidateQueries({ queryKey: ["proformas"] });
             queryClient.invalidateQueries({ queryKey: ["proformas/groupedByClient"] });
+            const proformaId = data?.id;
+            if (proformaId) {
+              navigate(`/proformas/${proformaId}/audits`);
+            } else {
+              navigate("/proformas");
+            }
           },
         }}
       >

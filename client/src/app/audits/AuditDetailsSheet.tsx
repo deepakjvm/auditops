@@ -19,6 +19,7 @@ import {
   Briefcase,
   ShieldCheck,
   FileCheck,
+  FileSpreadsheet,
   ExternalLink,
   ReceiptText,
   AlertCircle,
@@ -53,6 +54,69 @@ interface AuditDetailsSheetProps {
   onClose: () => void;
   canReschedule?: boolean;
 }
+
+const StorePresenceInfo: React.FC<{
+  reachedAt?: string | null;
+  reachedSelfieUrl?: string | null;
+  leavingAt?: string | null;
+  leavingSelfieUrl?: string | null;
+}> = ({ reachedAt, reachedSelfieUrl, leavingAt, leavingSelfieUrl }) => {
+  const formatTime = (dt?: string | null) => {
+    if (!dt) return null;
+    try {
+      return format(parseISO(dt), "hh:mm a, dd MMM");
+    } catch {
+      return dt;
+    }
+  };
+
+  return (
+    <div className="mt-2 pt-2 border-t border-muted/60 grid grid-cols-2 gap-2 text-[11px]">
+      <div>
+        <span className="text-muted-foreground block text-[10px] font-medium">Reached Store</span>
+        {reachedAt ? (
+          <div className="flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+            <span>{formatTime(reachedAt)}</span>
+            {reachedSelfieUrl && (
+              <a
+                href={reachedSelfieUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline inline-flex items-center"
+                title="View Reached Selfie"
+              >
+                <ExternalLink className="h-3 w-3 ml-0.5 text-blue-600" />
+              </a>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted-foreground italic text-[10px]">Not reached yet</span>
+        )}
+      </div>
+      <div>
+        <span className="text-muted-foreground block text-[10px] font-medium">Left Store</span>
+        {leavingAt ? (
+          <div className="flex items-center gap-1 font-medium text-purple-700 dark:text-purple-400">
+            <span>{formatTime(leavingAt)}</span>
+            {leavingSelfieUrl && (
+              <a
+                href={leavingSelfieUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline inline-flex items-center"
+                title="View Leaving Selfie"
+              >
+                <ExternalLink className="h-3 w-3 ml-0.5 text-purple-600" />
+              </a>
+            )}
+          </div>
+        ) : (
+          <span className="text-muted-foreground italic text-[10px]">Not left yet</span>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   auditId,
@@ -616,6 +680,12 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                 )}
                               </div>
+                              <StorePresenceInfo
+                                reachedAt={ae.reachedAt}
+                                reachedSelfieUrl={ae.reachedSelfieUrl}
+                                leavingAt={ae.leavingAt}
+                                leavingSelfieUrl={ae.leavingSelfieUrl}
+                              />
                             </div>
                           ))}
                         </div>
@@ -655,6 +725,12 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                 )}
                               </div>
+                              <StorePresenceInfo
+                                reachedAt={af.reachedAt}
+                                reachedSelfieUrl={af.reachedSelfieUrl}
+                                leavingAt={af.leavingAt}
+                                leavingSelfieUrl={af.leavingSelfieUrl}
+                              />
                             </div>
                           ))}
                         </div>
@@ -694,6 +770,12 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                 )}
                               </div>
+                              <StorePresenceInfo
+                                reachedAt={av.reachedAt}
+                                reachedSelfieUrl={av.reachedSelfieUrl}
+                                leavingAt={av.leavingAt}
+                                leavingSelfieUrl={av.leavingSelfieUrl}
+                              />
                             </div>
                           ))}
                         </div>
@@ -714,7 +796,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       <span>Audit Completion Details</span>
                     </div>
                     <Separator className="bg-emerald-200 dark:bg-emerald-900" />
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                       <div>
                         <span className="text-xs text-muted-foreground block">
                           Completed Date
@@ -723,26 +805,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                           {formatDate(audit.completed.date)}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-xs text-muted-foreground block">
-                          Verified Stock Qty
-                        </span>
-                        <span className="font-semibold">
-                          {audit.completed.stockQty != null
-                            ? audit.completed.stockQty.toLocaleString()
-                            : "-"}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-xs text-muted-foreground block">
-                          Verified Stock Value
-                        </span>
-                        <span className="font-semibold">
-                          {formatCurrency(audit.completed.stockValue)}
-                        </span>
-                      </div>
                       {audit.completed.notes && (
-                        <div className="sm:col-span-3 bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                        <div className="sm:col-span-2 bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
                           <span className="text-muted-foreground block font-medium mb-0.5">
                             Auditor Field Remarks / Notes:
                           </span>
@@ -751,8 +815,25 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                           </span>
                         </div>
                       )}
+                      {audit.completed.varianceReportUrl && (
+                        <div className="sm:col-span-2 flex items-center justify-between bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                          <span className="font-medium text-foreground flex items-center gap-1.5">
+                            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                            Variance Report:
+                          </span>
+                          <a
+                            href={audit.completed.varianceReportUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            View Document
+                          </a>
+                        </div>
+                      )}
                       {audit.completed.signOffCopyUrl && (
-                        <div className="sm:col-span-3 flex items-center justify-between bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                        <div className="sm:col-span-2 flex items-center justify-between bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
                           <span className="font-medium text-foreground flex items-center gap-1.5">
                             <FileCheck className="h-4 w-4 text-emerald-600" />
                             Store Manager Sign-off Copy:

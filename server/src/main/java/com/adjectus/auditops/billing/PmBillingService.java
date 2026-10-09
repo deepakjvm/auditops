@@ -198,14 +198,14 @@ public class PmBillingService {
 
     long totalStockCounted =
         matchingAudits.stream()
-            .filter(a -> a.getCompleted() != null && a.getCompleted().getStockQty() != null)
-            .mapToLong(a -> a.getCompleted().getStockQty())
+            .filter(a -> a.getStockQty() != null)
+            .mapToLong(Audit::getStockQty)
             .sum();
 
     long totalStockValueCounted =
         matchingAudits.stream()
-            .filter(a -> a.getCompleted() != null && a.getCompleted().getStockValue() != null)
-            .mapToLong(a -> a.getCompleted().getStockValue())
+            .filter(a -> a.getStockValue() != null)
+            .mapToLong(Audit::getStockValue)
             .sum();
 
     return new PmCompletedBillingAggregates(

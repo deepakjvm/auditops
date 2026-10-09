@@ -139,23 +139,27 @@ public class AuditorController {
   public ResponseEntity<AuditorAuditItem> completeAuditMultipart(
       Authentication authentication,
       @PathVariable Long id,
-      @RequestParam("stockQty") Integer stockQty,
-      @RequestParam("stockValue") Integer stockValue,
+      @RequestParam(value = "stockQty", required = false) Integer stockQty,
+      @RequestParam(value = "stockValue", required = false) Integer stockValue,
       @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate date,
       @RequestParam(value = "notes", required = false) String notes,
       @RequestPart(value = "signOffCopy", required = false) MultipartFile signOffCopy,
       @RequestPart(value = "sign_off_copy", required = false) MultipartFile signOffCopyAlt,
+      @RequestPart(value = "varianceReport", required = false) MultipartFile varianceReport,
+      @RequestPart(value = "variance_report", required = false) MultipartFile varianceReportAlt,
       @RequestPart(value = "file", required = false) MultipartFile fileAlt)
       throws IOException {
     if (authentication == null || !authentication.isAuthenticated()) {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
     String email = authentication.getName();
-    MultipartFile file =
+    MultipartFile signOffFile =
         signOffCopy != null ? signOffCopy : (signOffCopyAlt != null ? signOffCopyAlt : fileAlt);
-    AuditorCompleteRequest request = new AuditorCompleteRequest(stockQty, stockValue, date, notes);
-    return ResponseEntity.ok(auditorService.completeAudit(email, id, request, file));
+    MultipartFile varianceFile = varianceReport != null ? varianceReport : varianceReportAlt;
+    AuditorCompleteRequest request = new AuditorCompleteRequest(date, notes);
+    return ResponseEntity.ok(
+        auditorService.completeAudit(email, id, request, signOffFile, varianceFile));
   }
 
   @PostMapping(value = "/audits/{id}/complete", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -168,6 +172,19 @@ public class AuditorController {
     }
     String email = authentication.getName();
     return ResponseEntity.ok(auditorService.completeAudit(email, id, request));
+  }
+
+  @PostMapping(value = "/audits/{id}/selfie", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<Map<String, Object>> uploadSelfie(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam("type") String type,
+      @RequestPart("file") MultipartFile file) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(auditorService.uploadSelfie(email, id, type, file));
   }
 
   // --- UPCOMING AUDITS RESOURCE ---

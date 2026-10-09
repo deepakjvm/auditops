@@ -38,8 +38,10 @@ public class CompletedSeeder {
       completed.setDate(
           faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
 
-      completed.setStockQty(faker.number().numberBetween(10, 50 + 1) * 10);
-      completed.setStockValue(faker.number().numberBetween(20, 200 + 1) * 10);
+      completed.setVarianceReportUrl(
+          "http://127.0.0.1:9000/proforma-invoices/variance-reports/sample-variance-report-"
+              + ((i % 10) + 1)
+              + ".xlsx");
       completed.setNotes(
           faker
               .options()

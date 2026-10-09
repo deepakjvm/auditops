@@ -137,20 +137,6 @@ export const AuditorBillingOverview = () => {
             <DataTable.Col label="Client" source="store.brand.client.name" />
             <DataTable.Col label="Brand" source="store.brand.name" />
 
-            <DataTable.Col
-              label="Verified Stock"
-              source="completed.stockValue"
-              render={(record: any) => (
-                <div className="flex flex-col text-xs">
-                  <span className="font-semibold text-foreground">
-                    {(record.completed?.stockQty ?? record.stockQty ?? 0).toLocaleString("en-IN")} units
-                  </span>
-                  <span className="text-muted-foreground">
-                    {formatCurrency(record.completed?.stockValue ?? record.stockValue)}
-                  </span>
-                </div>
-              )}
-            />
 
             <DataTable.Col
               label="Project Manager"

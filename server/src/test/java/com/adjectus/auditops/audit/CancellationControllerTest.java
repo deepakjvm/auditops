@@ -106,7 +106,7 @@ public class CancellationControllerTest {
     completedAudit.setStore(sample.getStore());
     completedAudit.setProforma(sample.getProforma());
     Completed completed =
-        completedRepository.save(new Completed(null, LocalDate.now(), 10, 1000, "Done", null, null));
+        completedRepository.save(new Completed(null, LocalDate.now(), "Done", null, null, null));
     completedAudit.setCompleted(completed);
     completedAudit = auditRepository.save(completedAudit);
 

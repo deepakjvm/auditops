@@ -9,11 +9,11 @@ import { apiUrl, httpClient } from "../dataProvider";
 import PendingAudits from "./PendingAudits";
 import UnassignedAudits from "./UnassignedAudits";
 import AssignedAudits from "./AssignedAudits";
+import CompletedAudits from "./CompletedAudits";
 import TodaysAudits from "./TodaysAudits";
 import TomorrowsAudits from "./TomorrowsAudits";
 import AuditsNext7Days from "./AuditsNext7Days";
-import AuditStatusChart from "./AuditStatusChart";
-import AuditsForNext7Days from "./AuditsForNext7Days";
+import AuditsOverview from "./AuditsOverview";
 import AuditsByCity from "./AuditsByCity";
 import AuditsByClient from "./AuditsByClient";
 import EmployeeWorkload from "./EmployeeWorkload";
@@ -59,6 +59,16 @@ export const PmDashboard = () => {
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/assigned/count${filterQuery}`,
+      );
+      return json;
+    },
+  });
+  const completedQry = useQuery({
+    queryKey: ["completedCnt", fromStr, toStr],
+    enabled: !!dateRange,
+    queryFn: async (): Promise<number> => {
+      const { json } = await httpClient(
+        `${apiUrl}/audits/completed/count${filterQuery}`,
       );
       return json;
     },
@@ -123,7 +133,7 @@ export const PmDashboard = () => {
       <div
         className={
           dateRange
-            ? "grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4"
+            ? "grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4"
             : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4"
         }
       >
@@ -136,6 +146,12 @@ export const PmDashboard = () => {
           assignedCnt={assignedQry.data ?? 0}
           dateRange={dateRange}
         />
+        {dateRange && (
+          <CompletedAudits
+            completedCnt={completedQry.data ?? 0}
+            dateRange={dateRange}
+          />
+        )}
         {!dateRange && <TodaysAudits todayCnt={todayQry.data ?? 0} />}
         {!dateRange && <TomorrowsAudits tomorrowCnt={tomorrowQry.data ?? 0} />}
         {!dateRange && (
@@ -143,29 +159,8 @@ export const PmDashboard = () => {
         )}
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-4 mb-4">
-        <div className="flex-1 min-w-0">
-          <AuditStatusChart
-            items={
-              dateRange
-                ? {
-                    Unassigned: unassignedQry.data ?? 0,
-                    Assigned: assignedQry.data ?? 0,
-                  }
-                : {
-                    Pending: pendingQry.data ?? 0,
-                    Unassigned: unassignedQry.data ?? 0,
-                    Assigned: assignedQry.data ?? 0,
-                    "Next 7 days": next7DaysQry.data ?? 0,
-                  }
-            }
-          />
-        </div>
-        {!dateRange && (
-          <div className="flex-1 min-w-0">
-            <AuditsForNext7Days />
-          </div>
-        )}
+      <div className="w-full mb-4">
+        <AuditsOverview dateRange={dateRange} />
       </div>
 
       <div className="flex flex-col lg:flex-row gap-4 mb-4">

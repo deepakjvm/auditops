@@ -75,14 +75,6 @@ export const AuditorDashboard = () => {
     auditsQry.refetch();
   };
 
-  const formatCurrency = (amount?: number) => {
-    if (amount === undefined || amount === null) return "₹0";
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
 
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
@@ -391,27 +383,10 @@ export const AuditorDashboard = () => {
                     {/* If Completed - Show Counts */}
                     {isCompleted && (
                       <div className="bg-emerald-50/70 dark:bg-emerald-950/30 p-2.5 rounded border border-emerald-200 dark:border-emerald-800 space-y-1 text-xs">
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Counted Qty:</span>
-                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                            {audit.completed?.stockQty?.toLocaleString("en-IN") ||
-                              audit.stockQty?.toLocaleString("en-IN") ||
-                              0}{" "}
-                            units
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Counted Value:</span>
-                          <span className="font-bold text-emerald-700 dark:text-emerald-400">
-                            {formatCurrency(
-                              audit.completed?.stockValue || audit.stockValue
-                            )}
-                          </span>
-                        </div>
                         {audit.completed?.date && (
-                          <div className="flex justify-between text-[11px] text-muted-foreground">
-                            <span>Completed on:</span>
-                            <span>{audit.completed.date}</span>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-muted-foreground">Completed on:</span>
+                            <span className="font-medium text-emerald-800 dark:text-emerald-300">{audit.completed.date}</span>
                           </div>
                         )}
                         {audit.completed?.notes && (
@@ -441,7 +416,7 @@ export const AuditorDashboard = () => {
                         onClick={() => setActiveAuditForExecution(audit)}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Submit results
+                        Submit report
                       </Button>
                     ) : null}
                   </div>

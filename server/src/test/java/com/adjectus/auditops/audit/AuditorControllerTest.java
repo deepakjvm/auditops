@@ -125,8 +125,6 @@ public class AuditorControllerTest {
     String requestJson =
         """
         {
-          "stockQty": 520,
-          "stockValue": 310000,
           "date": "%s",
           "notes": "Physical count verified with store manager"
         }
@@ -141,8 +139,6 @@ public class AuditorControllerTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"))
-        .andExpect(jsonPath("$.completed.stockQty").value(520))
-        .andExpect(jsonPath("$.completed.stockValue").value(310000))
         .andExpect(
             jsonPath("$.completed.notes").value("Physical count verified with store manager"));
   }
@@ -181,21 +177,25 @@ public class AuditorControllerTest {
             "sign_off_signed.pdf",
             "application/pdf",
             "%PDF-1.4 Mock signed document by store supervisor".getBytes());
+    MockMultipartFile varianceFile =
+        new MockMultipartFile(
+            "varianceReport",
+            "variance_report.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "Mock variance report content".getBytes());
 
     mockMvc
         .perform(
             multipart("/api/auditor/audits/" + targetAudit.getId() + "/complete")
                 .file(signOffFile)
-                .param("stockQty", "480")
-                .param("stockValue", "290000")
+                .file(varianceFile)
                 .param("date", LocalDate.now().toString())
                 .param("notes", "Physical stock audit completed with supervisor")
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"))
-        .andExpect(jsonPath("$.completed.stockQty").value(480))
-        .andExpect(jsonPath("$.completed.stockValue").value(290000))
         .andExpect(jsonPath("$.completed.signOffCopyUrl").isString())
+        .andExpect(jsonPath("$.completed.varianceReportUrl").isString())
         .andExpect(jsonPath("$.completed.date").value(targetAudit.getScheduledDate().toString()));
   }
 
@@ -219,8 +219,6 @@ public class AuditorControllerTest {
     String requestJson =
         """
         {
-          "stockQty": 350,
-          "stockValue": 180000,
           "date": "%s",
           "notes": "Completed later than scheduled date"
         }
@@ -235,8 +233,6 @@ public class AuditorControllerTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"))
-        .andExpect(jsonPath("$.completed.stockQty").value(350))
-        .andExpect(jsonPath("$.completed.stockValue").value(180000))
         .andExpect(jsonPath("$.completed.date").value(pastScheduledDate.toString()));
   }
 
@@ -269,8 +265,6 @@ public class AuditorControllerTest {
     String requestJson =
         """
         {
-          "stockQty": 100,
-          "stockValue": 50000,
           "date": "%s"
         }
         """

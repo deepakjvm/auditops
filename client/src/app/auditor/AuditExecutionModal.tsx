@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { apiUrl, httpClient } from "../dataProvider";
-import { CheckCircle2, FileCheck, Loader2, Store as StoreIcon, Upload, User } from "lucide-react";
+import { CheckCircle2, FileCheck, FileSpreadsheet, Loader2, Store as StoreIcon, Upload, User } from "lucide-react";
 
 interface AuditExecutionModalProps {
   audit: any | null;
@@ -28,20 +28,11 @@ export const AuditExecutionModal = ({
   onClose,
   onCompleted,
 }: AuditExecutionModalProps) => {
-  const [stockQty, setStockQty] = useState<string>(
-    audit?.completed?.stockQty?.toString() ||
-      audit?.stockQty?.toString() ||
-      ""
-  );
-  const [stockValue, setStockValue] = useState<string>(
-    audit?.completed?.stockValue?.toString() ||
-      audit?.stockValue?.toString() ||
-      ""
-  );
   const [notes, setNotes] = useState<string>(
     audit?.completed?.notes || ""
   );
   const [signOffFile, setSignOffFile] = useState<File | null>(null);
+  const [varianceReportFile, setVarianceReportFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,27 +40,20 @@ export const AuditExecutionModal = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!stockQty || isNaN(Number(stockQty)) || Number(stockQty) < 0) {
-      setError("Please enter a valid stock quantity.");
-      return;
-    }
-    if (!stockValue || isNaN(Number(stockValue)) || Number(stockValue) < 0) {
-      setError("Please enter a valid stock value.");
-      return;
-    }
 
     setSubmitting(true);
     setError(null);
 
     try {
       const formData = new FormData();
-      formData.append("stockQty", parseInt(stockQty, 10).toString());
-      formData.append("stockValue", parseInt(stockValue, 10).toString());
-      if (notes.trim()) {
-        formData.append("notes", notes.trim());
+      if (varianceReportFile) {
+        formData.append("varianceReport", varianceReportFile);
       }
       if (signOffFile) {
         formData.append("signOffCopy", signOffFile);
+      }
+      if (notes.trim()) {
+        formData.append("notes", notes.trim());
       }
 
       await httpClient(`${apiUrl}/auditor/audits/${audit.id}/complete`, {
@@ -85,7 +69,7 @@ export const AuditExecutionModal = ({
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to submit audit results. Please verify your data."
+          : "Failed to submit audit report. Please verify your data."
       );
     }
   };
@@ -96,10 +80,10 @@ export const AuditExecutionModal = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Submit Audit Results & Record Stock
+            Submit Audit Results & Documents
           </DialogTitle>
           <DialogDescription>
-            Record physical inventory counts, attach the verified store sign-off document, and submit results for Project Manager review.
+            Attach the variance report Excel spreadsheet, verified store sign-off document, and submit results for Project Manager review.
           </DialogDescription>
         </DialogHeader>
 
@@ -155,36 +139,41 @@ export const AuditExecutionModal = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="stockQty" className="text-xs font-semibold">
-                Counted Stock Quantity (units) *
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="varianceReport" className="text-xs font-semibold flex items-center gap-1.5">
+                <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
+                Variance Report (Excel file) *
               </Label>
-              <Input
-                id="stockQty"
-                type="number"
-                min="0"
-                required
-                placeholder="e.g. 450"
-                value={stockQty}
-                onChange={(e) => setStockQty(e.target.value)}
-              />
+              {audit?.completed?.varianceReportUrl && (
+                <a
+                  href={audit.completed.varianceReportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  <FileCheck className="h-3 w-3" />
+                  View Current
+                </a>
+              )}
             </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="stockValue" className="text-xs font-semibold">
-                Counted Stock Value (₹ INR) *
-              </Label>
-              <Input
-                id="stockValue"
-                type="number"
-                min="0"
-                required
-                placeholder="e.g. 250000"
-                value={stockValue}
-                onChange={(e) => setStockValue(e.target.value)}
-              />
-            </div>
+            <Input
+              id="varianceReport"
+              type="file"
+              accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              required={!audit?.completed?.varianceReportUrl}
+              onChange={(e) => {
+                if (e.target.files && e.target.files[0]) {
+                  setVarianceReportFile(e.target.files[0]);
+                } else {
+                  setVarianceReportFile(null);
+                }
+              }}
+              className="cursor-pointer text-xs"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Upload the completed audit variance report spreadsheet (.xlsx or .xls).
+            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -250,10 +239,10 @@ export const AuditExecutionModal = ({
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  Submitting results...
+                  Submitting report...
                 </>
               ) : (
-                "Submit results"
+                "Submit report"
               )}
             </Button>
           </DialogFooter>

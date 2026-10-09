@@ -736,12 +736,6 @@ export const BillingRequestPage: React.FC = () => {
                 <Calendar className="size-3 text-muted-foreground" />
                 {audit?.completed?.date || audit?.scheduledDate || "—"}
               </p>
-              <p className="text-muted-foreground">
-                Verified:{" "}
-                <span className="font-semibold text-foreground">
-                  {(audit?.completed?.stockQty ?? 0).toLocaleString("en-IN")} units
-                </span>
-              </p>
             </div>
 
             <div className="space-y-1 bg-muted/40 p-2.5 rounded-md border">

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useListContext } from "ra-core";
-import { BriefcaseBusiness, CheckCircle2, IndianRupee, PackageCheck } from "lucide-react";
+import { BriefcaseBusiness, CheckCircle2, IndianRupee } from "lucide-react";
 
 import CardWithIcon from "../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../dataProvider";
@@ -40,7 +40,7 @@ export const CompletedBillingAggregates = () => {
   };
 
   return (
-    <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <div>
         <CardWithIcon
           to="/audits/completed-billing?tab=overview"
@@ -72,17 +72,6 @@ export const CompletedBillingAggregates = () => {
           iconBgClass="bg-violet-100 dark:bg-violet-950/60"
           iconColorClass="text-violet-600 dark:text-violet-400"
           borderAccentClass="hover:border-violet-400 dark:hover:border-violet-600 border-t-2 border-t-violet-500"
-        />
-      </div>
-      <div>
-        <CardWithIcon
-          to="/audits/completed-billing?tab=overview"
-          icon={PackageCheck}
-          title="Verified Stock Value"
-          subtitle={formatCurrency(data.totalStockValueCounted || 0)}
-          iconBgClass="bg-amber-100 dark:bg-amber-950/60"
-          iconColorClass="text-amber-600 dark:text-amber-400"
-          borderAccentClass="hover:border-amber-400 dark:hover:border-amber-600 border-t-2 border-t-amber-500"
         />
       </div>
     </div>

@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,4 +35,20 @@ public class AssignedVariable {
   @ManyToOne
   @JoinColumn(name = "variable_id")
   private Variable variable;
+
+  @Column(name = "reached_selfie_url")
+  private String reachedSelfieUrl;
+
+  @Column(name = "reached_at")
+  private LocalDateTime reachedAt;
+
+  @Column(name = "leaving_selfie_url")
+  private String leavingSelfieUrl;
+
+  @Column(name = "leaving_at")
+  private LocalDateTime leavingAt;
+
+  public AssignedVariable(Long id, Audit audit, Variable variable) {
+    this(id, audit, variable, null, null, null, null);
+  }
 }

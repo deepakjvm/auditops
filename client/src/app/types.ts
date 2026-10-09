@@ -100,12 +100,20 @@ export interface AssignedEmployee {
   id: number;
   employee: Employee;
   assignedAt?: string;
+  reachedSelfieUrl?: string;
+  reachedAt?: string;
+  leavingSelfieUrl?: string;
+  leavingAt?: string;
 }
 
 export interface AssignedFreelancer {
   id: number;
   freelancer: Freelancer;
   assignedAt?: string;
+  reachedSelfieUrl?: string;
+  reachedAt?: string;
+  leavingSelfieUrl?: string;
+  leavingAt?: string;
 }
 
 export interface AssignedVendor {
@@ -118,15 +126,18 @@ export interface AssignedVariable {
   id: number;
   variable: Variable;
   assignedAt?: string;
+  reachedSelfieUrl?: string;
+  reachedAt?: string;
+  leavingSelfieUrl?: string;
+  leavingAt?: string;
 }
 
 export interface CompletedAudit {
   id: number;
   date?: string;
-  stockQty?: number;
-  stockValue?: number;
   notes?: string;
   signOffCopyUrl?: string;
+  varianceReportUrl?: string;
   employee?: Employee;
   completedAt?: string;
   conductedBy?: string;

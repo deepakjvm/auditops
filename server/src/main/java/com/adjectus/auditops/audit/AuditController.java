@@ -1,5 +1,6 @@
 package com.adjectus.auditops.audit;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Sort;
@@ -15,6 +16,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
 import com.adjectus.auditops.audit.dto.Upcoming;
+import com.adjectus.auditops.audit.dto.UpcomingFilters;
 import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
@@ -29,9 +31,11 @@ public class AuditController {
     this.svc = auditService;
   }
 
-  @GetMapping({"/api/audits/next7Days", "/api/audits/upcoming"})
-  public ResponseEntity<List<Upcoming>> getAuditsForNext7Days(
-      @RequestParam(required = false) String range, @RequestParam(required = false) String sort)
+  @GetMapping({"/api/audits/upcoming", "/api/audits/next7Days"})
+  public ResponseEntity<List<Upcoming>> getUpcomingAudits(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
       throws Exception {
     Sort sorting = null;
     if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
@@ -40,7 +44,8 @@ public class AuditController {
       } catch (Exception ignored) {
       }
     }
-    List<Upcoming> audits = svc.getAuditsForNext7Days(sorting);
+    UpcomingFilters upcomingFilters = parseUpcomingFilters(filter);
+    List<Upcoming> audits = svc.getUpcomingAudits(sorting, upcomingFilters);
     int total = audits.size();
     int from = 0;
     int to = total > 0 ? total - 1 : 0;
@@ -56,7 +61,7 @@ public class AuditController {
       }
     }
     HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "next7DaysAudits " + from + "-" + to + "/" + total);
+    headers.add("Content-Range", "upcomingAudits " + from + "-" + to + "/" + total);
 
     return ResponseEntity.ok().headers(headers).body(audits);
   }
@@ -72,20 +77,73 @@ public class AuditController {
   }
 
 
+  private UpcomingFilters parseUpcomingFilters(String filter) {
+    if (filter == null || filter.isBlank() || filter.equals("{}")) {
+      return null;
+    }
+    try {
+      JsonNode node = mapper.readTree(filter);
+      DateRange dateRange = parseDateRangeFilter(filter);
+      Long clientId =
+          node.has("clientId") && !node.get("clientId").isNull()
+              ? node.get("clientId").asLong()
+              : null;
+      Long cityId =
+          node.has("cityId") && !node.get("cityId").isNull() ? node.get("cityId").asLong() : null;
+      Long vendorId =
+          node.has("vendorId") && !node.get("vendorId").isNull()
+              ? node.get("vendorId").asLong()
+              : null;
+      Long employeeId =
+          node.has("employeeId") && !node.get("employeeId").isNull()
+              ? node.get("employeeId").asLong()
+              : null;
+      String q =
+          node.has("q") && !node.get("q").isNull() && !node.get("q").asText().isBlank()
+              ? node.get("q").asText().trim()
+              : null;
+      String status =
+          node.has("status") && !node.get("status").isNull() && !node.get("status").asText().isBlank()
+              ? node.get("status").asText().trim()
+              : null;
+
+      return new UpcomingFilters(
+          clientId, q, cityId, vendorId, employeeId, status, dateRange, dateRange);
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
+
   private DateRange parseDateRangeFilter(String filter) {
     if (filter == null || filter.isBlank() || filter.equals("{}")) {
       return null;
     }
     try {
       JsonNode node = mapper.readTree(filter);
-      if (node.has("dateRange")) {
-        return mapper.treeToValue(node.get("dateRange"), DateRange.class);
+      JsonNode rangeNode = null;
+      if (node.has("dateRange") && !node.get("dateRange").isNull()) {
+        rangeNode = node.get("dateRange");
+      } else if (node.has("scheduledDateRange") && !node.get("scheduledDateRange").isNull()) {
+        rangeNode = node.get("scheduledDateRange");
+      } else if (node.has("createdDateRange") && !node.get("createdDateRange").isNull()) {
+        rangeNode = node.get("createdDateRange");
       }
-      if (node.has("scheduledDateRange")) {
-        return mapper.treeToValue(node.get("scheduledDateRange"), DateRange.class);
-      }
-      if (node.has("createdDateRange")) {
-        return mapper.treeToValue(node.get("createdDateRange"), DateRange.class);
+      if (rangeNode != null && !rangeNode.isNull()) {
+        LocalDate from =
+            rangeNode.has("from")
+                    && !rangeNode.get("from").isNull()
+                    && !rangeNode.get("from").asText().isBlank()
+                ? LocalDate.parse(rangeNode.get("from").asText().trim())
+                : null;
+        LocalDate to =
+            rangeNode.has("to")
+                    && !rangeNode.get("to").isNull()
+                    && !rangeNode.get("to").asText().isBlank()
+                ? LocalDate.parse(rangeNode.get("to").asText().trim())
+                : null;
+        if (from != null || to != null) {
+          return new DateRange(from, to != null ? to : from);
+        }
       }
     } catch (Exception ignored) {
     }

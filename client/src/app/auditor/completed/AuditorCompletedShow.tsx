@@ -115,25 +115,6 @@ export const AuditorCompletedShow = () => {
               <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col source="store.city.name" label="City" />
 
-              <DataTable.Col
-                label="Verified Qty"
-                source="completed.stockQty"
-                render={(record: any) => (
-                  <span className="font-semibold text-foreground">
-                    {(record.completed?.stockQty ?? record.stockQty ?? 0).toLocaleString("en-IN")} units
-                  </span>
-                )}
-              />
-
-              <DataTable.Col
-                label="Verified Value"
-                source="completed.stockValue"
-                render={(record: any) => (
-                  <span className="font-medium text-emerald-700 dark:text-emerald-400">
-                    {formatCurrency(record.completed?.stockValue ?? record.stockValue)}
-                  </span>
-                )}
-              />
 
               <DataTable.Col
                 label="Auditor Remarks"

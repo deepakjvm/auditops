@@ -27,10 +27,9 @@ public class Completed {
   private Long id;
 
   private LocalDate date;
-  private Integer stockQty;
-  private Integer stockValue;
   private String notes;
   private String signOffCopyUrl;
+  private String varianceReportUrl;
 
   @ManyToOne
   @JoinColumn(name = "employee_id")

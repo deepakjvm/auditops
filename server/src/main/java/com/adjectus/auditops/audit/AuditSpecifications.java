@@ -223,7 +223,7 @@ public class AuditSpecifications {
     return unscheduled.and(isNotCancelled()).and(scopeToCurrentUser());
   }
 
-  private static Specification<Audit> isNotCancelled() {
+  public static Specification<Audit> isNotCancelled() {
     return (root, query, cb) -> cb.isNull(root.get("cancelled"));
   }
 

@@ -159,24 +159,12 @@ public class AuditorService {
 
     long totalStockCounted =
         completedAudits.stream()
-            .mapToLong(
-                a -> {
-                  if (a.getCompleted() != null && a.getCompleted().getStockQty() != null) {
-                    return a.getCompleted().getStockQty();
-                  }
-                  return a.getStockQty() != null ? a.getStockQty() : 0;
-                })
+            .mapToLong(a -> a.getStockQty() != null ? a.getStockQty() : 0)
             .sum();
 
     long totalStockValueCounted =
         completedAudits.stream()
-            .mapToLong(
-                a -> {
-                  if (a.getCompleted() != null && a.getCompleted().getStockValue() != null) {
-                    return a.getCompleted().getStockValue();
-                  }
-                  return a.getStockValue() != null ? a.getStockValue() : 0;
-                })
+            .mapToLong(a -> a.getStockValue() != null ? a.getStockValue() : 0)
             .sum();
 
     return new AuditorProfileResponse(
@@ -732,23 +720,11 @@ public class AuditorService {
     long auditsCount = matchingAudits.size();
     long totalStockCounted =
         matchingAudits.stream()
-            .mapToLong(
-                a -> {
-                  if (a.getCompleted() != null && a.getCompleted().getStockQty() != null) {
-                    return a.getCompleted().getStockQty();
-                  }
-                  return a.getStockQty() != null ? a.getStockQty() : 0;
-                })
+            .mapToLong(a -> a.getStockQty() != null ? a.getStockQty() : 0)
             .sum();
     long totalStockValueCounted =
         matchingAudits.stream()
-            .mapToLong(
-                a -> {
-                  if (a.getCompleted() != null && a.getCompleted().getStockValue() != null) {
-                    return a.getCompleted().getStockValue();
-                  }
-                  return a.getStockValue() != null ? a.getStockValue() : 0;
-                })
+            .mapToLong(a -> a.getStockValue() != null ? a.getStockValue() : 0)
             .sum();
     long clientsCount =
         matchingAudits.stream()
@@ -1344,7 +1320,11 @@ public class AuditorService {
 
   @Transactional(rollbackFor = Exception.class)
   public AuditorAuditItem completeAudit(
-      String email, Long auditId, AuditorCompleteRequest request, MultipartFile signOffCopy)
+      String email,
+      Long auditId,
+      AuditorCompleteRequest request,
+      MultipartFile signOffCopy,
+      MultipartFile varianceReport)
       throws IOException {
     AuditorIdentity identity = getAuditorIdentity(email);
 
@@ -1397,8 +1377,6 @@ public class AuditorService {
     Completed completed = new Completed();
     completed.setDate(
         audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
-    completed.setStockQty(request.stockQty());
-    completed.setStockValue(request.stockValue());
     completed.setNotes(request.notes());
 
     if ("EMPLOYEE".equals(identity.type())) {
@@ -1413,21 +1391,25 @@ public class AuditorService {
       completed.setSignOffCopyUrl(request.signOffCopyUrl());
     }
 
+    if (varianceReport != null && !varianceReport.isEmpty()) {
+      String varianceUrl = storageService.upload(varianceReport, "variance-reports");
+      completed.setVarianceReportUrl(varianceUrl);
+    } else if (request.varianceReportUrl() != null && !request.varianceReportUrl().isBlank()) {
+      completed.setVarianceReportUrl(request.varianceReportUrl());
+    }
+
     completed = completedRepository.save(completed);
 
     audit.setCompleted(completed);
-    audit.setStockQty(request.stockQty());
-    audit.setStockValue(request.stockValue());
     audit = auditRepository.save(audit);
     log.info(
-        "Audit ID {} marked COMPLETED by auditor '{}' (type: {}, ID: {}), stockQty={}, stockValue={}, signOffUrl={}",
+        "Audit ID {} marked COMPLETED by auditor '{}' (type: {}, ID: {}), signOffUrl={}, varianceReportUrl={}",
         auditId,
         email,
         identity.type(),
         identity.id(),
-        request.stockQty(),
-        request.stockValue(),
-        completed.getSignOffCopyUrl());
+        completed.getSignOffCopyUrl(),
+        completed.getVarianceReportUrl());
 
     checkAndTriggerProformaCompletion(audit.getProforma());
 
@@ -1436,9 +1418,16 @@ public class AuditorService {
 
   @Transactional(rollbackFor = Exception.class)
   public AuditorAuditItem completeAudit(
+      String email, Long auditId, AuditorCompleteRequest request, MultipartFile signOffCopy)
+      throws IOException {
+    return completeAudit(email, auditId, request, signOffCopy, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public AuditorAuditItem completeAudit(
       String email, Long auditId, AuditorCompleteRequest request) {
     try {
-      return completeAudit(email, auditId, request, null);
+      return completeAudit(email, auditId, request, null, null);
     } catch (IOException e) {
       throw new ResponseStatusException(
           HttpStatus.INTERNAL_SERVER_ERROR, "Failed to upload sign-off copy", e);
@@ -1479,19 +1468,34 @@ public class AuditorService {
       }
     }
 
+    String currentReachedSelfieUrl = null;
+    LocalDateTime currentReachedAt = null;
+    String currentLeavingSelfieUrl = null;
+    LocalDateTime currentLeavingAt = null;
+
     List<AuditorAuditItem.CoAuditorSummary> coAuditors = new ArrayList<>();
     for (AssignedEmployee ae : assignedEmps) {
       if (ae.getEmployee() != null) {
         boolean isCurrent =
             "EMPLOYEE".equals(currentIdentity.type())
                 && ae.getEmployee().getId().equals(currentIdentity.id());
+        if (isCurrent) {
+          currentReachedSelfieUrl = ae.getReachedSelfieUrl();
+          currentReachedAt = ae.getReachedAt();
+          currentLeavingSelfieUrl = ae.getLeavingSelfieUrl();
+          currentLeavingAt = ae.getLeavingAt();
+        }
         coAuditors.add(
             new AuditorAuditItem.CoAuditorSummary(
                 ae.getEmployee().getId(),
                 ae.getEmployee().getName(),
                 ae.getEmployee().getPhoneNum(),
                 "EMPLOYEE",
-                isCurrent));
+                isCurrent,
+                ae.getReachedSelfieUrl(),
+                ae.getReachedAt(),
+                ae.getLeavingSelfieUrl(),
+                ae.getLeavingAt()));
       }
     }
 
@@ -1500,13 +1504,23 @@ public class AuditorService {
         boolean isCurrent =
             "VARIABLE".equals(currentIdentity.type())
                 && av.getVariable().getId().equals(currentIdentity.id());
+        if (isCurrent) {
+          currentReachedSelfieUrl = av.getReachedSelfieUrl();
+          currentReachedAt = av.getReachedAt();
+          currentLeavingSelfieUrl = av.getLeavingSelfieUrl();
+          currentLeavingAt = av.getLeavingAt();
+        }
         coAuditors.add(
             new AuditorAuditItem.CoAuditorSummary(
                 av.getVariable().getId(),
                 av.getVariable().getName(),
                 av.getVariable().getPhoneNum(),
                 "VARIABLE",
-                isCurrent));
+                isCurrent,
+                av.getReachedSelfieUrl(),
+                av.getReachedAt(),
+                av.getLeavingSelfieUrl(),
+                av.getLeavingAt()));
       }
     }
 
@@ -1559,7 +1573,107 @@ public class AuditorService {
         coAuditors,
         audit.getCompleted(),
         audit.getCancelled(),
-        billingSummary);
+        billingSummary,
+        currentReachedSelfieUrl,
+        currentReachedAt,
+        currentLeavingSelfieUrl,
+        currentLeavingAt);
+  }
+
+  @Transactional
+  public Map<String, Object> uploadSelfie(
+      String email, Long auditId, String type, MultipartFile file) {
+    if (file == null || file.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is required");
+    }
+    if (type == null
+        || (!"reached".equalsIgnoreCase(type.trim())
+            && !"leaving".equalsIgnoreCase(type.trim()))) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Invalid selfie type. Must be 'reached' or 'leaving'");
+    }
+
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    AuditorIdentity identity = getAuditorIdentity(email);
+    String selfieUrl;
+    try {
+      selfieUrl = storageService.upload(file, "selfies");
+    } catch (Exception e) {
+      log.error("Failed to upload selfie", e);
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "Failed to upload selfie");
+    }
+    LocalDateTime now = LocalDateTime.now();
+
+    String cleanType = type.trim().toLowerCase();
+    String reachedUrl = null;
+    LocalDateTime reachedAt = null;
+    String leavingUrl = null;
+    LocalDateTime leavingAt = null;
+
+    if ("EMPLOYEE".equals(identity.type())) {
+      List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+      AssignedEmployee target =
+          emps.stream()
+              .filter(
+                  ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new ResponseStatusException(
+                          HttpStatus.FORBIDDEN, "Auditor is not assigned to this audit"));
+      if ("reached".equals(cleanType)) {
+        target.setReachedSelfieUrl(selfieUrl);
+        target.setReachedAt(now);
+      } else {
+        target.setLeavingSelfieUrl(selfieUrl);
+        target.setLeavingAt(now);
+      }
+      assignedEmpRepository.save(target);
+      reachedUrl = target.getReachedSelfieUrl();
+      reachedAt = target.getReachedAt();
+      leavingUrl = target.getLeavingSelfieUrl();
+      leavingAt = target.getLeavingAt();
+    } else if ("VARIABLE".equals(identity.type())) {
+      List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+      AssignedVariable target =
+          vars.stream()
+              .filter(
+                  av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()))
+              .findFirst()
+              .orElseThrow(
+                  () ->
+                      new ResponseStatusException(
+                          HttpStatus.FORBIDDEN, "Auditor is not assigned to this audit"));
+      if ("reached".equals(cleanType)) {
+        target.setReachedSelfieUrl(selfieUrl);
+        target.setReachedAt(now);
+      } else {
+        target.setLeavingSelfieUrl(selfieUrl);
+        target.setLeavingAt(now);
+      }
+      assignedVarRepository.save(target);
+      reachedUrl = target.getReachedSelfieUrl();
+      reachedAt = target.getReachedAt();
+      leavingUrl = target.getLeavingSelfieUrl();
+      leavingAt = target.getLeavingAt();
+    }
+
+    Map<String, Object> resp = new java.util.HashMap<>();
+    resp.put("auditId", auditId);
+    resp.put("type", cleanType);
+    resp.put("selfieUrl", selfieUrl);
+    resp.put("timestamp", now);
+    resp.put("reachedSelfieUrl", reachedUrl);
+    resp.put("reachedAt", reachedAt);
+    resp.put("leavingSelfieUrl", leavingUrl);
+    resp.put("leavingAt", leavingAt);
+    return resp;
   }
 
   private void checkAndTriggerProformaCompletion(ProformaInvoice proforma) {

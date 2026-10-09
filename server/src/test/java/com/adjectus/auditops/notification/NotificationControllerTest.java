@@ -473,8 +473,6 @@ public class NotificationControllerTest {
         String completeJson =
             """
             {
-              "stockQty": 100,
-              "stockValue": 50000,
               "date": "%s",
               "notes": "Completed early audit"
             }
@@ -505,8 +503,6 @@ public class NotificationControllerTest {
     String lastCompleteJson =
         """
         {
-          "stockQty": 200,
-          "stockValue": 80000,
           "date": "%s",
           "notes": "Completed final audit"
         }
