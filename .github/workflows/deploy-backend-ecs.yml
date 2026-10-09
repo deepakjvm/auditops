@@ -188,10 +188,35 @@ jobs:
           CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'ETY6FYOO8HPX3' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
-          echo "Waiting for Fargate task to start and obtain a public IP..."
-          PUBLIC_IP=""
-          for attempt in $(seq 1 30); do
+          echo "Waiting for ECS service deployment to settle..."
+          # Wait for old tasks to stop and new deployment to become the sole active deployment
+          for attempt in $(seq 1 36); do
+            DEP_COUNT=$(aws ecs describe-services \
+              --region "${AWS_REGION}" \
+              --cluster "${ECS_CLUSTER}" \
+              --services "${ECS_SERVICE}" \
+              --query "length(services[0].deployments)" \
+              --output text 2>/dev/null || echo "2")
+
+            RUNNING_COUNT=$(aws ecs describe-services \
+              --region "${AWS_REGION}" \
+              --cluster "${ECS_CLUSTER}" \
+              --services "${ECS_SERVICE}" \
+              --query "services[0].runningCount" \
+              --output text 2>/dev/null || echo "0")
+
+            echo "[$((attempt * 10))s] Active deployments: ${DEP_COUNT}, Running tasks: ${RUNNING_COUNT}"
+
+            if [ "${DEP_COUNT}" = "1" ] && [ "${RUNNING_COUNT}" -ge 1 ]; then
+              echo "✓ Deployment complete! Service has settled to 1 active deployment with ${RUNNING_COUNT} running task(s)."
+              break
+            fi
             sleep 10
+          done
+
+          echo "Discovering active Fargate task Public IP..."
+          PUBLIC_IP=""
+          for attempt in $(seq 1 12); do
             TASK_ARN=$(aws ecs list-tasks \
               --region "${AWS_REGION}" \
               --cluster "${ECS_CLUSTER}" \
@@ -216,43 +241,16 @@ jobs:
                   --output text 2>/dev/null || true)
 
                 if [ -n "${PUBLIC_IP}" ] && [ "${PUBLIC_IP}" != "None" ]; then
-                  echo "✓ Discovered running Fargate task Public IP: ${PUBLIC_IP}"
+                  echo "✓ Discovered permanent Fargate task Public IP: ${PUBLIC_IP}"
                   break
                 fi
               fi
             fi
-            echo "[$((attempt * 10))s] Waiting for running task ENI..."
+            sleep 5
           done
 
           if [ -z "${PUBLIC_IP}" ] || [ "${PUBLIC_IP}" = "None" ]; then
-            echo "Warning: Could not discover newly running task via desired-status RUNNING. Checking all task ARNs..."
-            TASK_ARN=$(aws ecs list-tasks \
-              --region "${AWS_REGION}" \
-              --cluster "${ECS_CLUSTER}" \
-              --service-name "${ECS_SERVICE}" \
-              --query "taskArns[0]" \
-              --output text 2>/dev/null || true)
-
-            if [ -n "${TASK_ARN}" ] && [ "${TASK_ARN}" != "None" ]; then
-              ENI_ID=$(aws ecs describe-tasks \
-                --region "${AWS_REGION}" \
-                --cluster "${ECS_CLUSTER}" \
-                --tasks "${TASK_ARN}" \
-                --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value" \
-                --output text 2>/dev/null || true)
-
-              if [ -n "${ENI_ID}" ] && [ "${ENI_ID}" != "None" ]; then
-                PUBLIC_IP=$(aws ec2 describe-network-interfaces \
-                  --region "${AWS_REGION}" \
-                  --network-interface-ids "${ENI_ID}" \
-                  --query "NetworkInterfaces[0].Association.PublicIp" \
-                  --output text 2>/dev/null || true)
-              fi
-            fi
-          fi
-
-          if [ -z "${PUBLIC_IP}" ] || [ "${PUBLIC_IP}" = "None" ]; then
-            echo "Error: No Fargate task with Public IP found."
+            echo "Error: No running Fargate task with Public IP found."
             exit 1
           fi
 
@@ -273,3 +271,8 @@ jobs:
 
           echo "Syncing CloudFront distribution '${CLOUDFRONT_DISTRIBUTION_ID}' origin to ${PUBLIC_IP}..."
           python3 server/scripts/sync_cloudfront.py "${PUBLIC_IP}" "${AWS_REGION}" ""
+
+          echo "Invalidating CloudFront cache for /api/*..."
+          aws cloudfront create-invalidation \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
+            --paths "/api/*" 2>/dev/null || true
