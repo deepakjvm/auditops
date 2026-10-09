@@ -69,12 +69,91 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Determine ECR Repository
-        id: ecr-meta
+      - name: Resolve AWS ECR and ECS Resources
+        id: resolve-aws
+        env:
+          CONFIG_REPO: ${{ vars.ECR_REPOSITORY || secrets.ECR_REPOSITORY || 'audit-ops-backend' }}
+          CONFIG_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'audit-ops-backend-cluster' }}
+          CONFIG_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'audit-ops-backend-service' }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
-          REPO_NAME="${{ vars.ECR_REPOSITORY || secrets.ECR_REPOSITORY || 'audit-ops-backend' }}"
-          echo "repo_name=${REPO_NAME}" >> "$GITHUB_OUTPUT"
-          echo "image_base=${{ steps.login-ecr.outputs.registry }}/${REPO_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Resolving AWS ECS and ECR target resources..."
+
+          # 1. Resolve ECS Cluster and Service
+          RESOLVED_CLUSTER=""
+          RESOLVED_SERVICE=""
+
+          # First, test configured cluster & service
+          if aws ecs describe-services --region "${AWS_REGION}" --cluster "${CONFIG_CLUSTER}" --services "${CONFIG_SERVICE}" --query "services[?status=='ACTIVE'].serviceName" --output text 2>/dev/null | grep -q "${CONFIG_SERVICE}"; then
+            RESOLVED_CLUSTER="${CONFIG_CLUSTER}"
+            RESOLVED_SERVICE="${CONFIG_SERVICE}"
+            echo "✓ Found active configured ECS service '${RESOLVED_SERVICE}' in cluster '${RESOLVED_CLUSTER}'."
+          fi
+
+          # If not found, fallback to silver-backend-cluster / silver-backend-service
+          if [ -z "${RESOLVED_CLUSTER}" ]; then
+            if aws ecs describe-services --region "${AWS_REGION}" --cluster "silver-backend-cluster" --services "silver-backend-service" --query "services[?status=='ACTIVE'].serviceName" --output text 2>/dev/null | grep -q "silver-backend-service"; then
+              RESOLVED_CLUSTER="silver-backend-cluster"
+              RESOLVED_SERVICE="silver-backend-service"
+              echo "ℹ Note: '${CONFIG_SERVICE}' in '${CONFIG_CLUSTER}' not found. Falling back to active '${RESOLVED_SERVICE}' in '${RESOLVED_CLUSTER}'."
+            else
+              echo "Warning: Could not verify active ECS service. Using configured '${CONFIG_SERVICE}' in '${CONFIG_CLUSTER}'."
+              RESOLVED_CLUSTER="${CONFIG_CLUSTER}"
+              RESOLVED_SERVICE="${CONFIG_SERVICE}"
+            fi
+          fi
+
+          # 2. Resolve ECR Repository
+          RESOLVED_REPO=""
+          TASK_DEF_REPO=""
+
+          # Check task definition image of the resolved ECS service
+          TASK_DEF_ARN=$(aws ecs describe-services --region "${AWS_REGION}" --cluster "${RESOLVED_CLUSTER}" --services "${RESOLVED_SERVICE}" --query "services[0].taskDefinition" --output text 2>/dev/null || true)
+          if [ -n "${TASK_DEF_ARN}" ] && [ "${TASK_DEF_ARN}" != "None" ]; then
+            IMAGE_URI=$(aws ecs describe-task-definition --region "${AWS_REGION}" --task-definition "${TASK_DEF_ARN}" --query "taskDefinition.containerDefinitions[0].image" --output text 2>/dev/null || true)
+            if [ -n "${IMAGE_URI}" ] && [ "${IMAGE_URI}" != "None" ]; then
+              TASK_DEF_REPO=$(echo "${IMAGE_URI}" | sed -E 's|^[^/]+/([^:]+).*|\1|')
+              echo "✓ Active ECS task definition image expects repository: '${TASK_DEF_REPO}'."
+            fi
+          fi
+
+          # Check if configured repo exists in ECR
+          CONFIG_REPO_EXISTS=false
+          if aws ecr describe-repositories --region "${AWS_REGION}" --repository-names "${CONFIG_REPO}" >/dev/null 2>&1; then
+            CONFIG_REPO_EXISTS=true
+            echo "✓ Configured ECR repository '${CONFIG_REPO}' exists."
+          fi
+
+          if [ "${CONFIG_REPO_EXISTS}" = "true" ]; then
+            RESOLVED_REPO="${CONFIG_REPO}"
+          elif [ -n "${TASK_DEF_REPO}" ] && aws ecr describe-repositories --region "${AWS_REGION}" --repository-names "${TASK_DEF_REPO}" >/dev/null 2>&1; then
+            echo "ℹ Note: Configured repository '${CONFIG_REPO}' does not exist in ECR. Using active task definition repository '${TASK_DEF_REPO}'."
+            RESOLVED_REPO="${TASK_DEF_REPO}"
+          elif aws ecr describe-repositories --region "${AWS_REGION}" --repository-names "silver-backend" >/dev/null 2>&1; then
+            echo "ℹ Note: Configured repository '${CONFIG_REPO}' does not exist in ECR. Falling back to 'silver-backend'."
+            RESOLVED_REPO="silver-backend"
+          else
+            echo "Warning: No existing ECR repository verified. Using '${CONFIG_REPO}'."
+            RESOLVED_REPO="${CONFIG_REPO}"
+          fi
+
+          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+          IMAGE_BASE="${REGISTRY}/${RESOLVED_REPO}"
+
+          echo "============================================="
+          echo "Deployment Target Resolution:"
+          echo "  ECR Repo:     ${RESOLVED_REPO}"
+          echo "  Image Base:   ${IMAGE_BASE}"
+          echo "  ECS Cluster:  ${RESOLVED_CLUSTER}"
+          echo "  ECS Service:  ${RESOLVED_SERVICE}"
+          echo "============================================="
+
+          echo "repo_name=${RESOLVED_REPO}" >> "$GITHUB_OUTPUT"
+          echo "image_base=${IMAGE_BASE}" >> "$GITHUB_OUTPUT"
+          echo "ecs_cluster=${RESOLVED_CLUSTER}" >> "$GITHUB_OUTPUT"
+          echo "ecs_service=${RESOLVED_SERVICE}" >> "$GITHUB_OUTPUT"
+          echo "ECS_CLUSTER=${RESOLVED_CLUSTER}" >> "$GITHUB_ENV"
+          echo "ECS_SERVICE=${RESOLVED_SERVICE}" >> "$GITHUB_ENV"
 
       - name: Build and Push Docker Image to ECR
         uses: docker/build-push-action@v6
@@ -83,15 +162,15 @@ jobs:
           file: server/Dockerfile
           push: true
           tags: |
-            ${{ steps.ecr-meta.outputs.image_base }}:${{ github.sha }}
-            ${{ steps.ecr-meta.outputs.image_base }}:latest
+            ${{ steps.resolve-aws.outputs.image_base }}:${{ github.sha }}
+            ${{ steps.resolve-aws.outputs.image_base }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Deploy to Amazon ECS Fargate
         env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'audit-ops-backend-cluster' }}
-          ECS_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'audit-ops-backend-service' }}
+          ECS_CLUSTER: ${{ steps.resolve-aws.outputs.ecs_cluster }}
+          ECS_SERVICE: ${{ steps.resolve-aws.outputs.ecs_service }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
           echo "Triggering forced new deployment on ECS Service '${ECS_SERVICE}' in Cluster '${ECS_CLUSTER}'..."
@@ -103,8 +182,8 @@ jobs:
 
       - name: Await ECS Service Stabilization
         env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'audit-ops-backend-cluster' }}
-          ECS_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'audit-ops-backend-service' }}
+          ECS_CLUSTER: ${{ steps.resolve-aws.outputs.ecs_cluster }}
+          ECS_SERVICE: ${{ steps.resolve-aws.outputs.ecs_service }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
           echo "Waiting for ECS service '${ECS_SERVICE}' to reach steady state..."
@@ -116,8 +195,8 @@ jobs:
 
       - name: Sync CloudFront Origin (Zero-ALB Public IP)
         env:
-          ECS_CLUSTER: ${{ vars.ECS_CLUSTER || secrets.ECS_CLUSTER || 'audit-ops-backend-cluster' }}
-          ECS_SERVICE: ${{ vars.ECS_SERVICE || secrets.ECS_SERVICE || 'audit-ops-backend-service' }}
+          ECS_CLUSTER: ${{ steps.resolve-aws.outputs.ecs_cluster }}
+          ECS_SERVICE: ${{ steps.resolve-aws.outputs.ecs_service }}
           CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'ETY6FYOO8HPX3' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
