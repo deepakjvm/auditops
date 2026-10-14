@@ -12,7 +12,7 @@ import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
 import com.adjectus.auditops.audit.Completed;
 import com.adjectus.auditops.audit.CompletedRepository;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 
 @Component
 public class CompletedSeeder {
@@ -27,7 +27,7 @@ public class CompletedSeeder {
     return seed(count, null);
   }
 
-  public List<Completed> seed(int count, List<Employee> employees) {
+  public List<Completed> seed(int count, List<InternalAuditor> employees) {
     List<Completed> completeds = new ArrayList<>();
 
     for (int i = 0; i < count; i++) {

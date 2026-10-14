@@ -23,8 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.PendingRequest;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.vendor.Vendor;
@@ -36,9 +36,7 @@ public class PendingAndScheduledValidityTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private AuditRepository auditRepo;
-  @Autowired private CancelledRepository cancelledRepo;
-  @Autowired private CompletedRepository completedRepo;
-  @Autowired private EmployeeRepository employeeRepo;
+  @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private VendorRepository vendorRepo;
   @Autowired private VariableRepository variableRepo;
   @Autowired private AssignedEmpRepository assignedEmpRepo;
@@ -57,7 +55,11 @@ public class PendingAndScheduledValidityTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    return getPmToken("deepak.pm@adjectus.com");
+  }
+
+  private String getPmToken(String email) throws Exception {
+    Map<String, String> request = Map.of("email", email, "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -146,7 +148,7 @@ public class PendingAndScheduledValidityTest {
     // 5. Valid scheduling on an unscheduled audit
     Audit pendingAudit =
         auditRepo.findAll().stream()
-            .filter(a -> a.getScheduledDate() == null && a.getCancelled() == null)
+            .filter(a -> a.getScheduledDate() == null && a.getCancelled() == null && a.getCompleted() == null)
             .findFirst()
             .orElse(null);
     assertThat(pendingAudit).isNotNull();
@@ -265,7 +267,7 @@ public class PendingAndScheduledValidityTest {
 
     // 6. Duplicate employee IDs in list are deduplicated without false "employee does not exist"
     // error
-    Employee employee = employeeRepo.findAll().get(0);
+    InternalAuditor employee = employeeRepo.findAll().get(0);
     AssignAuditorsRequest dupEmpReq =
         new AssignAuditorsRequest(
             List.of(validScheduled.getId()),
@@ -397,7 +399,7 @@ public class PendingAndScheduledValidityTest {
 
     // 4. Attempting to assign auditors to a missed audit must fail
     long missedAuditId = missedNodes.get(0).get("id").asLong();
-    Employee employee = employeeRepo.findAll().get(0);
+    InternalAuditor employee = employeeRepo.findAll().get(0);
     AssignAuditorsRequest assignReq =
         new AssignAuditorsRequest(List.of(missedAuditId), List.of(employee.getId()), null, null);
     mockMvc

@@ -21,9 +21,18 @@ import type {
   DropzoneInputProps,
 } from "react-dropzone";
 import { useDropzone } from "react-dropzone";
-import { XCircle } from "lucide-react";
+import { Loader2, XCircle } from "lucide-react";
+import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
+import {
+  isCompressibleImage,
+  compressImageIfNeeded,
+  isPdfFile,
+  MAX_FILE_UPLOAD_SIZE_BYTES,
+  COMPRESSED_IMAGE_MAX_SIZE_BYTES,
+  COMPRESSED_IMAGE_MAX_SIZE_MB,
+} from "@/lib/imageCompression";
 import { FormError, FormField, FormLabel } from "@/components/admin/form";
 import { InputHelperText } from "@/components/admin/input-helper-text";
 import { Button } from "@/components/ui/button.tsx";
@@ -146,25 +155,143 @@ export const FileInput = (props: FileInputProps) => {
     disabled,
   });
   const files = value ? (Array.isArray(value) ? value : [value]) : [];
+  const [isCompressing, setIsCompressing] = React.useState(false);
+  const effectiveMaxSizeBytes = maxSize ?? MAX_FILE_UPLOAD_SIZE_BYTES;
 
-  const onDrop = (
+  const customValidator = (file: File) => {
+    if (isCompressibleImage(file)) {
+      // Allow compressible image through so it can be compressed if exceeding limit
+      return null;
+    }
+    if (isPdfFile(file) && file.size > effectiveMaxSizeBytes) {
+      return {
+        code: "pdf-too-large",
+        message: `PDF file "${file.name}" exceeds the 5 MB limit.`,
+      };
+    }
+    if (effectiveMaxSizeBytes && file.size > effectiveMaxSizeBytes) {
+      return {
+        code: "file-too-large",
+        message: `File is larger than ${effectiveMaxSizeBytes} bytes`,
+      };
+    }
+    return options?.validator ? options.validator(file) : null;
+  };
+
+  const onDrop = async (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     newFiles: any[],
     rejectedFiles: FileRejection[],
     event: DropEvent,
   ) => {
-    const updatedFiles = multiple ? [...files, ...newFiles] : [...newFiles];
+    setIsCompressing(true);
+    try {
+      const filesToRescue: File[] = [];
+      const finalRejected: FileRejection[] = [];
 
-    if (multiple) {
-      onChange(updatedFiles);
-      onBlur();
-    } else {
-      onChange(updatedFiles[0]);
-      onBlur();
-    }
+      for (const rejection of rejectedFiles) {
+        if (
+          isPdfFile(rejection.file) &&
+          rejection.file.size > effectiveMaxSizeBytes
+        ) {
+          const sizeMb = (rejection.file.size / (1024 * 1024)).toFixed(1);
+          toast.warning(
+            `PDF file "${rejection.file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+          );
+          finalRejected.push(rejection);
+          continue;
+        }
 
-    if (onDropProp) {
-      onDropProp(newFiles, rejectedFiles, event);
+        const isOnlyTooLarge = rejection.errors.every(
+          (err) => err.code === "file-too-large"
+        );
+        if (isCompressibleImage(rejection.file) && isOnlyTooLarge) {
+          filesToRescue.push(rejection.file);
+        } else {
+          finalRejected.push(rejection);
+        }
+      }
+
+      const acceptedNewFiles: File[] = [];
+      for (const file of newFiles) {
+        if (
+          file instanceof File &&
+          isPdfFile(file) &&
+          file.size > effectiveMaxSizeBytes
+        ) {
+          const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+          toast.warning(
+            `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+          );
+          finalRejected.push({
+            file,
+            errors: [
+              {
+                code: "pdf-too-large",
+                message: `PDF file "${file.name}" exceeds the 5 MB limit.`,
+              },
+            ],
+          });
+        } else {
+          acceptedNewFiles.push(file);
+        }
+      }
+
+      const processedNewFiles = await Promise.all(
+        acceptedNewFiles.map(async (file) => {
+          if (
+            file instanceof File &&
+            isCompressibleImage(file) &&
+            file.size > COMPRESSED_IMAGE_MAX_SIZE_BYTES
+          ) {
+            return compressImageIfNeeded(file, {
+              maxSizeMB: COMPRESSED_IMAGE_MAX_SIZE_MB,
+            });
+          }
+          return file;
+        })
+      );
+
+      const processedRescuedFiles = await Promise.all(
+        filesToRescue.map((file) =>
+          compressImageIfNeeded(file, {
+            maxSizeMB: COMPRESSED_IMAGE_MAX_SIZE_MB,
+          })
+        )
+      );
+
+      const allAccepted = [...processedNewFiles];
+      for (const file of processedRescuedFiles) {
+        if (file.size <= effectiveMaxSizeBytes) {
+          allAccepted.push(file);
+        } else {
+          finalRejected.push({
+            file,
+            errors: [
+              {
+                code: "file-too-large",
+                message: `File is larger than ${effectiveMaxSizeBytes} bytes`,
+              },
+            ],
+          });
+        }
+      }
+
+      const updatedFiles = multiple ? [...files, ...allAccepted] : [...allAccepted];
+
+      if (multiple) {
+        onChange(updatedFiles);
+        onBlur();
+      } else {
+        onChange(updatedFiles[0]);
+        onBlur();
+      }
+
+      if (onDropProp) {
+        onDropProp(allAccepted, finalRejected, event);
+      }
+    } finally {
+      setIsCompressing(false);
     }
   };
 
@@ -201,11 +328,11 @@ export const FileInput = (props: FileInputProps) => {
 
   const { getRootProps, getInputProps } = useDropzone({
     accept,
-    maxSize,
     minSize,
     multiple,
     disabled: disabled || readOnly,
     ...options,
+    validator: customValidator,
     onDrop,
   });
 
@@ -247,7 +374,12 @@ export const FileInput = (props: FileInputProps) => {
           })}
         />
 
-        {placeholder ? (
+        {isCompressing ? (
+          <div className="flex items-center justify-center gap-2 text-sm text-primary">
+            <Loader2 className="size-4 animate-spin" />
+            <span>Compressing image...</span>
+          </div>
+        ) : placeholder ? (
           placeholder
         ) : multiple ? (
           <p className="text-sm">{translate(labelMultiple)}</p>

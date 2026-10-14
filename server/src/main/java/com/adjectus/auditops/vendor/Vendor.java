@@ -29,6 +29,8 @@ public class Vendor {
 
   private String name;
   private String phoneNum;
+  private String agreementUrl;
+  private String commercialUrl;
 
   @OneToMany(
       mappedBy = "vendor",
@@ -38,10 +40,22 @@ public class Vendor {
   @JsonIgnoreProperties("vendor")
   private List<Variable> variables = new ArrayList<>();
 
+  public Vendor(Long id, String name) {
+    this.id = id;
+    this.name = name;
+    this.variables = new ArrayList<>();
+  }
+
   public Vendor(Long id, String name, String phoneNum) {
     this.id = id;
     this.name = name;
     this.phoneNum = phoneNum;
     this.variables = new ArrayList<>();
+  }
+
+  public Vendor(Long id, String name, List<Variable> variables) {
+    this.id = id;
+    this.name = name;
+    this.variables = variables != null ? variables : new ArrayList<>();
   }
 }

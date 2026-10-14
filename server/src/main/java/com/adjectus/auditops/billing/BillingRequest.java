@@ -21,7 +21,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.auth.ProjectManager;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.vendor.Variable;
 
 @NoArgsConstructor
@@ -41,9 +41,17 @@ public class BillingRequest {
   private Audit audit;
 
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "employee_id")
+  @JoinColumn(name = "internal_auditor_id")
   @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
-  private Employee employee;
+  private InternalAuditor internalAuditor;
+
+  public InternalAuditor getEmployee() {
+    return internalAuditor;
+  }
+
+  public void setEmployee(InternalAuditor internalAuditor) {
+    this.internalAuditor = internalAuditor;
+  }
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "freelancer_id")

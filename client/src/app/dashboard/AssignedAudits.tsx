@@ -7,22 +7,25 @@ import { CardWithIcon } from "./CardWithIcon";
 interface AssignedAuditsProps {
   assignedCnt: number;
   dateRange?: DateRange;
+  pmId?: number;
 }
 
-const AssignedAudits = ({ assignedCnt, dateRange }: AssignedAuditsProps) => {
+const AssignedAudits = ({ assignedCnt, dateRange, pmId }: AssignedAuditsProps) => {
   let to = "/audits/assigned";
+  const filterObj: Record<string, any> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
     const toStr = format(dateRange.to ?? dateRange.from, "yyyy-MM-dd");
-    const filterParam = encodeURIComponent(
-      JSON.stringify({
-        scheduledDateRange: {
-          from: fromStr,
-          to: toStr,
-        },
-      })
-    );
-    to = `/audits/assigned?tab=overview&filter=${filterParam}`;
+    filterObj.scheduledDateRange = {
+      from: fromStr,
+      to: toStr,
+    };
+  }
+  if (pmId) {
+    filterObj.pmId = pmId;
+  }
+  if (Object.keys(filterObj).length > 0) {
+    to = `/audits/assigned?tab=overview&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
   }
 
   return (

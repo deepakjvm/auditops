@@ -12,10 +12,23 @@ public record UpcomingFilters(
     Long employeeId,
     String status,
     DateRange scheduledDateRange,
-    DateRange dateRange) {
+    DateRange dateRange,
+    Long pmId) {
+
+  public UpcomingFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      Long vendorId,
+      Long employeeId,
+      String status,
+      DateRange scheduledDateRange,
+      DateRange dateRange) {
+    this(clientId, q, cityId, vendorId, employeeId, status, scheduledDateRange, dateRange, null);
+  }
 
   public UpcomingFilters(Long clientId, String q, Long cityId, DateRange scheduledDateRange) {
-    this(clientId, q, cityId, null, null, null, scheduledDateRange, null);
+    this(clientId, q, cityId, null, null, null, scheduledDateRange, null, null);
   }
 
   public DateRange effectiveDateRange() {

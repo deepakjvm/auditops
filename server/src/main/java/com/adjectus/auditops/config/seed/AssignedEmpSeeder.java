@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import com.adjectus.auditops.audit.AssignedEmpRepository;
 import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.Audit;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 
 @Component
 public class AssignedEmpSeeder {
@@ -17,7 +17,7 @@ public class AssignedEmpSeeder {
     this.assignedEmpRepo = assignedEmpRepository;
   }
 
-  public List<AssignedEmployee> seed(List<Audit> audits, List<Employee> employees) {
+  public List<AssignedEmployee> seed(List<Audit> audits, List<InternalAuditor> employees) {
     if (employees == null || employees.isEmpty()) {
       return List.of();
     }
@@ -66,7 +66,7 @@ public class AssignedEmpSeeder {
     }
 
     if (audits.size() >= 2500) {
-      Employee primaryEmp = employees.get(0);
+      InternalAuditor primaryEmp = employees.get(0);
       assignedEmps.add(new AssignedEmployee(null, audits.get(0), primaryEmp));
       assignedEmps.add(new AssignedEmployee(null, audits.get(2000), primaryEmp));
       assignedEmps.add(new AssignedEmployee(null, audits.get(2001), primaryEmp));

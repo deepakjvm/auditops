@@ -12,7 +12,7 @@ import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.billing.BillingItem;
 import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.billing.BillingRequestRepository;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 
 @Component
 public class BillingSeeder {
@@ -23,7 +23,7 @@ public class BillingSeeder {
     this.billingRequestRepo = billingRequestRepository;
   }
 
-  public List<BillingRequest> seed(List<Audit> completedAudits, List<Employee> employees) {
+  public List<BillingRequest> seed(List<Audit> completedAudits, List<InternalAuditor> internalAuditors) {
     List<BillingRequest> billingRequests = new ArrayList<>();
 
     // Seed billing requests for ~150 completed audits
@@ -36,10 +36,10 @@ public class BillingSeeder {
       br.setCreatedAt(LocalDateTime.now().minusDays((i % 10) + 1));
       br.setSubmittedAt(br.getCreatedAt().plusHours(2));
 
-      if (audit.getCompleted() != null && audit.getCompleted().getEmployee() != null) {
-        br.setEmployee(audit.getCompleted().getEmployee());
-      } else if (employees != null && !employees.isEmpty()) {
-        br.setEmployee(employees.get(i % employees.size()));
+      if (audit.getCompleted() != null && audit.getCompleted().getInternalAuditor() != null) {
+        br.setInternalAuditor(audit.getCompleted().getInternalAuditor());
+      } else if (internalAuditors != null && !internalAuditors.isEmpty()) {
+        br.setInternalAuditor(internalAuditors.get(i % internalAuditors.size()));
       }
 
       if (audit.getProforma() != null && audit.getProforma().getProjectManager() != null) {

@@ -3,6 +3,8 @@ package com.adjectus.auditops.config.seed;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +26,24 @@ public class ProdDataSeederTest {
   @Autowired private ProdDataSeeder prodDataSeeder;
   @Autowired private ProjectMgrRepository projectMgrRepo;
   @Autowired private ProformaRepository proformaRepo;
+  @Autowired private ProjectMgrSeeder projectMgrSeeder;
+
+  private List<ProjectManager> seededPms;
+
+  @BeforeEach
+  void setUp() {
+    if (projectMgrRepo.findByEmail("pm@adjectus.com").isEmpty()) {
+      seededPms = projectMgrSeeder.seed(5);
+    }
+  }
+
+  @AfterEach
+  void tearDown() {
+    if (seededPms != null && !seededPms.isEmpty()) {
+      projectMgrRepo.deleteAll(seededPms);
+      seededPms = null;
+    }
+  }
 
   @Test
   void testProdDataSeederExcludesAmanKumarFromAudits() {

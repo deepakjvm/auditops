@@ -33,13 +33,13 @@ The output bundle will be placed in `client/dist/`.
 ## 🏛️ Architecture
 
 - **`src/app/`**: Core application source code.
-  - `admin/`: Admin Executive Dashboard, KPI analytics, PM portfolio monitoring.
+  - `business-head/`: Business Head Executive Dashboard, KPI analytics, PM portfolio monitoring.
   - `dashboard/`: PM & Auditor dashboards.
   - `audits/`, `pending/`, `scheduled/`, `assigned/`, `completed/`, `cancelled/`: Audit lifecycle management.
   - `proformas/`: Proforma invoice creation and batch auditor assignment.
   - `pm-billing/`, `completed-billing/`: Billing and accounts clearance.
-  - `employees/`, `auditor/`, `vendors/`, `clients/`, `cities/`: Master data resources.
-  - `authProvider.ts`: Role-based authentication (`ROLE_ADMIN`, `ROLE_PROJECT_MANAGER`, `ROLE_AUDITOR`).
+  - `internal-auditors/`, `auditor/`, `vendors/`, `clients/`, `cities/`: Master data resources.
+  - `authProvider.ts`: Role-based authentication (`ROLE_BUSINESS_HEAD`, `ROLE_PROJECT_MANAGER`, `ROLE_AUDITOR`).
   - `dataProvider.ts`: Custom REST data provider communicating with Spring Boot backend API (`/api/*`).
 - **`src/components/admin/`**: Admin UI framework components (Lists, Forms, DataTables, Filters, Views).
 - **`src/components/ui/`**: Base Shadcn/Radix UI primitive components.

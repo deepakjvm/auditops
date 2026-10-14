@@ -13,6 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -62,6 +63,13 @@ public class GlobalExceptionHandler {
   public ResponseEntity<String> handleResponseStatusException(ResponseStatusException ex) {
     log.warn("Request failed with status {}: {}", ex.getStatusCode(), ex.getReason());
     return ResponseEntity.status(ex.getStatusCode()).body(ex.getReason());
+  }
+
+  @ExceptionHandler(MaxUploadSizeExceededException.class)
+  public ResponseEntity<String> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+    log.warn("Max upload size exceeded: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+        .body("File size exceeds the maximum limit allowed by the application.");
   }
 
   @ExceptionHandler(Exception.class)

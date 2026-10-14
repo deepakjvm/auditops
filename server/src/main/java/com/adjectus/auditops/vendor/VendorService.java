@@ -10,6 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import com.adjectus.auditops.audit.AssignedVarRepository;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.vendor.dto.VendorWorkload;
 
 @Service
@@ -32,8 +33,7 @@ public class VendorService {
       return repo.findAll(pageable);
     }
     String search = q.trim();
-    return repo.findByNameContainingIgnoreCaseOrPhoneNumContainingIgnoreCase(
-        search, search, pageable);
+    return repo.findByNameContainingIgnoreCase(search, pageable);
   }
 
   public Optional<Vendor> getOne(long id) {
@@ -57,12 +57,23 @@ public class VendorService {
   }
 
   public List<VendorWorkload> getVendorWorkload(Sort sort, DateRange dateRange) {
+    return getVendorWorkload(sort, dateRange, null);
+  }
+
+  public List<VendorWorkload> getVendorWorkload(
+      Sort sort, DateRange dateRange, String targetPmEmail) {
     Pageable pageable = Pageable.unpaged();
+    String rawPmEmail =
+        SecurityUtils.isCurrentUserPm()
+            ? SecurityUtils.getCurrentUserEmail().orElse(null)
+            : targetPmEmail;
+    String pmEmail = rawPmEmail != null ? rawPmEmail.toLowerCase() : null;
     List<VendorWorkload> workloads =
         new ArrayList<>(
             dateRange != null && dateRange.from() != null && dateRange.to() != null
-                ? assignedVarRepo.getVendorWorkload(dateRange.from(), dateRange.to(), pageable)
-                : assignedVarRepo.getVendorWorkload(pageable));
+                ? assignedVarRepo.getVendorWorkload(
+                    dateRange.from(), dateRange.to(), pmEmail, pageable)
+                : assignedVarRepo.getVendorWorkload(pmEmail, pageable));
 
     if (sort != null && sort.isSorted()) {
       for (Sort.Order order : sort) {

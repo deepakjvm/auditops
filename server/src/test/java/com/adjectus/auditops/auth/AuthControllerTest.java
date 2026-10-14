@@ -42,7 +42,8 @@ public class AuthControllerTest {
 
   @Test
   void testLoginWithWrongPasswordReturns401() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "wrongpassword");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "wrongpassword");
 
     mockMvc
         .perform(
@@ -54,7 +55,8 @@ public class AuthControllerTest {
 
   @Test
   void testLoginSuccessAndAccessProtectedEndpoint() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
 
     MvcResult result =
         mockMvc
@@ -64,7 +66,7 @@ public class AuthControllerTest {
                     .content(objectMapper.writeValueAsString(request)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.token").isNotEmpty())
-            .andExpect(jsonPath("$.email").value("pm@adjectus.com"))
+            .andExpect(jsonPath("$.email").value("deepak.pm@adjectus.com"))
             .andReturn();
 
     String responseBody = result.getResponse().getContentAsString();
@@ -84,12 +86,13 @@ public class AuthControllerTest {
     mockMvc
         .perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.email").value("pm@adjectus.com"));
+        .andExpect(jsonPath("$.email").value("deepak.pm@adjectus.com"));
   }
 
   @Test
-  void testAdminLoginAndAccessRules() throws Exception {
-    Map<String, String> request = Map.of("email", "admin@adjectus.com", "password", "password");
+  void testBusinessHeadLoginAndAccessRules() throws Exception {
+    Map<String, String> request =
+        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
 
     MvcResult result =
         mockMvc
@@ -99,23 +102,23 @@ public class AuthControllerTest {
                     .content(objectMapper.writeValueAsString(request)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.token").isNotEmpty())
-            .andExpect(jsonPath("$.role").value("ROLE_ADMIN"))
+            .andExpect(jsonPath("$.role").value("ROLE_BUSINESS_HEAD"))
             .andReturn();
 
     String token =
         objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
 
-    // Admin CAN access employees
+    // Business Head CAN access internal auditors
     mockMvc
         .perform(
-            get("/api/employees")
+            get("/api/internal-auditors")
                 .param("range", "[0,9]")
                 .param("sort", "[\"id\",\"ASC\"]")
                 .param("filter", "{}")
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
 
-    // Admin CAN access vendors
+    // Business Head CAN access vendors
     mockMvc
         .perform(
             get("/api/vendors")
@@ -125,15 +128,16 @@ public class AuthControllerTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
 
-    // Admin CANNOT access audits
+    // Business Head CAN access audits
     mockMvc
         .perform(get("/api/audits/pending/count").header("Authorization", "Bearer " + token))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isOk());
   }
 
   @Test
   void testProjectManagerCannotAccessEmployees() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
 
     MvcResult result =
         mockMvc
@@ -147,20 +151,20 @@ public class AuthControllerTest {
     String token =
         objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
 
-    // PM CAN read employees (needed for audit filters)
+    // PM CAN read internal auditors (needed for audit filters)
     mockMvc
         .perform(
-            get("/api/employees")
+            get("/api/internal-auditors")
                 .param("range", "[0,9]")
                 .param("sort", "[\"id\",\"ASC\"]")
                 .param("filter", "{}")
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
 
-    // PM CANNOT modify/create employees
+    // PM CANNOT modify/create internal auditors
     mockMvc
         .perform(
-            post("/api/employees")
+            post("/api/internal-auditors")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"Test\",\"phoneNum\":\"1234567890\"}")
                 .header("Authorization", "Bearer " + token))
@@ -175,7 +179,7 @@ public class AuthControllerTest {
   @Test
   void testAuditorEmployeeLoginAndAccessRules() throws Exception {
     Map<String, String> request =
-        Map.of("email", "auditor.emp@adjectus.com", "password", "password");
+        Map.of("email", "deepak.emp@adjectus.com", "password", "password");
 
     MvcResult result =
         mockMvc
@@ -187,7 +191,7 @@ public class AuthControllerTest {
             .andExpect(jsonPath("$.token").isNotEmpty())
             .andExpect(jsonPath("$.role").value("ROLE_AUDITOR"))
             .andExpect(jsonPath("$.auditorType").value("EMPLOYEE"))
-            .andExpect(jsonPath("$.email").value("auditor.emp@adjectus.com"))
+            .andExpect(jsonPath("$.email").value("deepak.emp@adjectus.com"))
             .andReturn();
 
     String token =
@@ -221,7 +225,7 @@ public class AuthControllerTest {
   @Test
   void testAuditorVariableLoginAndAccessRules() throws Exception {
     Map<String, String> request =
-        Map.of("email", "auditor.var@adjectus.com", "password", "password");
+        Map.of("email", "deepak.var@adjectus.com", "password", "password");
 
     MvcResult result =
         mockMvc
@@ -233,7 +237,7 @@ public class AuthControllerTest {
             .andExpect(jsonPath("$.token").isNotEmpty())
             .andExpect(jsonPath("$.role").value("ROLE_AUDITOR"))
             .andExpect(jsonPath("$.auditorType").value("VARIABLE"))
-            .andExpect(jsonPath("$.email").value("auditor.var@adjectus.com"))
+            .andExpect(jsonPath("$.email").value("deepak.var@adjectus.com"))
             .andReturn();
 
     String token =
@@ -254,9 +258,9 @@ public class AuthControllerTest {
 
   @Test
   @Transactional
-  void testAdminCreateAndUpdateEmployeeWithDesignationAndVehicle() throws Exception {
+  void testBusinessHeadCreateAndUpdateEmployeeWithCodeAndLocation() throws Exception {
     Map<String, String> loginRequest =
-        Map.of("email", "admin@adjectus.com", "password", "password");
+        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
 
     MvcResult loginResult =
         mockMvc
@@ -272,14 +276,15 @@ public class AuthControllerTest {
 
     String email = "arun." + System.currentTimeMillis() + "@adjectus.com";
 
-    // Create employee with name, phoneNum, email, designation, vehicle
+    // Create employee with name, employeeCode, phoneNum, email, location, vehicle
     String createJson =
         """
         {
           "name": "Arun Verma",
+          "employeeCode": "ADJ9991",
           "phoneNum": "9876543210",
           "email": "%s",
-          "designation": "L2",
+          "location": "Delhi NCR",
           "vehicle": "Car"
         }
         """
@@ -288,15 +293,16 @@ public class AuthControllerTest {
     MvcResult createResult =
         mockMvc
             .perform(
-                post("/api/employees")
+                post("/api/internal-auditors")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(createJson)
                     .header("Authorization", "Bearer " + token))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.name").value("Arun Verma"))
+            .andExpect(jsonPath("$.employeeCode").value("ADJ9991"))
             .andExpect(jsonPath("$.phoneNum").value("9876543210"))
             .andExpect(jsonPath("$.email").value(email))
-            .andExpect(jsonPath("$.designation").value("L2"))
+            .andExpect(jsonPath("$.location").value("Delhi NCR"))
             .andExpect(jsonPath("$.vehicle").value("Car"))
             .andReturn();
 
@@ -308,9 +314,10 @@ public class AuthControllerTest {
         """
         {
           "name": "Arun Kumar Verma",
+          "employeeCode": "ADJ9992",
           "phoneNum": "9876543210",
           "email": "%s",
-          "designation": "L3",
+          "location": "Mumbai",
           "vehicle": "Bike"
         }
         """
@@ -319,13 +326,14 @@ public class AuthControllerTest {
     mockMvc
         .perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
-                    "/api/employees/" + employeeId)
+                    "/api/internal-auditors/" + employeeId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(updateJson)
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("Arun Kumar Verma"))
-        .andExpect(jsonPath("$.designation").value("L3"))
+        .andExpect(jsonPath("$.employeeCode").value("ADJ9992"))
+        .andExpect(jsonPath("$.location").value("Mumbai"))
         .andExpect(jsonPath("$.vehicle").value("Bike"));
   }
 }

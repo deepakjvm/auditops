@@ -26,6 +26,13 @@ import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAud
 import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
 import { BulkCancelButton } from "../audits/BulkCancelButton";
 import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
+import {
+  AuditorListCell,
+  getAssignedEmpItems,
+  getAssignedFreelancerItems,
+  getAssignedVendorItems,
+  getAssignedVarItems,
+} from "../audits/AuditorListCell";
 
 const filters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -52,8 +59,8 @@ const filters = [
     }}
     alwaysOn
   />,
-  <ReferenceInput source="employeeId" reference="employees" alwaysOn>
-    <AutocompleteInput placeholder="Filter by employee" label={false} optionText="name" />
+  <ReferenceInput source="employeeId" reference="internal-auditors" alwaysOn>
+    <AutocompleteInput placeholder="Filter by internal auditor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="freelancerId" reference="freelancers" alwaysOn>
     <AutocompleteInput placeholder="Filter by freelancer" label={false} optionText="name" />
@@ -206,67 +213,38 @@ export const AssignedShow = () => {
               />
 
               <DataTable.Col
-                label="Internal employees"
+                label="Internal auditors"
                 source="assignedEmps"
+                className="w-36 max-w-36"
                 render={(record: any) => (
-                  <>
-                    {record.assignedEmps?.map((av: any, i: number) => (
-                      <span key={av.employee?.id ?? i} title={av.employee?.phoneNum}>
-                        {i > 0 && ", "}
-                        {av.employee?.name}
-                      </span>
-                    ))}
-                  </>
+                  <AuditorListCell items={getAssignedEmpItems(record)} />
                 )}
               />
 
               <DataTable.Col
                 label="Freelancers"
                 source="assignedFreelancers"
+                className="w-36 max-w-36"
                 render={(record: any) => (
-                  <>
-                    {record.assignedFreelancers?.map((af: any, i: number) => (
-                      <span key={af.freelancer?.id ?? i} title={af.freelancer?.phoneNum}>
-                        {i > 0 && ", "}
-                        {af.freelancer?.name}
-                      </span>
-                    ))}
-                  </>
+                  <AuditorListCell items={getAssignedFreelancerItems(record)} />
                 )}
               />
 
               <DataTable.Col
                 label="Vendors"
                 source="assignedVendors"
-                render={(record: any) => {
-                  if (record.assignedVendors && record.assignedVendors.length > 0) {
-                    return (
-                      <>
-                        {record.assignedVendors.map((av: any, i: number) => (
-                          <span key={av.vendor?.id ?? i}>
-                            {i > 0 && ", "}
-                            {av.vendor?.name}
-                          </span>
-                        ))}
-                      </>
-                    );
-                  }
-                  return record.vendor?.name || "-";
-                }}
+                className="w-36 max-w-36"
+                render={(record: any) => (
+                  <AuditorListCell items={getAssignedVendorItems(record)} />
+                )}
               />
 
               <DataTable.Col
                 label="Variables"
                 source="assignedVars"
+                className="w-36 max-w-36"
                 render={(record: any) => (
-                  <>
-                    {record.assignedVars?.map((av: any, i: number) => (
-                      <span key={av.variable?.id ?? i} title={av.variable?.phoneNum}>
-                        {i > 0 && ", "}
-                        {av.variable?.name}
-                      </span>
-                    ))}
-                  </>
+                  <AuditorListCell items={getAssignedVarItems(record)} />
                 )}
               />
 

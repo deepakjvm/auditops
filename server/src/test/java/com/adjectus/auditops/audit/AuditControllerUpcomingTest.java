@@ -40,7 +40,11 @@ public class AuditControllerUpcomingTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    return getPmToken("deepak.pm@adjectus.com");
+  }
+
+  private String getPmToken(String email) throws Exception {
+    Map<String, String> request = Map.of("email", email, "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -106,7 +110,7 @@ public class AuditControllerUpcomingTest {
 
   @Test
   void testAuditsWithPreviousDateRangeIncludingCompleted() throws Exception {
-    String token = getPmToken();
+    String token = getPmToken("deepak.pm@adjectus.com");
     String filter = "{\"dateRange\":{\"from\":\"2026-08-20\",\"to\":\"2026-08-30\"}}";
 
     MvcResult result =

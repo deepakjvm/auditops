@@ -37,8 +37,9 @@ public class VendorAndVariableControllerTest {
         MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
-  private String getAdminToken() throws Exception {
-    Map<String, String> request = Map.of("email", "admin@adjectus.com", "password", "password");
+  private String getBusinessHeadToken() throws Exception {
+    Map<String, String> request =
+        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -51,7 +52,8 @@ public class VendorAndVariableControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -64,8 +66,8 @@ public class VendorAndVariableControllerTest {
   }
 
   @Test
-  void testAdminCanCreateVendorWithInitialVariablesAndManageThem() throws Exception {
-    String token = getAdminToken();
+  void testBusinessHeadCanCreateVendorWithInitialVariablesAndManageThem() throws Exception {
+    String token = getBusinessHeadToken();
 
     // Create vendor with 2 initial variable auditors
     Map<String, Object> vendorReq =
@@ -213,4 +215,74 @@ public class VendorAndVariableControllerTest {
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isForbidden());
   }
+
+  @Autowired private com.adjectus.auditops.config.seed.VendorSeeder vendorSeeder;
+
+  @Test
+  void testVendorDocumentsAndUpload() throws Exception {
+    String token = getBusinessHeadToken();
+
+    // 1. Dedicated upload endpoint
+    org.springframework.mock.web.MockMultipartFile sampleDoc =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "agreement.pdf", "application/pdf", "dummy pdf content".getBytes());
+
+    MvcResult uploadResult =
+        mockMvc
+            .perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                        "/api/vendors/upload")
+                    .file(sampleDoc)
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.url").isNotEmpty())
+            .andReturn();
+
+    String uploadedUrl =
+        objectMapper.readTree(uploadResult.getResponse().getContentAsString()).get("url").asText();
+    org.junit.jupiter.api.Assertions.assertNotNull(uploadedUrl);
+
+    // 2. Create vendor with agreementUrl and commercialUrl
+    Map<String, Object> vendorReq =
+        Map.of(
+            "name",
+            "Contracted Vendor Ltd",
+            "phoneNum",
+            "+91 9888877777",
+            "agreementUrl",
+            uploadedUrl,
+            "commercialUrl",
+            uploadedUrl);
+
+    MvcResult createResult =
+        mockMvc
+            .perform(
+                post("/api/vendors")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(vendorReq))
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.agreementUrl").value(uploadedUrl))
+            .andExpect(jsonPath("$.commercialUrl").value(uploadedUrl))
+            .andReturn();
+
+    long vendorId =
+        objectMapper.readTree(createResult.getResponse().getContentAsString()).get("id").asLong();
+
+    // 3. Verify getOne returns the document URLs
+    mockMvc
+        .perform(get("/api/vendors/" + vendorId).header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.agreementUrl").value(uploadedUrl))
+        .andExpect(jsonPath("$.commercialUrl").value(uploadedUrl));
+
+    // 4. Verify VendorSeeder sets agreementUrl and commercialUrl
+    List<Vendor> seeded = vendorSeeder.seed(1);
+    org.junit.jupiter.api.Assertions.assertFalse(seeded.isEmpty());
+    org.junit.jupiter.api.Assertions.assertNotNull(seeded.get(0).getAgreementUrl());
+    org.junit.jupiter.api.Assertions.assertNotNull(seeded.get(0).getCommercialUrl());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        seeded.get(0).getAgreementUrl().contains("temp2.pdf"));
+  }
 }
+

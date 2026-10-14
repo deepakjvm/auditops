@@ -158,7 +158,6 @@ def main():
                 "Action": "iam:PassRole",
                 "Resource": [
                     f"arn:aws:iam::{account_id}:role/audit-ops-*",
-                    f"arn:aws:iam::{account_id}:role/silver-*",
                     f"arn:aws:iam::{account_id}:role/ecsTaskExecutionRole"
                 ]
             },
@@ -173,8 +172,7 @@ def main():
                 ],
                 "Resource": [
                     "arn:aws:s3:::*audit-ops*",
-                    "arn:aws:s3:::*silver*",
-                    "arn:aws:s3:::*silver*/*",
+                    "arn:aws:s3:::*audit-ops*/*",
                     "arn:aws:s3:::*proforma*",
                     "arn:aws:s3:::*proforma*/*"
                 ]

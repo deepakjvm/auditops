@@ -307,7 +307,7 @@ export const ProformaCreate = () => {
           label="PI No."
           validate={[required(), piNumberFormat()]}
         />
-        <NumberInput source="amount" label="PI Amount" validate={[required(), positiveNumber()]} />
+        <NumberInput source="amount" helperText="PI Amount after GST" label="PI Amount" validate={[required(), positiveNumber()]} />
         <ClientSection />
         <FileInput
           source="invoiceDocument"

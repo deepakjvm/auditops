@@ -13,26 +13,34 @@ import { addDays, subDays, format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { apiUrl, httpClient } from "../dataProvider";
 
-const NeedsAttention = () => {
+interface NeedsAttentionProps {
+  pmId?: number;
+}
+
+const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
   const { permissions, isPending: isPermissionsPending } = usePermissions();
-  const isPm = !isPermissionsPending && permissions === "ROLE_PROJECT_MANAGER";
+  const isAllowed =
+    !isPermissionsPending &&
+    (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_BUSINESS_HEAD");
+
+  const pmParam = pmId ? `?pmId=${pmId}` : "";
 
   const scheduled2Qry = useQuery({
-    queryKey: ["scheduledWithin2Days"],
-    enabled: isPm,
+    queryKey: ["scheduledWithin2Days", pmId],
+    enabled: isAllowed,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/scheduled/within2Days`,
+        `${apiUrl}/audits/scheduled/within2Days${pmParam}`,
       );
       return json;
     },
   });
   const pending7Qry = useQuery({
-    queryKey: ["pendingFor7Days"],
-    enabled: isPm,
+    queryKey: ["pendingFor7Days", pmId],
+    enabled: isAllowed,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/pending/for7Days`,
+        `${apiUrl}/audits/pending/for7Days${pmParam}`,
       );
       return json;
     },
@@ -52,6 +60,7 @@ const NeedsAttention = () => {
         from: scheduledFrom,
         to: scheduledTo,
       },
+      ...(pmId ? { pmId } : {}),
     })
   );
 
@@ -61,6 +70,7 @@ const NeedsAttention = () => {
       createdDateRange: {
         to: pendingTo,
       },
+      ...(pmId ? { pmId } : {}),
     })
   );
 

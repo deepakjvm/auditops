@@ -39,6 +39,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Breadcrumb } from "@/components/admin";
 import {
+  compressImageIfNeeded,
+  isCompressibleImage,
+  isPdfFile,
+  MAX_FILE_UPLOAD_SIZE_BYTES,
+} from "@/lib/imageCompression";
+import {
   Dialog,
   DialogContent,
   DialogFooter,
@@ -161,6 +167,22 @@ export const BillingRequestPage: React.FC = () => {
 
   // Upload file directly to MinIO
   const handleUploadFile = async (index: number, file: File) => {
+    if (isPdfFile(file) && file.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      toast.warning(
+        `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+      );
+      return;
+    }
+
+    if (file.size > MAX_FILE_UPLOAD_SIZE_BYTES && !isCompressibleImage(file)) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      toast.warning(
+        `File "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a file under 5 MB.`
+      );
+      return;
+    }
+
     setActiveItems((prev) => {
       const copy = [...prev];
       copy[index] = { ...copy[index], isUploading: true };
@@ -168,8 +190,10 @@ export const BillingRequestPage: React.FC = () => {
     });
 
     try {
+      const fileToUpload = await compressImageIfNeeded(file);
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", fileToUpload);
 
       const token = localStorage.getItem("token");
       const headers: Record<string, string> = {};
@@ -194,13 +218,13 @@ export const BillingRequestPage: React.FC = () => {
         copy[index] = {
           ...copy[index],
           fileUrl: resData.url,
-          fileName: resData.fileName || file.name,
+          fileName: resData.fileName || fileToUpload.name,
           isUploading: false,
         };
         return copy;
       });
 
-      toast.success(`Bill proof "${file.name}" uploaded successfully to MinIO.`);
+      toast.success(`Bill proof "${fileToUpload.name}" uploaded successfully to MinIO.`);
     } catch (err: any) {
       setActiveItems((prev) => {
         const copy = [...prev];

@@ -101,7 +101,7 @@ public class AuditSpecifications {
       subquery
           .select(ae)
           .where(
-              cb.equal(ae.get("audit"), root), cb.equal(ae.get("employee").get("id"), employeeId));
+              cb.equal(ae.get("audit"), root), cb.equal(ae.get("internalAuditor").get("id"), employeeId));
       return cb.exists(subquery);
     };
   }
@@ -180,6 +180,15 @@ public class AuditSpecifications {
       return cb.equal(
           cb.lower(root.get("proforma").get("projectManager").get("email")),
           pmEmail.toLowerCase().trim());
+    };
+  }
+
+  public static Specification<Audit> forProjectManagerId(Long pmId) {
+    return (root, query, cb) -> {
+      if (pmId == null) {
+        return null;
+      }
+      return cb.equal(root.get("proforma").get("projectManager").get("id"), pmId);
     };
   }
 

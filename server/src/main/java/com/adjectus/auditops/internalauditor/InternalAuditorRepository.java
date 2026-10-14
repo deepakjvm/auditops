@@ -1,0 +1,21 @@
+package com.adjectus.auditops.internalauditor;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+
+public interface InternalAuditorRepository
+    extends JpaRepository<InternalAuditor, Long>, JpaSpecificationExecutor<InternalAuditor> {
+  List<InternalAuditor> findByIdIn(List<Long> ids);
+
+  Optional<InternalAuditor> findByEmailIgnoreCase(String email);
+
+  Optional<InternalAuditor> findByEmail(String email);
+
+  Page<InternalAuditor>
+      findByNameContainingIgnoreCaseOrPhoneNumContainingIgnoreCaseOrEmployeeCodeContainingIgnoreCaseOrLocationContainingIgnoreCase(
+          String name, String phoneNum, String employeeCode, String location, Pageable pageable);
+}

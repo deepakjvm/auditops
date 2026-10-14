@@ -8,18 +8,23 @@ import { format } from "date-fns";
 
 interface AuditsByCityProps {
   dateRange?: DateRange;
+  pmId?: number;
 }
 
-const AuditsByCity = ({ dateRange }: AuditsByCityProps) => {
+const AuditsByCity = ({ dateRange, pmId }: AuditsByCityProps) => {
   const filter = useMemo(() => {
-    if (!dateRange?.from) return undefined;
-    return {
-      dateRange: {
+    const filterObj: Record<string, any> = {};
+    if (dateRange?.from) {
+      filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
         to: format(dateRange.to ?? dateRange.from, "yyyy-MM-dd"),
-      },
-    };
-  }, [dateRange]);
+      };
+    }
+    if (pmId) {
+      filterObj.pmId = pmId;
+    }
+    return Object.keys(filterObj).length > 0 ? filterObj : undefined;
+  }, [dateRange, pmId]);
 
   return (
     <Card>

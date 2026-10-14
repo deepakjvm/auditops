@@ -7,22 +7,25 @@ import { CardWithIcon } from "./CardWithIcon";
 interface PendingAuditsProps {
   pendingCnt: number;
   dateRange?: DateRange;
+  pmId?: number;
 }
 
-const PendingAudits = ({ pendingCnt, dateRange }: PendingAuditsProps) => {
+const PendingAudits = ({ pendingCnt, dateRange, pmId }: PendingAuditsProps) => {
   let to = "/audits/pending";
+  const filterObj: Record<string, any> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
     const toStr = format(dateRange.to ?? dateRange.from, "yyyy-MM-dd");
-    const filterParam = encodeURIComponent(
-      JSON.stringify({
-        createdDateRange: {
-          from: fromStr,
-          to: toStr,
-        },
-      })
-    );
-    to = `/audits/pending?tab=overview&filter=${filterParam}`;
+    filterObj.createdDateRange = {
+      from: fromStr,
+      to: toStr,
+    };
+  }
+  if (pmId) {
+    filterObj.pmId = pmId;
+  }
+  if (Object.keys(filterObj).length > 0) {
+    to = `/audits/pending?tab=overview&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
   }
 
   return (

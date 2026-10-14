@@ -159,6 +159,9 @@ public class AuditService {
           default -> {}
         }
       }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
     }
 
     Pageable pageable = PageRequest.of(0, 1000, sorting);
@@ -255,20 +258,42 @@ public class AuditService {
   }
 
   public Long getTodayCount() {
-    return repo.count(AuditSpecifications.isScheduledToday());
+    return getTodayCount(null);
+  }
+
+  public Long getTodayCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isScheduledToday();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
   }
 
   public Long getTomorrowCount() {
-    return repo.count(AuditSpecifications.isScheduledTomorrow());
+    return getTomorrowCount(null);
   }
 
+  public Long getTomorrowCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isScheduledTomorrow();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
+  }
 
   public String getCurrentPmEmailOrNull() {
     return SecurityUtils.isCurrentUserPm() ? SecurityUtils.getCurrentUserEmail().orElse(null) : null;
   }
 
   public List<CityCount> getAuditsByCity(Sort sort, DateRange dateRange) {
-    String pmEmail = getCurrentPmEmailOrNull();
+    return getAuditsByCity(sort, dateRange, null);
+  }
+
+  public List<CityCount> getAuditsByCity(Sort sort, DateRange dateRange, String targetPmEmail) {
+    String pmEmail =
+        SecurityUtils.isCurrentUserPm()
+            ? SecurityUtils.getCurrentUserEmail().orElse(null)
+            : targetPmEmail;
     List<CityCount> cities =
         new ArrayList<>(
             dateRange != null && dateRange.from() != null && dateRange.to() != null
@@ -316,7 +341,14 @@ public class AuditService {
   }
 
   public List<ClientCount> getAuditsByClient(Sort sort, DateRange dateRange) {
-    String pmEmail = getCurrentPmEmailOrNull();
+    return getAuditsByClient(sort, dateRange, null);
+  }
+
+  public List<ClientCount> getAuditsByClient(Sort sort, DateRange dateRange, String targetPmEmail) {
+    String pmEmail =
+        SecurityUtils.isCurrentUserPm()
+            ? SecurityUtils.getCurrentUserEmail().orElse(null)
+            : targetPmEmail;
     List<ClientCount> clients =
         new ArrayList<>(
             dateRange != null && dateRange.from() != null && dateRange.to() != null

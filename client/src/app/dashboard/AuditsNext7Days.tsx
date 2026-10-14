@@ -2,17 +2,25 @@ import { ClipboardPenLine } from "lucide-react";
 import { addDays, format } from "date-fns";
 import { CardWithIcon } from "./CardWithIcon";
 
-const AuditsNext7Days = ({ next7DaysCnt }: { next7DaysCnt: number }) => {
+const AuditsNext7Days = ({
+  next7DaysCnt,
+  pmId,
+}: {
+  next7DaysCnt: number;
+  pmId?: number;
+}) => {
   const today = new Date();
   const next7Days = addDays(today, 7);
-  const filterParam = encodeURIComponent(
-    JSON.stringify({
-      scheduledDateRange: {
-        from: format(today, "yyyy-MM-dd"),
-        to: format(next7Days, "yyyy-MM-dd"),
-      },
-    })
-  );
+  const filterObj: Record<string, any> = {
+    scheduledDateRange: {
+      from: format(today, "yyyy-MM-dd"),
+      to: format(next7Days, "yyyy-MM-dd"),
+    },
+  };
+  if (pmId) {
+    filterObj.pmId = pmId;
+  }
+  const filterParam = encodeURIComponent(JSON.stringify(filterObj));
 
   return (
     <CardWithIcon

@@ -50,6 +50,9 @@ public class PendingService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
     }
     long auditsCount = repo.count(spec);
     long clientsCount = auditService.countDistinctClients(spec);
@@ -77,6 +80,9 @@ public class PendingService {
           spec.and(
               Specification.where(AuditSpecifications.hasStoreNameLike(q))
                   .or(AuditSpecifications.hasClientNameLike(q)));
+    }
+    if (SecurityUtils.isCurrentUserBusinessHead() && filters != null && filters.pmId() != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
     }
     return repo.findAll(spec, pageable);
   }
@@ -123,12 +129,27 @@ public class PendingService {
   }
 
   public Long getPendingCount() {
-    return repo.count(AuditSpecifications.isPending());
+    return getPendingCount(null);
+  }
+
+  public Long getPendingCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isPending();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
   }
 
   public Long getPendingFor7Days() {
+    return getPendingFor7Days(null);
+  }
+
+  public Long getPendingFor7Days(Long pmId) {
     Specification<Audit> spec =
         AuditSpecifications.isPending().and(AuditSpecifications.wasRequested7DaysAgo());
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
     return repo.count(spec);
   }
 }

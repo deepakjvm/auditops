@@ -17,18 +17,53 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
 import com.adjectus.auditops.audit.dto.Upcoming;
 import com.adjectus.auditops.audit.dto.UpcomingFilters;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
+import com.adjectus.auditops.security.SecurityUtils;
 
 @RestController
 public class AuditController {
   private final AuditService svc;
+  private final ProjectMgrRepository projectMgrRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public AuditController(AuditService auditService) {
+  public AuditController(AuditService auditService, ProjectMgrRepository projectMgrRepo) {
     this.svc = auditService;
+    this.projectMgrRepo = projectMgrRepo;
+  }
+
+  private Long parsePmIdFilter(String filter, Long pmId) {
+    if (pmId != null) {
+      return pmId;
+    }
+    if (filter == null || filter.isBlank() || filter.equals("{}")) {
+      return null;
+    }
+    try {
+      JsonNode node = mapper.readTree(filter);
+      if (node.has("pmId") && !node.get("pmId").isNull()) {
+        return node.get("pmId").asLong();
+      }
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
+
+  private String resolveTargetPmEmail(String filter, Long pmId) {
+    if (!SecurityUtils.isCurrentUserBusinessHead()) {
+      return null;
+    }
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    if (targetPmId != null) {
+      return projectMgrRepo
+          .findById(targetPmId)
+          .map(com.adjectus.auditops.auth.ProjectManager::getEmail)
+          .orElse(null);
+    }
+    return null;
   }
 
   @GetMapping({"/api/audits/upcoming", "/api/audits/next7Days"})
@@ -67,13 +102,19 @@ public class AuditController {
   }
 
   @GetMapping("/api/audits/todayCount")
-  public Long getTodayCount() {
-    return svc.getTodayCount();
+  public Long getTodayCount(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    return svc.getTodayCount(targetPmId);
   }
 
   @GetMapping("/api/audits/tomorrowCount")
-  public Long getTomorrowCount() {
-    return svc.getTomorrowCount();
+  public Long getTomorrowCount(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    return svc.getTomorrowCount(targetPmId);
   }
 
 
@@ -106,9 +147,13 @@ public class AuditController {
           node.has("status") && !node.get("status").isNull() && !node.get("status").asText().isBlank()
               ? node.get("status").asText().trim()
               : null;
+      Long pmId =
+          node.has("pmId") && !node.get("pmId").isNull()
+              ? node.get("pmId").asLong()
+              : null;
 
       return new UpcomingFilters(
-          clientId, q, cityId, vendorId, employeeId, status, dateRange, dateRange);
+          clientId, q, cityId, vendorId, employeeId, status, dateRange, dateRange, pmId);
     } catch (Exception ignored) {
     }
     return null;
@@ -154,7 +199,8 @@ public class AuditController {
   public ResponseEntity<List<CityCount>> getAuditsByCity(
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String filter)
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId)
       throws Exception {
     Sort sorting = null;
     if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
@@ -164,7 +210,8 @@ public class AuditController {
       }
     }
     DateRange dateRange = parseDateRangeFilter(filter);
-    List<CityCount> list = svc.getAuditsByCity(sorting, dateRange);
+    String targetPmEmail = resolveTargetPmEmail(filter, pmId);
+    List<CityCount> list = svc.getAuditsByCity(sorting, dateRange, targetPmEmail);
     int total = list.size();
     int from = 0;
     int to = total > 0 ? total - 1 : 0;
@@ -189,7 +236,8 @@ public class AuditController {
   public ResponseEntity<List<ClientCount>> getAuditsByClient(
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String filter)
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId)
       throws Exception {
     Sort sorting = null;
     if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
@@ -199,7 +247,8 @@ public class AuditController {
       }
     }
     DateRange dateRange = parseDateRangeFilter(filter);
-    List<ClientCount> clients = svc.getAuditsByClient(sorting, dateRange);
+    String targetPmEmail = resolveTargetPmEmail(filter, pmId);
+    List<ClientCount> clients = svc.getAuditsByClient(sorting, dateRange, targetPmEmail);
     int total = clients.size();
     int from = 0;
     int to = total > 0 ? total - 1 : 0;

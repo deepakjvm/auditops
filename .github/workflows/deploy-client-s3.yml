@@ -87,17 +87,12 @@ jobs:
       - name: Resolve S3 Bucket
         id: resolve-s3
         env:
-          CONFIG_BUCKET: ${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'silver-frontend-production-123456789012' }}
+          CONFIG_BUCKET: ${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'audit-ops-frontend-production-123456789012' }}
         run: |
-          RESOLVED_BUCKET=""
+          RESOLVED_BUCKET="${CONFIG_BUCKET}"
           if aws s3 ls "s3://${CONFIG_BUCKET}" >/dev/null 2>&1; then
-            RESOLVED_BUCKET="${CONFIG_BUCKET}"
             echo "✓ Configured S3 bucket '${RESOLVED_BUCKET}' exists and is accessible."
-          elif aws s3 ls "s3://silver-frontend-production-123456789012" >/dev/null 2>&1; then
-            RESOLVED_BUCKET="silver-frontend-production-123456789012"
-            echo "ℹ Note: '${CONFIG_BUCKET}' not accessible. Falling back to 'silver-frontend-production-123456789012'."
           else
-            RESOLVED_BUCKET="${CONFIG_BUCKET}"
             echo "Warning: S3 bucket accessibility check failed. Using '${CONFIG_BUCKET}'."
           fi
           echo "s3_bucket=${RESOLVED_BUCKET}" >> "$GITHUB_OUTPUT"

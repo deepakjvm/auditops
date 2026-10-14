@@ -42,7 +42,8 @@ public class CancellationControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -154,7 +155,16 @@ public class CancellationControllerTest {
     String token = getPmToken();
 
     // Find or create a cancelled audit
-    Audit sample = auditRepository.findAll().get(0);
+    Audit sample =
+        auditRepository.findAll().stream()
+            .filter(
+                a ->
+                    a.getProforma() != null
+                        && a.getProforma().getProjectManager() != null
+                        && "deepak.pm@adjectus.com"
+                            .equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+            .findFirst()
+            .orElseGet(() -> auditRepository.findAll().get(0));
     Audit audit = new Audit();
     audit.setStore(sample.getStore());
     audit.setProforma(sample.getProforma());

@@ -111,7 +111,7 @@ export const AuditorDashboard = () => {
               {profile?.auditorType === "EMPLOYEE" ? (
                 <Badge className="bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-300 gap-1">
                   <ShieldCheck className="h-3 w-3" />
-                  Internal Auditor (Employee)
+                  Internal Auditor
                 </Badge>
               ) : (
                 <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 gap-1">

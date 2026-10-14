@@ -37,8 +37,9 @@ public class ClientAndBrandControllerTest {
         MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
-  private String getAdminToken() throws Exception {
-    Map<String, String> request = Map.of("email", "admin@adjectus.com", "password", "password");
+  private String getBusinessHeadToken() throws Exception {
+    Map<String, String> request =
+        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -51,7 +52,8 @@ public class ClientAndBrandControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -64,8 +66,8 @@ public class ClientAndBrandControllerTest {
   }
 
   @Test
-  void testAdminCanCreateClientWithInitialBrandsAndListThem() throws Exception {
-    String token = getAdminToken();
+  void testBusinessHeadCanCreateClientWithInitialBrandsAndListThem() throws Exception {
+    String token = getBusinessHeadToken();
 
     // Create client with 2 initial brands
     Map<String, Object> clientReq =

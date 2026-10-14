@@ -47,8 +47,8 @@ const filters = [
     }}
     alwaysOn
   />,
-  <ReferenceInput source="employeeId" reference="employees" alwaysOn key="employeeId">
-    <AutocompleteInput placeholder="Filter by employee" label={false} optionText="name" />
+  <ReferenceInput source="employeeId" reference="internal-auditors" alwaysOn key="employeeId">
+    <AutocompleteInput placeholder="Filter by internal auditor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="vendorId" reference="vendors" alwaysOn key="vendorId">
     <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />

@@ -15,9 +15,25 @@ public record AllocatedFilters(
     Long variableId,
     Long brandId,
     DateRange dateRange,
-    String status) {
+    String status,
+    Long pmId) {
+  public AllocatedFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long vendorId,
+      Long employeeId,
+      Long freelancerId,
+      Long variableId,
+      Long brandId,
+      DateRange dateRange,
+      String status) {
+    this(clientId, q, cityId, scheduledDateRange, vendorId, employeeId, freelancerId, variableId, brandId, dateRange, status, null);
+  }
+
   public AllocatedFilters(Long clientId, String q, Long cityId, DateRange scheduledDateRange) {
-    this(clientId, q, cityId, scheduledDateRange, null, null, null, null, null, null, null);
+    this(clientId, q, cityId, scheduledDateRange, null, null, null, null, null, null, null, null);
   }
 
   public AllocatedFilters(

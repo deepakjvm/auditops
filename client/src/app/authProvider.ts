@@ -101,29 +101,13 @@ export const authProvider: AuthProvider = {
     try {
       const user = JSON.parse(persistedUser);
       const role = user.role;
-      if (role === "ROLE_ADMIN") {
-        return (
-          resource === "dashboard" ||
-          resource === "project-managers" ||
-          resource === "employees" ||
-          resource === "freelancers" ||
-          resource === "vendors" ||
-          resource === "variables" ||
-          resource === "cities" ||
-          resource === "clients" ||
-          resource === "brands" ||
-          resource === "proformas" ||
-          resource === "audits" ||
-          resource === "pending" ||
-          resource === "scheduled" ||
-          resource === "assigned" ||
-          resource === "completed" ||
-          resource === "cancelled" ||
-          resource === "billing" ||
-          resource === "pm-billing"
-        );
+      if (role === "ROLE_BUSINESS_HEAD") {
+        return true;
       }
       if (role === "ROLE_AUDITOR") {
+        if (!resource || resource === "dashboard") {
+          return true;
+        }
         if (
           resource === "auditor/due" ||
           resource === "auditor/upcoming" ||
@@ -151,7 +135,7 @@ export const authProvider: AuthProvider = {
         return false;
       }
       if (role === "ROLE_PROJECT_MANAGER") {
-        if (resource === "employees") {
+        if (resource === "internal-auditors") {
           return false;
         }
         if (

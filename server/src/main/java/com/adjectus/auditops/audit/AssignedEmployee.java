@@ -1,7 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import jakarta.persistence.Column;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -14,7 +14,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -33,22 +33,27 @@ public class AssignedEmployee {
   private Audit audit;
 
   @ManyToOne
-  @JoinColumn(name = "employee_id")
-  private Employee employee;
+  @JoinColumn(name = "internal_auditor_id")
+  private InternalAuditor internalAuditor;
 
-  @Column(name = "reached_selfie_url")
   private String reachedSelfieUrl;
 
-  @Column(name = "reached_at")
   private LocalDateTime reachedAt;
 
-  @Column(name = "leaving_selfie_url")
   private String leavingSelfieUrl;
 
-  @Column(name = "leaving_at")
   private LocalDateTime leavingAt;
 
-  public AssignedEmployee(Long id, Audit audit, Employee employee) {
-    this(id, audit, employee, null, null, null, null);
+  public AssignedEmployee(Long id, Audit audit, InternalAuditor internalAuditor) {
+    this(id, audit, internalAuditor, null, null, null, null);
+  }
+
+  @JsonProperty("employee")
+  public InternalAuditor getEmployee() {
+    return internalAuditor;
+  }
+
+  public void setEmployee(InternalAuditor internalAuditor) {
+    this.internalAuditor = internalAuditor;
   }
 }

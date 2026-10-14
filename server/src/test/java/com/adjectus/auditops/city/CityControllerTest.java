@@ -36,8 +36,9 @@ public class CityControllerTest {
         MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
   }
 
-  private String getAdminToken() throws Exception {
-    Map<String, String> request = Map.of("email", "admin@adjectus.com", "password", "password");
+  private String getBusinessHeadToken() throws Exception {
+    Map<String, String> request =
+        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -50,7 +51,8 @@ public class CityControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -68,8 +70,8 @@ public class CityControllerTest {
   }
 
   @Test
-  void testAdminCanListAndSearchCities() throws Exception {
-    String token = getAdminToken();
+  void testBusinessHeadCanListAndSearchCities() throws Exception {
+    String token = getBusinessHeadToken();
 
     mockMvc
         .perform(
@@ -95,12 +97,12 @@ public class CityControllerTest {
   }
 
   @Test
-  void testAdminCanPerformCityCrud() throws Exception {
-    String token = getAdminToken();
+  void testBusinessHeadCanPerformCityCrud() throws Exception {
+    String token = getBusinessHeadToken();
 
     // Create city
     Map<String, Object> createReq =
-        Map.of("name", "TestCityAdmin", "state", "TestState", "zone", "North", "isMetro", true);
+        Map.of("name", "TestCityBusinessHead", "state", "TestState", "zone", "North", "isMetro", true);
 
     MvcResult createResult =
         mockMvc
@@ -110,7 +112,7 @@ public class CityControllerTest {
                     .content(objectMapper.writeValueAsString(createReq))
                     .header("Authorization", "Bearer " + token))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.name").value("TestCityAdmin"))
+            .andExpect(jsonPath("$.name").value("TestCityBusinessHead"))
             .andExpect(jsonPath("$.state").value("TestState"))
             .andExpect(jsonPath("$.isMetro").value(true))
             .andReturn();
@@ -123,13 +125,13 @@ public class CityControllerTest {
         .perform(get("/api/cities/" + cityId).header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(cityId))
-        .andExpect(jsonPath("$.name").value("TestCityAdmin"));
+        .andExpect(jsonPath("$.name").value("TestCityBusinessHead"));
 
     // Update city
     Map<String, Object> updateReq =
         Map.of(
             "name",
-            "TestCityAdminUpdated",
+            "TestCityBusinessHeadUpdated",
             "state",
             "UpdatedState",
             "zone",
@@ -144,7 +146,7 @@ public class CityControllerTest {
                 .content(objectMapper.writeValueAsString(updateReq))
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.name").value("TestCityAdminUpdated"))
+        .andExpect(jsonPath("$.name").value("TestCityBusinessHeadUpdated"))
         .andExpect(jsonPath("$.isMetro").value(false));
 
     // Delete city

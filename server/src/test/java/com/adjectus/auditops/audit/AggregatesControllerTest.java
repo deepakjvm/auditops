@@ -34,7 +34,8 @@ public class AggregatesControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -161,7 +162,7 @@ public class AggregatesControllerTest {
 
     mockMvc
         .perform(
-            get("/api/employees/workload")
+            get("/api/internal-auditors/workload")
                 .header("Authorization", "Bearer " + token)
                 .param("filter", filter))
         .andExpect(status().isOk());

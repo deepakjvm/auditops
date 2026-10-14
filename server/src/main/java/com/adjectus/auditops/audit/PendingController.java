@@ -132,15 +132,28 @@ public class PendingController {
   }
 
   @GetMapping("/api/audits/pending/count")
-  public Long getPendingCount(@RequestParam(required = false) String filter) {
+  public Long getPendingCount(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId) {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         PendingFilters filters = mapper.readValue(filter, PendingFilters.class);
+        if (pmId != null && filters.pmId() == null) {
+          filters =
+              new PendingFilters(
+                  filters.clientId(),
+                  filters.q(),
+                  filters.cityId(),
+                  filters.brandId(),
+                  filters.createdDateRange(),
+                  filters.dateRange(),
+                  pmId);
+        }
         return svc.getAggregates(filters).auditsCount();
       } catch (Exception ignored) {
       }
     }
-    return svc.getPendingCount();
+    return svc.getPendingCount(pmId);
   }
 
   @GetMapping({"/api/audits/pending/aggregates", "/api/audits/pending/summary"})
@@ -157,7 +170,17 @@ public class PendingController {
   }
 
   @GetMapping("/api/audits/pending/for7Days")
-  public Long getPendingFor7Days() {
-    return svc.getPendingFor7Days();
+  public Long getPendingFor7Days(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = pmId;
+    if (targetPmId == null && filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        PendingFilters filters = mapper.readValue(filter, PendingFilters.class);
+        targetPmId = filters.pmId();
+      } catch (Exception ignored) {
+      }
+    }
+    return svc.getPendingFor7Days(targetPmId);
   }
 }

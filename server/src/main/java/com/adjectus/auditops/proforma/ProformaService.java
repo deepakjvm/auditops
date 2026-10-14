@@ -149,7 +149,7 @@ public class ProformaService {
         "Store Code*",
         "Phone",
         "Email",
-        "Type (Warehouse, DB, ...)*",
+        "Type (Warehouse, Store, ...)*",
         "Super/Sub-stockist (Warehouse)",
         "Shift*",
         "Address*",
@@ -226,7 +226,7 @@ public class ProformaService {
     if (!mapping.isLegacy) {
       List<String> missingCols = new ArrayList<>();
       if (mapping.storeCodeCol == -1) missingCols.add("Store Code*");
-      if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, DB, ...)*");
+      if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
       if (mapping.shiftCol == -1) missingCols.add("Shift*");
       if (mapping.addressCol == -1) missingCols.add("Address*");
       if (mapping.cityCol == -1) missingCols.add("City*");
@@ -397,7 +397,7 @@ public class ProformaService {
 
         // 2. Store Type
         if (storeTypeStr == null || storeTypeStr.isBlank()) {
-          String msg = "Store type is required (e.g. Warehouse, DB, Retail)";
+          String msg = "Store type is required (e.g. Warehouse, Store, Retail)";
           rowErrors.put("storeType", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "storeType", "Type*", msg, ""));
         }
@@ -722,7 +722,7 @@ public class ProformaService {
   private void validateRequiredHeaders(ColumnMapping mapping) {
     List<String> missingCols = new ArrayList<>();
     if (mapping.storeCodeCol == -1) missingCols.add("Store Code*");
-    if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, DB, ...)*");
+    if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
     if (mapping.shiftCol == -1) missingCols.add("Shift*");
     if (mapping.addressCol == -1) missingCols.add("Address*");
     if (mapping.cityCol == -1) missingCols.add("City*");
@@ -1356,10 +1356,10 @@ public class ProformaService {
           case "email":
             if (mapping.emailCol == -1) mapping.emailCol = i;
             break;
-          case "typewarehousedb":
+          case "typewarehousestore":
           case "storetype":
           case "type":
-          case "warehousedb":
+          case "warehousestore":
             if (mapping.storeTypeCol == -1) mapping.storeTypeCol = i;
             break;
           case "supersubstockistwarehouse":
@@ -1397,7 +1397,7 @@ public class ProformaService {
             if (mapping.scheduledDateCol == -1) mapping.scheduledDateCol = i;
             break;
           default:
-            if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousedb"))) {
+            if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousestore"))) {
               mapping.storeTypeCol = i;
             } else if (mapping.stockistTypeCol == -1 && (val.contains("stockist") || val.contains("substockist") || val.contains("superstockist"))) {
               mapping.stockistTypeCol = i;

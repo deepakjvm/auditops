@@ -8,7 +8,6 @@ import {
   Briefcase,
   ClipboardCheck,
   ShieldAlert,
-  Users,
 } from "lucide-react";
 import { PwaInstallButton } from "@/components/pwa/install-button";
 
@@ -20,14 +19,6 @@ import { PwaInstallButton } from "@/components/pwa/install-button";
 export const LoginPage = (props: { redirectTo?: string }) => {
   const { redirectTo = "/" } = props;
   const [loading, setLoading] = useState(false);
-  const [defaultCredentials, setDefaultCredentials] = useState<{
-    email: string;
-    password: string;
-  }>({
-    email: "pm@adjectus.com",
-    password: "password",
-  });
-  const [formKey, setFormKey] = useState(0);
 
   const login = useLogin();
   const notify = useNotify();
@@ -65,14 +56,6 @@ export const LoginPage = (props: { redirectTo?: string }) => {
     handleLogin(values);
   };
 
-  const selectRole = (email: string, autoSubmit = false) => {
-    setDefaultCredentials({ email, password: "password" });
-    setFormKey((prev) => prev + 1);
-    if (autoSubmit) {
-      handleLogin({ email, password: "password" });
-    }
-  };
-
   return (
     <div className="min-h-screen flex">
       <div className="container relative grid flex-col items-center justify-center sm:max-w-none lg:grid-cols-2 lg:px-0">
@@ -90,11 +73,10 @@ export const LoginPage = (props: { redirectTo?: string }) => {
           <div className="relative z-20 my-auto space-y-6 max-w-md">
             <blockquote className="space-y-2">
               <h2 className="text-2xl font-bold tracking-tight">
-                Audit Operations Management
+                AuditOps
               </h2>
               <p className="text-sm text-zinc-400">
-                A unified platform connecting Project Managers, Field Auditors
-                (Internal Employees & Vendor Partners), and System Administrators.
+                Audit Operations Management Platform
               </p>
             </blockquote>
 
@@ -140,101 +122,12 @@ export const LoginPage = (props: { redirectTo?: string }) => {
             <div className="flex flex-col space-y-2 text-center">
               <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
               <p className="text-sm text-muted-foreground">
-                Select a demo role or enter your credentials
+                Enter your credentials to access your account
               </p>
             </div>
 
-            {/* Quick-select role buttons */}
-            <div className="space-y-2">
-              <span className="text-xs font-medium text-muted-foreground block">
-                Quick Demo Logins:
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <Button
-                  type="button"
-                  variant={
-                    defaultCredentials.email === "pm@adjectus.com"
-                      ? "default"
-                      : "outline"
-                  }
-                  size="sm"
-                  className="h-auto py-2 flex flex-col items-start text-left cursor-pointer"
-                  onClick={() => selectRole("pm@adjectus.com")}
-                >
-                  <div className="flex items-center gap-1.5 w-full">
-                    <Briefcase className="h-3.5 w-3.5" />
-                    <span className="font-semibold text-xs">Project Mgr</span>
-                  </div>
-                  <span className="text-[10px] opacity-80 truncate w-full">
-                    pm@adjectus.com
-                  </span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={
-                    defaultCredentials.email === "auditor.emp@adjectus.com"
-                      ? "default"
-                      : "outline"
-                  }
-                  size="sm"
-                  className="h-auto py-2 flex flex-col items-start text-left cursor-pointer"
-                  onClick={() => selectRole("auditor.emp@adjectus.com")}
-                >
-                  <div className="flex items-center gap-1.5 w-full">
-                    <ClipboardCheck className="h-3.5 w-3.5 text-blue-500" />
-                    <span className="font-semibold text-xs">Auditor (Emp)</span>
-                  </div>
-                  <span className="text-[10px] opacity-80 truncate w-full">
-                    Internal Staff
-                  </span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={
-                    defaultCredentials.email === "auditor.var@adjectus.com"
-                      ? "default"
-                      : "outline"
-                  }
-                  size="sm"
-                  className="h-auto py-2 flex flex-col items-start text-left cursor-pointer"
-                  onClick={() => selectRole("auditor.var@adjectus.com")}
-                >
-                  <div className="flex items-center gap-1.5 w-full">
-                    <Users className="h-3.5 w-3.5 text-emerald-500" />
-                    <span className="font-semibold text-xs">Auditor (Var)</span>
-                  </div>
-                  <span className="text-[10px] opacity-80 truncate w-full">
-                    Vendor Partner
-                  </span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant={
-                    defaultCredentials.email === "admin@adjectus.com"
-                      ? "default"
-                      : "outline"
-                  }
-                  size="sm"
-                  className="h-auto py-2 flex flex-col items-start text-left cursor-pointer"
-                  onClick={() => selectRole("admin@adjectus.com")}
-                >
-                  <div className="flex items-center gap-1.5 w-full">
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    <span className="font-semibold text-xs">Admin</span>
-                  </div>
-                  <span className="text-[10px] opacity-80 truncate w-full">
-                    admin@adjectus.com
-                  </span>
-                </Button>
-              </div>
-            </div>
-
             <Form
-              key={formKey}
-              defaultValues={defaultCredentials}
+              defaultValues={{ email: "", password: "" }}
               className="space-y-4"
               onSubmit={handleSubmit}
             >

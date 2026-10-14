@@ -28,8 +28,8 @@ import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.audit.Completed;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.proforma.ProformaRepository;
 
@@ -41,7 +41,7 @@ public class NotificationControllerTest {
   @Autowired private NotificationRepository notificationRepository;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepository;
-  @Autowired private EmployeeRepository employeeRepository;
+  @Autowired private InternalAuditorRepository employeeRepository;
   @Autowired private ProformaRepository proformaRepository;
 
   private MockMvc mockMvc;
@@ -54,7 +54,7 @@ public class NotificationControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request = Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -72,7 +72,7 @@ public class NotificationControllerTest {
 
     // Insert test notification for PM
     Notification n = new Notification();
-    n.setRecipientEmail("pm@adjectus.com");
+    n.setRecipientEmail("deepak.pm@adjectus.com");
     n.setRecipientRole("ROLE_PROJECT_MANAGER");
     n.setTitle("Test Audit Alert");
     n.setMessage("Testing notification message for PM.");
@@ -111,7 +111,7 @@ public class NotificationControllerTest {
 
   private String getAuditorToken() throws Exception {
     Map<String, String> request =
-        Map.of("email", "auditor.emp@adjectus.com", "password", "password");
+        Map.of("email", "deepak.emp@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -142,9 +142,11 @@ public class NotificationControllerTest {
     assertThat(root.isArray()).isTrue();
     assertThat(root.size()).isGreaterThan(0);
     long auditId = root.get(0).get("id").asLong();
+    Long auditorEmpId =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow().getId();
 
-    // Assign auditor (employee ID 1: auditor.emp@adjectus.com) to this scheduled audit
-    Map<String, Object> assignPayload = Map.of("employeeIds", java.util.List.of(1));
+    // Assign auditor to this scheduled audit
+    Map<String, Object> assignPayload = Map.of("employeeIds", java.util.List.of(auditorEmpId));
     mockMvc
         .perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
@@ -208,9 +210,10 @@ public class NotificationControllerTest {
             root.get(1).get("id").asLong(),
             root.get(2).get("id").asLong());
 
-    // Assign auditor (employee ID 1: auditor.emp@adjectus.com) to all 3 scheduled audits at once
+    Long auditorEmpId =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow().getId();
     Map<String, Object> bulkAssignPayload =
-        Map.of("auditIds", auditIds, "employeeIds", java.util.List.of(1));
+        Map.of("auditIds", auditIds, "employeeIds", java.util.List.of(auditorEmpId));
 
     mockMvc
         .perform(
@@ -261,8 +264,8 @@ public class NotificationControllerTest {
             .orElseThrow();
     Long auditId = audit.getId();
 
-    Employee employee =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    InternalAuditor employee =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
     assignedEmpRepository.deleteByAudit(audit);
     assignedEmpRepository.flush();
     assignedEmpRepository.saveAndFlush(new AssignedEmployee(null, audit, employee));
@@ -319,8 +322,8 @@ public class NotificationControllerTest {
             .orElseThrow();
     Long auditId = audit.getId();
 
-    Employee employee =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    InternalAuditor employee =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
     assignedEmpRepository.deleteByAudit(audit);
     assignedEmpRepository.save(new AssignedEmployee(null, audit, employee));
 
@@ -376,8 +379,8 @@ public class NotificationControllerTest {
     audit.setScheduledDate(LocalDate.now().minusDays(4));
     audit = auditRepository.saveAndFlush(audit);
 
-    Employee employee =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    InternalAuditor employee =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
     assignedEmpRepository.deleteByAudit(audit);
     assignedEmpRepository.saveAndFlush(new AssignedEmployee(null, audit, employee));
 
@@ -442,7 +445,16 @@ public class NotificationControllerTest {
     String auditorToken = getAuditorToken();
 
     // Find a proforma and complete all its audits
-    ProformaInvoice proforma = proformaRepository.findAll().stream().findFirst().orElseThrow();
+    ProformaInvoice proforma =
+        proformaRepository.findAll().stream()
+            .filter(
+                p ->
+                    p.getProjectManager() != null
+                        && "deepak.pm@adjectus.com"
+                            .equalsIgnoreCase(p.getProjectManager().getEmail())
+                        && !auditRepository.findByProforma(p).isEmpty())
+            .findFirst()
+            .orElseThrow();
     String proformaLink = "/proformas/" + proforma.getId() + "/audits";
     notificationRepository.findAll().stream()
         .filter(n -> proformaLink.equals(n.getLink()))
@@ -457,8 +469,8 @@ public class NotificationControllerTest {
     lastAudit.setScheduledDate(LocalDate.now());
     auditRepository.save(lastAudit);
 
-    Employee employee =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    InternalAuditor employee =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     // Assign auditor and prepare earlier audits for completion
     for (int i = 0; i < pAudits.size() - 1; i++) {

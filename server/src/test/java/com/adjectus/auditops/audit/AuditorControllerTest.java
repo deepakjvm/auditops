@@ -23,15 +23,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 
 @SpringBootTest
 @ActiveProfiles("dev")
 public class AuditorControllerTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
-  @Autowired private EmployeeRepository employeeRepository;
+  @Autowired private InternalAuditorRepository employeeRepository;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepository;
 
@@ -59,12 +59,12 @@ public class AuditorControllerTest {
 
   @Test
   void testAuditorProfile() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(get("/api/auditor/profile").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.email").value("auditor.emp@adjectus.com"))
+        .andExpect(jsonPath("$.email").value("deepak.emp@adjectus.com"))
         .andExpect(jsonPath("$.auditorType").value("EMPLOYEE"))
         .andExpect(jsonPath("$.role").value("ROLE_AUDITOR"))
         .andExpect(jsonPath("$.stats.assignedCount").isNumber())
@@ -73,7 +73,7 @@ public class AuditorControllerTest {
 
   @Test
   void testNext7DaysCountEndpoint() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(get("/api/auditor/next7DaysCount").header("Authorization", "Bearer " + token))
@@ -83,7 +83,7 @@ public class AuditorControllerTest {
 
   @Test
   void testAuditorAuditsListAndFiltering() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(
@@ -96,9 +96,9 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testAuditorCompleteAudit() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     // Find or create an audit assigned to this employee
     List<AssignedEmployee> assignments = assignedEmpRepository.findAll();
@@ -146,9 +146,9 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testAuditorCompleteAuditWithSignOffCopyMultipart() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     List<AssignedEmployee> assignments = assignedEmpRepository.findAll();
     AssignedEmployee myAssignment =
@@ -201,10 +201,32 @@ public class AuditorControllerTest {
 
   @Test
   @Transactional
+  void testUploadSelfie() throws Exception {
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    Audit audit = auditRepository.findAll().get(0);
+    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp));
+
+    MockMultipartFile selfieFile =
+        new MockMultipartFile(
+            "file", "selfie.jpg", "image/jpeg", "fake image data".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + audit.getId() + "/selfie?type=reached")
+                .file(selfieFile)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  @Transactional
   void testAuditorCompleteAuditSetsDateToScheduledDate() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     Audit audit = auditRepository.findAll().get(0);
     assignedEmpRepository.save(new AssignedEmployee(null, audit, emp));
@@ -239,9 +261,9 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testAuditorCannotCompleteFutureAudit() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     List<AssignedEmployee> assignments = assignedEmpRepository.findAll();
     AssignedEmployee myAssignment =
@@ -281,7 +303,7 @@ public class AuditorControllerTest {
 
   @Test
   void testAuditorCannotAccessNonAssignedAudit() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(get("/api/auditor/audits/999999999").header("Authorization", "Bearer " + token))
@@ -290,7 +312,7 @@ public class AuditorControllerTest {
 
   @Test
   void testUpcomingAuditsResourceAndAggregates() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(
@@ -315,7 +337,7 @@ public class AuditorControllerTest {
 
   @Test
   void testCompletedAuditsResourceAndAggregates() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(
@@ -341,7 +363,7 @@ public class AuditorControllerTest {
 
   @Test
   void testDueAuditsResourceAndAggregates() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     mockMvc
         .perform(
@@ -370,9 +392,9 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testDueAndUpcomingFilteringRules() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp =
-        employeeRepository.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     List<Audit> allAudits = auditRepository.findAll();
     Audit auditToday = allAudits.get(0);
@@ -381,14 +403,17 @@ public class AuditorControllerTest {
 
     auditToday.setScheduledDate(LocalDate.now());
     auditToday.setCompleted(null);
+    auditToday.setCancelled(null);
     auditRepository.save(auditToday);
 
     auditFuture.setScheduledDate(LocalDate.now().plusDays(3));
     auditFuture.setCompleted(null);
+    auditFuture.setCancelled(null);
     auditRepository.save(auditFuture);
 
     auditPast.setScheduledDate(LocalDate.now().minusDays(2));
     auditPast.setCompleted(null);
+    auditPast.setCancelled(null);
     auditRepository.save(auditPast);
 
     assignedEmpRepository.save(new AssignedEmployee(null, auditToday, emp));
@@ -439,7 +464,7 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testBillingEndpoints() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     // 1. Verify GET /api/auditor/billing returns list of completed audits
     MvcResult billingListResult =
@@ -531,7 +556,7 @@ public class AuditorControllerTest {
 
   @Test
   void testCompletedAuditsResource() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     // 1. Verify GET /api/auditor/completed returns audits with APPROVED billing
     MvcResult completedResult =
@@ -584,7 +609,7 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testSubmitNoClaimReimbursements() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     // 1. Get an audit from billing list
     MvcResult billingListResult =
@@ -671,7 +696,7 @@ public class AuditorControllerTest {
   @Test
   @Transactional
   void testPendingAndApprovedBillingCannotBeUpdatedByAuditor() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     // 1. Get an unsubmitted completed audit from /api/auditor/billing
     MvcResult billingListResult =
@@ -750,7 +775,7 @@ public class AuditorControllerTest {
 
   @Test
   void testAuditorDisputedBillingIsSortedByLastInteractionDateDescByDefault() throws Exception {
-    String token = getAuditorToken("auditor.emp@adjectus.com");
+    String token = getAuditorToken("deepak.emp@adjectus.com");
 
     // 1. Verify /api/auditor/billing/disputed
     MvcResult result =

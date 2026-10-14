@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.auth.dto.AuthResponse;
 import com.adjectus.auditops.auth.dto.LoginRequest;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.security.JwtService;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
@@ -35,9 +35,9 @@ public class AuthController {
 
   private final AuthenticationManager authenticationManager;
   private final JwtService jwtService;
-  private final AdminRepository adminRepository;
+  private final BusinessHeadRepository businessHeadRepository;
   private final ProjectMgrRepository projectMgrRepository;
-  private final EmployeeRepository employeeRepository;
+  private final InternalAuditorRepository internalAuditorRepository;
   private final VariableRepository variableRepository;
   private final UserDetailsService userDetailsService;
 
@@ -55,26 +55,28 @@ public class AuthController {
 
     UserDetails userDetails = userDetailsService.loadUserByUsername(cleanEmail);
 
-    // 1. Check Admin
-    var adminOpt = adminRepository.findByEmailIgnoreCase(cleanEmail);
-    if (adminOpt.isPresent()) {
-      Admin admin = adminOpt.get();
+    // 1. Check Business Head
+    var businessHeadOpt = businessHeadRepository.findByEmailIgnoreCase(cleanEmail);
+    if (businessHeadOpt.isPresent()) {
+      BusinessHead businessHead = businessHeadOpt.get();
       String role =
-          admin.getRole() != null && !admin.getRole().isBlank() ? admin.getRole() : "ROLE_ADMIN";
+          businessHead.getRole() != null && !businessHead.getRole().isBlank()
+              ? businessHead.getRole()
+              : "ROLE_BUSINESS_HEAD";
       String token =
           jwtService.generateToken(
               userDetails,
               Map.of(
                   "id",
-                  admin.getId(),
+                  businessHead.getId(),
                   "name",
-                  admin.getName() != null ? admin.getName() : "",
+                  businessHead.getName() != null ? businessHead.getName() : "",
                   "role",
                   role));
-      log.info("User '{}' logged in successfully as ADMIN (ID: {})", cleanEmail, admin.getId());
+      log.info("User '{}' logged in successfully as BUSINESS_HEAD (ID: {})", cleanEmail, businessHead.getId());
       return ResponseEntity.ok(
           new AuthResponse(
-              token, admin.getId(), admin.getName(), admin.getEmail(), role, admin.getAvatar()));
+              token, businessHead.getId(), businessHead.getName(), businessHead.getEmail(), role, businessHead.getAvatar()));
     }
 
     // 2. Check Project Manager
@@ -99,9 +101,9 @@ public class AuthController {
     }
 
     // 3. Check Auditor (Internal Employee)
-    var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
+    var empOpt = internalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
     if (empOpt.isPresent()) {
-      Employee emp = empOpt.get();
+      InternalAuditor emp = empOpt.get();
       String role =
           emp.getRole() != null && !emp.getRole().isBlank() ? emp.getRole() : "ROLE_AUDITOR";
       Map<String, Object> claims = new HashMap<>();
@@ -118,7 +120,7 @@ public class AuthController {
               emp.getName(),
               emp.getEmail(),
               role,
-              emp.getAvatar(),
+              null,
               "EMPLOYEE",
               null,
               null,
@@ -176,19 +178,19 @@ public class AuthController {
     }
     String email = authentication.getName().toLowerCase().trim();
 
-    var adminOpt = adminRepository.findByEmailIgnoreCase(email);
-    if (adminOpt.isPresent()) {
-      Admin admin = adminOpt.get();
+    var businessHeadOpt = businessHeadRepository.findByEmailIgnoreCase(email);
+    if (businessHeadOpt.isPresent()) {
+      BusinessHead businessHead = businessHeadOpt.get();
       return ResponseEntity.ok(
           new AuthResponse(
               null,
-              admin.getId(),
-              admin.getName(),
-              admin.getEmail(),
-              admin.getRole() != null && !admin.getRole().isBlank()
-                  ? admin.getRole()
-                  : "ROLE_ADMIN",
-              admin.getAvatar()));
+              businessHead.getId(),
+              businessHead.getName(),
+              businessHead.getEmail(),
+              businessHead.getRole() != null && !businessHead.getRole().isBlank()
+                  ? businessHead.getRole()
+                  : "ROLE_BUSINESS_HEAD",
+              businessHead.getAvatar()));
     }
 
     var pmOpt = projectMgrRepository.findByEmailIgnoreCase(email);
@@ -206,9 +208,9 @@ public class AuthController {
               pm.getAvatar()));
     }
 
-    var empOpt = employeeRepository.findByEmailIgnoreCase(email);
+    var empOpt = internalAuditorRepository.findByEmailIgnoreCase(email);
     if (empOpt.isPresent()) {
-      Employee emp = empOpt.get();
+      InternalAuditor emp = empOpt.get();
       return ResponseEntity.ok(
           new AuthResponse(
               null,
@@ -216,7 +218,7 @@ public class AuthController {
               emp.getName(),
               emp.getEmail(),
               emp.getRole() != null && !emp.getRole().isBlank() ? emp.getRole() : "ROLE_AUDITOR",
-              emp.getAvatar(),
+              null,
               "EMPLOYEE",
               null,
               null,

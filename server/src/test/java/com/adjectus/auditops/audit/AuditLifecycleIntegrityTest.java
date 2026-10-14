@@ -25,8 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.PendingRequest;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 
 @SpringBootTest
 @ActiveProfiles("dev")
@@ -36,7 +36,7 @@ public class AuditLifecycleIntegrityTest {
   @Autowired private AuditRepository auditRepo;
   @Autowired private CancelledRepository cancelledRepo;
   @Autowired private CompletedRepository completedRepo;
-  @Autowired private EmployeeRepository employeeRepo;
+  @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private AssignedEmpRepository assignedEmpRepo;
 
   private MockMvc mockMvc;
@@ -49,7 +49,8 @@ public class AuditLifecycleIntegrityTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -201,15 +202,15 @@ public class AuditLifecycleIntegrityTest {
   void testCannotAssignAuditorsToUnscheduledPendingAudit() throws Exception {
     String pmToken = getPmToken();
 
-    // Find unscheduled audit
+    // Find unscheduled pending audit
     Audit pendingAudit =
         auditRepo.findAll().stream()
-            .filter(a -> a.getScheduledDate() == null && a.getCancelled() == null)
+            .filter(a -> a.getScheduledDate() == null && a.getCancelled() == null && a.getCompleted() == null)
             .findFirst()
             .orElse(null);
     assertThat(pendingAudit).isNotNull();
 
-    Employee employee = employeeRepo.findAll().get(0);
+    InternalAuditor employee = employeeRepo.findAll().get(0);
     AssignAuditorsRequest assignReq =
         new AssignAuditorsRequest(List.of(pendingAudit.getId()), List.of(employee.getId()), null, null);
 
@@ -242,7 +243,7 @@ public class AuditLifecycleIntegrityTest {
     completedAudit.setCompleted(completed);
     completedAudit = auditRepo.save(completedAudit);
 
-    Employee employee = employeeRepo.findAll().get(0);
+    InternalAuditor employee = employeeRepo.findAll().get(0);
     AssignAuditorsRequest assignReq =
         new AssignAuditorsRequest(List.of(completedAudit.getId()), List.of(employee.getId()), null, null);
 
@@ -262,8 +263,8 @@ public class AuditLifecycleIntegrityTest {
   @Test
   @Transactional
   void testAuditorCannotCompleteCancelledAudit() throws Exception {
-    String auditorToken = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp = employeeRepo.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String auditorToken = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp = employeeRepo.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     Audit sample = auditRepo.findAll().get(0);
     Audit audit = new Audit();
@@ -302,8 +303,8 @@ public class AuditLifecycleIntegrityTest {
   @Test
   @Transactional
   void testAuditorCannotCompleteAlreadyCompletedAudit() throws Exception {
-    String auditorToken = getAuditorToken("auditor.emp@adjectus.com");
-    Employee emp = employeeRepo.findByEmailIgnoreCase("auditor.emp@adjectus.com").orElseThrow();
+    String auditorToken = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp = employeeRepo.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     Audit sample = auditRepo.findAll().get(0);
     Audit audit = new Audit();

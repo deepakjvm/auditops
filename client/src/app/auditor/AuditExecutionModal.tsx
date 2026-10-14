@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -14,6 +13,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { apiUrl, httpClient } from "../dataProvider";
 import { CheckCircle2, FileCheck, FileSpreadsheet, Loader2, Store as StoreIcon, Upload, User } from "lucide-react";
+import { toast } from "sonner";
+import {
+  compressImageIfNeeded,
+  isPdfFile,
+  MAX_FILE_UPLOAD_SIZE_BYTES,
+} from "@/lib/imageCompression";
 
 interface AuditExecutionModalProps {
   audit: any | null;
@@ -34,6 +39,7 @@ export const AuditExecutionModal = ({
   const [signOffFile, setSignOffFile] = useState<File | null>(null);
   const [varianceReportFile, setVarianceReportFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!audit) return null;
@@ -50,7 +56,8 @@ export const AuditExecutionModal = ({
         formData.append("varianceReport", varianceReportFile);
       }
       if (signOffFile) {
-        formData.append("signOffCopy", signOffFile);
+        const fileToUpload = await compressImageIfNeeded(signOffFile);
+        formData.append("signOffCopy", fileToUpload);
       }
       if (notes.trim()) {
         formData.append("notes", notes.trim());
@@ -80,11 +87,8 @@ export const AuditExecutionModal = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Submit Audit Results & Documents
+            Submit Variance Report & Sign-off Copy
           </DialogTitle>
-          <DialogDescription>
-            Attach the variance report Excel spreadsheet, verified store sign-off document, and submit results for Project Manager review.
-          </DialogDescription>
         </DialogHeader>
 
         {/* Audit Context Header */}
@@ -124,9 +128,7 @@ export const AuditExecutionModal = ({
               <div className={`${audit.scheduledDate ? "" : "sm:col-span-2 "}flex items-center gap-1 text-muted-foreground`}>
                 <User className="h-3.5 w-3.5" />
                 <span>Project Manager: </span>
-                <span className="font-medium text-foreground">
-                  {audit.projectManager.name} ({audit.projectManager.email})
-                </span>
+                <span className="font-medium text-foreground">{audit.projectManager.name}</span>
               </div>
             )}
           </div>
@@ -164,16 +166,27 @@ export const AuditExecutionModal = ({
               required={!audit?.completed?.varianceReportUrl}
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
-                  setVarianceReportFile(e.target.files[0]);
+                  const file = e.target.files[0];
+                  if (file.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
+                    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+                    toast.warning(
+                      `File "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a file under 5 MB.`
+                    );
+                    setError(
+                      `Variance report file exceeds the 5 MB limit. Please select a file smaller than 5 MB.`
+                    );
+                    e.target.value = "";
+                    setVarianceReportFile(null);
+                    return;
+                  }
+                  setError(null);
+                  setVarianceReportFile(file);
                 } else {
                   setVarianceReportFile(null);
                 }
               }}
               className="cursor-pointer text-xs"
             />
-            <p className="text-[11px] text-muted-foreground">
-              Upload the completed audit variance report spreadsheet (.xlsx or .xls).
-            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -199,28 +212,55 @@ export const AuditExecutionModal = ({
               type="file"
               accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
               required={!audit?.completed?.signOffCopyUrl}
-              onChange={(e) => {
+              onChange={async (e) => {
                 if (e.target.files && e.target.files[0]) {
-                  setSignOffFile(e.target.files[0]);
+                  const file = e.target.files[0];
+                  if (isPdfFile(file) && file.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
+                    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+                    toast.warning(
+                      `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+                    );
+                    setError(
+                      `PDF file "${file.name}" is ${sizeMb} MB, which exceeds the 5 MB limit. Please select a PDF smaller than 5 MB.`
+                    );
+                    e.target.value = "";
+                    setSignOffFile(null);
+                    return;
+                  }
+                  setError(null);
+                  setCompressing(true);
+                  try {
+                    const processed = await compressImageIfNeeded(file);
+                    setSignOffFile(processed);
+                  } finally {
+                    setCompressing(false);
+                  }
                 } else {
                   setSignOffFile(null);
                 }
               }}
               className="cursor-pointer text-xs"
             />
-            <p className="text-[11px] text-muted-foreground">
-              Upload the physically signed inventory count verification sheet from the store manager. Stored securely in MinIO.
-            </p>
+            {compressing && (
+              <p className="text-[11px] text-primary flex items-center gap-1">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Compressing sign-off image...
+              </p>
+            )}
+            {signOffFile && !compressing && (
+              <p className="text-[11px] text-muted-foreground">
+                Selected: {signOffFile.name} ({(signOffFile.size / 1024).toFixed(1)} KB)
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="notes" className="text-xs font-semibold">
-              Auditor Remarks / Notes (Optional)
+              Your remarks (if any)
             </Label>
             <Textarea
               id="notes"
               rows={3}
-              placeholder="e.g. 100% physical count completed. Verified with Store Manager Mr. Sharma. Slight carton damage observed in aisle 3."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
@@ -231,11 +271,11 @@ export const AuditExecutionModal = ({
               type="button"
               variant="outline"
               onClick={onClose}
-              disabled={submitting}
+              disabled={submitting || compressing}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || compressing}>
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />

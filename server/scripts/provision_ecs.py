@@ -130,6 +130,7 @@ def main():
         f"DBUsername={db_username}",
         f"DBPassword={db_password}",
         f"FrontendOrigin={frontend_origin}",
+        "DesiredCount=0",
         "--capabilities", "CAPABILITY_NAMED_IAM",
         "--no-fail-on-empty-changeset",
     ]

@@ -30,6 +30,7 @@ interface UpcomingAudit extends RaRecord {
 
 interface AuditsOverviewProps {
   dateRange?: DateRange;
+  pmId?: number;
 }
 
 const isAuditUnassigned = (record?: UpcomingAudit | null) => {
@@ -64,7 +65,7 @@ const upcomingFilters = [
     alwaysOn
     label={false}
   />,
-  <ReferenceInput source="employeeId" reference="employees">
+  <ReferenceInput source="employeeId" reference="internal-auditors">
     <AutocompleteInput placeholder="Filter by auditor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="vendorId" reference="vendors">
@@ -106,18 +107,22 @@ const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
   );
 };
 
-export const AuditsOverview = ({ dateRange }: AuditsOverviewProps) => {
+export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
 
   const filter = useMemo(() => {
-    if (!dateRange?.from) return undefined;
-    return {
-      dateRange: {
+    const filterObj: Record<string, any> = {};
+    if (dateRange?.from) {
+      filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
         to: format(dateRange.to ?? dateRange.from, "yyyy-MM-dd"),
-      },
-    };
-  }, [dateRange]);
+      };
+    }
+    if (pmId) {
+      filterObj.pmId = pmId;
+    }
+    return Object.keys(filterObj).length > 0 ? filterObj : undefined;
+  }, [dateRange, pmId]);
 
   return (
     <Card>

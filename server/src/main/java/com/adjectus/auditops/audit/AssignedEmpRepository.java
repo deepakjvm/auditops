@@ -6,7 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import com.adjectus.auditops.employee.dto.EmployeeWorkload;
+import com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload;
 
 public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, Long> {
   // ScheduledService
@@ -25,36 +25,57 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
 
   @Query(
       """
-      Select new com.adjectus.auditops.employee.dto.EmployeeWorkload(
-        ae.employee.id,
-        ae.employee.name,
-        Count(*) Filter (Where ae.audit.scheduledDate = Current_date),
-        Count(*) Filter (Where ae.audit.scheduledDate > Current_date),
-        Count(*) Filter (Where ae.audit.completed Is Not Null),
+      Select new com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload(
+        ae.internalAuditor.id,
+        ae.internalAuditor.name,
+        Count(*) Filter (Where a.scheduledDate = Current_date),
+        Count(*) Filter (Where a.scheduledDate > Current_date),
+        Count(*) Filter (Where a.completed Is Not Null),
         Count(*)
       )
       From AssignedEmployee ae
-      Where ae.audit.cancelled Is Null
-      Group By ae.employee.id, ae.employee.name
+      Join ae.audit a
+      Left Join a.proforma pi
+      Left Join pi.projectManager pm
+      Where a.cancelled Is Null
+        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
+      Group By ae.internalAuditor.id, ae.internalAuditor.name
       Order By Count(*) Desc
         """)
-  List<EmployeeWorkload> getEmployeeWorkload(Pageable pageable);
+  List<InternalAuditorWorkload> getInternalAuditorWorkload(
+      @Param("pmEmail") String pmEmail, Pageable pageable);
+
+  default List<InternalAuditorWorkload> getInternalAuditorWorkload(Pageable pageable) {
+    return getInternalAuditorWorkload((String) null, pageable);
+  }
 
   @Query(
       """
-      Select new com.adjectus.auditops.employee.dto.EmployeeWorkload(
-        ae.employee.id,
-        ae.employee.name,
-        Count(*) Filter (Where ae.audit.scheduledDate = Current_date),
-        Count(*) Filter (Where ae.audit.scheduledDate Between :from And :to),
-        Count(*) Filter (Where ae.audit.completed Is Not Null And ae.audit.scheduledDate Between :from And :to),
-        Count(*) Filter (Where ae.audit.scheduledDate Between :from And :to)
+      Select new com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload(
+        ae.internalAuditor.id,
+        ae.internalAuditor.name,
+        Count(*) Filter (Where a.scheduledDate = Current_date),
+        Count(*) Filter (Where a.scheduledDate Between :from And :to),
+        Count(*) Filter (Where a.completed Is Not Null And a.scheduledDate Between :from And :to),
+        Count(*) Filter (Where a.scheduledDate Between :from And :to)
       )
       From AssignedEmployee ae
-      Where ae.audit.cancelled Is Null
-      Group By ae.employee.id, ae.employee.name
-      Order By Count(*) Filter (Where ae.audit.scheduledDate Between :from And :to) Desc
+      Join ae.audit a
+      Left Join a.proforma pi
+      Left Join pi.projectManager pm
+      Where a.cancelled Is Null
+        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
+      Group By ae.internalAuditor.id, ae.internalAuditor.name
+      Order By Count(*) Filter (Where a.scheduledDate Between :from And :to) Desc
         """)
-  List<EmployeeWorkload> getEmployeeWorkload(
-      @Param("from") LocalDate from, @Param("to") LocalDate to, Pageable pageable);
+  List<InternalAuditorWorkload> getInternalAuditorWorkload(
+      @Param("from") LocalDate from,
+      @Param("to") LocalDate to,
+      @Param("pmEmail") String pmEmail,
+      Pageable pageable);
+
+  default List<InternalAuditorWorkload> getInternalAuditorWorkload(
+      LocalDate from, LocalDate to, Pageable pageable) {
+    return getInternalAuditorWorkload(from, to, null, pageable);
+  }
 }

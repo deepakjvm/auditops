@@ -143,15 +143,32 @@ public class CompletedController {
   }
 
   @GetMapping("/api/audits/completed/count")
-  public Long getCompletedCount(@RequestParam(required = false) String filter) {
+  public Long getCompletedCount(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId) {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         CompletedFilters filters = mapper.readValue(filter, CompletedFilters.class);
+        if (pmId != null && filters.pmId() == null) {
+          filters =
+              new CompletedFilters(
+                  filters.clientId(),
+                  filters.q(),
+                  filters.cityId(),
+                  filters.scheduledDateRange(),
+                  filters.vendorId(),
+                  filters.employeeId(),
+                  filters.variableId(),
+                  filters.brandId(),
+                  filters.dateRange(),
+                  filters.billingStatus(),
+                  pmId);
+        }
         return svc.getAggregates(filters).auditsCount();
       } catch (Exception ignored) {
       }
     }
-    return svc.getCompletedCount();
+    return svc.getCompletedCount(pmId);
   }
 
   @GetMapping({"/api/audits/completed/aggregates", "/api/audits/completed/summary"})

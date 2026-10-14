@@ -12,6 +12,7 @@ import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.audit.dto.CompletedFilters;
 import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.security.SecurityUtils;
 
 @Service
 public class CompletedService {
@@ -62,6 +63,9 @@ public class CompletedService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
     }
     long auditsCount = repo.count(spec);
     long clientsCount = auditService.countDistinctClients(spec);
@@ -86,6 +90,9 @@ public class CompletedService {
             .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
+    if (SecurityUtils.isCurrentUserBusinessHead() && filters != null && filters.pmId() != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+    }
     return getAuditWithAuditorsPage(spec, pageable);
   }
 
@@ -141,6 +148,14 @@ public class CompletedService {
   }
 
   public Long getCompletedCount() {
-    return repo.count(AuditSpecifications.isCompleted());
+    return getCompletedCount(null);
+  }
+
+  public Long getCompletedCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isCompleted();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
   }
 }

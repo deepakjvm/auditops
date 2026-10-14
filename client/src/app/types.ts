@@ -58,14 +58,22 @@ export interface Store extends RaRecord {
 export interface Employee extends RaRecord {
   id: number;
   name: string;
-  phoneNum: string;
+  employeeCode?: string;
+  phoneNum?: string;
   email: string;
-  designation?: "L1" | "L2" | "L3" | string;
-  vehicle?: "Car" | "Bike" | "None" | string;
-  detailedAddress?: string;
-  city?: City;
   role?: string;
+  avatar?: string;
 }
+
+export interface InternalAuditor extends Employee {
+  employeeCode: string;
+  phoneNum: string;
+  location: string;
+  vehicle?: "Car" | "Bike" | "None" | string;
+}
+
+export interface BusinessHeadUser extends Employee {}
+export interface ProjectManagerUser extends Employee {}
 
 export interface Variable extends RaRecord {
   id: number;
@@ -79,11 +87,12 @@ export interface Variable extends RaRecord {
 export interface Vendor extends RaRecord {
   id: number;
   name: string;
-  phoneNum?: string;
   variables?: Variable[];
   availableVariablesCount?: number;
   totalVariablesCount?: number;
   displayName?: string;
+  agreementUrl?: string;
+  commercialUrl?: string;
 }
 
 export interface Freelancer extends RaRecord {
@@ -282,7 +291,7 @@ export interface AppNotification extends RaRecord {
   auditId?: number;
 }
 
-export interface EmployeeWorkload extends RaRecord {
+export interface InternalAuditorWorkload extends RaRecord {
   id: number;
   name: string;
   today: number;
@@ -290,6 +299,8 @@ export interface EmployeeWorkload extends RaRecord {
   completed: number;
   total: number;
 }
+
+export type EmployeeWorkload = InternalAuditorWorkload;
 
 export interface VendorWorkload extends RaRecord {
   id: number;

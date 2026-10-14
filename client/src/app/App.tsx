@@ -10,7 +10,7 @@ import { scheduled } from "./scheduled";
 import { assigned } from "./assigned";
 import { completed } from "./completed";
 import { proformas } from "./proformas";
-import { employees } from "./employees";
+import { internalAuditors } from "./internal-auditors";
 import { vendors } from "./vendors";
 import { cities } from "./cities";
 import { clients } from "./clients";
@@ -55,15 +55,48 @@ function App() {
       dashboard={Dashboard}
     >
       {(permissions) => {
-        if (permissions === "ROLE_ADMIN") {
+        if (permissions === "ROLE_BUSINESS_HEAD") {
           return (
             <>
-              <Resource {...employees} />
+              <Resource {...proformas}>
+                <Route path="forClient/:clientId" element={<ProformaShow />} />
+                <Route path=":proformaId/audits" element={<ProformaAudits />} />
+              </Resource>
+              <Resource {...pending}>
+                <Route path="forClient/:clientId" element={<PendingShow />} />
+              </Resource>
+              <Resource {...scheduled}>
+                <Route path="assignAuditors" element={<ScheduledList />} />
+                <Route path="forClient/:clientId" element={<ScheduledShow />} />
+                <Route
+                  path="forClient/:clientId/assignAuditors"
+                  element={<ScheduledShow />}
+                />
+              </Resource>
+              <Resource {...assigned}>
+                <Route path="forClient/:clientId" element={<AssignedShow />} />
+              </Resource>
+              <Resource {...completed}>
+                <Route path="forClient/:clientId" element={<CompletedShow />} />
+              </Resource>
+              <Resource {...cancelledAudits}>
+                <Route path="forClient/:clientId" element={<CancelledShow />} />
+              </Resource>
+              <Resource {...pmBilling}>
+                <Route path="forClient/:clientId" element={<PmAuditorBillingShow />} />
+                <Route path=":id" element={<PmBillingReviewPage />} />
+              </Resource>
+              <Resource {...completedBilling}>
+                <Route path="forClient/:clientId" element={<CompletedBillingShow />} />
+                <Route path=":id" element={<PmBillingReviewPage />} />
+              </Resource>
+              <Resource {...internalAuditors} />
               <Resource {...vendors} />
               <Resource {...cities} />
               <Resource {...clients} />
               <Resource name="brands" recordRepresentation="name" />
               <Resource name="variables" recordRepresentation="name" />
+              <Resource name="freelancers" recordRepresentation="name" />
             </>
           );
         }
@@ -144,7 +177,7 @@ function App() {
               <Route path="forClient/:clientId" element={<CompletedBillingShow />} />
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
-            <Resource name="employees" recordRepresentation="name" />
+            <Resource name="internal-auditors" recordRepresentation="name" />
             <Resource name="freelancers" recordRepresentation="name" />
             <Resource name="vendors" recordRepresentation="name" />
             <Resource name="variables" recordRepresentation="name" />

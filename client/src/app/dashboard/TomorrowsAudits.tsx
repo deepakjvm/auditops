@@ -2,16 +2,24 @@ import { CalendarDays } from "lucide-react";
 import { addDays, format } from "date-fns";
 import { CardWithIcon } from "./CardWithIcon";
 
-const TomorrowsAudits = ({ tomorrowCnt }: { tomorrowCnt: number }) => {
+const TomorrowsAudits = ({
+  tomorrowCnt,
+  pmId,
+}: {
+  tomorrowCnt: number;
+  pmId?: number;
+}) => {
   const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
-  const filterParam = encodeURIComponent(
-    JSON.stringify({
-      scheduledDateRange: {
-        from: tomorrowStr,
-        to: tomorrowStr,
-      },
-    }),
-  );
+  const filterObj: Record<string, any> = {
+    scheduledDateRange: {
+      from: tomorrowStr,
+      to: tomorrowStr,
+    },
+  };
+  if (pmId) {
+    filterObj.pmId = pmId;
+  }
+  const filterParam = encodeURIComponent(JSON.stringify(filterObj));
 
   return (
     <CardWithIcon

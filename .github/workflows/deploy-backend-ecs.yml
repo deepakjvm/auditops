@@ -80,27 +80,13 @@ jobs:
           echo "Resolving AWS ECS and ECR target resources..."
 
           # 1. Resolve ECS Cluster and Service
-          RESOLVED_CLUSTER=""
-          RESOLVED_SERVICE=""
+          RESOLVED_CLUSTER="${CONFIG_CLUSTER}"
+          RESOLVED_SERVICE="${CONFIG_SERVICE}"
 
-          # First, test configured cluster & service
           if aws ecs describe-services --region "${AWS_REGION}" --cluster "${CONFIG_CLUSTER}" --services "${CONFIG_SERVICE}" --query "services[?status=='ACTIVE'].serviceName" --output text 2>/dev/null | grep -q "${CONFIG_SERVICE}"; then
-            RESOLVED_CLUSTER="${CONFIG_CLUSTER}"
-            RESOLVED_SERVICE="${CONFIG_SERVICE}"
             echo "✓ Found active configured ECS service '${RESOLVED_SERVICE}' in cluster '${RESOLVED_CLUSTER}'."
-          fi
-
-          # If not found, fallback to silver-backend-cluster / silver-backend-service
-          if [ -z "${RESOLVED_CLUSTER}" ]; then
-            if aws ecs describe-services --region "${AWS_REGION}" --cluster "silver-backend-cluster" --services "silver-backend-service" --query "services[?status=='ACTIVE'].serviceName" --output text 2>/dev/null | grep -q "silver-backend-service"; then
-              RESOLVED_CLUSTER="silver-backend-cluster"
-              RESOLVED_SERVICE="silver-backend-service"
-              echo "ℹ Note: '${CONFIG_SERVICE}' in '${CONFIG_CLUSTER}' not found. Falling back to active '${RESOLVED_SERVICE}' in '${RESOLVED_CLUSTER}'."
-            else
-              echo "Warning: Could not verify active ECS service. Using configured '${CONFIG_SERVICE}' in '${CONFIG_CLUSTER}'."
-              RESOLVED_CLUSTER="${CONFIG_CLUSTER}"
-              RESOLVED_SERVICE="${CONFIG_SERVICE}"
-            fi
+          else
+            echo "Warning: Could not verify active ECS service. Using configured '${CONFIG_SERVICE}' in '${CONFIG_CLUSTER}'."
           fi
 
           # 2. Resolve ECR Repository
@@ -129,9 +115,6 @@ jobs:
           elif [ -n "${TASK_DEF_REPO}" ] && aws ecr describe-repositories --region "${AWS_REGION}" --repository-names "${TASK_DEF_REPO}" >/dev/null 2>&1; then
             echo "ℹ Note: Configured repository '${CONFIG_REPO}' does not exist in ECR. Using active task definition repository '${TASK_DEF_REPO}'."
             RESOLVED_REPO="${TASK_DEF_REPO}"
-          elif aws ecr describe-repositories --region "${AWS_REGION}" --repository-names "silver-backend" >/dev/null 2>&1; then
-            echo "ℹ Note: Configured repository '${CONFIG_REPO}' does not exist in ECR. Falling back to 'silver-backend'."
-            RESOLVED_REPO="silver-backend"
           else
             echo "Warning: No existing ECR repository verified. Using '${CONFIG_REPO}'."
             RESOLVED_REPO="${CONFIG_REPO}"

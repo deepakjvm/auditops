@@ -129,7 +129,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const canReschedule =
     canRescheduleProp !== undefined
       ? canRescheduleProp
-      : !isAuditor && (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_ADMIN");
+      : !isAuditor && (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_BUSINESS_HEAD");
 
   const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
@@ -654,7 +654,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                     {/* Internal Employees */}
                     <div>
                       <span className="text-xs font-medium text-muted-foreground block mb-1">
-                        Internal Auditor Employees ({audit.assignedEmps?.length || 0})
+                        Internal Auditors ({audit.assignedEmps?.length || 0})
                       </span>
                       {audit.assignedEmps && audit.assignedEmps.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -665,10 +665,10 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             >
                               <div className="flex items-center justify-between">
                                 <span className="font-semibold">
-                                  {ae.employee?.name || `Employee #${ae.employee?.id}`}
+                                  {ae.employee?.name || `Auditor #${ae.employee?.id}`}
                                 </span>
                                 <Badge variant="outline" className="text-[10px] bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/40 dark:text-sky-400">
-                                  Internal Staff
+                                  Internal Auditor
                                 </Badge>
                               </div>
                               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
@@ -691,7 +691,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground italic">
-                          No internal employees assigned.
+                          No internal auditors assigned.
                         </span>
                       )}
                     </div>

@@ -1,25 +1,38 @@
 package com.adjectus.auditops.audit.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.adjectus.auditops.common.dto.DateRange;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record PendingFilters(
     Long clientId,
     String q,
     Long cityId,
     Long brandId,
     DateRange createdDateRange,
-    DateRange dateRange) {
+    DateRange dateRange,
+    Long pmId) {
+  public PendingFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      Long brandId,
+      DateRange createdDateRange,
+      DateRange dateRange) {
+    this(clientId, q, cityId, brandId, createdDateRange, dateRange, null);
+  }
+
   public PendingFilters(Long clientId, String q, Long cityId) {
-    this(clientId, q, cityId, null, null, null);
+    this(clientId, q, cityId, null, null, null, null);
   }
 
   public PendingFilters(Long clientId, String q, Long cityId, Long brandId) {
-    this(clientId, q, cityId, brandId, null, null);
+    this(clientId, q, cityId, brandId, null, null, null);
   }
 
   public PendingFilters(
       Long clientId, String q, Long cityId, Long brandId, DateRange createdDateRange) {
-    this(clientId, q, cityId, brandId, createdDateRange, null);
+    this(clientId, q, cityId, brandId, createdDateRange, null, null);
   }
 
   public DateRange effectiveDateRange() {

@@ -21,8 +21,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.vendor.Vendor;
@@ -37,7 +37,7 @@ public class AssignedAndCompletedControllerTest {
   @Autowired private AuditRepository auditRepo;
   @Autowired private AssignedEmpRepository assignedEmpRepo;
   @Autowired private AssignedVarRepository assignedVarRepo;
-  @Autowired private EmployeeRepository employeeRepo;
+  @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private VendorRepository vendorRepo;
   @Autowired private VariableRepository variableRepo;
   @Autowired private ScheduledService scheduledService;
@@ -52,7 +52,8 @@ public class AssignedAndCompletedControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -120,7 +121,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            get("/api/employees")
+            get("/api/internal-auditors")
                 .header("Authorization", "Bearer " + pmToken)
                 .param("range", "[0,9]")
                 .param("sort", "[\"id\",\"ASC\"]")
@@ -131,7 +132,7 @@ public class AssignedAndCompletedControllerTest {
     // Test filter by q
     mockMvc
         .perform(
-            get("/api/employees")
+            get("/api/internal-auditors")
                 .header("Authorization", "Bearer " + pmToken)
                 .param("filter", "{\"q\":\"a\"}"))
         .andExpect(status().isOk())
@@ -140,7 +141,7 @@ public class AssignedAndCompletedControllerTest {
     // Test getMany by ids
     mockMvc
         .perform(
-            get("/api/employees")
+            get("/api/internal-auditors")
                 .header("Authorization", "Bearer " + pmToken)
                 .param("filter", "{\"id\":[1,2]}"))
         .andExpect(status().isOk());
@@ -315,16 +316,23 @@ public class AssignedAndCompletedControllerTest {
   void testAuditorAvailabilityWith4DayRuleAndEarliestDate() throws Exception {
     String pmToken = getPmToken();
 
+    String suffix = String.valueOf(System.currentTimeMillis());
     // Create 2 test employees
-    Employee emp1 = new Employee();
+    InternalAuditor emp1 = new InternalAuditor();
     emp1.setName("Emp 4DaysBefore");
+    emp1.setEmployeeCode("A" + (suffix.length() > 6 ? suffix.substring(suffix.length() - 6) : suffix));
+    emp1.setEmail("emp1." + suffix + "@adjectus.com");
     emp1.setPhoneNum("9999900001");
+    emp1.setLocation("Delhi NCR");
     emp1.setRole("ROLE_AUDITOR");
     emp1 = employeeRepo.save(emp1);
 
-    Employee emp2 = new Employee();
+    InternalAuditor emp2 = new InternalAuditor();
     emp2.setName("Emp TooClose");
+    emp2.setEmployeeCode("B" + (suffix.length() > 6 ? suffix.substring(suffix.length() - 6) : suffix));
+    emp2.setEmail("emp2." + suffix + "@adjectus.com");
     emp2.setPhoneNum("9999900002");
+    emp2.setLocation("Delhi NCR");
     emp2.setRole("ROLE_AUDITOR");
     emp2 = employeeRepo.save(emp2);
 
@@ -365,8 +373,8 @@ public class AssignedAndCompletedControllerTest {
         List.of(targetAudit1.getId(), targetAudit2.getId(), targetAudit3.getId());
 
     // Query via ScheduledService directly
-    List<Employee> freeEmployees = scheduledService.getFreeEmployees(targetIds, null);
-    List<Long> freeEmpIds = freeEmployees.stream().map(Employee::getId).toList();
+    List<InternalAuditor> freeEmployees = scheduledService.getFreeEmployees(targetIds, null);
+    List<Long> freeEmpIds = freeEmployees.stream().map(InternalAuditor::getId).toList();
 
     // emp1 (scheduled on Oct 6) falls at least 4 days before Oct 10 -> MUST be available
     assertThat(freeEmpIds).contains(emp1.getId());
@@ -399,7 +407,7 @@ public class AssignedAndCompletedControllerTest {
     String pmToken = getPmToken();
 
     Vendor vendor =
-        vendorRepo.save(new Vendor(null, "Test Vendor Availability", "9999911111", List.of()));
+        vendorRepo.save(new Vendor(null, "Test Vendor Availability", List.of()));
     Variable var1 = variableRepo.save(new Variable(null, "Var 4DaysBefore", "9999922221", vendor));
     Variable var2 = variableRepo.save(new Variable(null, "Var TooClose", "9999922222", vendor));
 
@@ -469,7 +477,7 @@ public class AssignedAndCompletedControllerTest {
     String pmToken = getPmToken();
 
     Vendor vendor =
-        vendorRepo.save(new Vendor(null, "Test Vendor Var Count", "9999933333", List.of()));
+        vendorRepo.save(new Vendor(null, "Test Vendor Var Count", List.of()));
     Variable var1 = variableRepo.save(new Variable(null, "Var 4DaysBefore 2", "9999944441", vendor));
     Variable var2 = variableRepo.save(new Variable(null, "Var TooClose 2", "9999944442", vendor));
 
@@ -582,13 +590,13 @@ public class AssignedAndCompletedControllerTest {
   void testReassignAuditWithEmployeeAndVendorVariables() throws Exception {
     String pmToken = getPmToken();
 
-    List<Employee> emps = employeeRepo.findAll();
+    List<InternalAuditor> emps = employeeRepo.findAll();
     assertThat(emps.size()).isGreaterThanOrEqualTo(2);
-    Employee emp1 = emps.get(0);
-    Employee emp2 = emps.get(1);
+    InternalAuditor emp1 = emps.get(0);
+    InternalAuditor emp2 = emps.get(1);
 
     Vendor vendor =
-        vendorRepo.save(new Vendor(null, "Reassign Vendor Test", "9988776655", List.of()));
+        vendorRepo.save(new Vendor(null, "Reassign Vendor Test", List.of()));
     Variable var1 =
         variableRepo.save(new Variable(null, "Reassign Var Test", "9988776654", vendor));
 
@@ -639,13 +647,13 @@ public class AssignedAndCompletedControllerTest {
   void testReassignAuditsBulkWithEmployeeAndVendorVariables() throws Exception {
     String pmToken = getPmToken();
 
-    List<Employee> emps = employeeRepo.findAll();
+    List<InternalAuditor> emps = employeeRepo.findAll();
     assertThat(emps.size()).isGreaterThanOrEqualTo(2);
-    Employee emp1 = emps.get(0);
-    Employee emp2 = emps.get(1);
+    InternalAuditor emp1 = emps.get(0);
+    InternalAuditor emp2 = emps.get(1);
 
     Vendor vendor =
-        vendorRepo.save(new Vendor(null, "Reassign Vendor Bulk Test", "9988776633", List.of()));
+        vendorRepo.save(new Vendor(null, "Reassign Vendor Bulk Test", List.of()));
     Variable var1 =
         variableRepo.save(new Variable(null, "Reassign Var Bulk Test", "9988776632", vendor));
 

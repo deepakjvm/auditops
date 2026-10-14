@@ -46,7 +46,9 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
   const notify = useNotify();
   const refresh = useRefresh();
 
-  const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(undefined);
+  const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(
+    undefined,
+  );
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const effectiveIds = React.useMemo(() => {
@@ -64,15 +66,6 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
 
   const isBulk = effectiveIds.length > 1;
   const targetAudit = effectiveAudits[0] || audit;
-
-  const hasAssignedAuditors = React.useMemo(() => {
-    return effectiveAudits.some(
-      (a) =>
-        (a?.assignedEmps && a.assignedEmps.length > 0) ||
-        a?.vendor ||
-        (a?.assignedVars && a.assignedVars.length > 0)
-    );
-  }, [effectiveAudits]);
 
   React.useEffect(() => {
     if (open) {
@@ -102,19 +95,25 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/assigned/groupedByClient"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["audits/assigned/groupedByClient"],
+        }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/scheduled/groupedByClient"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/scheduled", "missedCount"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["audits/scheduled/groupedByClient"],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["audits/scheduled", "missedCount"],
+        }),
         queryClient.invalidateQueries({ queryKey: ["audits"] }),
         queryClient.invalidateQueries({ queryKey: ["auditDetails"] }),
       ]);
 
       notify(
         effectiveIds.length === 1
-          ? `Audit rescheduled to ${format(selectedDate, "dd MMM yyyy")}.${hasAssignedAuditors ? " Auditors have been unassigned." : ""}`
-          : `${effectiveIds.length} audits rescheduled.${hasAssignedAuditors ? " Auditors have been unassigned." : ""}`,
-        { type: "info" }
+          ? `Audit rescheduled to ${format(selectedDate, "dd MMM yyyy")}.`
+          : `${effectiveIds.length} audits rescheduled.`,
+        { type: "info" },
       );
 
       refresh();
@@ -152,7 +151,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
 
         <div className="space-y-4 py-1">
           {/* Prominent warning alert */}
-          {hasAssignedAuditors ? (
+          {
             <Alert
               variant="destructive"
               className="border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
@@ -163,67 +162,63 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
               </AlertTitle>
               <AlertDescription className="text-xs text-amber-850 dark:text-amber-200/90 leading-relaxed mt-1">
                 {isBulk
-                  ? `Rescheduling will automatically unassign all assigned internal employees, vendors, and vendor employees from all ${effectiveIds.length} selected audits. They will be moved to Scheduled Audits so you can assign new auditors for the new date.`
-                  : `Rescheduling this audit will automatically unassign all currently assigned internal employees, vendor, and vendor employees. It will be moved to Scheduled Audits so you can assign new auditors for the new date.`}
+                  ? 'The audits will be moved to Scheduled Audits.'
+                  : 'The audit will be moved to Scheduled Audits.'}
               </AlertDescription>
             </Alert>
-          ) : (
-            <Alert className="border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200">
-              <CalendarClock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <AlertTitle className="font-semibold text-blue-900 dark:text-blue-100">
-                Reschedule to a future date
-              </AlertTitle>
-              <AlertDescription className="text-xs text-blue-800 dark:text-blue-200/90 leading-relaxed mt-1">
-                {isBulk
-                  ? `Select a new future date for the ${effectiveIds.length} selected audits. They will be moved back to the active Scheduled Audits list where auditors can be assigned.`
-                  : `Select a new future date for this audit. It will be moved back to the active Scheduled Audits list where you can assign auditors.`}
-              </AlertDescription>
-            </Alert>
-          )}
+          }
 
           {/* Single audit summary */}
           {!isBulk && targetAudit && (
             <div className="rounded-md border bg-muted/40 p-3 text-xs space-y-1.5 text-muted-foreground">
               <div className="flex justify-between">
-                <span className="font-medium text-foreground">Current date:</span>
+                <span className="font-medium text-foreground">
+                  Current date:
+                </span>
                 <span>
                   {currentScheduledDate
                     ? format(currentScheduledDate, "dd MMM yyyy")
                     : "-"}
                 </span>
               </div>
-              {targetAudit.assignedEmps && targetAudit.assignedEmps.length > 0 && (
-                <div className="flex justify-between gap-2">
-                  <span className="font-medium text-foreground shrink-0">
-                    Employees:
-                  </span>
-                  <span className="text-right truncate">
-                    {targetAudit.assignedEmps
-                      .map((ae: any) => ae.employee?.name)
-                      .filter(Boolean)
-                      .join(", ")}
-                  </span>
-                </div>
-              )}
+              {targetAudit.assignedEmps &&
+                targetAudit.assignedEmps.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium text-foreground shrink-0">
+                      Employees:
+                    </span>
+                    <span className="text-right truncate">
+                      {targetAudit.assignedEmps
+                        .map((ae: any) => ae.employee?.name)
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                  </div>
+                )}
               {targetAudit.vendor?.name && (
                 <div className="flex justify-between gap-2">
-                  <span className="font-medium text-foreground shrink-0">Vendor:</span>
-                  <span className="text-right truncate">{targetAudit.vendor.name}</span>
-                </div>
-              )}
-              {targetAudit.assignedVars && targetAudit.assignedVars.length > 0 && (
-                <div className="flex justify-between gap-2">
                   <span className="font-medium text-foreground shrink-0">
-                    Vendor employees:
+                    Vendor:
                   </span>
                   <span className="text-right truncate">
-                    {targetAudit.assignedVars
-                      .map((av: any) => av.variable?.name)
-                      .filter(Boolean)
-                      .join(", ")}
+                    {targetAudit.vendor.name}
                   </span>
                 </div>
               )}
+              {targetAudit.assignedVars &&
+                targetAudit.assignedVars.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium text-foreground shrink-0">
+                      Vendor employees:
+                    </span>
+                    <span className="text-right truncate">
+                      {targetAudit.assignedVars
+                        .map((av: any) => av.variable?.name)
+                        .filter(Boolean)
+                        .join(", ")}
+                    </span>
+                  </div>
+                )}
             </div>
           )}
 
@@ -237,7 +232,9 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
                 mode="single"
                 selected={selectedDate}
                 onSelect={setSelectedDate}
-                disabled={(date) => date <= new Date(new Date().setHours(0, 0, 0, 0))}
+                disabled={(date) =>
+                  date <= new Date(new Date().setHours(0, 0, 0, 0))
+                }
               />
             </div>
             {selectedDate && (
@@ -279,7 +276,7 @@ export const BulkRescheduleButton = ({
       className="cursor-pointer"
       onClick={() => {
         const selectedRecords = (data || []).filter((r: any) =>
-          selectedIds.includes(r.id)
+          selectedIds.includes(r.id),
         );
         onReschedule(selectedIds, selectedRecords);
       }}

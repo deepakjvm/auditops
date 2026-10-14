@@ -1,7 +1,9 @@
 package com.adjectus.auditops.audit.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.adjectus.auditops.common.dto.DateRange;
 
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record CompletedFilters(
     Long clientId,
     String q,
@@ -12,10 +14,36 @@ public record CompletedFilters(
     Long variableId,
     Long brandId,
     DateRange dateRange,
-    String billingStatus) {
+    String billingStatus,
+    Long pmId) {
+
+  public CompletedFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long vendorId,
+      Long employeeId,
+      Long variableId,
+      Long brandId,
+      DateRange dateRange,
+      String billingStatus) {
+    this(
+        clientId,
+        q,
+        cityId,
+        scheduledDateRange,
+        vendorId,
+        employeeId,
+        variableId,
+        brandId,
+        dateRange,
+        billingStatus,
+        null);
+  }
 
   public CompletedFilters(Long clientId, String q, Long cityId, DateRange scheduledDateRange) {
-    this(clientId, q, cityId, scheduledDateRange, null, null, null, null, null, null);
+    this(clientId, q, cityId, scheduledDateRange, null, null, null, null, null, null, null);
   }
 
   public CompletedFilters(

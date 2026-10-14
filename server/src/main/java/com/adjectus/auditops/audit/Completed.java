@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,7 +14,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,7 +33,16 @@ public class Completed {
   private String varianceReportUrl;
 
   @ManyToOne
-  @JoinColumn(name = "employee_id")
+  @JoinColumn(name = "internal_auditor_id")
   @JsonIgnoreProperties("password")
-  private Employee employee;
+  private InternalAuditor internalAuditor;
+
+  @JsonProperty("employee")
+  public InternalAuditor getEmployee() {
+    return internalAuditor;
+  }
+
+  public void setEmployee(InternalAuditor internalAuditor) {
+    this.internalAuditor = internalAuditor;
+  }
 }

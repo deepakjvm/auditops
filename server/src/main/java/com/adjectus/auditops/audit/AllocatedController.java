@@ -151,15 +151,33 @@ public class AllocatedController {
   }
 
   @GetMapping("/api/audits/assigned/count")
-  public Long getAllocatedCount(@RequestParam(required = false) String filter) {
+  public Long getAllocatedCount(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId) {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
+        if (pmId != null && filters.pmId() == null) {
+          filters =
+              new AllocatedFilters(
+                  filters.clientId(),
+                  filters.q(),
+                  filters.cityId(),
+                  filters.scheduledDateRange(),
+                  filters.vendorId(),
+                  filters.employeeId(),
+                  filters.freelancerId(),
+                  filters.variableId(),
+                  filters.brandId(),
+                  filters.dateRange(),
+                  filters.status(),
+                  pmId);
+        }
         return svc.getAggregates(filters).auditsCount();
       } catch (Exception ignored) {
       }
     }
-    return svc.getAllocatedCount();
+    return svc.getAllocatedCount(pmId);
   }
 
   @GetMapping({"/api/audits/assigned/aggregates", "/api/audits/assigned/summary"})

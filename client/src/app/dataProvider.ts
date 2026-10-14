@@ -1,5 +1,11 @@
 import simpleRestProvider from "ra-data-simple-rest";
 import { fetchUtils, type DataProvider } from "ra-core";
+import {
+  compressImageIfNeeded,
+  isPdfFile,
+  MAX_FILE_UPLOAD_SIZE_BYTES,
+} from "@/lib/imageCompression";
+import { toast } from "sonner";
 
 export const getContextPath = (): string => {
   if (typeof window !== "undefined" && window.location?.pathname) {
@@ -50,18 +56,32 @@ const hasFile = (obj: unknown): boolean => {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const createFormData = (data: Record<string, any>): FormData => {
+const createFormData = async (data: Record<string, any>): Promise<FormData> => {
   const formData = new FormData();
   for (const [key, value] of Object.entries(data)) {
     if (value === undefined || value === null) continue;
-    if (
-      typeof value === "object" &&
-      "rawFile" in value &&
-      value.rawFile instanceof File
-    ) {
-      formData.append(key, value.rawFile);
-    } else if (value instanceof File || value instanceof Blob) {
+    const rawFile =
+      typeof value === "object" && "rawFile" in value && value.rawFile instanceof File
+        ? value.rawFile
+        : value instanceof File
+          ? value
+          : null;
+
+    if (rawFile && isPdfFile(rawFile) && rawFile.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
+      const sizeMb = (rawFile.size / (1024 * 1024)).toFixed(1);
+      toast.warning(
+        `PDF file "${rawFile.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+      );
+      throw new Error(`PDF file "${rawFile.name}" exceeds the 5 MB limit.`);
+    }
+
+    if (rawFile) {
+      const fileToUpload = await compressImageIfNeeded(rawFile);
+      formData.append(key, fileToUpload);
+    } else if (value instanceof Blob) {
       formData.append(key, value);
+    } else if (typeof value === "object") {
+      formData.append(key, JSON.stringify(value));
     } else {
       formData.append(key, String(value));
     }
@@ -71,9 +91,9 @@ const createFormData = (data: Record<string, any>): FormData => {
 
 export const dataProvider: DataProvider = {
   ...baseDataProvider,
-  create: (resource, params) => {
+  create: async (resource, params) => {
     if (hasFile(params.data)) {
-      const formData = createFormData(params.data);
+      const formData = await createFormData(params.data);
       return httpClient(`${apiUrl}/${resource}`, {
         method: "POST",
         body: formData,
@@ -81,9 +101,9 @@ export const dataProvider: DataProvider = {
     }
     return baseDataProvider.create(resource, params);
   },
-  update: (resource, params) => {
+  update: async (resource, params) => {
     if (hasFile(params.data)) {
-      const formData = createFormData(params.data);
+      const formData = await createFormData(params.data);
       return httpClient(`${apiUrl}/${resource}/${encodeURIComponent(params.id)}`, {
         method: "PUT",
         body: formData,

@@ -11,14 +11,26 @@ public record ScheduledFilters(
     DateRange scheduledDateRange,
     Long brandId,
     DateRange dateRange,
-    Boolean missed) {
+    Boolean missed,
+    Long pmId) {
+  public ScheduledFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long brandId,
+      DateRange dateRange,
+      Boolean missed) {
+    this(clientId, q, cityId, scheduledDateRange, brandId, dateRange, missed, null);
+  }
+
   public ScheduledFilters(Long clientId, String q, Long cityId, DateRange scheduledDateRange) {
-    this(clientId, q, cityId, scheduledDateRange, null, null, null);
+    this(clientId, q, cityId, scheduledDateRange, null, null, null, null);
   }
 
   public ScheduledFilters(
       Long clientId, String q, Long cityId, DateRange scheduledDateRange, Long brandId) {
-    this(clientId, q, cityId, scheduledDateRange, brandId, null, null);
+    this(clientId, q, cityId, scheduledDateRange, brandId, null, null, null);
   }
 
   public ScheduledFilters(

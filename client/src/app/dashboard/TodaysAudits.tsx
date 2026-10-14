@@ -2,16 +2,24 @@ import { CalendarCheck } from "lucide-react";
 import { format } from "date-fns";
 import { CardWithIcon } from "./CardWithIcon";
 
-const TodaysAudits = ({ todayCnt }: { todayCnt: number }) => {
+const TodaysAudits = ({
+  todayCnt,
+  pmId,
+}: {
+  todayCnt: number;
+  pmId?: number;
+}) => {
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const filterParam = encodeURIComponent(
-    JSON.stringify({
-      scheduledDateRange: {
-        from: todayStr,
-        to: todayStr,
-      },
-    })
-  );
+  const filterObj: Record<string, any> = {
+    scheduledDateRange: {
+      from: todayStr,
+      to: todayStr,
+    },
+  };
+  if (pmId) {
+    filterObj.pmId = pmId;
+  }
+  const filterParam = encodeURIComponent(JSON.stringify(filterObj));
 
   return (
     <CardWithIcon

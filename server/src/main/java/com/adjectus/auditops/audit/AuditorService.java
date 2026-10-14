@@ -37,8 +37,8 @@ import com.adjectus.auditops.billing.dto.SubmitBillingRequest;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.common.dto.DateRange;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.notification.NotificationService;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.storage.StorageService;
@@ -51,7 +51,7 @@ import com.adjectus.auditops.vendor.VariableRepository;
 public class AuditorService {
 
   private final AuditRepository auditRepository;
-  private final EmployeeRepository employeeRepository;
+  private final InternalAuditorRepository employeeRepository;
   private final VariableRepository variableRepository;
   private final AssignedEmpRepository assignedEmpRepository;
   private final AssignedVarRepository assignedVarRepository;
@@ -75,7 +75,7 @@ public class AuditorService {
 
     var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
     if (empOpt.isPresent()) {
-      Employee emp = empOpt.get();
+      InternalAuditor emp = empOpt.get();
       return new AuditorIdentity(
           emp.getId(),
           emp.getName(),
@@ -84,7 +84,7 @@ public class AuditorService {
           "EMPLOYEE",
           null,
           null,
-          emp.getAvatar());
+          null);
     }
 
     var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
@@ -1380,7 +1380,7 @@ public class AuditorService {
     completed.setNotes(request.notes());
 
     if ("EMPLOYEE".equals(identity.type())) {
-      Employee submittingEmp = employeeRepository.findById(identity.id()).orElse(null);
+      InternalAuditor submittingEmp = employeeRepository.findById(identity.id()).orElse(null);
       completed.setEmployee(submittingEmp);
     }
 

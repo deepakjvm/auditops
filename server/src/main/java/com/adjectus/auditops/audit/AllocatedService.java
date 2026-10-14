@@ -14,6 +14,7 @@ import com.adjectus.auditops.audit.dto.AllocatedFilters;
 import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.security.SecurityUtils;
 
 @Service
 public class AllocatedService {
@@ -90,6 +91,9 @@ public class AllocatedService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
     }
 
     Specification<Audit> baseSpec = spec;
@@ -138,6 +142,9 @@ public class AllocatedService {
             .and(AuditSpecifications.hasFreelancerId(filters != null ? filters.freelancerId() : null))
             .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
+    if (SecurityUtils.isCurrentUserBusinessHead() && filters != null && filters.pmId() != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+    }
     if (filters != null) {
       spec = applyStatusFilter(spec, filters.status());
     }
@@ -212,6 +219,14 @@ public class AllocatedService {
   }
 
   public Long getAllocatedCount() {
-    return repo.count(AuditSpecifications.isAllocated());
+    return getAllocatedCount(null);
+  }
+
+  public Long getAllocatedCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isAllocated();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
   }
 }

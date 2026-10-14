@@ -23,8 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.ScheduledFilters;
 import com.adjectus.auditops.client.dto.ClientListItem;
-import com.adjectus.auditops.employee.Employee;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.notification.NotificationService;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
@@ -41,7 +41,7 @@ import com.adjectus.auditops.security.SecurityUtils;
 @Service
 public class ScheduledService {
   private final AuditRepository repo;
-  private final EmployeeRepository employeeRepo;
+  private final InternalAuditorRepository employeeRepo;
   private final AssignedEmpRepository assignedEmpRepo;
   private final FreelancerRepository freelancerRepo;
   private final AssignedFreelancerRepository assignedFreelancerRepo;
@@ -54,7 +54,7 @@ public class ScheduledService {
 
   public ScheduledService(
       AuditRepository auditRepository,
-      EmployeeRepository employeeRepository,
+      InternalAuditorRepository employeeRepository,
       AssignedEmpRepository assignedEmpRepository,
       FreelancerRepository freelancerRepository,
       AssignedFreelancerRepository assignedFreelancerRepository,
@@ -104,6 +104,9 @@ public class ScheduledService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
     }
     long auditsCount = repo.count(spec);
     long clientsCount = auditService.countDistinctClients(spec);
@@ -133,14 +136,17 @@ public class ScheduledService {
             .and(
                 AuditSpecifications.hasScheduledDateBetween(
                     filters != null ? filters.effectiveDateRange() : null));
+    if (SecurityUtils.isCurrentUserBusinessHead() && filters != null && filters.pmId() != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+    }
     return repo.findAll(spec, pageable);
   }
 
-  public List<Employee> getFreeEmployees() {
+  public List<InternalAuditor> getFreeEmployees() {
     return getFreeEmployees(null, null);
   }
 
-  public List<Employee> getFreeEmployees(List<Long> targetAuditIds, LocalDate targetDate) {
+  public List<InternalAuditor> getFreeEmployees(List<Long> targetAuditIds, LocalDate targetDate) {
     LocalDate earliestDate = targetDate;
     if (targetAuditIds != null && !targetAuditIds.isEmpty()) {
       List<Audit> targetAudits = repo.findAllById(targetAuditIds);
@@ -179,7 +185,7 @@ public class ScheduledService {
       }
     }
 
-    List<Employee> all = employeeRepo.findAll();
+    List<InternalAuditor> all = employeeRepo.findAll();
     return all.stream().filter(emp -> !busyEmployeeIds.contains(emp.getId())).toList();
   }
 
@@ -389,7 +395,7 @@ public class ScheduledService {
         .findFirst();
   }
 
-  public List<Employee> getEmployeesByIds(List<Long> ids) {
+  public List<InternalAuditor> getEmployeesByIds(List<Long> ids) {
     return employeeRepo.findByIdIn(ids);
   }
 
@@ -397,7 +403,7 @@ public class ScheduledService {
     return variableRepo.findByIdIn(ids);
   }
 
-  public Optional<Employee> getEmployee(Long id) {
+  public Optional<InternalAuditor> getEmployee(Long id) {
     return employeeRepo.findById(id);
   }
 
@@ -468,7 +474,7 @@ public class ScheduledService {
           "Either internal employees or a vendor (or freelancers) must be assigned for auditing.");
     }
 
-    List<Employee> employees = List.of();
+    List<InternalAuditor> employees = List.of();
     if (!distinctEmployeeIds.isEmpty()) {
       employees = employeeRepo.findByIdIn(distinctEmployeeIds);
       if (employees.size() < distinctEmployeeIds.size()) {
@@ -545,7 +551,7 @@ public class ScheduledService {
 
       if (!employees.isEmpty()) {
         List<AssignedEmployee> assignedEmps = new ArrayList<>();
-        for (Employee employee : employees) {
+        for (InternalAuditor employee : employees) {
           AssignedEmployee assignedEmployee = new AssignedEmployee();
           assignedEmployee.setAudit(audit);
           assignedEmployee.setEmployee(employee);
@@ -649,7 +655,7 @@ public class ScheduledService {
 
   private void sendAuditAssignmentNotificationsBulk(
       List<Audit> audits,
-      List<Employee> employees,
+      List<InternalAuditor> employees,
       List<Variable> variables,
       List<Freelancer> freelancers) {
     if (notificationService == null || audits == null || audits.isEmpty()) {
@@ -660,7 +666,7 @@ public class ScheduledService {
 
     Set<String> recipientEmails = new HashSet<>();
     if (employees != null) {
-      for (Employee emp : employees) {
+      for (InternalAuditor emp : employees) {
         if (emp != null && emp.getEmail() != null && !emp.getEmail().isBlank()) {
           recipientEmails.add(emp.getEmail().toLowerCase().trim());
         }
@@ -942,7 +948,15 @@ public class ScheduledService {
   }
 
   public Long getNext7DaysCount() {
-    return repo.count(AuditSpecifications.isAllocatedNext7Days());
+    return getNext7DaysCount(null);
+  }
+
+  public Long getNext7DaysCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isAllocatedNext7Days();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
   }
 
   public Long getWeekCount() {
@@ -950,7 +964,15 @@ public class ScheduledService {
   }
 
   public Long getScheduledCount() {
-    return repo.count(AuditSpecifications.isScheduledFuture());
+    return getScheduledCount(null);
+  }
+
+  public Long getScheduledCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isScheduledFuture();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
   }
 
   public Long getMissedCount() {
@@ -958,8 +980,15 @@ public class ScheduledService {
   }
 
   public Long getScheduledWithin2Days() {
+    return getScheduledWithin2Days(null);
+  }
+
+  public Long getScheduledWithin2Days(Long pmId) {
     Specification<Audit> spec =
         AuditSpecifications.isScheduledFuture().and(AuditSpecifications.isScheduledWithin2Days());
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
     return repo.count(spec);
   }
 }

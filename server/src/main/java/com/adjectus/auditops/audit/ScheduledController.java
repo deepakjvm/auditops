@@ -27,7 +27,7 @@ import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.ScheduledFilters;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.common.util.RaQueryParser;
-import com.adjectus.auditops.employee.Employee;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.dto.AvailableVendorDto;
@@ -176,7 +176,7 @@ public class ScheduledController {
     "/api/audits/scheduled/getAvailableEmployees",
     "/api/audits/assigned/getAvailableEmployees"
   })
-  public ResponseEntity<List<Employee>> getFreeEmployees(
+  public ResponseEntity<List<InternalAuditor>> getFreeEmployees(
       @RequestParam(required = false) String filter,
       @RequestParam(required = false) List<Long> auditIds,
       @RequestParam(required = false) LocalDate scheduledDate) {
@@ -192,7 +192,7 @@ public class ScheduledController {
         JsonNode root = mapper.readTree(filter);
         if (root.has("id")) {
           List<Long> ids = parseLongList(root.get("id"));
-          List<Employee> emps = svc.getEmployeesByIds(ids);
+          List<InternalAuditor> emps = svc.getEmployeesByIds(ids);
           HttpHeaders headers = new HttpHeaders();
           int size = emps.size();
           long end = size > 0 ? size - 1 : 0;
@@ -212,7 +212,7 @@ public class ScheduledController {
       }
     }
 
-    List<Employee> freeEmployees = svc.getFreeEmployees(effectiveAuditIds, effectiveDate);
+    List<InternalAuditor> freeEmployees = svc.getFreeEmployees(effectiveAuditIds, effectiveDate);
     if (effectiveQ != null && !effectiveQ.isBlank()) {
       final String q = effectiveQ;
       freeEmployees =
@@ -237,7 +237,7 @@ public class ScheduledController {
     "/api/audits/scheduled/getAvailableEmployees/{id}",
     "/api/audits/assigned/getAvailableEmployees/{id}"
   })
-  public ResponseEntity<Employee> getOneAvailableEmployee(@PathVariable Long id) {
+  public ResponseEntity<InternalAuditor> getOneAvailableEmployee(@PathVariable Long id) {
     return svc.getEmployee(id)
         .map(ResponseEntity::ok)
         .orElseGet(() -> ResponseEntity.notFound().build());
@@ -552,8 +552,18 @@ public class ScheduledController {
   }
 
   @GetMapping({"/api/audits/scheduled/next7DaysCnt", "/api/audits/scheduled/thisWeekCnt"})
-  public Long getNext7DaysCount() {
-    return svc.getNext7DaysCount();
+  public Long getNext7DaysCount(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = pmId;
+    if (targetPmId == null && filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        ScheduledFilters filters = mapper.readValue(filter, ScheduledFilters.class);
+        targetPmId = filters.pmId();
+      } catch (Exception ignored) {
+      }
+    }
+    return svc.getNext7DaysCount(targetPmId);
   }
 
   @GetMapping("/api/audits/scheduled/missedCount")
@@ -562,15 +572,29 @@ public class ScheduledController {
   }
 
   @GetMapping("/api/audits/scheduled/count")
-  public Long getScheduledCount(@RequestParam(required = false) String filter) {
+  public Long getScheduledCount(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId) {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         ScheduledFilters filters = mapper.readValue(filter, ScheduledFilters.class);
+        if (pmId != null && filters.pmId() == null) {
+          filters =
+              new ScheduledFilters(
+                  filters.clientId(),
+                  filters.q(),
+                  filters.cityId(),
+                  filters.scheduledDateRange(),
+                  filters.brandId(),
+                  filters.dateRange(),
+                  filters.missed(),
+                  pmId);
+        }
         return svc.getAggregates(filters).auditsCount();
       } catch (Exception ignored) {
       }
     }
-    return svc.getScheduledCount();
+    return svc.getScheduledCount(pmId);
   }
 
   @GetMapping({"/api/audits/scheduled/aggregates", "/api/audits/scheduled/summary"})
@@ -587,7 +611,17 @@ public class ScheduledController {
   }
 
   @GetMapping("/api/audits/scheduled/within2Days")
-  public Long getScheduledWithin2Days() {
-    return svc.getScheduledWithin2Days();
+  public Long getScheduledWithin2Days(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = pmId;
+    if (targetPmId == null && filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        ScheduledFilters filters = mapper.readValue(filter, ScheduledFilters.class);
+        targetPmId = filters.pmId();
+      } catch (Exception ignored) {
+      }
+    }
+    return svc.getScheduledWithin2Days(targetPmId);
   }
 }

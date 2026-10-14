@@ -26,9 +26,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import com.adjectus.auditops.auth.AdminRepository;
+import com.adjectus.auditops.auth.BusinessHeadRepository;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
-import com.adjectus.auditops.employee.EmployeeRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.vendor.VariableRepository;
 
 @Configuration
@@ -38,24 +38,24 @@ public class SecurityConfig {
 
   @Bean
   public UserDetailsService userDetailsService(
-      AdminRepository adminRepository,
+      BusinessHeadRepository businessHeadRepository,
       ProjectMgrRepository projectMgrRepository,
-      EmployeeRepository employeeRepository,
+      InternalAuditorRepository internalAuditorRepository,
       VariableRepository variableRepository) {
     return username -> {
       String cleanEmail = username.toLowerCase().trim();
-      var adminOpt = adminRepository.findByEmailIgnoreCase(cleanEmail);
-      if (adminOpt.isPresent()) {
-        var admin = adminOpt.get();
+      var businessHeadOpt = businessHeadRepository.findByEmailIgnoreCase(cleanEmail);
+      if (businessHeadOpt.isPresent()) {
+        var businessHead = businessHeadOpt.get();
         return User.builder()
-            .username(admin.getEmail())
-            .password(admin.getPassword() != null ? admin.getPassword() : "")
+            .username(businessHead.getEmail())
+            .password(businessHead.getPassword() != null ? businessHead.getPassword() : "")
             .authorities(
                 List.of(
                     new SimpleGrantedAuthority(
-                        admin.getRole() != null && !admin.getRole().isBlank()
-                            ? admin.getRole()
-                            : "ROLE_ADMIN")))
+                        businessHead.getRole() != null && !businessHead.getRole().isBlank()
+                            ? businessHead.getRole()
+                            : "ROLE_BUSINESS_HEAD")))
             .build();
       }
       var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
@@ -72,7 +72,7 @@ public class SecurityConfig {
                             : "ROLE_PROJECT_MANAGER")))
             .build();
       }
-      var empOpt = employeeRepository.findByEmailIgnoreCase(cleanEmail);
+      var empOpt = internalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
       if (empOpt.isPresent()) {
         var emp = empOpt.get();
         return User.builder()
@@ -197,36 +197,36 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
-                    .requestMatchers("/api/admin", "/api/admin/**")
-                    .hasRole("ADMIN")
+                    .requestMatchers("/api/business-head", "/api/business-head/**")
+                    .hasRole("BUSINESS_HEAD")
                     .requestMatchers("/api/auditor", "/api/auditor/**")
                     .hasRole("AUDITOR")
                     .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
-                    .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
-                    .requestMatchers("/api/employees/workload")
-                    .hasAnyRole("ADMIN", "PROJECT_MANAGER")
+                    .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
+                    .requestMatchers("/api/internal-auditors/workload")
+                    .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
                     .requestMatchers(
                         HttpMethod.GET,
-                        "/api/employees/**",
+                        "/api/internal-auditors/**",
                         "/api/vendors/**",
                         "/api/variables/**",
                         "/api/cities/**",
                         "/api/clients/**",
                         "/api/brands/**",
                         "/api/freelancers/**")
-                    .hasAnyRole("ADMIN", "PROJECT_MANAGER", "AUDITOR")
+                    .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers(
-                        "/api/employees/**",
+                        "/api/internal-auditors/**",
                         "/api/vendors/**",
                         "/api/variables/**",
                         "/api/cities/**",
                         "/api/clients/**",
                         "/api/brands/**",
                         "/api/freelancers/**")
-                    .hasRole("ADMIN")
+                    .hasRole("BUSINESS_HEAD")
                     .requestMatchers(
                         "/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")
-                    .hasRole("PROJECT_MANAGER")
+                    .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
                     .requestMatchers("/api/**")
                     .authenticated()
                     .anyRequest()

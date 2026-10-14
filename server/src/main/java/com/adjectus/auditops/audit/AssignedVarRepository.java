@@ -27,39 +27,58 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Select new com.adjectus.auditops.vendor.dto.VendorWorkload(
         var.vendor.id,
         var.vendor.name,
-        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate > Current_date),
+        Count(Distinct a) Filter (Where a.scheduledDate > Current_date),
         Count(Distinct av.variable.id),
-        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate = Current_date),
-        Count(Distinct av.audit.completed),
-        Count(Distinct av.audit)
+        Count(Distinct a) Filter (Where a.scheduledDate = Current_date),
+        Count(Distinct a.completed),
+        Count(Distinct a)
       )
       From Variable var
-      Join AssignedVariable av
-      On av.variable = var
-      Where av.audit.vendor = var.vendor And av.audit.cancelled Is Null
+      Join AssignedVariable av On av.variable = var
+      Join av.audit a
+      Left Join a.proforma pi
+      Left Join pi.projectManager pm
+      Where a.vendor = var.vendor And a.cancelled Is Null
+        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
       Group By var.vendor.id, var.vendor.name
-      Order By Count(Distinct av.audit) Desc
+      Order By Count(Distinct a) Desc
         """)
-  List<VendorWorkload> getVendorWorkload(Pageable pageable);
+  List<VendorWorkload> getVendorWorkload(
+      @Param("pmEmail") String pmEmail, Pageable pageable);
+
+  default List<VendorWorkload> getVendorWorkload(Pageable pageable) {
+    return getVendorWorkload((String) null, pageable);
+  }
 
   @Query(
       """
       Select new com.adjectus.auditops.vendor.dto.VendorWorkload(
         var.vendor.id,
         var.vendor.name,
-        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate Between :from And :to),
+        Count(Distinct a) Filter (Where a.scheduledDate Between :from And :to),
         Count(Distinct av.variable.id),
-        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate = Current_date),
-        Count(Distinct av.audit.completed) Filter (Where av.audit.scheduledDate Between :from And :to),
-        Count(Distinct av.audit) Filter (Where av.audit.scheduledDate Between :from And :to)
+        Count(Distinct a) Filter (Where a.scheduledDate = Current_date),
+        Count(Distinct a.completed) Filter (Where a.scheduledDate Between :from And :to),
+        Count(Distinct a) Filter (Where a.scheduledDate Between :from And :to)
       )
       From Variable var
-      Join AssignedVariable av
-      On av.variable = var
-      Where av.audit.vendor = var.vendor And av.audit.cancelled Is Null
+      Join AssignedVariable av On av.variable = var
+      Join av.audit a
+      Left Join a.proforma pi
+      Left Join pi.projectManager pm
+      Where a.vendor = var.vendor And a.cancelled Is Null
+        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
       Group By var.vendor.id, var.vendor.name
-      Order By Count(Distinct av.audit) Filter (Where av.audit.scheduledDate Between :from And :to) Desc
+      Order By Count(Distinct a) Filter (Where a.scheduledDate Between :from And :to) Desc
         """)
   List<VendorWorkload> getVendorWorkload(
-      @Param("from") LocalDate from, @Param("to") LocalDate to, Pageable pageable);
+      @Param("from") LocalDate from,
+      @Param("to") LocalDate to,
+      @Param("pmEmail") String pmEmail,
+      Pageable pageable);
+
+  default List<VendorWorkload> getVendorWorkload(
+      LocalDate from, LocalDate to, Pageable pageable) {
+    return getVendorWorkload(from, to, null, pageable);
+  }
 }

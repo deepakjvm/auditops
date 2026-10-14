@@ -9,11 +9,12 @@ import {
   ShowButton,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
+import { FileText } from "lucide-react";
 
 const vendorFilters = [
   <SearchInput
     source="q"
-    placeholder="Search by vendor name or phone..."
+    placeholder="Search by vendor name..."
     alwaysOn
   />,
 ];
@@ -35,7 +36,6 @@ export const VendorList = () => {
       <div className="w-full min-w-0 max-w-full mb-4">
         <DataTable rowClick="show">
           <DataTable.Col source="name" label="Vendor Name" />
-          <DataTable.Col source="phoneNum" label="Phone No." />
           <DataTable.Col
             label="Variables"
             render={(record) => {
@@ -68,6 +68,54 @@ export const VendorList = () => {
                     </span>
                   )}
                 </div>
+              );
+            }}
+          />
+          <DataTable.Col
+            label="Agreement"
+            render={(record) => {
+              if (!record?.agreementUrl) {
+                return (
+                  <span className="text-xs text-muted-foreground italic">
+                    None
+                  </span>
+                );
+              }
+              return (
+                <a
+                  href={record.agreementUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  View
+                </a>
+              );
+            }}
+          />
+          <DataTable.Col
+            label="Commercial"
+            render={(record) => {
+              if (!record?.commercialUrl) {
+                return (
+                  <span className="text-xs text-muted-foreground italic">
+                    None
+                  </span>
+                );
+              }
+              return (
+                <a
+                  href={record.commercialUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  View
+                </a>
               );
             }}
           />

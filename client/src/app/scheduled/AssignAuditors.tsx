@@ -21,8 +21,6 @@ import {
 } from "@/components/admin";
 import { Button } from "@/components/ui/button";
 import { useLocation } from "react-router";
-import { format, parseISO, subDays } from "date-fns";
-import { Info } from "lucide-react";
 import { validateAssignAuditors } from "@/lib/validators";
 import type { Audit, AssignAuditorsFormData, Vendor } from "../types";
 
@@ -211,15 +209,6 @@ export const AssignAuditors = ({
     return dates.length > 0 ? dates[0] : null;
   }, [resource, effectiveIds, queryClient]);
 
-  const thresholdDate = React.useMemo(() => {
-    if (!earliestScheduledDate) return null;
-    try {
-      return format(subDays(parseISO(earliestScheduledDate), 4), "yyyy-MM-dd");
-    } catch {
-      return null;
-    }
-  }, [earliestScheduledDate]);
-
   const handleSubmit = async (data: AssignAuditorsFormData | any) => {
     if (!effectiveIds || effectiveIds.length === 0) {
       notify(
@@ -340,21 +329,7 @@ export const AssignAuditors = ({
         {resource === "audits/assigned" ? "reassignment" : "assignment"}
       </div>
 
-      {earliestScheduledDate && thresholdDate && (
-        <div className="rounded-md bg-blue-50 dark:bg-blue-950/40 p-2.5 border border-blue-200 dark:border-blue-800 text-xs text-blue-900 dark:text-blue-300 mb-2 space-y-0.5">
-          <div className="font-medium flex items-center gap-1.5">
-            <Info className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
-            <span>
-              Earliest scheduled date:{" "}
-              <strong>{format(parseISO(earliestScheduledDate), "dd MMM yyyy")}</strong>
-            </span>
-          </div>
-          <p className="text-[11px] text-blue-700 dark:text-blue-400 pl-5">
-            Showing auditors free or with audits scheduled on or before{" "}
-            <strong>{format(parseISO(thresholdDate), "dd MMM yyyy")}</strong> (at least 4 days before).
-          </p>
-        </div>
-      )}
+      <hr />
 
       {/* From and To time fields */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -363,16 +338,18 @@ export const AssignAuditors = ({
           label="From Time"
           type="time"
           isRequired
-          helperText="Expected auditor arrival time"
+          helperText="Auditor arrival time"
         />
         <TextInput
           source="timeTo"
           label="To Time"
           type="time"
           isRequired
-          helperText="Expected auditor departure time"
+          helperText="Auditor departure time"
         />
       </div>
+
+      <hr />
 
       {/* Internal Employees */}
       <ReferenceArrayInput
@@ -383,7 +360,7 @@ export const AssignAuditors = ({
           ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
         }}
       >
-        <AutocompleteArrayInput label="Employees" optionText="name" />
+        <AutocompleteArrayInput label="Internal Auditors" optionText="name" />
       </ReferenceArrayInput>
 
       {/* Freelancers */}

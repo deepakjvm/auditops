@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useNotify } from "ra-core";
+import { compressImageIfNeeded } from "@/lib/imageCompression";
 
 export interface SelfieModalProps {
   audit: any | null;
@@ -41,6 +42,7 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isReplacing, setIsReplacing] = useState(false);
 
@@ -68,15 +70,23 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
 
   if (!audit) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
       }
-      setSelectedFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
+      setCompressing(true);
       setError(null);
+      try {
+        const fileToUse = await compressImageIfNeeded(file);
+        setSelectedFile(fileToUse);
+        setPreviewUrl(URL.createObjectURL(fileToUse));
+      } catch (err: any) {
+        setError(err?.message || "Failed to process photo");
+      } finally {
+        setCompressing(false);
+      }
     }
   };
 
@@ -102,9 +112,9 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
     setError(null);
 
     try {
+      const fileToUpload = await compressImageIfNeeded(selectedFile);
       const formData = new FormData();
-      formData.append("file", selectedFile);
-      formData.append("type", type);
+      formData.append("file", fileToUpload);
 
       await httpClient(`${apiUrl}/auditor/audits/${audit.id}/selfie?type=${type}`, {
         method: "POST",
@@ -220,6 +230,16 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
                 <span>Retake / Update Selfie</span>
               </Button>
             </div>
+          ) : compressing ? (
+            <div className="flex flex-col items-center justify-center p-8 border rounded-xl bg-muted/10 gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <div className="text-center space-y-1">
+                <span className="text-sm font-semibold block">Compressing Photo...</span>
+                <span className="text-xs text-muted-foreground block">
+                  Optimizing photo to meet maximum file size limit
+                </span>
+              </div>
+            </div>
           ) : selectedFile && previewUrl ? (
             <div className="space-y-3">
               <div className="relative rounded-lg overflow-hidden border bg-muted/20 flex items-center justify-center max-h-64">
@@ -240,6 +260,7 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
                   size="sm"
                   className="w-full text-xs gap-1.5 cursor-pointer"
                   onClick={() => fileInputRef.current?.click()}
+                  disabled={compressing || submitting}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Choose Different Photo</span>
@@ -250,6 +271,7 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
                   size="sm"
                   className="text-xs text-muted-foreground cursor-pointer"
                   onClick={handleCancelSelection}
+                  disabled={compressing || submitting}
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -282,14 +304,14 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
               type="button"
               variant="outline"
               onClick={onClose}
-              disabled={submitting}
+              disabled={submitting || compressing}
             >
               Close
             </Button>
             {selectedFile && (
               <Button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || compressing}
                 className={
                   isReached
                     ? "bg-emerald-600 hover:bg-emerald-700 text-white"

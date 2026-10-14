@@ -57,7 +57,8 @@ public class ProformaAuditsControllerTest {
   }
 
   private String getPmToken() throws Exception {
-    Map<String, String> request = Map.of("email", "pm@adjectus.com", "password", "password");
+    Map<String, String> request =
+        Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -241,7 +242,7 @@ public class ProformaAuditsControllerTest {
         "Store Code*",
         "Phone",
         "Email",
-        "Type (Warehouse, DB, ...)*",
+        "Type (Warehouse, Store, ...)*",
         "Super/Sub-stockist (Warehouse)",
         "Shift*",
         "Address*",
@@ -788,7 +789,7 @@ public class ProformaAuditsControllerTest {
         "Store Code*",
         "Phone",
         "Email",
-        "Type (Warehouse, DB, ...)*",
+        "Type (Warehouse, Store, ...)*",
         "Super/Sub-stockist (Warehouse)",
         "Shift*",
         "Address*",
@@ -808,7 +809,7 @@ public class ProformaAuditsControllerTest {
       row1.createCell(1).setCellValue(storeCode1); // Store Code*
       row1.createCell(2).setCellValue(""); // Phone omitted
       row1.createCell(3).setCellValue(""); // Email omitted
-      row1.createCell(4).setCellValue("Warehouse scanning"); // Type (Warehouse, DB, ...)*
+      row1.createCell(4).setCellValue("Warehouse scanning"); // Type (Warehouse, Store, ...)*
       row1.createCell(5).setCellValue(""); // Super/Sub-stockist (Warehouse) omitted
       row1.createCell(6).setCellValue("Day shift"); // Shift*
       row1.createCell(7).setCellValue("100 Optional Way"); // Address*
@@ -917,7 +918,7 @@ public class ProformaAuditsControllerTest {
       Sheet sheet = wb.createSheet("Audits");
       Row header = sheet.createRow(0);
       String[] headers = {
-        "Store", "Store Code*", "Phone", "Email", "Type (Warehouse, DB, ...)*",
+        "Store", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
         "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
         "SOH*", "Stock Value", "Scheduled Date"
       };

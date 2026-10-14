@@ -31,13 +31,13 @@ public final class SecurityUtils {
         .orElse(false);
   }
 
-  public static boolean isCurrentUserAdmin() {
+  public static boolean isCurrentUserBusinessHead() {
     return getAuthentication()
         .map(
             auth ->
                 auth.getAuthorities().stream()
                     .map(GrantedAuthority::getAuthority)
-                    .anyMatch("ROLE_ADMIN"::equalsIgnoreCase))
+                    .anyMatch("ROLE_BUSINESS_HEAD"::equalsIgnoreCase))
         .orElse(false);
   }
 
