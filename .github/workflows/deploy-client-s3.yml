@@ -1,4 +1,5 @@
 name: Deploy Client to AWS S3 & CloudFront
+# Trigger deployment: 2026-10-15
 
 on:
   workflow_dispatch:
