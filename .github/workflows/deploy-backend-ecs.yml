@@ -55,6 +55,8 @@ jobs:
           cache: maven
 
       - name: Run Maven Tests
+        env:
+          STORAGE_ENDPOINT: in-memory
         run: mvn -B -f server/pom.xml test
 
   deploy:
