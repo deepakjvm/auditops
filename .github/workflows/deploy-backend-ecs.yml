@@ -205,7 +205,7 @@ jobs:
         env:
           ECS_CLUSTER: ${{ steps.resolve-aws.outputs.ecs_cluster }}
           ECS_SERVICE: ${{ steps.resolve-aws.outputs.ecs_service }}
-          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'ETY6FYOO8HPX3' }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'CLOUDFRONT_DIST_ID' }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
           echo "Waiting for ECS service deployment to settle..."

@@ -117,6 +117,9 @@ jobs:
           RESOLVED_BUCKET="${CONFIG_BUCKET}"
           if aws s3 ls "s3://${CONFIG_BUCKET}" >/dev/null 2>&1; then
             echo "✓ Configured S3 bucket '${RESOLVED_BUCKET}' exists and is accessible."
+          elif aws s3 ls "s3://audit-ops-frontend-production-123456789012" >/dev/null 2>&1; then
+            echo "✓ Configured S3 bucket was invalid; falling back to active 'audit-ops-frontend-production-123456789012'."
+            RESOLVED_BUCKET="audit-ops-frontend-production-123456789012"
           else
             echo "Warning: S3 bucket accessibility check failed. Using '${CONFIG_BUCKET}'."
           fi
@@ -145,5 +148,5 @@ jobs:
       - name: Invalidate CloudFront Cache
         run: |
           aws cloudfront create-invalidation \
-            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'ETY6FYOO8HPX3' }}" \
+            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'CLOUDFRONT_DIST_ID' }}" \
             --paths "/*"
