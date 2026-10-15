@@ -8,7 +8,6 @@ import {
   SearchInput,
   Show,
 } from "@/components/admin";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Eye, Mail } from "lucide-react";
 import { useState } from "react";
@@ -18,6 +17,7 @@ import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
 
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
+import { Audit } from "../../types";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code..." alwaysOn />,
@@ -88,16 +88,32 @@ export const AuditorUpcomingShow = () => {
             <DataTable.Col source="id" label="Audit #" />
 
             <DataTable.Col
-              label="Status"
-              source="status"
-              render={() => (
-                <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-300 font-normal">
-                  Upcoming
-                </Badge>
+              source="scheduledDate"
+              label="Scheduled date"
+              render={(record: Audit) => (
+                <div className="flex flex-col">
+                  <span>{record.scheduledDate}</span>
+                  {record.timeFrom && record.timeTo && (
+                    <span className="text-[11px] text-muted-foreground font-normal">
+                      {String(record.timeFrom).slice(0, 5)} - {String(record.timeTo).slice(0, 5)}
+                    </span>
+                  )}
+                </div>
               )}
             />
 
-            <DataTable.Col source="scheduledDate" label="Scheduled date" />
+            <DataTable.Col
+              label="Shift"
+              source="store.shift"
+              render={(record: Audit) => {
+                const shift = record.store?.shift;
+                if (!shift) return "—";
+                if (shift === "DAY_SHIFT" || shift.toLowerCase() === "day shift") return "Day shift";
+                if (shift === "NIGHT_SHIFT" || shift.toLowerCase() === "night shift") return "Night shift";
+                return shift.replace(/_/g, " ");
+              }}
+            />
+
             <DataTable.Col source="store.name" label="Party name" className="font-medium" />
             <DataTable.Col source="store.code" label="Store code" />
             <DataTable.Col label="Brand" source="store.brand.name" />

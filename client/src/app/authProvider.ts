@@ -12,15 +12,16 @@ export const authProvider: AuthProvider = {
 
     if (!response.ok) {
       let message = "Invalid email or password";
+      let errorData: Record<string, unknown> = {};
       try {
-        const errorData = await response.json();
-        if (errorData.message) {
+        errorData = await response.json();
+        if (typeof errorData.message === "string") {
           message = errorData.message;
         }
       } catch {
         // use default message
       }
-      return Promise.reject(new HttpError(message, response.status, { message }));
+      return Promise.reject(new HttpError(message, response.status, { message, ...errorData }));
     }
 
     const auth = await response.json();
@@ -140,7 +141,6 @@ export const authProvider: AuthProvider = {
         }
         if (
           resource === "vendors" ||
-          resource === "variables" ||
           resource === "cities" ||
           resource === "clients" ||
           resource === "brands"

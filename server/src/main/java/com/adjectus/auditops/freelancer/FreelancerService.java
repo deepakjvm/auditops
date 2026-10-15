@@ -17,8 +17,9 @@ public class FreelancerService {
   }
 
   public Page<Freelancer> getAllWithFilter(String q, Pageable pageable) {
-    return repo.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumContaining(
-        q, q, q, pageable);
+    return repo
+        .findByNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumContainingOrLocationContainingIgnoreCase(
+            q, q, q, q, pageable);
   }
 
   public List<Freelancer> getMany(List<Long> ids) {

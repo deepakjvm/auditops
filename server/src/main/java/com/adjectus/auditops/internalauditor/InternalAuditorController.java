@@ -152,9 +152,7 @@ public class InternalAuditorController {
     auditor.setLocation(reqBody.location());
     auditor.setVehicle(reqBody.vehicle());
     auditor.setRole("ROLE_AUDITOR");
-    if (passwordEncoder != null) {
-      auditor.setPassword(passwordEncoder.encode("password"));
-    }
+    auditor.setPassword(null);
 
     InternalAuditor savedAuditor = svc.create(auditor);
     return ResponseEntity.created(new URI("/api/internal-auditors/" + savedAuditor.getId())).body(savedAuditor);

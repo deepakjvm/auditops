@@ -40,7 +40,8 @@ public class VariableService {
             predicates.add(
                 cb.or(
                     cb.like(cb.lower(root.get("name")), pattern),
-                    cb.like(cb.lower(root.get("phoneNum")), pattern)));
+                    cb.like(cb.lower(root.get("phoneNum")), pattern),
+                    cb.like(cb.lower(root.get("location")), pattern)));
           }
           return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
         };

@@ -13,6 +13,7 @@ public interface FreelancerRepository extends JpaRepository<Freelancer, Long> {
 
   Optional<Freelancer> findByEmail(String email);
 
-  Page<Freelancer> findByNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumContaining(
-      String name, String email, String phone, Pageable pageable);
+  Page<Freelancer>
+      findByNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumContainingOrLocationContainingIgnoreCase(
+          String name, String email, String phone, String location, Pageable pageable);
 }

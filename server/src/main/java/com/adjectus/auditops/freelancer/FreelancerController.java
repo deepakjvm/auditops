@@ -2,15 +2,18 @@ package com.adjectus.auditops.freelancer;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,19 +24,29 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import com.adjectus.auditops.city.CityRepository;
+import com.adjectus.auditops.audit.AssignedFreelancerRepository;
 import com.adjectus.auditops.common.util.RaQueryParser;
 
 @RestController
 @RequiredArgsConstructor
 public class FreelancerController {
   private final FreelancerService svc;
-  private final CityRepository cityRepo;
   private final PasswordEncoder passwordEncoder;
+  private final AssignedFreelancerRepository assignedFreelancerRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
+
+  private void populateCompletedAudits(List<Freelancer> list) {
+    if (list == null || list.isEmpty()) return;
+    List<Long> completedIds = assignedFreelancerRepo.findFreelancerIdsWithCompletedAudits();
+    Set<Long> completedSet = new HashSet<>(completedIds);
+    for (Freelancer fl : list) {
+      fl.setHasCompletedAudits(completedSet.contains(fl.getId()));
+    }
+  }
 
   @GetMapping("/api/freelancers")
   public ResponseEntity<List<Freelancer>> getAll(
@@ -48,7 +61,9 @@ public class FreelancerController {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
-        return ResponseEntity.ok().body(svc.getMany(ids));
+        List<Freelancer> list = svc.getMany(ids);
+        populateCompletedAudits(list);
+        return ResponseEntity.ok().body(list);
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -75,6 +90,7 @@ public class FreelancerController {
 
     Page<Freelancer> page =
         (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
+    populateCompletedAudits(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -87,25 +103,52 @@ public class FreelancerController {
   @GetMapping("/api/freelancers/{id}")
   public ResponseEntity<Freelancer> getOne(@PathVariable long id) {
     return svc.getOne(id)
-        .map(ResponseEntity::ok)
+        .map(
+            fl -> {
+              fl.setHasCompletedAudits(assignedFreelancerRepo.hasCompletedAudits(fl.getId()));
+              return ResponseEntity.ok(fl);
+            })
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PostMapping("/api/freelancers")
   public ResponseEntity<Freelancer> create(@RequestBody Map<String, Object> reqBody)
       throws URISyntaxException {
+    String name = (String) reqBody.get("name");
+    String phoneNum = (String) reqBody.get("phoneNum");
+    if (name == null || name.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
+    }
+    if (phoneNum == null || phoneNum.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number is required");
+    }
+    if (!reqBody.containsKey("fee") || reqBody.get("fee") == null || reqBody.get("fee").toString().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee is required");
+    }
+    int fee;
+    try {
+      fee = Integer.parseInt(reqBody.get("fee").toString().trim());
+      if (fee < 0) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee cannot be negative");
+      }
+    } catch (NumberFormatException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid fee value");
+    }
+
     Freelancer fl = new Freelancer();
-    if (reqBody.containsKey("name")) fl.setName((String) reqBody.get("name"));
-    if (reqBody.containsKey("phoneNum")) fl.setPhoneNum((String) reqBody.get("phoneNum"));
-    if (reqBody.containsKey("email")) fl.setEmail((String) reqBody.get("email"));
+    fl.setName(name.trim());
+    fl.setPhoneNum(phoneNum.trim());
+    fl.setFee(fee);
+    if (reqBody.containsKey("email") && reqBody.get("email") != null) {
+      String email = reqBody.get("email").toString().trim();
+      fl.setEmail(email.isEmpty() ? null : email);
+    }
+    if (reqBody.containsKey("location") && reqBody.get("location") != null) {
+      String location = reqBody.get("location").toString().trim();
+      fl.setLocation(location.isEmpty() ? null : location);
+    }
     fl.setRole("ROLE_AUDITOR");
-    if (passwordEncoder != null) {
-      fl.setPassword(passwordEncoder.encode("password"));
-    }
-    if (reqBody.containsKey("cityId") && reqBody.get("cityId") != null && cityRepo != null) {
-      Long cityId = Long.parseLong(reqBody.get("cityId").toString());
-      cityRepo.findById(cityId).ifPresent(fl::setCity);
-    }
+    fl.setPassword(null);
     Freelancer created = svc.create(fl);
     return ResponseEntity.created(new URI("/api/freelancers/" + created.getId())).body(created);
   }
@@ -118,15 +161,49 @@ public class FreelancerController {
       return ResponseEntity.notFound().build();
     }
     Freelancer fl = optional.get();
-    if (reqBody.containsKey("name")) fl.setName((String) reqBody.get("name"));
-    if (reqBody.containsKey("phoneNum")) fl.setPhoneNum((String) reqBody.get("phoneNum"));
-    if (reqBody.containsKey("email")) fl.setEmail((String) reqBody.get("email"));
-    if (reqBody.containsKey("cityId") && cityRepo != null) {
-      if (reqBody.get("cityId") != null) {
-        Long cityId = Long.parseLong(reqBody.get("cityId").toString());
-        fl.setCity(cityRepo.findById(cityId).orElse(null));
+    if (reqBody.containsKey("name")) {
+      String name = (String) reqBody.get("name");
+      if (name == null || name.isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name cannot be blank");
+      }
+      fl.setName(name.trim());
+    }
+    if (reqBody.containsKey("phoneNum")) {
+      String phoneNum = (String) reqBody.get("phoneNum");
+      if (phoneNum == null || phoneNum.isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number cannot be blank");
+      }
+      fl.setPhoneNum(phoneNum.trim());
+    }
+    if (reqBody.containsKey("fee")) {
+      Object feeObj = reqBody.get("fee");
+      if (feeObj == null || feeObj.toString().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee cannot be blank");
+      }
+      try {
+        int fee = Integer.parseInt(feeObj.toString().trim());
+        if (fee < 0) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fee cannot be negative");
+        }
+        fl.setFee(fee);
+      } catch (NumberFormatException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid fee value");
+      }
+    }
+    if (reqBody.containsKey("email")) {
+      Object emailObj = reqBody.get("email");
+      if (emailObj == null || emailObj.toString().isBlank()) {
+        fl.setEmail(null);
       } else {
-        fl.setCity(null);
+        fl.setEmail(emailObj.toString().trim());
+      }
+    }
+    if (reqBody.containsKey("location")) {
+      Object locObj = reqBody.get("location");
+      if (locObj == null || locObj.toString().isBlank()) {
+        fl.setLocation(null);
+      } else {
+        fl.setLocation(locObj.toString().trim());
       }
     }
     return ResponseEntity.ok(svc.update(fl));
@@ -137,6 +214,10 @@ public class FreelancerController {
     Optional<Freelancer> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
+    }
+    if (assignedFreelancerRepo.hasCompletedAudits(id)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot delete freelancer who has completed audits");
     }
     svc.delete(optional.get());
     return ResponseEntity.ok(optional.get());

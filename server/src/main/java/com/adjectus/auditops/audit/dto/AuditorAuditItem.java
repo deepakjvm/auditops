@@ -2,6 +2,7 @@ package com.adjectus.auditops.audit.dto;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
@@ -15,6 +16,8 @@ public record AuditorAuditItem(
     Integer stockQty,
     Integer stockValue,
     LocalDate scheduledDate,
+    LocalTime timeFrom,
+    LocalTime timeTo,
     LocalDateTime scheduledAt,
     LocalDateTime assignedAt,
     Store store,
@@ -52,6 +55,8 @@ public record AuditorAuditItem(
         stockQty,
         stockValue,
         scheduledDate,
+        null,
+        null,
         scheduledAt,
         assignedAt,
         store,
@@ -89,6 +94,8 @@ public record AuditorAuditItem(
         stockQty,
         stockValue,
         scheduledDate,
+        null,
+        null,
         scheduledAt,
         assignedAt,
         store,

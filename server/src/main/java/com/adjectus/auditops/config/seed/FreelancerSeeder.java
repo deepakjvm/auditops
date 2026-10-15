@@ -17,38 +17,42 @@ public class FreelancerSeeder {
   private final PasswordEncoder passwordEncoder;
   private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(7));
 
+  private static final List<String> DEFAULT_LOCATIONS =
+      List.of("Mumbai", "Delhi NCR", "Bengaluru", "Chennai", "Hyderabad", "Pune", "Kolkata", "Ahmedabad");
+
   public FreelancerSeeder(
       FreelancerRepository freelancerRepository, PasswordEncoder passwordEncoder) {
     this.freelancerRepo = freelancerRepository;
     this.passwordEncoder = passwordEncoder;
   }
 
+  public List<Freelancer> seed(int count) {
+    return seed(count, null);
+  }
+
   public List<Freelancer> seed(int count, List<City> cities) {
     List<Freelancer> freelancers = new ArrayList<>();
-    String defaultPassword = passwordEncoder.encode("password");
 
     // Primary demo freelancer auditor
     Freelancer primary = new Freelancer();
     primary.setName("Vikramaditya Roy");
     primary.setEmail("auditor.freelancer@adjectus.com");
-    primary.setPassword(defaultPassword);
+    primary.setPassword(null);
     primary.setRole("ROLE_AUDITOR");
     primary.setPhoneNum("0987 654 3210");
-    if (cities != null && !cities.isEmpty()) {
-      primary.setCity(cities.get(0));
-    }
+    primary.setLocation("Mumbai");
+    primary.setFee(1500);
     freelancers.add(primary);
 
     for (int i = 1; i < count; i++) {
       Freelancer fl = new Freelancer();
       fl.setName(faker.name().fullName());
       fl.setEmail("freelancer" + (i + 1) + "@adjectus.com");
-      fl.setPassword(defaultPassword);
+      fl.setPassword(null);
       fl.setRole("ROLE_AUDITOR");
       fl.setPhoneNum(faker.phoneNumber().phoneNumber());
-      if (cities != null && !cities.isEmpty()) {
-        fl.setCity(cities.get(i % cities.size()));
-      }
+      fl.setFee(1000 + (i % 6) * 200);
+      fl.setLocation(DEFAULT_LOCATIONS.get(i % DEFAULT_LOCATIONS.size()));
       freelancers.add(fl);
     }
 

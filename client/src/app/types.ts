@@ -53,6 +53,7 @@ export interface Store extends RaRecord {
   city?: City;
   brand?: Brand;
   storeType?: StoreType;
+  shift?: string;
 }
 
 export interface Employee extends RaRecord {
@@ -81,6 +82,9 @@ export interface Variable extends RaRecord {
   phoneNum: string;
   email?: string;
   vendor?: Vendor;
+  vendorId?: number;
+  location?: string;
+  hasCompletedAudits?: boolean;
   role?: string;
 }
 
@@ -99,8 +103,10 @@ export interface Freelancer extends RaRecord {
   id: number;
   name: string;
   phoneNum: string;
-  email: string;
-  city?: City;
+  email?: string;
+  location?: string;
+  fee: number;
+  hasCompletedAudits?: boolean;
   role?: string;
   avatar?: string;
 }

@@ -63,7 +63,7 @@ public class ProdDataSeeder implements CommandLineRunner {
     List<Variable> variables = variableSeeder.seed(vendors);
     List<Freelancer> freelancers = freelancerSeeder.seed(50, cities);
     List<InternalAuditor> internalAuditors = internalAuditorSeeder.seed(300);
-    List<ProjectManager> projectMgrs = projectMgrSeeder.seed(5);
+    List<ProjectManager> projectMgrs = projectMgrSeeder.seed();
 
     // Exclude test PM "Demo PM 3" so no audits or proformas are assigned to him
     List<ProjectManager> otherPms =
@@ -71,7 +71,7 @@ public class ProdDataSeeder implements CommandLineRunner {
             .filter(
                 pm ->
                     !"Demo PM 3".equalsIgnoreCase(pm.getName())
-                        && !"pm@adjectus.com".equalsIgnoreCase(pm.getEmail()))
+                        && !"pm3@example.com".equalsIgnoreCase(pm.getEmail()))
             .toList();
 
     List<ProformaInvoice> proformas = proformaSeeder.seed(otherPms);

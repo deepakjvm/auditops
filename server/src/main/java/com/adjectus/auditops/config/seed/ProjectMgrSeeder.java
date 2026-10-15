@@ -1,49 +1,46 @@
 package com.adjectus.auditops.config.seed;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.Random;
-import net.datafaker.Faker;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 
 @Component
+@RequiredArgsConstructor
 public class ProjectMgrSeeder {
   private final ProjectMgrRepository projectMgrRepo;
   private final PasswordEncoder passwordEncoder;
-  private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(5));
 
-  public ProjectMgrSeeder(
-      ProjectMgrRepository projectMgrRepository, PasswordEncoder passwordEncoder) {
-    this.projectMgrRepo = projectMgrRepository;
-    this.passwordEncoder = passwordEncoder;
+  public List<ProjectManager> seed() {
+    List<ProjectManager> projectMgrs =
+        List.of(
+            createProjectManager(
+                "Demo Business Head 2", "EMP0002", "9000000002", "bh2@example.com", null),
+            createProjectManager(
+                "Demo PM 1", "EMP0011", "9000000011", "pm1@example.com", null),
+            createProjectManager(
+                "Demo PM 2", "EMP0012", "9000000012", "pm2@example.com", null),
+            createProjectManager(
+                "Demo PM 3", "EMP0013", "9000000013", "pm3@example.com", null));
+
+    return projectMgrRepo.saveAll(projectMgrs);
   }
 
   public List<ProjectManager> seed(int count) {
-    List<ProjectManager> projectMgrs = new ArrayList<>();
-    String defaultPassword = passwordEncoder.encode("password");
+    return seed();
+  }
 
-    // Seed dedicated primary dev account
-    ProjectManager primaryPm = new ProjectManager();
-    primaryPm.setName("Demo PM 3");
-    primaryPm.setEmail("pm@adjectus.com");
-    primaryPm.setPassword(defaultPassword);
-    primaryPm.setRole("ROLE_PROJECT_MANAGER");
-    projectMgrs.add(primaryPm);
-
-    for (int i = 1; i < count; i++) {
-      ProjectManager projectMgr = new ProjectManager();
-      String name = faker.name().fullName();
-      projectMgr.setName(name);
-      String sanitized = name.toLowerCase().replaceAll("[^a-z0-9]", "");
-      projectMgr.setEmail(sanitized + "@adjectus.com");
-      projectMgr.setPassword(defaultPassword);
-      projectMgr.setRole("ROLE_PROJECT_MANAGER");
-      projectMgrs.add(projectMgr);
-    }
-    return projectMgrRepo.saveAll(projectMgrs);
+  private ProjectManager createProjectManager(
+      String name, String employeeCode, String phoneNum, String email, String password) {
+    ProjectManager pm = new ProjectManager();
+    pm.setName(name);
+    pm.setEmployeeCode(employeeCode);
+    pm.setPhoneNum(phoneNum);
+    pm.setEmail(email);
+    pm.setPassword(password);
+    pm.setRole("ROLE_PROJECT_MANAGER");
+    return pm;
   }
 }

@@ -14,12 +14,12 @@ public class BusinessHeadSeeder {
   private final PasswordEncoder passwordEncoder;
 
   public List<BusinessHead> seed() {
-    String defaultPassword = passwordEncoder.encode("password");
-
     BusinessHead businessHead = new BusinessHead();
     businessHead.setName("Demo Business Head 1");
-    businessHead.setEmail("businesshead@adjectus.com");
-    businessHead.setPassword(defaultPassword);
+    businessHead.setEmployeeCode("EMP0001");
+    businessHead.setPhoneNum("9000000001");
+    businessHead.setEmail("bh1@example.com");
+    businessHead.setPassword(null);
     businessHead.setRole("ROLE_BUSINESS_HEAD");
 
     return businessHeadRepo.saveAll(List.of(businessHead));

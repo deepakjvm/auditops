@@ -5,14 +5,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import com.adjectus.auditops.city.City;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -31,14 +28,19 @@ public class Freelancer {
   private String password;
   private String role;
   private String avatar;
-
-  @ManyToOne
-  @JoinColumn(name = "city_id")
-  private City city;
+  private String location;
+  private Integer fee;
 
   @jakarta.persistence.Transient
-  @JsonProperty("cityId")
-  public Long getCityId() {
-    return city != null ? city.getId() : null;
+  @JsonProperty("hasCompletedAudits")
+  private Boolean hasCompletedAudits;
+
+  public Freelancer(Long id, String name, String phoneNum, Integer fee, String location) {
+    this.id = id;
+    this.name = name;
+    this.phoneNum = phoneNum;
+    this.fee = fee;
+    this.location = location;
+    this.role = "ROLE_AUDITOR";
   }
 }

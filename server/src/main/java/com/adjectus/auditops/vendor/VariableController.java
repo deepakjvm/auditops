@@ -2,13 +2,16 @@ package com.adjectus.auditops.vendor;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,9 +21,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.audit.AssignedVarRepository;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.vendor.dto.VariableRequest;
 
@@ -28,11 +33,25 @@ import com.adjectus.auditops.vendor.dto.VariableRequest;
 public class VariableController {
   private final VariableService svc;
   private final VendorService vendorSvc;
+  private final AssignedVarRepository assignedVarRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public VariableController(VariableService variableService, VendorService vendorService) {
+  public VariableController(
+      VariableService variableService,
+      VendorService vendorService,
+      AssignedVarRepository assignedVarRepo) {
     this.svc = variableService;
     this.vendorSvc = vendorService;
+    this.assignedVarRepo = assignedVarRepo;
+  }
+
+  private void populateCompletedAudits(List<Variable> list) {
+    if (list == null || list.isEmpty()) return;
+    List<Long> completedIds = assignedVarRepo.findVariableIdsWithCompletedAudits();
+    Set<Long> completedSet = new HashSet<>(completedIds);
+    for (Variable var : list) {
+      var.setHasCompletedAudits(completedSet.contains(var.getId()));
+    }
   }
 
   @GetMapping("/api/variables")
@@ -45,6 +64,7 @@ public class VariableController {
     // If no RA query params provided, return all for simple calls
     if (range == null && sort == null && filter == null) {
       List<Variable> all = svc.getAll();
+      populateCompletedAudits(all);
       HttpHeaders headers = new HttpHeaders();
       headers.add("Content-Range", "variables 0-" + all.size() + "/" + all.size());
       return ResponseEntity.ok().headers(headers).body(all);
@@ -57,7 +77,9 @@ public class VariableController {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
-        return ResponseEntity.ok().body(svc.getMany(ids));
+        List<Variable> list = svc.getMany(ids);
+        populateCompletedAudits(list);
+        return ResponseEntity.ok().body(list);
       }
       if (root.has("vendorId")) {
         vendorId = root.get("vendorId").asLong();
@@ -88,6 +110,7 @@ public class VariableController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Variable> page = svc.getAllWithFilters(vendorId, q, pageable);
+    populateCompletedAudits(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -100,21 +123,35 @@ public class VariableController {
   @GetMapping("/api/variables/{id}")
   public ResponseEntity<Variable> getOne(@PathVariable long id) {
     return svc.getOne(id)
-        .map(ResponseEntity::ok)
+        .map(
+            var -> {
+              var.setHasCompletedAudits(assignedVarRepo.hasCompletedAudits(var.getId()));
+              return ResponseEntity.ok(var);
+            })
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PostMapping("/api/variables")
   public ResponseEntity<Variable> create(@RequestBody VariableRequest req)
       throws URISyntaxException {
-    Vendor vendor = null;
-    if (req.vendorId() != null) {
-      Optional<Vendor> vendorOpt = vendorSvc.getOne(req.vendorId());
-      if (vendorOpt.isPresent()) {
-        vendor = vendorOpt.get();
-      }
+    if (req.name() == null || req.name().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
     }
-    Variable variable = new Variable(null, req.name(), req.phoneNum(), vendor);
+    if (req.phoneNum() == null || req.phoneNum().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number is required");
+    }
+    if (req.vendorId() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor is required");
+    }
+    Vendor vendor =
+        vendorSvc
+            .getOne(req.vendorId())
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor not found"));
+
+    Variable variable = new Variable(null, req.name().trim(), req.phoneNum().trim(), vendor);
+    variable.setLocation(req.location() != null ? req.location().trim() : null);
+    variable.setEmail(req.email() != null ? req.email().trim() : null);
     Variable created = svc.create(variable);
     return ResponseEntity.created(new URI("/api/variables/" + created.getId())).body(created);
   }
@@ -126,11 +163,31 @@ public class VariableController {
       return ResponseEntity.notFound().build();
     }
     Variable variable = optional.get();
-    variable.setName(req.name());
-    variable.setPhoneNum(req.phoneNum());
+    if (req.name() != null) {
+      if (req.name().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name cannot be blank");
+      }
+      variable.setName(req.name().trim());
+    }
+    if (req.phoneNum() != null) {
+      if (req.phoneNum().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number cannot be blank");
+      }
+      variable.setPhoneNum(req.phoneNum().trim());
+    }
     if (req.vendorId() != null) {
-      Optional<Vendor> vendorOpt = vendorSvc.getOne(req.vendorId());
-      vendorOpt.ifPresent(variable::setVendor);
+      Vendor vendor =
+          vendorSvc
+              .getOne(req.vendorId())
+              .orElseThrow(
+                  () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor not found"));
+      variable.setVendor(vendor);
+    }
+    if (req.location() != null) {
+      variable.setLocation(req.location().trim());
+    }
+    if (req.email() != null) {
+      variable.setEmail(req.email().trim());
     }
     Variable updated = svc.update(variable);
     return ResponseEntity.ok().body(updated);
@@ -141,6 +198,10 @@ public class VariableController {
     Optional<Variable> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
+    }
+    if (assignedVarRepo.hasCompletedAudits(id)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot delete vendor employee who has completed audits");
     }
     svc.delete(optional.get());
     return ResponseEntity.ok().body(optional.get());

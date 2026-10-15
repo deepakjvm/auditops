@@ -6,7 +6,6 @@ import {
   Create,
   FileField,
   FileInput,
-  ImageField,
   NumberInput,
   ReferenceInput,
   SimpleForm,
@@ -312,15 +311,8 @@ export const ProformaCreate = () => {
         <FileInput
           source="invoiceDocument"
           label="Invoice Document"
-          accept={{
-            "image/*": [".png", ".jpg", ".jpeg", ".gif", ".webp"],
-          }}
         >
-          <ImageField
-            source="src"
-            title="title"
-            className="[&_img]:h-24 [&_img]:w-24 [&_img]:rounded-md [&_img]:object-cover"
-          />
+          <FileField source="src" title="title" />
         </FileInput>
         <FileInput
           source="purchaseOrderDocument"

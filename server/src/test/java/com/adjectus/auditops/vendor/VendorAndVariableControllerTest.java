@@ -13,6 +13,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,6 +29,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public class VendorAndVariableControllerTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
+  @Autowired private VendorRepository vendorRepo;
+  @Autowired private VariableRepository variableRepo;
+  @Autowired private com.adjectus.auditops.audit.AssignedVarRepository assignedVarRepo;
+  @Autowired private com.adjectus.auditops.audit.AuditRepository auditRepo;
+  @Autowired private com.adjectus.auditops.freelancer.FreelancerRepository freelancerRepo;
+  @Autowired private com.adjectus.auditops.audit.AssignedFreelancerRepository assignedFreelancerRepo;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -204,8 +212,17 @@ public class VendorAndVariableControllerTest {
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isForbidden());
 
-    // PM CANNOT create variable
-    Map<String, Object> createVar = Map.of("name", "PmVar", "phoneNum", "123");
+    // PM CAN create variable
+    List<Vendor> vendors = vendorRepo.findAll();
+    assertFalse(vendors.isEmpty());
+    Long vId = vendors.get(0).getId();
+
+    Map<String, Object> createVar =
+        Map.of(
+            "name", "PmVar",
+            "phoneNum", "9876543210",
+            "vendorId", vId,
+            "location", "Delhi");
 
     mockMvc
         .perform(
@@ -213,7 +230,9 @@ public class VendorAndVariableControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(createVar))
                 .header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.name").value("PmVar"))
+        .andExpect(jsonPath("$.location").value("Delhi"));
   }
 
   @Autowired private com.adjectus.auditops.config.seed.VendorSeeder vendorSeeder;
@@ -283,6 +302,169 @@ public class VendorAndVariableControllerTest {
     org.junit.jupiter.api.Assertions.assertNotNull(seeded.get(0).getCommercialUrl());
     org.junit.jupiter.api.Assertions.assertTrue(
         seeded.get(0).getAgreementUrl().contains("temp2.pdf"));
+  }
+
+  @Test
+  void testVariableMandatoryValidationAndCompletedAuditsDelete() throws Exception {
+    String pmToken = getPmToken();
+    List<Vendor> vendors = vendorRepo.findAll();
+    assertFalse(vendors.isEmpty());
+    Long vId = vendors.get(0).getId();
+
+    // 1. Missing name -> 400
+    Map<String, Object> noName = Map.of("phoneNum", "9876543210", "vendorId", vId);
+    mockMvc
+        .perform(
+            post("/api/variables")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noName))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 2. Missing phoneNum -> 400
+    Map<String, Object> noPhone = Map.of("name", "Test Var", "vendorId", vId);
+    mockMvc
+        .perform(
+            post("/api/variables")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noPhone))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 3. Create valid variable
+    Map<String, Object> validVar =
+        Map.of(
+            "name", "Audit Lock Var",
+            "phoneNum", "9876543219",
+            "vendorId", vId,
+            "location", "Hyderabad");
+
+    MvcResult res =
+        mockMvc
+            .perform(
+                post("/api/variables")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(validVar))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andReturn();
+
+    long varId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+
+    // 4. Before having completed audits, verify hasCompletedAudits is false
+    mockMvc
+        .perform(get("/api/variables/" + varId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCompletedAudits").value(false));
+
+    // 5. Link to a completed audit
+    var completedAudits = auditRepo.findByCompletedIsNotNull();
+    assertFalse(completedAudits.isEmpty());
+    com.adjectus.auditops.audit.Audit compAudit = completedAudits.get(0);
+
+    Variable varEntity = variableRepo.findById(varId).orElseThrow();
+    assignedVarRepo.save(new com.adjectus.auditops.audit.AssignedVariable(null, compAudit, varEntity));
+
+    // 6. Now hasCompletedAudits should be true
+    mockMvc
+        .perform(get("/api/variables/" + varId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCompletedAudits").value(true));
+
+    // 7. Attempting to delete must fail with 400 Bad Request
+    mockMvc
+        .perform(delete("/api/variables/" + varId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void testFreelancerCrudValidationAndCompletedAuditsDelete() throws Exception {
+    String pmToken = getPmToken();
+
+    // 1. Missing name -> 400
+    Map<String, Object> noName = Map.of("phoneNum", "9876543210");
+    mockMvc
+        .perform(
+            post("/api/freelancers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noName))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 2. Missing phoneNum -> 400
+    Map<String, Object> noPhone = Map.of("name", "Free Guy");
+    mockMvc
+        .perform(
+            post("/api/freelancers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noPhone))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 3. Missing fee -> 400
+    Map<String, Object> noFee = Map.of("name", "Free Guy", "phoneNum", "9876543210");
+    mockMvc
+        .perform(
+            post("/api/freelancers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noFee))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 4. Create valid freelancer with location and fee
+    Map<String, Object> validFl =
+        Map.of(
+            "name", "Free Auditor",
+            "phoneNum", "9123456789",
+            "location", "Chennai",
+            "fee", 2500);
+
+    MvcResult res =
+        mockMvc
+            .perform(
+                post("/api/freelancers")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(validFl))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("Free Auditor"))
+            .andExpect(jsonPath("$.location").value("Chennai"))
+            .andExpect(jsonPath("$.fee").value(2500))
+            .andReturn();
+
+    long flId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+
+    // 4. Update freelancer location and fee
+    Map<String, Object> updateFl = Map.of("location", "Coimbatore", "fee", 3000);
+    mockMvc
+        .perform(
+            put("/api/freelancers/" + flId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updateFl))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.location").value("Coimbatore"))
+        .andExpect(jsonPath("$.fee").value(3000));
+
+    // 5. Link to a completed audit
+    var completedAudits = auditRepo.findByCompletedIsNotNull();
+    assertFalse(completedAudits.isEmpty());
+    com.adjectus.auditops.audit.Audit compAudit = completedAudits.get(0);
+
+    com.adjectus.auditops.freelancer.Freelancer flEntity = freelancerRepo.findById(flId).orElseThrow();
+    assignedFreelancerRepo.save(
+        new com.adjectus.auditops.audit.AssignedFreelancer(null, compAudit, flEntity));
+
+    // 6. hasCompletedAudits should be true
+    mockMvc
+        .perform(get("/api/freelancers/" + flId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCompletedAudits").value(true));
+
+    // 7. Attempting to delete must fail with 400 Bad Request
+    mockMvc
+        .perform(delete("/api/freelancers/" + flId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
   }
 }
 

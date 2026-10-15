@@ -37,6 +37,11 @@ public class Variable {
   private String password;
   private String role;
   private String avatar;
+  private String location;
+
+  @jakarta.persistence.Transient
+  @JsonProperty("hasCompletedAudits")
+  private Boolean hasCompletedAudits;
 
   public Variable(Long id, String name, String phoneNum, Vendor vendor) {
     this.id = id;

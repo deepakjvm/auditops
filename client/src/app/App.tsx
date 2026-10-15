@@ -1,9 +1,10 @@
-import { Resource } from "ra-core";
+import { Resource, CustomRoutes } from "ra-core";
 import { Admin } from "@/components/admin";
 import { Route } from "react-router";
 
 import { dataProvider } from "./dataProvider";
 import { authProvider } from "./authProvider";
+import { SetPasswordPage } from "./auth/SetPasswordPage";
 
 import { pending } from "./pending";
 import { scheduled } from "./scheduled";
@@ -12,6 +13,7 @@ import { completed } from "./completed";
 import { proformas } from "./proformas";
 import { internalAuditors } from "./internal-auditors";
 import { vendors } from "./vendors";
+import { variables } from "./variables";
 import { cities } from "./cities";
 import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
@@ -54,6 +56,9 @@ function App() {
       authProvider={authProvider}
       dashboard={Dashboard}
     >
+      <CustomRoutes noLayout>
+        <Route path="/set-password" element={<SetPasswordPage />} />
+      </CustomRoutes>
       {(permissions) => {
         if (permissions === "ROLE_BUSINESS_HEAD") {
           return (
@@ -92,10 +97,10 @@ function App() {
               </Resource>
               <Resource {...internalAuditors} />
               <Resource {...vendors} />
+              <Resource {...variables} />
               <Resource {...cities} />
               <Resource {...clients} />
               <Resource name="brands" recordRepresentation="name" />
-              <Resource name="variables" recordRepresentation="name" />
               <Resource name="freelancers" recordRepresentation="name" />
             </>
           );
@@ -177,10 +182,10 @@ function App() {
               <Route path="forClient/:clientId" element={<CompletedBillingShow />} />
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
+            <Resource {...variables} />
             <Resource name="internal-auditors" recordRepresentation="name" />
             <Resource name="freelancers" recordRepresentation="name" />
             <Resource name="vendors" recordRepresentation="name" />
-            <Resource name="variables" recordRepresentation="name" />
             <Resource name="cities" recordRepresentation="name" />
             <Resource name="clients" recordRepresentation="name" />
             <Resource name="brands" recordRepresentation="name" />

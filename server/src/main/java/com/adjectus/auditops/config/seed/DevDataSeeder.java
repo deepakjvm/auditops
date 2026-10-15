@@ -60,6 +60,8 @@ public class DevDataSeeder implements CommandLineRunner {
   private final BillingSeeder billingSeeder;
   private final NotificationSeeder notificationSeeder;
   private final AuditRepository auditRepo;
+  private final BusinessHeadSeeder businessHeadSeeder;
+  private final ProjectMgrSeeder projectMgrSeeder;
 
   private final BusinessHeadRepository businessHeadRepo;
   private final ProjectMgrRepository projectMgrRepo;
@@ -87,6 +89,8 @@ public class DevDataSeeder implements CommandLineRunner {
     developerBusinessHead.setRole("ROLE_BUSINESS_HEAD");
     businessHeadRepo.save(developerBusinessHead);
 
+    businessHeadSeeder.seed();
+
     List<City> cities = citySeeder.seed();
     List<Completed> completeds = completedSeeder.seed(2000);
     List<Cancelled> cancelleds = cancelledSeeder.seed(9);
@@ -99,6 +103,7 @@ public class DevDataSeeder implements CommandLineRunner {
     developerVar.setEmail("deepak.var@adjectus.com");
     developerVar.setPassword(defaultPassword);
     developerVar.setRole("ROLE_AUDITOR");
+    developerVar.setLocation("Delhi NCR");
     if (!vendors.isEmpty()) {
       developerVar.setVendor(vendors.get(0));
     }
@@ -135,7 +140,13 @@ public class DevDataSeeder implements CommandLineRunner {
     developerPm.setRole("ROLE_PROJECT_MANAGER");
     developerPm = projectMgrRepo.save(developerPm);
 
-    List<ProformaInvoice> proformas = proformaSeeder.seed(List.of(developerPm));
+    List<ProjectManager> projectMgrs = projectMgrSeeder.seed();
+
+    List<ProjectManager> pmsForProformas = new ArrayList<>();
+    pmsForProformas.add(developerPm);
+    pmsForProformas.addAll(projectMgrs);
+
+    List<ProformaInvoice> proformas = proformaSeeder.seed(pmsForProformas);
     List<Client> clients = clientSeeder.seed(25);
     List<Brand> brands = brandSeeder.seed(clients);
     List<StoreType> storeTypes = storeTypeSeeder.seed();

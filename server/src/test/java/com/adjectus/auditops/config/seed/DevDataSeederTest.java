@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.Map;
+import com.adjectus.auditops.proforma.ProformaInvoice;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,7 @@ public class DevDataSeederTest {
   @Autowired private ProjectMgrRepository projectMgrRepo;
   @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private VariableRepository variableRepo;
+  @Autowired private com.adjectus.auditops.proforma.ProformaRepository proformaRepo;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -128,15 +131,44 @@ public class DevDataSeederTest {
         .andExpect(jsonPath("$.name").value("Deepak Chauhan"))
         .andExpect(jsonPath("$.phoneNum").value("9014816328"));
 
-    // 9. Verify demo accounts are NOT seeded in DevDataSeeder
+    // 9. Verify demo accounts are NOT seeded in DevDataSeeder, but company Business Head & PMs ARE seeded
     assertTrue(
         businessHeadRepo.findByEmailIgnoreCase("businesshead@adjectus.com").isEmpty(),
-        "Demo Business Head (Demo Business Head 1) must not exist in dev");
+        "Demo Business Head must not exist in dev");
+    assertTrue(
+        businessHeadRepo.findByEmailIgnoreCase("bh1@example.com").isPresent(),
+        "Company Business Head (Demo Business Head 1) must exist in dev");
     assertTrue(
         employeeRepo.findByEmailIgnoreCase("auditor.emp@adjectus.com").isEmpty(),
-        "Demo Auditor (Chandravati Malik) must not exist in dev");
+        "Demo Auditor must not exist in dev");
     assertTrue(
         projectMgrRepo.findByEmailIgnoreCase("pm@adjectus.com").isEmpty(),
-        "Demo PM (Demo PM 3) must not exist in dev");
+        "Demo PM must not exist in dev");
+    assertTrue(
+        projectMgrRepo.findByEmailIgnoreCase("pm3@example.com").isPresent(),
+        "Company PM (Demo PM 3) must exist in dev");
+    assertTrue(
+        projectMgrRepo.findByEmailIgnoreCase("bh2@example.com").isPresent(),
+        "Company PM (Demo Business Head 2) must exist in dev");
+
+    // 10. Verify proformas are assigned to seeded PMs including Demo PM 3
+    List<ProformaInvoice> proformas = proformaRepo.findAll();
+    assertTrue(
+        proformas.stream()
+            .anyMatch(
+                p ->
+                    p.getProjectManager() != null
+                        && "pm3@example.com"
+                            .equalsIgnoreCase(p.getProjectManager().getEmail())),
+        "Demo PM 3 must have proformas in dev");
+
+    assertTrue(
+        proformas.stream()
+            .anyMatch(
+                p ->
+                    p.getProjectManager() != null
+                        && "bh2@example.com"
+                            .equalsIgnoreCase(p.getProjectManager().getEmail())),
+        "Demo Business Head 2 must have proformas in dev");
   }
 }

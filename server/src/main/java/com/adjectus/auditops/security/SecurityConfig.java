@@ -216,13 +216,17 @@ public class SecurityConfig {
                         "/api/freelancers/**")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers(
+                        "/api/variables",
+                        "/api/variables/**",
+                        "/api/freelancers",
+                        "/api/freelancers/**")
+                    .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
+                    .requestMatchers(
                         "/api/internal-auditors/**",
                         "/api/vendors/**",
-                        "/api/variables/**",
                         "/api/cities/**",
                         "/api/clients/**",
-                        "/api/brands/**",
-                        "/api/freelancers/**")
+                        "/api/brands/**")
                     .hasRole("BUSINESS_HEAD")
                     .requestMatchers(
                         "/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")

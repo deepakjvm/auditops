@@ -25,7 +25,6 @@ public class VariableSeeder {
 
   public List<Variable> seed(List<Vendor> vendors) {
     List<Variable> variables = new ArrayList<>();
-    String defaultPassword = passwordEncoder.encode("password");
     int globalCount = 0;
 
     for (int i = 0; i < vendors.size(); i++) {
@@ -34,17 +33,19 @@ public class VariableSeeder {
         globalCount++;
         Variable variable = new Variable();
         variable.setVendor(vendors.get(i));
-        variable.setPassword(defaultPassword);
+        variable.setPassword(null);
         variable.setRole("ROLE_AUDITOR");
 
         if (globalCount == 1) {
           variable.setName("Keerti Naik");
           variable.setEmail("auditor.var@adjectus.com");
           variable.setPhoneNum("0132 691 5274");
+          variable.setLocation("Bengaluru");
         } else {
           variable.setName(faker.name().fullName());
           variable.setEmail("var" + globalCount + "@vendor.com");
           variable.setPhoneNum(faker.phoneNumber().phoneNumber());
+          variable.setLocation(faker.address().city());
         }
         variables.add(variable);
       }

@@ -32,8 +32,8 @@ public class ProdDataSeederTest {
 
   @BeforeEach
   void setUp() {
-    if (projectMgrRepo.findByEmail("pm@adjectus.com").isEmpty()) {
-      seededPms = projectMgrSeeder.seed(5);
+    if (projectMgrRepo.findByEmail("pm3@example.com").isEmpty()) {
+      seededPms = projectMgrSeeder.seed();
     }
   }
 
@@ -51,13 +51,14 @@ public class ProdDataSeederTest {
     assertNotNull(prodDataSeeder, "ProdDataSeeder must be registered as a Spring bean in prod");
 
     // 2. Verify Demo PM 3 exists as the test PM
-    ProjectManager aman = projectMgrRepo.findByEmail("pm@adjectus.com").orElse(null);
+    ProjectManager aman = projectMgrRepo.findByEmail("pm3@example.com").orElse(null);
     assertNotNull(aman, "Demo PM 3 must exist in project_managers table");
     assertEquals("Demo PM 3", aman.getName());
+    assertEquals("EMP0013", aman.getEmployeeCode());
 
     // 3. Verify other PMs exist
     List<ProjectManager> allPms = projectMgrRepo.findAll();
-    assertTrue(allPms.size() >= 5, "At least 5 project managers should exist");
+    assertTrue(allPms.size() >= 4, "At least 4 project managers should exist");
 
     // 4. Verify that ProdDataSeeder's exclusion logic correctly filters out Demo PM 3
     List<ProjectManager> otherPms =
@@ -65,11 +66,11 @@ public class ProdDataSeederTest {
             .filter(
                 pm ->
                     !"Demo PM 3".equalsIgnoreCase(pm.getName())
-                        && !"pm@adjectus.com".equalsIgnoreCase(pm.getEmail()))
+                        && !"pm3@example.com".equalsIgnoreCase(pm.getEmail()))
             .toList();
 
     assertEquals(allPms.size() - 1, otherPms.size(), "otherPms must contain all PMs except Demo PM 3");
-    assertTrue(otherPms.stream().noneMatch(pm -> "pm@adjectus.com".equalsIgnoreCase(pm.getEmail())));
+    assertTrue(otherPms.stream().noneMatch(pm -> "pm3@example.com".equalsIgnoreCase(pm.getEmail())));
 
     // 5. Verify that other PMs have proformas
     List<ProformaInvoice> proformas = proformaRepo.findAll();

@@ -59,6 +59,27 @@ Parameters:
     Default: ""
     Description: "JWT secret token"
 
+  MailHost:
+    Type: String
+    Default: "smtp.example.com"
+    Description: "SMTP hostname"
+
+  MailPort:
+    Type: String
+    Default: "465"
+    Description: "SMTP port (465 for SSL/TLS to bypass AWS port 25 block)"
+
+  MailUsername:
+    Type: String
+    Default: "noreply@example.com"
+    Description: "SMTP username"
+
+  MailPassword:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: "SMTP password"
+
   ContainerCpu:
     Type: String
     Default: "512"
@@ -278,6 +299,10 @@ Resources:
           ToPort: 8080
           CidrIp: !Ref AllowedCidr
           Description: "Direct HTTP port 8080 access"
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+          Description: "Allow all outbound traffic including SMTP on port 465"
       Tags:
         - Key: Name
           Value: !Sub "${ProjectName}-backend-sg"
@@ -323,6 +348,14 @@ Resources:
               Value: !Sub "${ProjectName}-storage-${AWS::AccountId}"
             - Name: STORAGE_REGION
               Value: !Ref "AWS::Region"
+            - Name: SPRING_MAIL_HOST
+              Value: !Ref MailHost
+            - Name: SPRING_MAIL_PORT
+              Value: !Ref MailPort
+            - Name: SPRING_MAIL_USERNAME
+              Value: !Ref MailUsername
+            - Name: SPRING_MAIL_PASSWORD
+              Value: !Ref MailPassword
           HealthCheck:
             Command:
               - CMD-SHELL

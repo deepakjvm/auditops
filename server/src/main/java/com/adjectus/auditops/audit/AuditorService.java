@@ -1564,6 +1564,8 @@ public class AuditorService {
         audit.getStockQty(),
         audit.getStockValue(),
         audit.getScheduledDate(),
+        audit.getTimeFrom(),
+        audit.getTimeTo(),
         audit.getScheduledAt(),
         audit.getAssignedAt(),
         audit.getStore(),

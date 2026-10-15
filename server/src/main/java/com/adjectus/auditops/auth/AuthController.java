@@ -17,10 +17,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.auth.dto.AuthResponse;
+import com.adjectus.auditops.auth.dto.InvitationVerifyResponse;
+import com.adjectus.auditops.auth.dto.InviteRequest;
 import com.adjectus.auditops.auth.dto.LoginRequest;
+import com.adjectus.auditops.auth.dto.SetupPasswordRequest;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.security.JwtService;
@@ -40,6 +44,7 @@ public class AuthController {
   private final InternalAuditorRepository internalAuditorRepository;
   private final VariableRepository variableRepository;
   private final UserDetailsService userDetailsService;
+  private final InvitationService invitationService;
 
   @PostMapping("/login")
   public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
@@ -49,6 +54,17 @@ public class AuthController {
           new UsernamePasswordAuthenticationToken(cleanEmail, request.password()));
     } catch (Exception e) {
       log.warn("Failed login attempt for email '{}'", cleanEmail);
+      if (invitationService.userExists(cleanEmail) && !invitationService.isPasswordSet(cleanEmail)) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+            .body(
+                Map.of(
+                    "message",
+                    "You have not set up your password yet.",
+                    "passwordNotSet",
+                    true,
+                    "email",
+                    cleanEmail));
+      }
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
           .body(Map.of("message", "Invalid email or password"));
     }
@@ -247,5 +263,43 @@ public class AuthController {
     }
 
     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+  }
+
+  @PostMapping("/invite")
+  public ResponseEntity<?> inviteUser(@Valid @RequestBody InviteRequest req) {
+    String cleanEmail = req.email().toLowerCase().trim();
+    var token = invitationService.createInvitation(cleanEmail, "SETUP");
+    log.info("Invitation created and sent to '{}'", cleanEmail);
+    return ResponseEntity.ok(
+        Map.of(
+            "message", "Password setup link sent successfully to " + cleanEmail,
+            "email", cleanEmail));
+  }
+
+  @PostMapping("/forgot-password")
+  public ResponseEntity<?> forgotPassword(@Valid @RequestBody InviteRequest req) {
+    String cleanEmail = req.email().toLowerCase().trim();
+    var token = invitationService.createInvitation(cleanEmail, "RESET");
+    log.info("Password reset link created and sent to '{}'", cleanEmail);
+    return ResponseEntity.ok(
+        Map.of(
+            "message", "Password reset link sent successfully to " + cleanEmail,
+            "email", cleanEmail));
+  }
+
+  @GetMapping("/verify-invitation")
+  public ResponseEntity<InvitationVerifyResponse> verifyInvitation(@RequestParam String token) {
+    InvitationVerifyResponse response = invitationService.verifyToken(token);
+    if (!response.valid()) {
+      return ResponseEntity.badRequest().body(response);
+    }
+    return ResponseEntity.ok(response);
+  }
+
+  @PostMapping("/setup-password")
+  public ResponseEntity<?> setupPassword(@Valid @RequestBody SetupPasswordRequest req) {
+    invitationService.setupPassword(req.token(), req.password());
+    return ResponseEntity.ok(
+        Map.of("message", "Password set successfully. You can now sign in."));
   }
 }

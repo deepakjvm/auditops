@@ -487,6 +487,8 @@ public interface AuditRepository
   """)
   List<Audit> findCriticalOverdueAssignedAudits(@Param("thresholdDate") LocalDate thresholdDate);
 
+  List<Audit> findByCompletedIsNotNull();
+
   default Page<PiAuditLi> findBy(Specification<Audit> spec, Pageable pageable) {
     return findBy(spec, q -> q.as(PiAuditLi.class).page(pageable));
   }
