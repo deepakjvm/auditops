@@ -59,15 +59,18 @@ export const piNumberFormat = (message = "PI number must contain alphanumeric ch
  * Ensures time window is valid, at least one auditor type (employees, freelancers, vendors)
  * is selected, and vendors match variables.
  */
-export const validateAssignAuditors = (values: {
-  employeeIds?: any[];
-  vendorId?: any;
-  vendorIds?: any[];
-  variableIds?: any[];
-  freelancerIds?: any[];
-  timeFrom?: string;
-  timeTo?: string;
-}) => {
+export const validateAssignAuditors = (
+  values: {
+    employeeIds?: any[];
+    vendorId?: any;
+    vendorIds?: any[];
+    variableIds?: any[];
+    freelancerIds?: any[];
+    timeFrom?: string;
+    timeTo?: string;
+  },
+  variableVendorMap?: Map<string | number, string | number> | Record<string | number, string | number>
+) => {
   const errors: Record<string, string> = {};
 
   if (!values?.timeFrom || String(values.timeFrom).trim() === "") {
@@ -98,6 +101,21 @@ export const validateAssignAuditors = (values: {
 
   if (hasVendors && !hasVariables) {
     errors.variableIds = "Please select at least one variable auditor for the chosen vendor(s).";
+  } else if (hasVendors && variableVendorMap) {
+    const representedVendors = new Set<string>();
+    for (const varId of values?.variableIds || []) {
+      const vVendor =
+        variableVendorMap instanceof Map
+          ? variableVendorMap.get(String(varId)) ?? variableVendorMap.get(Number(varId))
+          : (variableVendorMap as any)[String(varId)] ?? (variableVendorMap as any)[Number(varId)];
+      if (vVendor != null) {
+        representedVendors.add(String(vVendor));
+      }
+    }
+    const missingVendor = vendorIds.some((vId) => !representedVendors.has(String(vId)));
+    if (missingVendor) {
+      errors.variableIds = "Please select at least one employee for each selected vendor.";
+    }
   }
 
   if (hasVariables && !hasVendors) {

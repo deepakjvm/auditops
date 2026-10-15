@@ -22,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useLocation } from "react-router";
 import { validateAssignAuditors } from "@/lib/validators";
-import type { Audit, AssignAuditorsFormData, Vendor } from "../types";
+import type { Audit, AssignAuditorsFormData } from "../types";
 
 export interface AssignAuditorsProps {
   id?: string;
@@ -88,6 +88,10 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
       vendorIds,
       variableIds: initialVars.map((v: any) => v.id),
       initialVariables: initialVars,
+      initialFreelancers:
+        record.assignedFreelancers
+          ?.map((af: any) => af.freelancer ?? (af.name ? af : null))
+          .filter((f: any) => f != null && f.id != null) ?? [],
     };
   }
 
@@ -104,14 +108,18 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
   );
 
   const firstFls = (firstRecord.assignedFreelancers || [])
-    .map((af: any) => af.freelancer?.id ?? (af.name ? af.id : null))
-    .filter((id: any) => id != null);
+    .map((af: any) => af.freelancer ?? (af.name ? af : null))
+    .filter((f: any) => f != null && f.id != null);
 
-  const commonFreelancerIds = firstFls.filter((flId: any) =>
+  const commonFreelancers = firstFls.filter((fl: any) =>
     selectedRecords.every((r: any) =>
-      (r.assignedFreelancers || []).some((af: any) => (af.freelancer?.id ?? af.id) === flId)
+      (r.assignedFreelancers || []).some(
+        (af: any) => (af.freelancer?.id ?? af.id) === fl.id
+      )
     )
   );
+
+  const commonFreelancerIds = commonFreelancers.map((f: any) => f.id);
 
   const getRecordVendorIds = (r: any): number[] => {
     const ids: number[] = [];
@@ -170,6 +178,7 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
     vendorIds: commonVendorIds,
     variableIds: commonVariables.map((v: any) => v.id),
     initialVariables: commonVariables,
+    initialFreelancers: commonFreelancers,
   };
 };
 
@@ -190,24 +199,116 @@ export const AssignAuditors = ({
   const location = useLocation();
   const effectiveIds = auditIds && auditIds.length > 0 ? auditIds : selectedIds;
 
-  const earliestScheduledDate = React.useMemo(() => {
-    if (!effectiveIds || effectiveIds.length === 0) return null;
-    const queries = queryClient.getQueriesData<any>({ queryKey: [resource] });
+  const [fetchedAudits, setFetchedAudits] = React.useState<Audit[]>([]);
+
+  const cachedAudits = React.useMemo(() => {
+    if (!effectiveIds || effectiveIds.length === 0) return [];
+    const queryKeys = [resource, "audits", "auditDetails", "audits/scheduled", "audits/assigned"];
     const cachedItems: any[] = [];
-    for (const [, queryData] of queries) {
-      if (queryData?.data && Array.isArray(queryData.data)) {
-        cachedItems.push(...queryData.data);
+    for (const qk of queryKeys) {
+      const queries = queryClient.getQueriesData<any>({ queryKey: [qk] });
+      for (const [, queryData] of queries) {
+        if (queryData?.data) {
+          if (Array.isArray(queryData.data)) {
+            cachedItems.push(...queryData.data);
+          } else if (typeof queryData.data === "object" && queryData.data.id != null) {
+            cachedItems.push(queryData.data);
+          }
+        }
       }
     }
-    const matched = cachedItems.filter((item: any) =>
+    return cachedItems.filter((item: any) =>
       effectiveIds.some((id) => String(id) === String(item.id))
     );
-    const dates = matched
+  }, [resource, effectiveIds, queryClient]);
+
+  React.useEffect(() => {
+    if (!effectiveIds || effectiveIds.length === 0) return;
+    const missingIds = effectiveIds.filter(
+      (id) => !cachedAudits.some((a: any) => String(a.id) === String(id))
+    );
+    if (missingIds.length > 0) {
+      Promise.all(
+        missingIds.map((id) =>
+          dataProvider
+            .getOne<Audit>("audits", { id })
+            .then((res) => res.data)
+            .catch(() => null)
+        )
+      ).then((results) => {
+        const valid = results.filter((r): r is Audit => r !== null);
+        if (valid.length > 0) {
+          setFetchedAudits((prev) => {
+            const existingIds = new Set(prev.map((a) => a.id));
+            const newOnes = valid.filter((v) => !existingIds.has(v.id));
+            return [...prev, ...newOnes];
+          });
+        }
+      });
+    }
+  }, [effectiveIds, cachedAudits, dataProvider]);
+
+  const allSelectedAudits = React.useMemo(() => {
+    const map = new Map<string, Audit>();
+    for (const a of cachedAudits) {
+      if (a?.id != null) map.set(String(a.id), a);
+    }
+    for (const a of fetchedAudits) {
+      if (a?.id != null) map.set(String(a.id), a);
+    }
+    return Array.from(map.values());
+  }, [cachedAudits, fetchedAudits]);
+
+  const isNightShift = React.useMemo(() => {
+    return allSelectedAudits.some((a: any) => {
+      const shift = a?.store?.shift;
+      if (!shift) return false;
+      return shift === "NIGHT_SHIFT" || String(shift).toLowerCase().includes("night");
+    });
+  }, [allSelectedAudits]);
+
+  const vendorFee = isNightShift ? 1050 : 950;
+
+  const earliestScheduledDate = React.useMemo(() => {
+    if (!effectiveIds || effectiveIds.length === 0) return null;
+    const dates = allSelectedAudits
       .map((item: any) => item.scheduledDate)
       .filter(Boolean)
       .sort();
     return dates.length > 0 ? dates[0] : null;
-  }, [resource, effectiveIds, queryClient]);
+  }, [effectiveIds, allSelectedAudits]);
+
+  const [knownVariables, setKnownVariables] = React.useState<any[]>(
+    initialValues?.initialVariables || []
+  );
+
+  const handleVariablesLoaded = React.useCallback((vars: any[]) => {
+    if (!vars || vars.length === 0) return;
+    setKnownVariables((prev) => {
+      const map = new Map<string, any>();
+      for (const v of prev) if (v?.id != null) map.set(String(v.id), v);
+      for (const v of vars) if (v?.id != null) map.set(String(v.id), v);
+      return Array.from(map.values());
+    });
+  }, []);
+
+  const variableVendorMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const v of knownVariables) {
+      if (v?.id != null) {
+        const vid = v.vendor?.id ?? v.vendorId;
+        if (vid != null) map.set(String(v.id), String(vid));
+      }
+    }
+    return map;
+  }, [knownVariables]);
+
+  const validateForm = React.useCallback(
+    (values: any) => {
+      return validateAssignAuditors(values, variableVendorMap);
+    },
+    [variableVendorMap]
+  );
 
   const handleSubmit = async (data: AssignAuditorsFormData | any) => {
     if (!effectiveIds || effectiveIds.length === 0) {
@@ -218,7 +319,7 @@ export const AssignAuditors = ({
       return;
     }
 
-    const validationErrors = validateAssignAuditors(data);
+    const validationErrors = validateAssignAuditors(data, variableVendorMap);
     if (Object.keys(validationErrors).length > 0) {
       const firstError = Object.values(validationErrors)[0];
       notify(firstError, { type: "warning" });
@@ -311,7 +412,7 @@ export const AssignAuditors = ({
     <SimpleForm
       key={`${effectiveIds.join(",")}-${JSON.stringify(initialValues ?? {})}`}
       onSubmit={handleSubmit}
-      validate={validateAssignAuditors}
+      validate={validateForm}
       defaultValues={initialValues}
       toolbar={
         <FormToolbar>
@@ -364,16 +465,11 @@ export const AssignAuditors = ({
       </ReferenceArrayInput>
 
       {/* Freelancers */}
-      <ReferenceArrayInput
-        source="freelancerIds"
-        reference="audits/scheduled/getAvailableFreelancers"
-        filter={{
-          auditIds: effectiveIds,
-          ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
-        }}
-      >
-        <AutocompleteArrayInput label="Freelancers" optionText="name" />
-      </ReferenceArrayInput>
+      <FreelancersInput
+        auditIds={effectiveIds}
+        scheduledDate={earliestScheduledDate}
+        initialValues={initialValues}
+      />
 
       {/* Multiple Vendors */}
       <ReferenceArrayInput
@@ -386,12 +482,10 @@ export const AssignAuditors = ({
       >
         <AutocompleteArrayInput
           label="Vendors"
-          optionText={(choice: Vendor) =>
-            choice?.displayName ||
-            (choice?.availableVariablesCount !== undefined
-              ? `${choice.name} (${choice.availableVariablesCount})`
-              : choice?.name || "")
-          }
+          optionText={(choice: any) => {
+            const count = choice?.availableVariablesCount ?? choice?.totalVariablesCount ?? 0;
+            return `${choice?.name || ""} (${count} emp, ₹${vendorFee})`;
+          }}
         />
       </ReferenceArrayInput>
 
@@ -401,8 +495,88 @@ export const AssignAuditors = ({
         auditIds={effectiveIds}
         scheduledDate={earliestScheduledDate}
         initialValues={initialValues}
+        vendorFee={vendorFee}
+        onVariablesLoaded={handleVariablesLoaded}
       />
     </SimpleForm>
+  );
+};
+
+const FreelancersInput = ({
+  auditIds,
+  scheduledDate,
+  initialValues,
+}: {
+  auditIds?: (number | string)[];
+  scheduledDate?: string | null;
+  initialValues?: any;
+}) => {
+  const freelancerIds = useWatch({ name: "freelancerIds" }) || [];
+  const reference = "audits/scheduled/getAvailableFreelancers";
+  const { data: freelancers } = useGetList(
+    reference,
+    {
+      filter: {
+        auditIds,
+        ...(scheduledDate ? { scheduledDate } : {}),
+      },
+      pagination: { page: 1, perPage: 100 },
+    },
+  );
+
+  const combinedFreelancers = React.useMemo(() => {
+    const map = new Map<string, any>();
+    if (initialValues?.initialFreelancers) {
+      for (const f of initialValues.initialFreelancers) {
+        if (f && f.id != null) map.set(String(f.id), f);
+      }
+    }
+    if (freelancers) {
+      for (const f of freelancers) {
+        if (f && f.id != null) map.set(String(f.id), f);
+      }
+    }
+    return Array.from(map.values());
+  }, [initialValues?.initialFreelancers, freelancers]);
+
+  const calculationString = React.useMemo(() => {
+    const selectedIds = Array.isArray(freelancerIds)
+      ? freelancerIds
+      : freelancerIds
+      ? [freelancerIds]
+      : [];
+    if (selectedIds.length === 0) return "";
+
+    const terms: string[] = [];
+    let totalFee = 0;
+    for (const id of selectedIds) {
+      const fl = combinedFreelancers.find((f: any) => String(f.id) === String(id));
+      const fee = fl?.fee ?? 0;
+      terms.push(`₹${fee}`);
+      totalFee += fee;
+    }
+
+    if (terms.length === 0) return "";
+    return terms.length > 1 ? `${terms.join(" + ")} = ₹${totalFee}` : `₹${totalFee}`;
+  }, [freelancerIds, combinedFreelancers]);
+
+  return (
+    <div>
+      <AutocompleteArrayInput
+        label="Freelancers"
+        source="freelancerIds"
+        choices={combinedFreelancers}
+        optionText={(choice: any) =>
+          choice?.fee != null ? `${choice.name} (₹${choice.fee})` : choice?.name || ""
+        }
+      />
+      {calculationString && (
+        <div className="mt-1.5 px-3 py-2 rounded-md bg-muted/60 border text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-muted-foreground font-medium">Calculation:</span>
+          <span className="font-mono font-semibold text-foreground">{calculationString}</span>
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -410,13 +584,18 @@ const VariablesInput = ({
   auditIds,
   scheduledDate,
   initialValues,
+  vendorFee,
+  onVariablesLoaded,
 }: {
   resource?: string;
   auditIds?: (number | string)[];
   scheduledDate?: string | null;
   initialValues?: any;
+  vendorFee: number;
+  onVariablesLoaded?: (vars: any[]) => void;
 }) => {
   const vendorIds = useWatch({ name: "vendorIds" }) || [];
+  const variableIds = useWatch({ name: "variableIds" }) || [];
   const { setValue, getValues } = useFormContext();
   const prevVendorIdsRef = React.useRef<any>(initialValues?.vendorIds || []);
 
@@ -455,6 +634,12 @@ const VariablesInput = ({
     return Array.from(map.values());
   }, [initialValues?.initialVariables, variables]);
 
+  React.useEffect(() => {
+    if (onVariablesLoaded && combinedChoices.length > 0) {
+      onVariablesLoaded(combinedChoices);
+    }
+  }, [combinedChoices, onVariablesLoaded]);
+
   // When vendorIds change, remove selected variables that don't belong to any chosen vendor
   React.useEffect(() => {
     const currentVars: number[] = getValues("variableIds") || [];
@@ -477,14 +662,55 @@ const VariablesInput = ({
     prevVendorIdsRef.current = normalizedVendorIds;
   }, [normalizedVendorIds, combinedChoices, getValues, setValue]);
 
-  return (
-    <AutocompleteArrayInput
-      label="Variables"
-      source="variableIds"
-      choices={combinedChoices}
-      optionText={(choice: any) =>
-        choice?.vendor?.name ? `${choice.name} (${choice.vendor.name})` : choice?.name || ""
+  const calculationString = React.useMemo(() => {
+    const selectedVarIds = Array.isArray(variableIds)
+      ? variableIds
+      : variableIds
+      ? [variableIds]
+      : [];
+    if (selectedVarIds.length === 0) return "";
+
+    const vendorCounts = new Map<string, number>();
+    for (const vid of normalizedVendorIds) {
+      vendorCounts.set(String(vid), 0);
+    }
+
+    for (const varId of selectedVarIds) {
+      const vari = combinedChoices.find((c: any) => String(c.id) === String(varId));
+      const vid = String(vari?.vendor?.id ?? vari?.vendorId ?? "");
+      if (vid) {
+        vendorCounts.set(vid, (vendorCounts.get(vid) || 0) + 1);
       }
-    />
+    }
+
+    const terms: string[] = [];
+    let totalFee = 0;
+    for (const [, count] of vendorCounts.entries()) {
+      if (count > 0) {
+        terms.push(`(${count} * ₹${vendorFee})`);
+        totalFee += count * vendorFee;
+      }
+    }
+
+    return terms.length > 0 ? `${terms.join(" + ")} = ₹${totalFee}` : "";
+  }, [variableIds, normalizedVendorIds, combinedChoices, vendorFee]);
+
+  return (
+    <div>
+      <AutocompleteArrayInput
+        label="Vendor Employees"
+        source="variableIds"
+        choices={combinedChoices}
+        optionText={(choice: any) =>
+          choice?.vendor?.name ? `${choice.name} (${choice.vendor.name})` : choice?.name || ""
+        }
+      />
+      {calculationString && (
+        <div className="mt-1.5 px-3 py-2 rounded-md bg-muted/60 border text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="text-muted-foreground font-medium">Calculation:</span>
+          <span className="font-mono font-semibold text-foreground">{calculationString}</span>
+        </div>
+      )}
+    </div>
   );
 };

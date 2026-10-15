@@ -698,4 +698,43 @@ public class AssignedAndCompletedControllerTest {
     assertThat(assignedVars).hasSize(1);
     assertThat(assignedVars.get(0).getVariable().getId()).isEqualTo(var1.getId());
   }
+
+  @Test
+  void testAssignFailsWhenSelectedVendorHasNoEmployee() throws Exception {
+    String pmToken = getPmToken();
+
+    Vendor vendor1 =
+        vendorRepo.save(new Vendor(null, "Vendor 1 With Emp", List.of()));
+    Vendor vendor2 =
+        vendorRepo.save(new Vendor(null, "Vendor 2 Without Emp", List.of()));
+    Variable var1 =
+        variableRepo.save(new Variable(null, "Var For Vendor 1", "9988776699", vendor1));
+
+    Audit sampleAudit = auditRepo.findAll().get(0);
+    Audit audit = new Audit();
+    audit.setStore(sampleAudit.getStore());
+    audit.setScheduledDate(LocalDate.now().plusDays(10));
+    audit = auditRepo.save(audit);
+
+    Map<String, Object> assignPayload =
+        Map.of(
+            "ids", List.of(audit.getId()),
+            "auditIds", List.of(audit.getId()),
+            "vendorIds", List.of(vendor1.getId(), vendor2.getId()),
+            "variableIds", List.of(var1.getId()),
+            "timeFrom", "09:00",
+            "timeTo", "18:00");
+
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignPayload)))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String response = result.getResponse().getContentAsString();
+          assertThat(response).contains("Please select at least one employee for each selected vendor.");
+        });
+  }
 }

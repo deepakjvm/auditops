@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -512,6 +513,19 @@ public class ScheduledService {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "At least one of these variables does not belong to the selected vendor(s).");
+      }
+
+      Set<Long> representedVendorIds = variables.stream()
+          .map(v -> v.getVendor() != null ? v.getVendor().getId() : null)
+          .filter(Objects::nonNull)
+          .collect(Collectors.toSet());
+
+      for (Long vId : distinctVendorIds) {
+        if (!representedVendorIds.contains(vId)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Please select at least one employee for each selected vendor.");
+        }
       }
     }
 
