@@ -13,24 +13,58 @@ on:
           - staging
   push:
     branches:
-      - main
-      - ci-cd-test
+      - "**"
     paths:
       - "server/**"
       - ".github/workflows/deploy-backend-ecs.yml"
-
-permissions:
-  id-token: write
-  contents: read
 
 concurrency:
   group: deploy-backend-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Server (Maven Test & Database Verification)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: adjectus
+          POSTGRES_USER: deepak
+          POSTGRES_PASSWORD: password
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deepak"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Run Maven Tests
+        run: mvn -B -f server/pom.xml test
+
   deploy:
     name: Build & Deploy Container to ECS Fargate
+    needs: [test]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd-test' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
       - name: Checkout Code
@@ -172,7 +206,6 @@ jobs:
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
           echo "Waiting for ECS service deployment to settle..."
-          # Wait for old tasks to stop and new deployment to become the sole active deployment
           for attempt in $(seq 1 36); do
             DEP_COUNT=$(aws ecs describe-services \
               --region "${AWS_REGION}" \

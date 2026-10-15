@@ -13,23 +13,18 @@ on:
           - staging
   push:
     branches:
-      - main
-      - ci-cd-test
+      - "**"
     paths:
       - "client/**"
       - ".github/workflows/deploy-client-s3.yml"
-
-permissions:
-  id-token: write
-  contents: read
 
 concurrency:
   group: deploy-client-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build & Deploy to S3 / CloudFront
+  test:
+    name: Client (TypeCheck & Build Verification)
     runs-on: ubuntu-latest
 
     steps:
@@ -50,6 +45,42 @@ jobs:
 
       - name: Install Dependencies
         run: pnpm --dir client install --frozen-lockfile
+
+      - name: TypeScript Type Check
+        run: pnpm --dir client run typecheck
+
+      - name: Build React Client
+        env:
+          VITE_BASE_PATH: "/"
+          VITE_API_URL: ${{ vars.VITE_API_URL || '/api' }}
+        run: |
+          pnpm --dir client run build
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist/
+          retention-days: 1
+
+  deploy:
+    name: Build & Deploy to S3 / CloudFront
+    needs: [test]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ci-cd-test' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
 
       - name: Determine AWS Auth Method
         id: auth-check
@@ -76,13 +107,6 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
-
-      - name: Build React Client
-        env:
-          VITE_BASE_PATH: "/"
-          VITE_API_URL: ${{ vars.VITE_API_URL || '/api' }}
-        run: |
-          pnpm --dir client run build
 
       - name: Resolve S3 Bucket
         id: resolve-s3

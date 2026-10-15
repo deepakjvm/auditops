@@ -6,44 +6,57 @@ This directory contains the GitHub Actions workflows and configuration for autom
 
 ## 🏗️ Architecture & Pipelines
 
+The repository uses **two independent, self-gating workflows** for the frontend and backend. Each pipeline verifies the code (testing / typechecking) before deploying to AWS. If any test or build check fails, the deployment job is automatically skipped.
+
 ```
-                             [ GitHub Push / PR ]
-                                      │
-              ┌───────────────────────┴───────────────────────┐
-              ▼                                               ▼
-      [ Client (React/Vite) ]                         [ Server (Spring Boot) ]
-              │                                               │
-   ┌──────────┴──────────┐                         ┌──────────┴──────────┐
-   ▼                     ▼                         ▼                     ▼
-[ CI: Typecheck ]   [ CD: S3 + CF ]             [ CI: Maven Test ]   [ CD: ECR + ECS ]
-(pnpm typecheck &   (Sync to S3 bucket &        (JDK 21 + Postgres   (Build Docker, push to
- vite build)         invalidate CloudFront)      service container)   ECR, update Fargate)
+                             [ Git Push / Dispatch ]
+                                        │
+                ┌───────────────────────┴───────────────────────┐
+                ▼                                               ▼
+     [ client/** changed ]                           [ server/** changed ]
+     `deploy-client-s3.yml`                          `deploy-backend-ecs.yml`
+                │                                               │
+                ▼                                               ▼
+   [ Job 1: TypeCheck & Build ]                    [ Job 1: Postgres + Maven Test ]
+        (pnpm typecheck & build)                        (JDK 21 + Postgres 16 service)
+                │                                               │
+                │ (passes & on deploy branch)                   │ (passes & on deploy branch)
+                ▼                                               ▼
+   [ Job 2: Deploy S3 + CloudFront ]               [ Job 2: Deploy ECR + ECS Fargate ]
+        (Sync to S3 & invalidate CF)                    (Docker buildx, push & ECS rollout)
 ```
 
-### 1. `ci.yml` (Continuous Integration)
-- **Triggers**: On all pushes across branches and pull requests targeting `main`.
-- **Client Job**: Sets up Node 22 and `pnpm`, installs dependencies with frozen lockfile, runs `pnpm run typecheck`, and verifies production build `pnpm run build`.
-- **Server Job**: Spins up a containerized PostgreSQL 16 test database, sets up JDK 21 (Temurin) with Maven caching, executes `mvn -B -f server/pom.xml test`, and validates Docker container build.
+### 1. `deploy-client-s3.yml` (Frontend CI/CD)
+- **Triggers**: On push to any branch touching `client/**` or manually via `workflow_dispatch`.
+- **Job 1 (Test & Build)**:
+  - Sets up Node 22 and `pnpm 11`.
+  - Runs frozen lockfile install (`pnpm install --frozen-lockfile`).
+  - Executes TypeScript Type Check (`pnpm run typecheck`).
+  - Builds production bundle (`pnpm run build`) and uploads the `client/dist` artifact.
+- **Job 2 (Deploy)**:
+  - **Gated**: Only runs on `main` / `ci-cd-test` (or `workflow_dispatch`) if **Job 1 succeeds**.
+  - Downloads the verified `client/dist` artifact (no redundant rebuilds).
+  - Authenticates to AWS via IAM OIDC or static keys.
+  - Syncs static assets (`.js`, `.css`, media) with long-term immutable caching (`max-age=31536000, immutable`).
+  - Syncs entry points (`index.html`, service workers) with zero-caching (`max-age=0, must-revalidate`).
+  - Invalidates CloudFront cache (`/*`).
 
-### 2. `deploy-client-s3.yml` (Frontend CD)
-- **Triggers**: On push to `main` touching `client/**` or manually via `workflow_dispatch`.
-- **Actions**:
-  1. Authenticates to AWS via IAM OIDC (recommended) or static access keys.
-  2. Builds React production bundle (`VITE_API_URL=/api` by default).
-  3. Syncs static assets (`.js`, `.css`, media) with long-term immutable caching (`max-age=31536000, immutable`).
-  4. Syncs entry points (`index.html`, service workers) with zero-caching (`max-age=0, must-revalidate`).
-  5. Creates CloudFront cache invalidation (`/*`).
-
-### 3. `deploy-backend-ecs.yml` (Backend CD)
-- **Triggers**: On push to `main` touching `server/**` or manually via `workflow_dispatch`.
-- **Actions**:
-  1. Authenticates to AWS via IAM OIDC or static access keys.
-  2. Logs into Amazon ECR (`aws-actions/amazon-ecr-login@v2`).
-  3. Builds Docker container using `server/Dockerfile` with Docker Buildx and GitHub Actions layer caching.
-  4. Pushes container tagged with commit SHA (`${{ github.sha }}`) and `:latest` to Amazon ECR.
-  5. Forces a zero-downtime deployment on AWS ECS Fargate service (`aws ecs update-service --force-new-deployment`).
-  6. Waits for ECS service stabilization (`aws ecs wait services-stable`).
-  7. If Zero-ALB setup is used and `CLOUDFRONT_DISTRIBUTION_ID` is defined, queries the new task's public IP and syncs CloudFront backend origin (`python3 server/scripts/sync_cloudfront.py`).
+### 2. `deploy-backend-ecs.yml` (Backend CI/CD)
+- **Triggers**: On push to any branch touching `server/**` or manually via `workflow_dispatch`.
+- **Job 1 (Test & Verification)**:
+  - Provisions a containerized PostgreSQL 16 Alpine test database service.
+  - Sets up JDK 21 (Temurin) with Maven caching.
+  - Executes unit and integration tests (`mvn -B -f server/pom.xml test`).
+- **Job 2 (Deploy)**:
+  - **Gated**: Only runs on `main` / `ci-cd-test` (or `workflow_dispatch`) if **Job 1 succeeds**.
+  - Authenticates to AWS via IAM OIDC or static keys.
+  - Logs into Amazon ECR (`aws-actions/amazon-ecr-login@v2`).
+  - Builds Docker container using `server/Dockerfile` with Docker Buildx and GitHub Actions layer caching.
+  - Pushes container tagged with commit SHA (`${{ github.sha }}`) and `:latest` to Amazon ECR.
+  - Forces a zero-downtime deployment on AWS ECS Fargate service (`aws ecs update-service --force-new-deployment`).
+  - Waits for ECS service stabilization and settles to 1 active deployment.
+  - If `CLOUDFRONT_DISTRIBUTION_ID` is defined, discovers the task's public IP and syncs CloudFront backend origin (`python3 server/scripts/sync_cloudfront.py`).
+  - Invalidates CloudFront cache for `/api/*`.
 
 ---
 
