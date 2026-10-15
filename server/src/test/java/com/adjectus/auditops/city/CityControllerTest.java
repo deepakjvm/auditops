@@ -38,7 +38,7 @@ public class CityControllerTest {
 
   private String getBusinessHeadToken() throws Exception {
     Map<String, String> request =
-        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
+        Map.of("email", "deepak.bh@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(

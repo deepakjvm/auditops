@@ -65,7 +65,7 @@ public class BusinessHeadDashboardTest {
 
   @Test
   void testBusinessHeadCanFetchDashboardSuccessfully() throws Exception {
-    String bhToken = loginAndGetToken("deepak.chauhan@adjectus.com", "password");
+    String bhToken = loginAndGetToken("deepak.bh@adjectus.com", "password");
 
     mockMvc
         .perform(get("/api/business-head/dashboard").header("Authorization", "Bearer " + bhToken))
@@ -93,7 +93,7 @@ public class BusinessHeadDashboardTest {
 
   @Test
   void testBusinessHeadCanFetchProjectManagersList() throws Exception {
-    String bhToken = loginAndGetToken("deepak.chauhan@adjectus.com", "password");
+    String bhToken = loginAndGetToken("deepak.bh@adjectus.com", "password");
 
     mockMvc
         .perform(get("/api/business-head/project-managers").header("Authorization", "Bearer " + bhToken))
@@ -104,7 +104,7 @@ public class BusinessHeadDashboardTest {
 
   @Test
   void testBusinessHeadCanFilterDashboardByDate() throws Exception {
-    String bhToken = loginAndGetToken("deepak.chauhan@adjectus.com", "password");
+    String bhToken = loginAndGetToken("deepak.bh@adjectus.com", "password");
 
     mockMvc
         .perform(

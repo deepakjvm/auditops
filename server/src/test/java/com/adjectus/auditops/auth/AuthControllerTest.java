@@ -92,7 +92,7 @@ public class AuthControllerTest {
   @Test
   void testBusinessHeadLoginAndAccessRules() throws Exception {
     Map<String, String> request =
-        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
+        Map.of("email", "deepak.bh@adjectus.com", "password", "password");
 
     MvcResult result =
         mockMvc
@@ -260,7 +260,7 @@ public class AuthControllerTest {
   @Transactional
   void testBusinessHeadCreateAndUpdateEmployeeWithCodeAndLocation() throws Exception {
     Map<String, String> loginRequest =
-        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password");
+        Map.of("email", "deepak.bh@adjectus.com", "password", "password");
 
     MvcResult loginResult =
         mockMvc

@@ -51,7 +51,7 @@ public class DevDataSeederTest {
   @Test
   void testDeveloperRecordsSeededAndLogin() throws Exception {
     // 1. Verify Business Head record
-    BusinessHead businessHead = businessHeadRepo.findByEmailIgnoreCase("deepak.chauhan@adjectus.com").orElse(null);
+    BusinessHead businessHead = businessHeadRepo.findByEmailIgnoreCase("deepak.bh@adjectus.com").orElse(null);
     assertNotNull(businessHead, "Developer business head record must exist");
     assertEquals("Deepak Chauhan", businessHead.getName());
     assertEquals("ROLE_BUSINESS_HEAD", businessHead.getRole());
@@ -61,6 +61,13 @@ public class DevDataSeederTest {
     assertNotNull(pm, "Developer PM record must exist");
     assertEquals("Deepak Chauhan", pm.getName());
     assertEquals("ROLE_PROJECT_MANAGER", pm.getRole());
+
+    // 2b. Verify manual test PM record (unassigned, password null)
+    ProjectManager manualPm = projectMgrRepo.findByEmailIgnoreCase("deepak.chauhan@adjectus.com").orElse(null);
+    assertNotNull(manualPm, "Manual test PM record must exist");
+    assertEquals("Deepak Chauhan", manualPm.getName());
+    assertEquals("ROLE_PROJECT_MANAGER", manualPm.getRole());
+    assertNull(manualPm.getPassword(), "Manual test PM must have null password for password setup testing");
 
     // 3. Verify Internal Auditor (Employee) record
     InternalAuditor emp = employeeRepo.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElse(null);
@@ -86,10 +93,21 @@ public class DevDataSeederTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     objectMapper.writeValueAsString(
-                        Map.of("email", "deepak.chauhan@adjectus.com", "password", "password"))))
+                        Map.of("email", "deepak.bh@adjectus.com", "password", "password"))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.role").value("ROLE_BUSINESS_HEAD"))
         .andExpect(jsonPath("$.name").value("Deepak Chauhan"));
+
+    // 5b. Test login for manual test PM returns passwordNotSet: true
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("email", "deepak.chauhan@adjectus.com", "password", "anyAttempt"))))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.passwordNotSet").value(true));
 
     // 6. Test login for Project Manager
     mockMvc

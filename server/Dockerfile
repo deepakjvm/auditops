@@ -44,9 +44,9 @@ EXPOSE 8080
 # Switch to non-root user
 USER 10001:10001
 
-# ECS / Docker Healthcheck using Spring Boot Actuator
+# ECS / Docker Healthcheck using Spring Boot Actuator Liveness Probe
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://localhost:${SERVER_PORT}/actuator/health || exit 1
+  CMD wget --quiet --tries=1 --spider http://localhost:${SERVER_PORT}/actuator/health/liveness || exit 1
 
 # Execute Spring Boot application directly (exec ensures proper SIGTERM propagation for graceful shutdown)
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Djava.security.egd=file:/dev/./urandom -jar /app/app.war"]

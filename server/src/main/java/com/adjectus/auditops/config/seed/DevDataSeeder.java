@@ -84,7 +84,7 @@ public class DevDataSeeder implements CommandLineRunner {
     // 1. Business Head record for developer
     BusinessHead developerBusinessHead = new BusinessHead();
     developerBusinessHead.setName("Deepak Chauhan");
-    developerBusinessHead.setEmail("deepak.chauhan@adjectus.com");
+    developerBusinessHead.setEmail("deepak.bh@adjectus.com");
     developerBusinessHead.setPassword(defaultPassword);
     developerBusinessHead.setRole("ROLE_BUSINESS_HEAD");
     businessHeadRepo.save(developerBusinessHead);
@@ -139,6 +139,15 @@ public class DevDataSeeder implements CommandLineRunner {
     developerPm.setPassword(defaultPassword);
     developerPm.setRole("ROLE_PROJECT_MANAGER");
     developerPm = projectMgrRepo.save(developerPm);
+
+    // 5. Unassigned Project Manager record for manual password setup testing
+    ProjectManager manualTestPm = new ProjectManager();
+    manualTestPm.setName("Deepak Chauhan");
+    manualTestPm.setPhoneNum("9014816328");
+    manualTestPm.setEmail("deepak.chauhan@adjectus.com");
+    manualTestPm.setPassword(null);
+    manualTestPm.setRole("ROLE_PROJECT_MANAGER");
+    projectMgrRepo.save(manualTestPm);
 
     List<ProjectManager> projectMgrs = projectMgrSeeder.seed();
 

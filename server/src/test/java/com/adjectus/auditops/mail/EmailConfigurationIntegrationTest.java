@@ -24,7 +24,8 @@ class EmailConfigurationIntegrationTest {
     assertThat(mailSender).isInstanceOf(JavaMailSenderImpl.class);
     JavaMailSenderImpl impl = (JavaMailSenderImpl) mailSender;
     assertThat(impl.getHost()).isEqualTo("smtp.example.com");
-    assertThat(impl.getPort()).isEqualTo(465);
+    assertThat(impl.getPort()).isEqualTo(587);
     assertThat(impl.getUsername()).isEqualTo("noreply@example.com");
+    assertThat(impl.getJavaMailProperties().getProperty("mail.smtp.starttls.enable")).isEqualTo("true");
   }
 }

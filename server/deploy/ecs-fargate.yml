@@ -66,8 +66,8 @@ Parameters:
 
   MailPort:
     Type: String
-    Default: "465"
-    Description: "SMTP port (465 for SSL/TLS to bypass AWS port 25 block)"
+    Default: "587"
+    Description: "SMTP port (587 for STARTTLS to bypass AWS port 25 block)"
 
   MailUsername:
     Type: String
@@ -302,7 +302,7 @@ Resources:
       SecurityGroupEgress:
         - IpProtocol: -1
           CidrIp: 0.0.0.0/0
-          Description: "Allow all outbound traffic including SMTP on port 465"
+          Description: "Allow all outbound traffic including SMTP on port 587"
       Tags:
         - Key: Name
           Value: !Sub "${ProjectName}-backend-sg"
@@ -359,7 +359,7 @@ Resources:
           HealthCheck:
             Command:
               - CMD-SHELL
-              - "wget --quiet --tries=1 --spider http://localhost:8080/actuator/health || exit 1"
+              - "wget --quiet --tries=1 --spider http://localhost:8080/actuator/health/liveness || exit 1"
             Interval: 30
             Timeout: 5
             Retries: 3
