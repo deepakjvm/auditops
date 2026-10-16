@@ -22,7 +22,7 @@ import { apiUrl } from "@/app/dataProvider";
 /**
  * Login page displayed when authentication is enabled and the user is not authenticated.
  *
- * Supports Project Manager, Auditor (Internal Employee & Vendor Variable), and Admin logins.
+ * Supports Project Manager, Auditor (Internal Employee & Vendor Agent), and Admin logins.
  * Includes "Password not set" on-login detection and "Forgot password" flow.
  */
 export const LoginPage = (props: { redirectTo?: string }) => {

@@ -9,11 +9,13 @@ import {
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   FileSpreadsheet,
   Filter,
   Loader2,
   RefreshCw,
+  Sparkles,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -36,12 +38,23 @@ export interface AuditCellError {
   suggestions?: string[];
 }
 
+export interface AuditModification {
+  rowIndex: number;
+  rowNumber: number;
+  field: string;
+  columnHeader: string;
+  originalValue: string;
+  modifiedValue: string;
+  reason: string;
+}
+
 export interface AuditsValidationResponse {
   valid: boolean;
   totalRows: number;
   errorCount: number;
   fileErrors: string[];
   errors: AuditCellError[];
+  modifications?: AuditModification[];
   rows: Record<string, unknown>[];
   columns: string[];
 }
@@ -64,6 +77,7 @@ export const AuditsFilePreview = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [filterErrorsOnly, setFilterErrorsOnly] = useState(false);
   const [showErrorDrawer, setShowErrorDrawer] = useState(true);
+  const [showModificationsDrawer, setShowModificationsDrawer] = useState(true);
 
   const { theme } = useTheme();
   const isDark =
@@ -210,6 +224,11 @@ export const AuditsFilePreview = ({
         minWidth: 140,
       },
       {
+        headerName: "Internal Team",
+        field: "internalTeam",
+        minWidth: 160,
+      },
+      {
         headerName: "Phone",
         field: "phone",
         minWidth: 130,
@@ -253,6 +272,14 @@ export const AuditsFilePreview = ({
           const field = (params.colDef as ColDef)?.field;
           return Boolean(field && params.data?._errors?.[field]);
         },
+        "cell-has-modification": (params) => {
+          const field = (params.colDef as ColDef)?.field;
+          return Boolean(
+            field &&
+              !params.data?._errors?.[field] &&
+              params.data?._modifications?.[field]
+          );
+        },
       },
       tooltipValueGetter: (params) => {
         const field = (params.colDef as ColDef)?.field;
@@ -260,11 +287,16 @@ export const AuditsFilePreview = ({
         if (err) {
           return `⚠️ Error: ${err}`;
         }
+        const mod = field ? params.data?._modifications?.[field] : undefined;
+        if (mod) {
+          return `✨ Auto-modified: was "${mod.originalValue}" → "${mod.modifiedValue}" (${mod.reason})`;
+        }
         return params.value != null ? String(params.value) : "";
       },
       cellRenderer: (params: ICellRendererParams) => {
         const field = (params.colDef as ColDef)?.field || "";
         const err = params.data?._errors?.[field];
+        const mod = params.data?._modifications?.[field];
         const val = params.value != null ? String(params.value) : "";
 
         if (err) {
@@ -281,6 +313,24 @@ export const AuditsFilePreview = ({
                 )}
               </span>
               <AlertCircle className="w-3.5 h-3.5 text-destructive shrink-0" />
+            </div>
+          );
+        }
+
+        if (mod) {
+          return (
+            <div
+              className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
+              title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
+            >
+              <span className="truncate font-medium text-foreground">{val}</span>
+              <Badge
+                variant="outline"
+                className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
+              >
+                <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+              </Badge>
             </div>
           );
         }
@@ -441,6 +491,10 @@ export const AuditsFilePreview = ({
             <span>Red cell = Invalid data (hover to see why)</span>
           </div>
           <div className="flex items-center gap-1.5">
+            <span className="inline-block w-3 h-3 rounded-xs bg-amber-500/20 border-b-2 border-amber-500" />
+            <span>Amber cell = Auto-modified (typo / first-name expansion)</span>
+          </div>
+          <div className="flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>Green row = Valid audit</span>
           </div>
@@ -449,6 +503,66 @@ export const AuditsFilePreview = ({
           Showing {rowData.length} of {result?.totalRows || 0} row(s)
         </div>
       </div>
+
+      {/* Auto-Modifications Applied Drawer */}
+      {result && result.modifications && result.modifications.length > 0 && (
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 flex flex-col gap-2">
+          <div
+            className="flex items-center justify-between cursor-pointer select-none"
+            onClick={() => setShowModificationsDrawer(!showModificationsDrawer)}
+          >
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                Auto-Modifications Applied ({result.modifications.length} value
+                {result.modifications.length > 1 ? "s" : ""})
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs text-muted-foreground"
+            >
+              {showModificationsDrawer ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5 mr-1" /> Hide List
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5 mr-1" /> Show List
+                </>
+              )}
+            </Button>
+          </div>
+
+          {showModificationsDrawer && (
+            <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 mt-1 text-xs divide-y divide-amber-500/10">
+              {result.modifications.map((mod, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 pt-1.5 pb-1 text-foreground flex-wrap"
+                >
+                  <Badge variant="outline" className="font-mono text-[11px] px-1.5 py-0 shrink-0">
+                    Row {mod.rowNumber}
+                  </Badge>
+                  <Badge variant="secondary" className="text-[11px] px-1.5 py-0 shrink-0">
+                    {mod.columnHeader}
+                  </Badge>
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <span className="line-through text-muted-foreground">{mod.originalValue}</span>
+                    <ArrowRight className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                      {mod.modifiedValue}
+                    </span>
+                    <span className="text-muted-foreground text-[11px]">({mod.reason})</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Detailed Issues Breakdown Drawer */}
       {result && result.errors.length > 0 && (

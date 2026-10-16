@@ -243,14 +243,14 @@ public class AuthControllerTest {
     String token =
         objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
 
-    // Variable Auditor CAN access auditor profile
+    // Vendor Agent CAN access auditor profile
     mockMvc
         .perform(get("/api/auditor/profile").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.auditorType").value("VARIABLE"))
         .andExpect(jsonPath("$.stats").exists());
 
-    // Variable Auditor CAN access their audits
+    // Vendor Agent CAN access their audits
     mockMvc
         .perform(get("/api/auditor/audits").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());

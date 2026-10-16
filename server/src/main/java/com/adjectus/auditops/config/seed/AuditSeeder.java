@@ -42,7 +42,7 @@ public class AuditSeeder {
 
       // around half the employees have variables assigned
       int auditorType = ThreadLocalRandom.current().nextInt(1, 2 + 1);
-      if (auditorType == 1) {
+      if (auditorType == 1 && vendors != null && !vendors.isEmpty()) {
         audit.setVendor(faker.options().nextElement(vendors));
       }
 
@@ -60,7 +60,7 @@ public class AuditSeeder {
 
       // around half the assigned audits have vendor assigned
       int auditorType = ThreadLocalRandom.current().nextInt(1, 2 + 1);
-      if (auditorType == 1) {
+      if (auditorType == 1 && vendors != null && !vendors.isEmpty()) {
         audit.setVendor(faker.options().nextElement(vendors));
       }
 
@@ -147,11 +147,11 @@ public class AuditSeeder {
       audits.get(2002).setStore(stores.get(2));
       audits.get(2002).setProforma(janeDoeProforma);
       audits.get(2002).setScheduledDate(LocalDate.now().minusDays(5));
-      if (!vendors.isEmpty()) {
+      if (vendors != null && !vendors.isEmpty()) {
         audits.get(2002).setVendor(vendors.get(0));
       }
 
-      if (audits.size() > 2003 && !vendors.isEmpty()) {
+      if (audits.size() > 2003 && vendors != null && !vendors.isEmpty()) {
         audits.get(2003).setStore(stores.size() > 3 ? stores.get(3) : stores.get(0));
         audits.get(2003).setProforma(janeDoeProforma);
         audits.get(2003).setScheduledDate(LocalDate.now());

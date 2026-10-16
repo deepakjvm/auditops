@@ -175,3 +175,15 @@
   background-color: rgba(69, 10, 10, 0.2);
 }
 
+.ag-theme-quartz .cell-has-modification,
+.ag-theme-quartz-dark .cell-has-modification {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+  border-bottom: 2px solid #f59e0b !important;
+}
+
+.dark .ag-theme-quartz-dark .cell-has-modification {
+  background-color: rgba(245, 158, 11, 0.20) !important;
+  border-bottom: 2px solid #fbbf24 !important;
+}
+
+

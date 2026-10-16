@@ -190,15 +190,6 @@ public class ScheduledController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         JsonNode root = mapper.readTree(filter);
-        if (root.has("id")) {
-          List<Long> ids = parseLongList(root.get("id"));
-          List<InternalAuditor> emps = svc.getEmployeesByIds(ids);
-          HttpHeaders headers = new HttpHeaders();
-          int size = emps.size();
-          long end = size > 0 ? size - 1 : 0;
-          headers.add("Content-Range", "availableEmployees 0-" + end + "/" + size);
-          return ResponseEntity.ok().headers(headers).body(emps);
-        }
         if (root.has("auditIds")) {
           effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
         }
@@ -207,6 +198,15 @@ public class ScheduledController {
         }
         if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
           effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
+        if (root.has("id")) {
+          List<Long> ids = parseLongList(root.get("id"));
+          List<InternalAuditor> emps = svc.getEmployeesByIds(ids, effectiveAuditIds, effectiveDate);
+          HttpHeaders headers = new HttpHeaders();
+          int size = emps.size();
+          long end = size > 0 ? size - 1 : 0;
+          headers.add("Content-Range", "availableEmployees 0-" + end + "/" + size);
+          return ResponseEntity.ok().headers(headers).body(emps);
         }
       } catch (Exception ignored) {
       }
@@ -261,15 +261,6 @@ public class ScheduledController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         JsonNode root = mapper.readTree(filter);
-        if (root.has("id")) {
-          List<Long> ids = parseLongList(root.get("id"));
-          List<Freelancer> fls = svc.getFreelancersByIds(ids);
-          HttpHeaders headers = new HttpHeaders();
-          int size = fls.size();
-          long end = size > 0 ? size - 1 : 0;
-          headers.add("Content-Range", "availableFreelancers 0-" + end + "/" + size);
-          return ResponseEntity.ok().headers(headers).body(fls);
-        }
         if (root.has("auditIds")) {
           effectiveAuditIds.addAll(parseLongList(root.get("auditIds")));
         }
@@ -278,6 +269,15 @@ public class ScheduledController {
         }
         if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
           effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
+        if (root.has("id")) {
+          List<Long> ids = parseLongList(root.get("id"));
+          List<Freelancer> fls = svc.getFreelancersByIds(ids, effectiveAuditIds, effectiveDate);
+          HttpHeaders headers = new HttpHeaders();
+          int size = fls.size();
+          long end = size > 0 ? size - 1 : 0;
+          headers.add("Content-Range", "availableFreelancers 0-" + end + "/" + size);
+          return ResponseEntity.ok().headers(headers).body(fls);
         }
       } catch (Exception ignored) {
       }
@@ -413,15 +413,6 @@ public class ScheduledController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         JsonNode root = mapper.readTree(filter);
-        if (root.has("id")) {
-          List<Long> ids = parseLongList(root.get("id"));
-          List<Variable> vars = svc.getVariablesByIds(ids);
-          HttpHeaders headers = new HttpHeaders();
-          int size = vars.size();
-          long end = size > 0 ? size - 1 : 0;
-          headers.add("Content-Range", "availableVariables 0-" + end + "/" + size);
-          return ResponseEntity.ok().headers(headers).body(vars);
-        }
         if (root.has("vendorId")) {
           Long vId = root.get("vendorId").asLong();
           if (!effectiveVendorIds.contains(vId)) {
@@ -439,6 +430,15 @@ public class ScheduledController {
         }
         if (root.has("q") && !root.get("q").isNull() && !root.get("q").asText().isBlank()) {
           effectiveQ = root.get("q").asText().trim().toLowerCase();
+        }
+        if (root.has("id")) {
+          List<Long> ids = parseLongList(root.get("id"));
+          List<Variable> vars = svc.getVariablesByIds(ids, effectiveAuditIds, effectiveDate);
+          HttpHeaders headers = new HttpHeaders();
+          int size = vars.size();
+          long end = size > 0 ? size - 1 : 0;
+          headers.add("Content-Range", "availableVariables 0-" + end + "/" + size);
+          return ResponseEntity.ok().headers(headers).body(vars);
         }
       } catch (Exception ignored) {
       }

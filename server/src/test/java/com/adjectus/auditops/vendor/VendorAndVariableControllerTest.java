@@ -77,7 +77,7 @@ public class VendorAndVariableControllerTest {
   void testBusinessHeadCanCreateVendorWithInitialVariablesAndManageThem() throws Exception {
     String token = getBusinessHeadToken();
 
-    // Create vendor with 2 initial variable auditors
+    // Create vendor with 2 initial vendor agents
     Map<String, Object> vendorReq =
         Map.of(
             "name",

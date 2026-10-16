@@ -95,6 +95,7 @@ export const AuditorUpcomingOverview = () => {
                   {record.timeFrom && record.timeTo && (
                     <span className="text-[11px] text-muted-foreground font-normal">
                       {String(record.timeFrom).slice(0, 5)} - {String(record.timeTo).slice(0, 5)}
+                      {String(record.timeTo).slice(0, 5) < String(record.timeFrom).slice(0, 5) && " (+1 day)"}
                     </span>
                   )}
                 </div>

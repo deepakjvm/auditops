@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import { Breadcrumb } from "@/components/admin";
 import { AuditExecutionModal } from "./AuditExecutionModal";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
+import { isDueToday } from "./due/dueUtils";
 import { addDays, format } from "date-fns";
 import {
   AlertCircle,
@@ -116,7 +117,7 @@ export const AuditorDashboard = () => {
               ) : (
                 <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 gap-1">
                   <Briefcase className="h-3 w-3" />
-                  Vendor: {profile?.vendorName || "Partner"}
+                  Vendor Agent: {profile?.vendorName || "Partner"}
                 </Badge>
               )}
             </div>
@@ -256,7 +257,7 @@ export const AuditorDashboard = () => {
           {audits.map((audit) => {
             const isCompleted = !!audit.completed;
             const isMissed = audit.status === "MISSED";
-            const isToday = audit.scheduledDate === todayStr || audit.status === "TODAY";
+            const isToday = isDueToday(audit.scheduledDate, audit.status, audit.store?.shift, audit.timeFrom, audit.timeTo);
 
             return (
               <Card

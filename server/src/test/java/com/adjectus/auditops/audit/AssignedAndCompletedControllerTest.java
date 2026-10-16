@@ -21,6 +21,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.adjectus.auditops.freelancer.Freelancer;
+import com.adjectus.auditops.freelancer.FreelancerRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.vendor.Variable;
@@ -37,7 +39,9 @@ public class AssignedAndCompletedControllerTest {
   @Autowired private AuditRepository auditRepo;
   @Autowired private AssignedEmpRepository assignedEmpRepo;
   @Autowired private AssignedVarRepository assignedVarRepo;
+  @Autowired private AssignedFreelancerRepository assignedFreelancerRepo;
   @Autowired private InternalAuditorRepository employeeRepo;
+  @Autowired private FreelancerRepository freelancerRepo;
   @Autowired private VendorRepository vendorRepo;
   @Autowired private VariableRepository variableRepo;
   @Autowired private ScheduledService scheduledService;
@@ -339,17 +343,17 @@ public class AssignedAndCompletedControllerTest {
     // Find any store to attach test audits to
     Audit sampleAudit = auditRepo.findAll().get(0);
 
-    // Audit 1: assigned to emp1, scheduled on 2026-10-06 (4 days before Oct 10)
+    // Audit 1: assigned to emp1, scheduled on 2026-10-06 (different day from Oct 10)
     Audit audit1 = new Audit();
     audit1.setStore(sampleAudit.getStore());
     audit1.setScheduledDate(LocalDate.of(2026, 10, 6));
     audit1 = auditRepo.save(audit1);
     assignedEmpRepo.save(new AssignedEmployee(null, audit1, emp1));
 
-    // Audit 2: assigned to emp2, scheduled on 2026-10-07 (3 days before Oct 10, too close)
+    // Audit 2: assigned to emp2, scheduled on 2026-10-10 (same day as target audit 1)
     Audit audit2 = new Audit();
     audit2.setStore(sampleAudit.getStore());
-    audit2.setScheduledDate(LocalDate.of(2026, 10, 7));
+    audit2.setScheduledDate(LocalDate.of(2026, 10, 10));
     audit2 = auditRepo.save(audit2);
     assignedEmpRepo.save(new AssignedEmployee(null, audit2, emp2));
 
@@ -372,15 +376,19 @@ public class AssignedAndCompletedControllerTest {
     List<Long> targetIds =
         List.of(targetAudit1.getId(), targetAudit2.getId(), targetAudit3.getId());
 
-    // Query via ScheduledService directly
+    // Query via ScheduledService directly - all employees are returned, emp2 is auditing that day
     List<InternalAuditor> freeEmployees = scheduledService.getFreeEmployees(targetIds, null);
     List<Long> freeEmpIds = freeEmployees.stream().map(InternalAuditor::getId).toList();
 
-    // emp1 (scheduled on Oct 6) falls at least 4 days before Oct 10 -> MUST be available
-    assertThat(freeEmpIds).contains(emp1.getId());
-
-    // emp2 (scheduled on Oct 7) falls only 3 days before Oct 10 -> MUST NOT be available
-    assertThat(freeEmpIds).doesNotContain(emp2.getId());
+    final Long emp1Id = emp1.getId();
+    final Long emp2Id = emp2.getId();
+    assertThat(freeEmpIds).contains(emp1Id, emp2Id);
+    InternalAuditor matchedEmp1 =
+        freeEmployees.stream().filter(e -> e.getId().equals(emp1Id)).findFirst().orElseThrow();
+    InternalAuditor matchedEmp2 =
+        freeEmployees.stream().filter(e -> e.getId().equals(emp2Id)).findFirst().orElseThrow();
+    assertThat(matchedEmp1.getAuditingThatDay()).isFalse();
+    assertThat(matchedEmp2.getAuditingThatDay()).isTrue();
 
     // Query via REST API with filter JSON
     MvcResult result =
@@ -398,8 +406,19 @@ public class AssignedAndCompletedControllerTest {
     List<Long> apiFreeEmpIds =
         responseList.stream().map(m -> ((Number) m.get("id")).longValue()).toList();
 
-    assertThat(apiFreeEmpIds).contains(emp1.getId());
-    assertThat(apiFreeEmpIds).doesNotContain(emp2.getId());
+    assertThat(apiFreeEmpIds).contains(emp1Id, emp2Id);
+    Map<String, Object> apiEmp1 =
+        responseList.stream()
+            .filter(m -> ((Number) m.get("id")).longValue() == emp1Id)
+            .findFirst()
+            .orElseThrow();
+    Map<String, Object> apiEmp2 =
+        responseList.stream()
+            .filter(m -> ((Number) m.get("id")).longValue() == emp2Id)
+            .findFirst()
+            .orElseThrow();
+    assertThat(apiEmp1.get("auditingThatDay")).isEqualTo(false);
+    assertThat(apiEmp2.get("auditingThatDay")).isEqualTo(true);
   }
 
   @Test
@@ -413,7 +432,7 @@ public class AssignedAndCompletedControllerTest {
 
     Audit sampleAudit = auditRepo.findAll().get(0);
 
-    // Audit 1: assigned to var1, scheduled on 2026-10-06 (4 days before Oct 10)
+    // Audit 1: assigned to var1, scheduled on 2026-10-06 (not Oct 10)
     Audit audit1 = new Audit();
     audit1.setStore(sampleAudit.getStore());
     audit1.setScheduledDate(LocalDate.of(2026, 10, 6));
@@ -421,10 +440,10 @@ public class AssignedAndCompletedControllerTest {
     audit1 = auditRepo.save(audit1);
     assignedVarRepo.save(new AssignedVariable(null, audit1, var1));
 
-    // Audit 2: assigned to var2, scheduled on 2026-10-07 (3 days before Oct 10, too close)
+    // Audit 2: assigned to var2, scheduled on 2026-10-10 (same day as target audit 1)
     Audit audit2 = new Audit();
     audit2.setStore(sampleAudit.getStore());
-    audit2.setScheduledDate(LocalDate.of(2026, 10, 7));
+    audit2.setScheduledDate(LocalDate.of(2026, 10, 10));
     audit2.setVendor(vendor);
     audit2 = auditRepo.save(audit2);
     assignedVarRepo.save(new AssignedVariable(null, audit2, var2));
@@ -442,13 +461,18 @@ public class AssignedAndCompletedControllerTest {
 
     List<Long> targetIds = List.of(targetAudit1.getId(), targetAudit2.getId());
 
-    // Check service directly
+    // Check service directly - all variables are returned, var2 has auditingThatDay true
     List<Variable> freeVariables =
         scheduledService.getFreeVariables(vendor.getId(), targetIds, null);
     List<Long> freeVarIds = freeVariables.stream().map(Variable::getId).toList();
 
-    assertThat(freeVarIds).contains(var1.getId());
-    assertThat(freeVarIds).doesNotContain(var2.getId());
+    assertThat(freeVarIds).contains(var1.getId(), var2.getId());
+    Variable matchedVar1 =
+        freeVariables.stream().filter(v -> v.getId().equals(var1.getId())).findFirst().orElseThrow();
+    Variable matchedVar2 =
+        freeVariables.stream().filter(v -> v.getId().equals(var2.getId())).findFirst().orElseThrow();
+    assertThat(matchedVar1.getAuditingThatDay()).isFalse();
+    assertThat(matchedVar2.getAuditingThatDay()).isTrue();
 
     // Check REST API
     MvcResult result =
@@ -468,8 +492,19 @@ public class AssignedAndCompletedControllerTest {
     List<Long> apiFreeVarIds =
         responseList.stream().map(m -> ((Number) m.get("id")).longValue()).toList();
 
-    assertThat(apiFreeVarIds).contains(var1.getId());
-    assertThat(apiFreeVarIds).doesNotContain(var2.getId());
+    assertThat(apiFreeVarIds).contains(var1.getId(), var2.getId());
+    Map<String, Object> apiVar1 =
+        responseList.stream()
+            .filter(m -> ((Number) m.get("id")).longValue() == var1.getId())
+            .findFirst()
+            .orElseThrow();
+    Map<String, Object> apiVar2 =
+        responseList.stream()
+            .filter(m -> ((Number) m.get("id")).longValue() == var2.getId())
+            .findFirst()
+            .orElseThrow();
+    assertThat(apiVar1.get("auditingThatDay")).isEqualTo(false);
+    assertThat(apiVar2.get("auditingThatDay")).isEqualTo(true);
   }
 
   @Test
@@ -483,7 +518,7 @@ public class AssignedAndCompletedControllerTest {
 
     Audit sampleAudit = auditRepo.findAll().get(0);
 
-    // Audit 1: assigned to var1, scheduled on 2026-10-06 (4 days before Oct 10) -> free
+    // Audit 1: assigned to var1, scheduled on 2026-10-06 (not Oct 10) -> free
     Audit audit1 = new Audit();
     audit1.setStore(sampleAudit.getStore());
     audit1.setScheduledDate(LocalDate.of(2026, 10, 6));
@@ -491,10 +526,10 @@ public class AssignedAndCompletedControllerTest {
     audit1 = auditRepo.save(audit1);
     assignedVarRepo.save(new AssignedVariable(null, audit1, var1));
 
-    // Audit 2: assigned to var2, scheduled on 2026-10-07 (3 days before Oct 10) -> busy
+    // Audit 2: assigned to var2, scheduled on 2026-10-10 (same day as target audit) -> busy on that day
     Audit audit2 = new Audit();
     audit2.setStore(sampleAudit.getStore());
-    audit2.setScheduledDate(LocalDate.of(2026, 10, 7));
+    audit2.setScheduledDate(LocalDate.of(2026, 10, 10));
     audit2.setVendor(vendor);
     audit2 = auditRepo.save(audit2);
     assignedVarRepo.save(new AssignedVariable(null, audit2, var2));
@@ -590,10 +625,8 @@ public class AssignedAndCompletedControllerTest {
   void testReassignAuditWithEmployeeAndVendorVariables() throws Exception {
     String pmToken = getPmToken();
 
-    List<InternalAuditor> emps = employeeRepo.findAll();
-    assertThat(emps.size()).isGreaterThanOrEqualTo(2);
-    InternalAuditor emp1 = emps.get(0);
-    InternalAuditor emp2 = emps.get(1);
+    InternalAuditor emp1 = createTestEmployee("Reassign Emp 1");
+    InternalAuditor emp2 = createTestEmployee("Reassign Emp 2");
 
     Vendor vendor =
         vendorRepo.save(new Vendor(null, "Reassign Vendor Test", List.of()));
@@ -603,7 +636,7 @@ public class AssignedAndCompletedControllerTest {
     Audit sampleAudit = auditRepo.findAll().get(0);
     Audit audit = new Audit();
     audit.setStore(sampleAudit.getStore());
-    audit.setScheduledDate(LocalDate.now().plusDays(10));
+    audit.setScheduledDate(LocalDate.now().plusDays(40));
     audit = auditRepo.save(audit);
 
     // Initial assignment: emp1 + vendor + var1
@@ -660,7 +693,7 @@ public class AssignedAndCompletedControllerTest {
     Audit sampleAudit = auditRepo.findAll().get(0);
     Audit audit = new Audit();
     audit.setStore(sampleAudit.getStore());
-    audit.setScheduledDate(LocalDate.now().plusDays(10));
+    audit.setScheduledDate(LocalDate.now().plusDays(40));
     audit = auditRepo.save(audit);
 
     // Initial assignment: emp1 + vendor + var1
@@ -735,6 +768,293 @@ public class AssignedAndCompletedControllerTest {
         .andExpect(result -> {
           String response = result.getResponse().getContentAsString();
           assertThat(response).contains("Please select at least one employee for each selected vendor.");
+        });
+  }
+
+  private InternalAuditor createTestEmployee(String namePrefix) {
+    String suffix = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+    InternalAuditor emp = new InternalAuditor();
+    emp.setName(namePrefix + " " + suffix);
+    emp.setEmployeeCode("E" + suffix);
+    emp.setEmail("emp." + suffix + "@adjectus.com");
+    emp.setPhoneNum("9999" + suffix.substring(0, 6));
+    emp.setLocation("Delhi NCR");
+    emp.setRole("ROLE_AUDITOR");
+    return employeeRepo.save(emp);
+  }
+
+  @Test
+  void testMultipleAuditsSameDayNonOverlappingTimeSucceeds() throws Exception {
+    String pmToken = getPmToken();
+    InternalAuditor emp = createTestEmployee("Emp NonOverlap");
+    Audit sample = auditRepo.findAll().get(0);
+    LocalDate testDate = LocalDate.now().plusDays(40);
+
+    // Audit 1 on testDate from 09:00 to 13:00 assigned to emp
+    Audit audit1 = new Audit();
+    audit1.setStore(sample.getStore());
+    audit1.setScheduledDate(testDate);
+    audit1 = auditRepo.save(audit1);
+
+    scheduledService.assignAuditors(
+        audit1.getId(),
+        List.of(emp.getId()),
+        List.of(),
+        List.of(),
+        List.of(),
+        java.time.LocalTime.of(9, 0),
+        java.time.LocalTime.of(13, 0));
+
+    // Audit 2 on same testDate from 14:00 to 18:00 (non-overlapping) assigned to emp
+    Audit audit2 = new Audit();
+    audit2.setStore(sample.getStore());
+    audit2.setScheduledDate(testDate);
+    audit2 = auditRepo.save(audit2);
+
+    Map<String, Object> assignPayload =
+        Map.of(
+            "ids", List.of(audit2.getId()),
+            "auditIds", List.of(audit2.getId()),
+            "employeeIds", List.of(emp.getId()),
+            "vendorIds", List.of(),
+            "variableIds", List.of(),
+            "freelancerIds", List.of(),
+            "timeFrom", "14:00",
+            "timeTo", "18:00");
+
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignPayload)))
+        .andExpect(status().isOk());
+
+    // Both audits should be successfully assigned to emp
+    assertThat(assignedEmpRepo.findByAudit(audit1)).hasSize(1);
+    assertThat(assignedEmpRepo.findByAudit(audit2)).hasSize(1);
+  }
+
+  @Test
+  void testMultipleAuditsSameDayOverlappingTimeFails() throws Exception {
+    String pmToken = getPmToken();
+    InternalAuditor emp = createTestEmployee("Emp Overlap");
+    Audit sample = auditRepo.findAll().get(0);
+    LocalDate testDate = LocalDate.now().plusDays(41);
+
+    // Audit 1 on testDate from 09:00 to 13:00 assigned to emp
+    Audit audit1 = new Audit();
+    audit1.setStore(sample.getStore());
+    audit1.setScheduledDate(testDate);
+    audit1 = auditRepo.save(audit1);
+
+    scheduledService.assignAuditors(
+        audit1.getId(),
+        List.of(emp.getId()),
+        List.of(),
+        List.of(),
+        List.of(),
+        java.time.LocalTime.of(9, 0),
+        java.time.LocalTime.of(13, 0));
+
+    // Audit 2 on same testDate from 12:00 to 15:00 (overlaps with 09:00-13:00)
+    Audit audit2 = new Audit();
+    audit2.setStore(sample.getStore());
+    audit2.setScheduledDate(testDate);
+    audit2 = auditRepo.save(audit2);
+
+    Map<String, Object> assignPayload =
+        Map.of(
+            "ids", List.of(audit2.getId()),
+            "auditIds", List.of(audit2.getId()),
+            "employeeIds", List.of(emp.getId()),
+            "vendorIds", List.of(),
+            "variableIds", List.of(),
+            "freelancerIds", List.of(),
+            "timeFrom", "12:00",
+            "timeTo", "15:00");
+
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignPayload)))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String response = result.getResponse().getContentAsString();
+          assertThat(response).contains("already has an audit assigned between 09:00 and 13:00");
+          assertThat(response).contains(emp.getName());
+        });
+  }
+
+  @Test
+  void testNightShiftOverlappingNextMorningFails() throws Exception {
+    String pmToken = getPmToken();
+    InternalAuditor emp = createTestEmployee("Emp NightOverlap");
+    Audit sample = auditRepo.findAll().get(0);
+    LocalDate date1 = LocalDate.now().plusDays(42);
+    LocalDate date2 = date1.plusDays(1);
+
+    // Audit 1 is night shift on date1: 22:00 to 06:00 (ends on date2 at 06:00)
+    Audit audit1 = new Audit();
+    audit1.setStore(sample.getStore());
+    audit1.setScheduledDate(date1);
+    audit1 = auditRepo.save(audit1);
+
+    scheduledService.assignAuditors(
+        audit1.getId(),
+        List.of(emp.getId()),
+        List.of(),
+        List.of(),
+        List.of(),
+        java.time.LocalTime.of(22, 0),
+        java.time.LocalTime.of(6, 0));
+
+    // Audit 2 on date2: 05:00 to 09:00 (overlaps with audit 1 between 05:00 and 06:00)
+    Audit audit2 = new Audit();
+    audit2.setStore(sample.getStore());
+    audit2.setScheduledDate(date2);
+    audit2 = auditRepo.save(audit2);
+
+    Map<String, Object> assignPayload =
+        Map.of(
+            "ids", List.of(audit2.getId()),
+            "auditIds", List.of(audit2.getId()),
+            "employeeIds", List.of(emp.getId()),
+            "vendorIds", List.of(),
+            "variableIds", List.of(),
+            "freelancerIds", List.of(),
+            "timeFrom", "05:00",
+            "timeTo", "09:00");
+
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignPayload)))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String response = result.getResponse().getContentAsString();
+          assertThat(response).contains("already has an audit assigned between 22:00 and 06:00");
+          assertThat(response).contains(emp.getName());
+        });
+  }
+
+  @Test
+  void testNightShiftNonOverlappingNextDaySucceeds() throws Exception {
+    String pmToken = getPmToken();
+    InternalAuditor emp = createTestEmployee("Emp NightNonOverlap");
+    Audit sample = auditRepo.findAll().get(0);
+    LocalDate date1 = LocalDate.now().plusDays(44);
+    LocalDate date2 = date1.plusDays(1);
+
+    // Audit 1 is night shift on date1: 22:00 to 06:00 (ends on date2 at 06:00)
+    Audit audit1 = new Audit();
+    audit1.setStore(sample.getStore());
+    audit1.setScheduledDate(date1);
+    audit1 = auditRepo.save(audit1);
+
+    scheduledService.assignAuditors(
+        audit1.getId(),
+        List.of(emp.getId()),
+        List.of(),
+        List.of(),
+        List.of(),
+        java.time.LocalTime.of(22, 0),
+        java.time.LocalTime.of(6, 0));
+
+    // Audit 2 on date2: 06:00 to 10:00 (back-to-back, does not overlap!)
+    Audit audit2 = new Audit();
+    audit2.setStore(sample.getStore());
+    audit2.setScheduledDate(date2);
+    audit2 = auditRepo.save(audit2);
+
+    Map<String, Object> assignPayload =
+        Map.of(
+            "ids", List.of(audit2.getId()),
+            "auditIds", List.of(audit2.getId()),
+            "employeeIds", List.of(emp.getId()),
+            "vendorIds", List.of(),
+            "variableIds", List.of(),
+            "freelancerIds", List.of(),
+            "timeFrom", "06:00",
+            "timeTo", "10:00");
+
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignPayload)))
+        .andExpect(status().isOk());
+
+    assertThat(assignedEmpRepo.findByAudit(audit2)).hasSize(1);
+  }
+
+  @Test
+  void testFreelancerAvailabilityAndCollision() throws Exception {
+    String pmToken = getPmToken();
+    Freelancer fl = freelancerRepo.save(new Freelancer(null, "Test FL Collide", "9988112233", 1000, "City"));
+    Audit sample = auditRepo.findAll().get(0);
+    LocalDate testDate = LocalDate.now().plusDays(12);
+
+    // Target audit 1 on testDate
+    Audit audit1 = new Audit();
+    audit1.setStore(sample.getStore());
+    audit1.setScheduledDate(testDate);
+    audit1 = auditRepo.save(audit1);
+
+    // Free freelancers query before assignment -> auditingThatDay is false
+    List<Freelancer> flList1 = scheduledService.getFreeFreelancers(List.of(audit1.getId()), null);
+    Freelancer flMatch1 = flList1.stream().filter(f -> f.getId().equals(fl.getId())).findFirst().orElseThrow();
+    assertThat(flMatch1.getAuditingThatDay()).isFalse();
+
+    // Assign fl to audit1
+    scheduledService.assignAuditors(
+        audit1.getId(),
+        List.of(),
+        List.of(),
+        List.of(),
+        List.of(fl.getId()),
+        java.time.LocalTime.of(10, 0),
+        java.time.LocalTime.of(14, 0));
+
+    // Target audit 2 on testDate
+    Audit audit2 = new Audit();
+    audit2.setStore(sample.getStore());
+    audit2.setScheduledDate(testDate);
+    audit2 = auditRepo.save(audit2);
+
+    // Free freelancers query for audit2 -> auditingThatDay is now true!
+    List<Freelancer> flList2 = scheduledService.getFreeFreelancers(List.of(audit2.getId()), null);
+    Freelancer flMatch2 = flList2.stream().filter(f -> f.getId().equals(fl.getId())).findFirst().orElseThrow();
+    assertThat(flMatch2.getAuditingThatDay()).isTrue();
+
+    // Try assigning fl to audit2 with colliding time (12:00 to 16:00) -> should fail 400
+    Map<String, Object> assignPayload =
+        Map.of(
+            "ids", List.of(audit2.getId()),
+            "auditIds", List.of(audit2.getId()),
+            "employeeIds", List.of(),
+            "vendorIds", List.of(),
+            "variableIds", List.of(),
+            "freelancerIds", List.of(fl.getId()),
+            "timeFrom", "12:00",
+            "timeTo", "16:00");
+
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignPayload)))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String response = result.getResponse().getContentAsString();
+          assertThat(response).contains("already has an audit assigned between 10:00 and 14:00");
+          assertThat(response).contains(fl.getName());
         });
   }
 }

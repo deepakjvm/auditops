@@ -1,9 +1,11 @@
 package com.adjectus.auditops.common.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Transient;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -32,4 +34,9 @@ public abstract class Employee {
   private String role;
 
   private String avatar;
+
+  @Transient
+  @JsonProperty("auditingThatDay")
+  private Boolean auditingThatDay;
 }
+

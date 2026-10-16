@@ -62,7 +62,7 @@ import { Variable, Freelancer, Vendor } from "../types";
 export const VariablesList = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const activeTab = tabParam === "freelancers" ? "freelancers" : "vendor-employees";
+  const activeTab = tabParam === "freelancers" ? "freelancers" : "vendor-agents";
 
   const handleTabChange = (value: string) => {
     setSearchParams(
@@ -89,15 +89,15 @@ export const VariablesList = () => {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">Variables Management</h1>
         <p className="text-sm text-muted-foreground">
-          Manage vendor employees and freelancers, assign locations, fees, and review completed audit status.
+          Manage vendor agents and freelancers, assign locations, fees, and review completed audit status.
         </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList className="grid w-full max-w-md grid-cols-2">
-          <TabsTrigger value="vendor-employees" className="flex items-center gap-2">
+          <TabsTrigger value="vendor-agents" className="flex items-center gap-2">
             <Building2 className="w-4 h-4" />
-            Vendor Employees
+            Vendor Agents
           </TabsTrigger>
           <TabsTrigger value="freelancers" className="flex items-center gap-2">
             <UserCheck className="w-4 h-4" />
@@ -105,8 +105,8 @@ export const VariablesList = () => {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="vendor-employees" className="pt-3">
-          <VendorEmployeesTab />
+        <TabsContent value="vendor-agents" className="pt-3">
+          <VendorAgentsTab />
         </TabsContent>
 
         <TabsContent value="freelancers" className="pt-3">
@@ -118,9 +118,9 @@ export const VariablesList = () => {
 };
 
 // ==========================================
-// 1. VENDOR EMPLOYEES TAB
+// 1. VENDOR AGENTS TAB
 // ==========================================
-const VendorEmployeesTab = () => {
+const VendorAgentsTab = () => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
 
@@ -249,17 +249,17 @@ const VendorEmployeesTab = () => {
           data: payload,
           previousData: editingItem,
         });
-        notify("Vendor employee updated successfully", { type: "info" });
+        notify("Vendor agent updated successfully", { type: "info" });
       } else {
         await dataProvider.create("variables", {
           data: payload,
         });
-        notify("Vendor employee created successfully", { type: "info" });
+        notify("Vendor agent created successfully", { type: "info" });
       }
       setDialogOpen(false);
       refetch();
     } catch (err: any) {
-      const msg = err?.message || err?.body?.message || "Failed to save vendor employee";
+      const msg = err?.message || err?.body?.message || "Failed to save vendor agent";
       setFormError(msg);
       notify(msg, { type: "warning" });
     } finally {
@@ -269,7 +269,7 @@ const VendorEmployeesTab = () => {
 
   const handleOpenDelete = (item: Variable) => {
     if (item.hasCompletedAudits) {
-      notify("Cannot delete vendor employee who has completed audits", {
+      notify("Cannot delete vendor agent who has completed audits", {
         type: "warning",
       });
       return;
@@ -286,12 +286,12 @@ const VendorEmployeesTab = () => {
         id: itemToDelete.id,
         previousData: itemToDelete,
       });
-      notify("Vendor employee deleted successfully", { type: "info" });
+      notify("Vendor agent deleted successfully", { type: "info" });
       setDeleteConfirmOpen(false);
       setItemToDelete(null);
       refetch();
     } catch (err: any) {
-      const msg = err?.message || err?.body?.message || "Cannot delete vendor employee";
+      const msg = err?.message || err?.body?.message || "Cannot delete vendor agent";
       notify(msg, { type: "warning" });
     } finally {
       setIsDeleting(false);
@@ -305,15 +305,15 @@ const VendorEmployeesTab = () => {
           <div>
             <CardTitle className="text-lg font-semibold flex items-center gap-2">
               <Building2 className="w-5 h-5 text-primary" />
-              Vendor Employees
+              Vendor Agents
             </CardTitle>
             <CardDescription>
-              Auditors employed by third-party vendors. PMs can assign them to audits or manage their details.
+              Agents employed by third-party vendors. PMs can assign them to audits or manage their details.
             </CardDescription>
           </div>
           <Button onClick={handleOpenAdd} className="flex items-center gap-1.5 self-start sm:self-auto">
             <Plus className="w-4 h-4" />
-            Add Vendor Employee
+            Add Vendor Agent
           </Button>
         </div>
 
@@ -350,10 +350,10 @@ const VendorEmployeesTab = () => {
 
       <CardContent>
         {isPending ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">Loading vendor employees...</div>
+          <div className="py-12 text-center text-sm text-muted-foreground">Loading vendor agents...</div>
         ) : !variables || variables.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
-            No vendor employees found matching your criteria.
+            No vendor agents found matching your criteria.
           </div>
         ) : (
           <div className="rounded-md border">
@@ -429,7 +429,7 @@ const VendorEmployeesTab = () => {
                             size="sm"
                             onClick={() => handleOpenEdit(item)}
                             className="h-8 w-8 p-0"
-                            title="Edit employee"
+                            title="Edit vendor agent"
                           >
                             <Pencil className="w-4 h-4 text-muted-foreground hover:text-foreground" />
                           </Button>
@@ -458,7 +458,7 @@ const VendorEmployeesTab = () => {
                               size="sm"
                               onClick={() => handleOpenDelete(item)}
                               className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
-                              title="Delete employee"
+                              title="Delete vendor agent"
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
@@ -480,12 +480,12 @@ const VendorEmployeesTab = () => {
           <form onSubmit={handleSave}>
             <DialogHeader>
               <DialogTitle>
-                {editingItem ? "Edit Vendor Employee" : "Add Vendor Employee"}
+                {editingItem ? "Edit Vendor Agent" : "Add Vendor Agent"}
               </DialogTitle>
               <DialogDescription>
                 {editingItem
-                  ? "Update vendor employee information."
-                  : "Enter the details to register a new vendor employee."}
+                  ? "Update vendor agent information."
+                  : "Enter the details to register a new vendor agent."}
               </DialogDescription>
             </DialogHeader>
 
@@ -580,7 +580,7 @@ const VendorEmployeesTab = () => {
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Saving..." : editingItem ? "Update Employee" : "Create Employee"}
+                {isSubmitting ? "Saving..." : editingItem ? "Update Agent" : "Create Agent"}
               </Button>
             </DialogFooter>
           </form>
@@ -591,8 +591,8 @@ const VendorEmployeesTab = () => {
       <Confirm
         isOpen={deleteConfirmOpen}
         loading={isDeleting}
-        title="Delete Vendor Employee"
-        content={`Are you sure you want to delete vendor employee "${itemToDelete?.name}"? This action cannot be undone.`}
+        title="Delete Vendor Agent"
+        content={`Are you sure you want to delete vendor agent "${itemToDelete?.name}"? This action cannot be undone.`}
         onConfirm={handleConfirmDelete}
         onClose={() => setDeleteConfirmOpen(false)}
       />

@@ -461,7 +461,12 @@ export const AssignAuditors = ({
           ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
         }}
       >
-        <AutocompleteArrayInput label="Internal Auditors" optionText="name" />
+        <AutocompleteArrayInput
+          label="Internal Auditors"
+          optionText={(choice: any) =>
+            choice?.auditingThatDay ? `${choice.name} (Auditing that day)` : choice?.name || ""
+          }
+        />
       </ReferenceArrayInput>
 
       {/* Freelancers */}
@@ -484,12 +489,12 @@ export const AssignAuditors = ({
           label="Vendors"
           optionText={(choice: any) => {
             const count = choice?.availableVariablesCount ?? choice?.totalVariablesCount ?? 0;
-            return `${choice?.name || ""} (${count} emp, ₹${vendorFee})`;
+            return `${choice?.name || ""} (${count} agents, ₹${vendorFee})`;
           }}
         />
       </ReferenceArrayInput>
 
-      {/* Vendor Variables */}
+      {/* Vendor Agents */}
       <VariablesInput
         resource={resource}
         auditIds={effectiveIds}
@@ -566,9 +571,11 @@ const FreelancersInput = ({
         label="Freelancers"
         source="freelancerIds"
         choices={combinedFreelancers}
-        optionText={(choice: any) =>
-          choice?.fee != null ? `${choice.name} (₹${choice.fee})` : choice?.name || ""
-        }
+        optionText={(choice: any) => {
+          const feeStr = choice?.fee != null ? ` (₹${choice.fee})` : "";
+          const busyStr = choice?.auditingThatDay ? " (Auditing that day)" : "";
+          return `${choice?.name || ""}${feeStr}${busyStr}`;
+        }}
       />
       {calculationString && (
         <div className="mt-1.5 px-3 py-2 rounded-md bg-muted/60 border text-xs flex flex-wrap items-center justify-between gap-2">
@@ -698,12 +705,14 @@ const VariablesInput = ({
   return (
     <div>
       <AutocompleteArrayInput
-        label="Vendor Employees"
+        label="Vendor Agents"
         source="variableIds"
         choices={combinedChoices}
-        optionText={(choice: any) =>
-          choice?.vendor?.name ? `${choice.name} (${choice.vendor.name})` : choice?.name || ""
-        }
+        optionText={(choice: any) => {
+          const vendorStr = choice?.vendor?.name ? ` (${choice.vendor.name})` : "";
+          const busyStr = choice?.auditingThatDay ? " (Auditing that day)" : "";
+          return `${choice?.name || ""}${vendorStr}${busyStr}`;
+        }}
       />
       {calculationString && (
         <div className="mt-1.5 px-3 py-2 rounded-md bg-muted/60 border text-xs flex flex-wrap items-center justify-between gap-2">

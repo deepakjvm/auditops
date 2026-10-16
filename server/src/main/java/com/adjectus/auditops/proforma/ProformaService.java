@@ -8,17 +8,23 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.adjectus.auditops.proforma.dto.AuditCellError;
+import com.adjectus.auditops.proforma.dto.AuditModification;
 import com.adjectus.auditops.proforma.dto.AuditsValidationResponse;
 import lombok.extern.slf4j.Slf4j;
+import me.xdrop.fuzzywuzzy.FuzzySearch;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
@@ -57,6 +63,8 @@ import com.adjectus.auditops.city.CityFuzzySearchService;
 import com.adjectus.auditops.city.CityRepository;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.ClientRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.proforma.dto.PiAuditFilters;
 import com.adjectus.auditops.proforma.dto.PiAuditResponse;
 import com.adjectus.auditops.proforma.dto.PiShow;
@@ -89,6 +97,7 @@ public class ProformaService {
   private final AuditService auditService;
   private final ProjectMgrRepository projectMgrRepo;
   private final CityFuzzySearchService cityFuzzySearchService;
+  private final InternalAuditorRepository internalAuditorRepo;
 
   public ProformaService(
       AuditRepository auditRepository,
@@ -102,7 +111,8 @@ public class ProformaService {
       StorageService storageService,
       AuditService auditService,
       ProjectMgrRepository projectMgrRepository,
-      CityFuzzySearchService cityFuzzySearchService) {
+      CityFuzzySearchService cityFuzzySearchService,
+      InternalAuditorRepository internalAuditorRepository) {
     this.repo = proformaRepository;
     this.auditRepo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
@@ -115,6 +125,39 @@ public class ProformaService {
     this.auditService = auditService;
     this.projectMgrRepo = projectMgrRepository;
     this.cityFuzzySearchService = cityFuzzySearchService;
+    this.internalAuditorRepo = internalAuditorRepository;
+  }
+
+  private static String normalizeAuditorName(String name) {
+    if (name == null) {
+      return "";
+    }
+    return name.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+  }
+
+  private static String extractFirstName(String fullName) {
+    if (fullName == null || fullName.isBlank()) {
+      return "";
+    }
+    String trimmed = fullName.trim();
+    String[] parts = trimmed.split("\\s+");
+    return parts[0].toLowerCase(Locale.ROOT);
+  }
+
+  private List<String> suggestAuditors(String query, Collection<String> candidateNames) {
+    if (query == null || query.isBlank() || candidateNames == null || candidateNames.isEmpty()) {
+      return Collections.emptyList();
+    }
+    String normalizedQuery = query.toLowerCase(Locale.ROOT).trim();
+    return candidateNames.stream()
+        .filter(Objects::nonNull)
+        .map(String::trim)
+        .filter(s -> !s.isBlank())
+        .distinct()
+        .filter(candidate -> FuzzySearch.tokenSetRatio(normalizedQuery, candidate.toLowerCase(Locale.ROOT)) >= 70)
+        .sorted(Comparator.comparingInt(candidate -> -FuzzySearch.tokenSetRatio(normalizedQuery, candidate.toLowerCase(Locale.ROOT))))
+        .limit(3)
+        .toList();
   }
 
   public Page<ProformaClientLi> getProformaLis(String clientQry, Pageable pageable) {
@@ -157,7 +200,8 @@ public class ProformaService {
         "Brand*",
         "SOH*",
         "Stock Value",
-        "Scheduled Date"
+        "Scheduled Date",
+        "Internal Team"
       };
 
       for (int i = 0; i < headers.length; i++) {
@@ -263,6 +307,7 @@ public class ProformaService {
                 "soh",
                 "stockValue",
                 "scheduledDate",
+                "internalTeam",
                 "phone",
                 "email");
 
@@ -281,9 +326,32 @@ public class ProformaService {
             .toList();
     Map<String, List<String>> citySuggestionsCache = new HashMap<>();
 
+    List<InternalAuditor> allAuditors = internalAuditorRepo.findAll();
+    Map<String, InternalAuditor> auditorByName = new HashMap<>();
+    Map<String, List<InternalAuditor>> auditorsByFirstName = new HashMap<>();
+    for (InternalAuditor auditor : allAuditors) {
+      if (auditor.getName() != null && !auditor.getName().isBlank()) {
+        auditorByName.putIfAbsent(normalizeAuditorName(auditor.getName()), auditor);
+        String fName = extractFirstName(auditor.getName());
+        if (!fName.isEmpty()) {
+          auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>()).add(auditor);
+        }
+      }
+    }
+    List<String> distinctAuditorNames =
+        allAuditors.stream()
+            .map(InternalAuditor::getName)
+            .filter(Objects::nonNull)
+            .map(String::trim)
+            .filter(s -> !s.isBlank())
+            .distinct()
+            .toList();
+    Map<String, List<String>> auditorSuggestionsCache = new HashMap<>();
+
     Map<String, Integer> storeCodeSeenRow = new HashMap<>();
     List<Map<String, Object>> rows = new ArrayList<>();
     List<AuditCellError> cellErrors = new ArrayList<>();
+    List<AuditModification> modifications = new ArrayList<>();
 
     int dataRowIndex = 0;
     for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
@@ -294,6 +362,7 @@ public class ProformaService {
       int displayRowNum = rowNum + 1;
       Map<String, Object> rowData = new LinkedHashMap<>();
       Map<String, String> rowErrors = new LinkedHashMap<>();
+      Map<String, Map<String, String>> rowModifications = new LinkedHashMap<>();
 
       rowData.put("_rowIndex", dataRowIndex);
       rowData.put("_rowNumber", displayRowNum);
@@ -356,6 +425,7 @@ public class ProformaService {
         Cell sohCell = mapping.sohCol != -1 ? row.getCell(mapping.sohCol) : null;
         Cell stockValueCell = mapping.stockValueCol != -1 ? row.getCell(mapping.stockValueCol) : null;
         Cell scheduledDateCell = mapping.scheduledDateCol != -1 ? row.getCell(mapping.scheduledDateCol) : null;
+        Cell internalTeamCell = mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null;
 
         rowData.put("store", storeName != null ? storeName : "");
         rowData.put("storeCode", storeCode != null ? storeCode : "");
@@ -376,6 +446,9 @@ public class ProformaService {
 
         String scheduledDateRaw = scheduledDateCell != null ? ssDataFormatter.formatCellValue(scheduledDateCell).trim() : "";
         rowData.put("scheduledDate", scheduledDateRaw);
+
+        String internalTeamRaw = internalTeamCell != null ? ssDataFormatter.formatCellValue(internalTeamCell).trim() : "";
+        rowData.put("internalTeam", internalTeamRaw);
 
         // 1. Store Code
         if (storeCode == null || storeCode.isBlank()) {
@@ -442,15 +515,39 @@ public class ProformaService {
         } else {
           String trimmedCity = cityName.trim();
           if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
-            List<String> suggestions =
-                citySuggestionsCache.computeIfAbsent(
-                    trimmedCity.toLowerCase(Locale.ROOT),
-                    k -> cityFuzzySearchService.suggestCities(trimmedCity, distinctCityNames));
-            String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
-            rowErrors.put("city", msg);
-            cellErrors.add(
-                new AuditCellError(
-                    dataRowIndex, displayRowNum, "city", "City*", msg, trimmedCity, suggestions));
+            Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
+            if (closeMatch.isPresent()) {
+              String canonicalName = closeMatch.get().getName().trim();
+              rowData.put("city", canonicalName);
+              AuditModification mod =
+                  new AuditModification(
+                      dataRowIndex,
+                      displayRowNum,
+                      "city",
+                      "City*",
+                      trimmedCity,
+                      canonicalName,
+                      "Auto-corrected close typo (Levenshtein match)");
+              modifications.add(mod);
+              rowModifications.put(
+                  "city",
+                  Map.of(
+                      "originalValue", trimmedCity,
+                      "modifiedValue", canonicalName,
+                      "reason", "Auto-corrected close typo (Levenshtein match)"));
+            } else {
+              // Far off levenshtein distance: keep invalid value and show suggestions
+              rowData.put("city", trimmedCity);
+              List<String> suggestions =
+                  citySuggestionsCache.computeIfAbsent(
+                      trimmedCity.toLowerCase(Locale.ROOT),
+                      k -> cityFuzzySearchService.suggestCities(trimmedCity, distinctCityNames));
+              String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
+              rowErrors.put("city", msg);
+              cellErrors.add(
+                  new AuditCellError(
+                      dataRowIndex, displayRowNum, "city", "City*", msg, trimmedCity, suggestions));
+            }
           }
         }
 
@@ -533,10 +630,139 @@ public class ProformaService {
             }
           }
         }
+
+        // 11. Internal Team (optional, comma-separated names of auditors validated against DB)
+        if (internalTeamCell != null
+            && !internalTeamRaw.isBlank()
+            && !internalTeamRaw.equalsIgnoreCase("null")
+            && !internalTeamRaw.equalsIgnoreCase("n/a")
+            && !internalTeamRaw.equalsIgnoreCase("-")) {
+          // Business rule: only audits with a scheduled date provided can have assigned internal auditors
+          boolean isScheduledDateMissing =
+              scheduledDateCell == null
+                  || scheduledDateRaw.isBlank()
+                  || scheduledDateRaw.equalsIgnoreCase("null")
+                  || scheduledDateRaw.equalsIgnoreCase("n/a")
+                  || scheduledDateRaw.equalsIgnoreCase("-");
+
+          if (isScheduledDateMissing) {
+            String msg = "Scheduled date is required when internal team auditors are assigned.";
+            rowErrors.put("internalTeam", msg);
+            rowErrors.put("scheduledDate", msg);
+            cellErrors.add(
+                new AuditCellError(
+                    dataRowIndex,
+                    displayRowNum,
+                    "internalTeam",
+                    "Internal Team",
+                    msg,
+                    internalTeamRaw));
+          }
+
+          String[] rawAuditorNames = internalTeamRaw.split(",");
+          List<String> resolvedAuditorNames = new ArrayList<>();
+          List<String> invalidAuditors = new ArrayList<>();
+          List<String> firstAuditorSuggestions = List.of();
+          boolean anyNameModified = false;
+
+          for (String rawAuditorName : rawAuditorNames) {
+            String trimmed = rawAuditorName.trim();
+            if (trimmed.isEmpty()) {
+              continue;
+            }
+            String normalized = normalizeAuditorName(trimmed);
+
+            // 1. Exact match against full name in database
+            if (auditorByName.containsKey(normalized)) {
+              resolvedAuditorNames.add(auditorByName.get(normalized).getName());
+              continue;
+            }
+
+            // 2. Check if a first name was provided
+            String fName = extractFirstName(trimmed);
+            List<InternalAuditor> firstNameMatches = auditorsByFirstName.get(fName);
+
+            if (firstNameMatches != null && firstNameMatches.size() == 1) {
+              // Exactly one auditor with this first name -> modify to full name
+              String fullName = firstNameMatches.get(0).getName();
+              resolvedAuditorNames.add(fullName);
+              anyNameModified = true;
+            } else if (firstNameMatches != null && firstNameMatches.size() > 1) {
+              // Multiple auditors with the same first name -> don't modify! Keep invalid
+              String msg = "Multiple internal auditors found with first name '" + trimmed + "': "
+                  + firstNameMatches.stream().map(InternalAuditor::getName).collect(Collectors.joining(", "))
+                  + ". Please specify the full name.";
+              rowErrors.put("internalTeam", msg);
+              List<String> matchNames = firstNameMatches.stream().map(InternalAuditor::getName).toList();
+              cellErrors.add(
+                  new AuditCellError(
+                      dataRowIndex,
+                      displayRowNum,
+                      "internalTeam",
+                      "Internal Team",
+                      msg,
+                      internalTeamRaw,
+                      matchNames));
+              invalidAuditors.add(trimmed);
+            } else {
+              // Not found in database
+              invalidAuditors.add(trimmed);
+              if (firstAuditorSuggestions.isEmpty()) {
+                firstAuditorSuggestions =
+                    auditorSuggestionsCache.computeIfAbsent(
+                        normalized,
+                        k -> suggestAuditors(trimmed, distinctAuditorNames));
+              }
+            }
+          }
+
+          if (!invalidAuditors.isEmpty() && !rowErrors.containsKey("internalTeam")) {
+            String msg;
+            if (invalidAuditors.size() == 1) {
+              String name = invalidAuditors.get(0);
+              msg = "Internal auditor '" + name + "' does not exist in the database."
+                  + (!firstAuditorSuggestions.isEmpty() ? " Did you mean: " + String.join(", ", firstAuditorSuggestions) + "?" : "");
+            } else {
+              msg = "Internal auditor(s) not found in the database: " + String.join(", ", invalidAuditors);
+            }
+            rowErrors.put("internalTeam", msg);
+            cellErrors.add(
+                new AuditCellError(
+                    dataRowIndex,
+                    displayRowNum,
+                    "internalTeam",
+                    "Internal Team",
+                    msg,
+                    internalTeamRaw,
+                    firstAuditorSuggestions));
+          }
+
+          if (invalidAuditors.isEmpty() && anyNameModified) {
+            String modifiedInternalTeam = String.join(", ", resolvedAuditorNames);
+            rowData.put("internalTeam", modifiedInternalTeam);
+            AuditModification mod =
+                new AuditModification(
+                    dataRowIndex,
+                    displayRowNum,
+                    "internalTeam",
+                    "Internal Team",
+                    internalTeamRaw,
+                    modifiedInternalTeam,
+                    "Expanded unique first name(s) to full name(s)");
+            modifications.add(mod);
+            rowModifications.put(
+                "internalTeam",
+                Map.of(
+                    "originalValue", internalTeamRaw,
+                    "modifiedValue", modifiedInternalTeam,
+                    "reason", "Expanded unique first name(s) to full name(s)"));
+          }
+        }
       }
 
       rowData.put("_hasError", !rowErrors.isEmpty());
       rowData.put("_errors", rowErrors);
+      rowData.put("_modifications", rowModifications);
       rows.add(rowData);
       dataRowIndex++;
     }
@@ -550,6 +776,7 @@ public class ProformaService {
         totalErrors,
         fileErrors,
         cellErrors,
+        modifications,
         rows,
         columns);
   }
@@ -631,6 +858,20 @@ public class ProformaService {
     Row headerRow = sheet.getRow(0);
     ColumnMapping mapping = ColumnMapping.fromHeaderRow(headerRow, ssDataFormatter);
 
+    List<InternalAuditor> allAuditors = internalAuditorRepo.findAll();
+    Map<String, InternalAuditor> auditorByName = new HashMap<>();
+    Map<String, List<InternalAuditor>> auditorsByFirstName = new HashMap<>();
+    for (InternalAuditor auditor : allAuditors) {
+      if (auditor.getName() != null && !auditor.getName().isBlank()) {
+        auditorByName.putIfAbsent(normalizeAuditorName(auditor.getName()), auditor);
+        String fName = extractFirstName(auditor.getName());
+        if (!fName.isEmpty()) {
+          auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>()).add(auditor);
+        }
+      }
+    }
+    List<City> allCities = cityRepo.findAll();
+
     List<ParsedAuditRow> parsedRows = new ArrayList<>();
 
     if (mapping.isLegacy) {
@@ -661,7 +902,7 @@ public class ProformaService {
         processLegacyRow(row, legacyStores, defaultStoreType, defaultBrand);
       }
       for (Store s : legacyStores) {
-        parsedRows.add(new ParsedAuditRow(s, null, null, null));
+        parsedRows.add(new ParsedAuditRow(s, null, null, null, List.of()));
       }
     } else {
       validateRequiredHeaders(mapping);
@@ -671,7 +912,8 @@ public class ProformaService {
         if (row == null || isRowEmpty(row)) {
           continue;
         }
-        ParsedAuditRow parsedRow = processStandardRow(row, mapping, client);
+        ParsedAuditRow parsedRow =
+            processStandardRow(row, mapping, client, auditorByName, auditorsByFirstName, allCities);
         parsedRows.add(parsedRow);
       }
     }
@@ -682,24 +924,47 @@ public class ProformaService {
     final ProformaInvoice proforma =
         saveProforma(number, amount, invoiceDocument, purchaseOrderDocument);
 
-    List<Audit> audits =
-        parsedRows.stream()
-            .map(
-                (p) -> {
-                  Audit audit = new Audit();
-                  audit.setStore(p.store());
-                  audit.setProforma(proforma);
-                  audit.setStockQty(p.stockQty());
-                  audit.setStockValue(p.stockValue());
-                  if (p.scheduledDate() != null) {
-                    audit.setScheduledDate(p.scheduledDate());
-                    audit.setScheduledAt(LocalDateTime.now());
-                  }
-                  return audit;
-                })
-            .toList();
+    List<Audit> audits = new ArrayList<>();
+    List<List<InternalAuditor>> auditorsPerRow = new ArrayList<>();
+
+    for (ParsedAuditRow p : parsedRows) {
+      Audit audit = new Audit();
+      audit.setStore(p.store());
+      audit.setProforma(proforma);
+      audit.setStockQty(p.stockQty());
+      audit.setStockValue(p.stockValue());
+      if (p.scheduledDate() != null) {
+        audit.setScheduledDate(p.scheduledDate());
+        audit.setScheduledAt(LocalDateTime.now());
+      }
+      if (p.internalAuditors() != null && !p.internalAuditors().isEmpty()) {
+        audit.setAssignedAt(LocalDateTime.now());
+      }
+      audits.add(audit);
+      auditorsPerRow.add(p.internalAuditors() != null ? p.internalAuditors() : List.of());
+    }
 
     List<Audit> savedAudits = auditRepo.saveAll(audits);
+
+    List<AssignedEmployee> assignedEmployeesToSave = new ArrayList<>();
+    for (int i = 0; i < savedAudits.size(); i++) {
+      Audit audit = savedAudits.get(i);
+      List<InternalAuditor> auditors = auditorsPerRow.get(i);
+      for (InternalAuditor auditor : auditors) {
+        AssignedEmployee ae = new AssignedEmployee();
+        ae.setAudit(audit);
+        ae.setEmployee(auditor);
+        assignedEmployeesToSave.add(ae);
+      }
+    }
+    if (!assignedEmployeesToSave.isEmpty()) {
+      assignedEmpRepo.saveAll(assignedEmployeesToSave);
+      log.info(
+          "Assigned {} internal auditor assignment(s) across {} audit(s) for proforma '{}'",
+          assignedEmployeesToSave.size(),
+          savedAudits.size(),
+          proforma.getNumber());
+    }
     log.info(
         "Proforma invoice '{}' created successfully (ID: {}) with {} audit(s) (Invoice doc: {}, PO doc: {})",
         proforma.getNumber(),
@@ -736,7 +1001,13 @@ public class ProformaService {
     }
   }
 
-  private ParsedAuditRow processStandardRow(Row row, ColumnMapping mapping, Client client) {
+  private ParsedAuditRow processStandardRow(
+      Row row,
+      ColumnMapping mapping,
+      Client client,
+      Map<String, InternalAuditor> auditorByName,
+      Map<String, List<InternalAuditor>> auditorsByFirstName,
+      List<City> allCities) {
     int rowNum = row.getRowNum();
 
     String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : null;
@@ -821,9 +1092,10 @@ public class ProformaService {
             .findByName(trimmedCity)
             .or(
                 () ->
-                    cityRepo.findAll().stream()
+                    allCities.stream()
                         .filter(c -> c.getName().equalsIgnoreCase(trimmedCity))
                         .findFirst())
+            .or(() -> cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities))
             .orElseThrow(
                 () -> {
                   List<String> suggestions = cityFuzzySearchService.suggestCities(trimmedCity);
@@ -872,7 +1144,55 @@ public class ProformaService {
             ? parseLocalDate(row.getCell(mapping.scheduledDateCol), "Scheduled date", rowNum)
             : null;
 
-    return new ParsedAuditRow(store, soh, stockValue, scheduledDate);
+    List<InternalAuditor> internalAuditors = new ArrayList<>();
+    if (mapping.internalTeamCol != -1) {
+      String internalTeamStr = getString(row.getCell(mapping.internalTeamCol));
+      if (internalTeamStr != null
+          && !internalTeamStr.isBlank()
+          && !internalTeamStr.equalsIgnoreCase("null")
+          && !internalTeamStr.equalsIgnoreCase("n/a")
+          && !internalTeamStr.equalsIgnoreCase("-")) {
+        String[] parts = internalTeamStr.split(",");
+        Set<Long> seenIds = new HashSet<>();
+        for (String part : parts) {
+          String trimmed = part.trim();
+          if (trimmed.isEmpty()) {
+            continue;
+          }
+          String normalized = normalizeAuditorName(trimmed);
+          InternalAuditor auditor = auditorByName.get(normalized);
+          if (auditor == null) {
+            String fName = extractFirstName(trimmed);
+            List<InternalAuditor> firstNameMatches = auditorsByFirstName.get(fName);
+            if (firstNameMatches != null && firstNameMatches.size() == 1) {
+              auditor = firstNameMatches.get(0);
+            } else if (firstNameMatches != null && firstNameMatches.size() > 1) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "Multiple internal auditors found with first name '" + trimmed + "' at row "
+                      + (rowNum + 1) + ": "
+                      + firstNameMatches.stream().map(InternalAuditor::getName).collect(Collectors.joining(", "))
+                      + ". Please specify the full name.");
+            } else {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "Internal auditor '" + trimmed + "' at row " + (rowNum + 1) + " does not exist in the database.");
+            }
+          }
+          if (seenIds.add(auditor.getId())) {
+            internalAuditors.add(auditor);
+          }
+        }
+      }
+    }
+
+    if (!internalAuditors.isEmpty() && scheduledDate == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Scheduled date is required when internal team auditors are assigned at row " + (rowNum + 1) + ".");
+    }
+
+    return new ParsedAuditRow(store, soh, stockValue, scheduledDate, internalAuditors);
   }
 
   private static final List<DateTimeFormatter> DATE_FORMATTERS =
@@ -1301,7 +1621,11 @@ public class ProformaService {
   }
 
   private record ParsedAuditRow(
-      Store store, Integer stockQty, Integer stockValue, LocalDate scheduledDate) {}
+      Store store,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      List<InternalAuditor> internalAuditors) {}
 
   private static class ColumnMapping {
     boolean isLegacy = false;
@@ -1318,6 +1642,7 @@ public class ProformaService {
     int sohCol = -1;
     int stockValueCol = -1;
     int scheduledDateCol = -1;
+    int internalTeamCol = -1;
 
     static ColumnMapping fromHeaderRow(Row headerRow, DataFormatter formatter) {
       ColumnMapping mapping = new ColumnMapping();
@@ -1395,6 +1720,14 @@ public class ProformaService {
           case "auditdate":
           case "scheduledon":
             if (mapping.scheduledDateCol == -1) mapping.scheduledDateCol = i;
+            break;
+          case "internalteam":
+          case "internalteams":
+          case "internalteamauditors":
+          case "auditors":
+          case "internalauditors":
+          case "internalauditor":
+            if (mapping.internalTeamCol == -1) mapping.internalTeamCol = i;
             break;
           default:
             if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousestore"))) {
@@ -1515,11 +1848,11 @@ public class ProformaService {
                     status = "cancelled";
                   } else if (audit.getCompleted() != null) {
                     status = "completed";
-                  } else if (audit.getScheduledDate() == null) {
-                    status = "pending";
                   } else if (audit.getVendor() != null
                       || auditsWithAssignedEmps.contains(audit.getId())) {
                     status = "assigned";
+                  } else if (audit.getScheduledDate() == null) {
+                    status = "pending";
                   } else {
                     status = "scheduled";
                   }

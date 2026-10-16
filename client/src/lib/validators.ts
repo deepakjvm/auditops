@@ -57,7 +57,7 @@ export const piNumberFormat = (message = "PI number must contain alphanumeric ch
 /**
  * Form-level validator for AssignAuditors form.
  * Ensures time window is valid, at least one auditor type (employees, freelancers, vendors)
- * is selected, and vendors match variables.
+ * is selected, and vendors match vendor agents.
  */
 export const validateAssignAuditors = (
   values: {
@@ -78,8 +78,8 @@ export const validateAssignAuditors = (
   }
   if (!values?.timeTo || String(values.timeTo).trim() === "") {
     errors.timeTo = "Please enter departure time.";
-  } else if (values?.timeFrom && values.timeTo <= values.timeFrom) {
-    errors.timeTo = "Departure time must be strictly after arrival time.";
+  } else if (values?.timeFrom && values.timeTo === values.timeFrom) {
+    errors.timeTo = "Departure time cannot be the same as arrival time.";
   }
 
   const hasEmployees = Boolean(values?.employeeIds && values.employeeIds.length > 0);
@@ -100,7 +100,7 @@ export const validateAssignAuditors = (
   }
 
   if (hasVendors && !hasVariables) {
-    errors.variableIds = "Please select at least one variable auditor for the chosen vendor(s).";
+    errors.variableIds = "Please select at least one vendor agent for the chosen vendor(s).";
   } else if (hasVendors && variableVendorMap) {
     const representedVendors = new Set<string>();
     for (const varId of values?.variableIds || []) {
@@ -114,12 +114,12 @@ export const validateAssignAuditors = (
     }
     const missingVendor = vendorIds.some((vId) => !representedVendors.has(String(vId)));
     if (missingVendor) {
-      errors.variableIds = "Please select at least one employee for each selected vendor.";
+      errors.variableIds = "Please select at least one vendor agent for each selected vendor.";
     }
   }
 
   if (hasVariables && !hasVendors) {
-    errors.vendorIds = "Please select a vendor for the chosen variable auditor(s).";
+    errors.vendorIds = "Please select a vendor for the chosen vendor agent(s).";
   }
 
   return errors;

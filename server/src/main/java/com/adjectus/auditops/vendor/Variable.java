@@ -43,6 +43,10 @@ public class Variable {
   @JsonProperty("hasCompletedAudits")
   private Boolean hasCompletedAudits;
 
+  @jakarta.persistence.Transient
+  @JsonProperty("auditingThatDay")
+  private Boolean auditingThatDay;
+
   public Variable(Long id, String name, String phoneNum, Vendor vendor) {
     this.id = id;
     this.name = name;

@@ -46,7 +46,7 @@ const VendorWorkload = ({ dateRange, pmId }: VendorWorkloadProps) => {
           </div>
           <DataTable hasBulkActions={false} rowClick={false} striped className="max-h-[305px] overflow-y-auto">
             <DataTable.Col source="name" className="font-medium" />
-            <DataTable.Col source="variables" />
+            <DataTable.Col source="variables" label="Vendor Agents" />
             <DataTable.Col source="today" />
             <DataTable.Col source="assigned" />
             <DataTable.Col source="completed" />

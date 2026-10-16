@@ -27,6 +27,10 @@ public class ProdDataSeederTest {
   @Autowired private ProjectMgrRepository projectMgrRepo;
   @Autowired private ProformaRepository proformaRepo;
   @Autowired private ProjectMgrSeeder projectMgrSeeder;
+  @Autowired private com.adjectus.auditops.vendor.VendorRepository vendorRepo;
+  @Autowired private com.adjectus.auditops.freelancer.FreelancerRepository freelancerRepo;
+  @Autowired private com.adjectus.auditops.internalauditor.InternalAuditorRepository employeeRepo;
+  @Autowired private com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo;
 
   private List<ProjectManager> seededPms;
 
@@ -75,5 +79,16 @@ public class ProdDataSeederTest {
     // 5. Verify that other PMs have proformas
     List<ProformaInvoice> proformas = proformaRepo.findAll();
     assertFalse(proformas.isEmpty(), "Proformas must exist in database");
+
+    // 6. Verify ProdDataSeeder does not depend on or seed VendorSeeder, FreelancerSeeder, or VariableSeeder
+    var fields = ProdDataSeeder.class.getDeclaredFields();
+    assertTrue(
+        java.util.Arrays.stream(fields)
+            .noneMatch(
+                f ->
+                    f.getType().getSimpleName().contains("Vendor")
+                        || f.getType().getSimpleName().contains("Freelancer")
+                        || f.getType().getSimpleName().contains("Variable")),
+        "ProdDataSeeder must not include Vendor, Freelancer, or Variable seeders");
   }
 }

@@ -54,7 +54,7 @@ const filters = [
     <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="variableId" reference="variables" alwaysOn key="variableId">
-    <AutocompleteInput placeholder="Filter by variable" label={false} optionText="name" />
+    <AutocompleteInput placeholder="Filter by vendor agent" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="brandId" reference="brands" alwaysOn key="brandId">
     <AutocompleteInput placeholder="Filter by brand" label={false} optionText="name" />

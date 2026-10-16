@@ -201,7 +201,7 @@ public class VariableController {
     }
     if (assignedVarRepo.hasCompletedAudits(id)) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Cannot delete vendor employee who has completed audits");
+          HttpStatus.BAD_REQUEST, "Cannot delete vendor agent who has completed audits");
     }
     svc.delete(optional.get());
     return ResponseEntity.ok().body(optional.get());

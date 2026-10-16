@@ -58,13 +58,13 @@ export const VendorCreate = () => {
           <div className="pt-2 border-t mt-2">
             <ArrayInput
               source="variables"
-              label="Initial Variable Auditors (optional)"
+              label="Initial Vendor Agents (optional)"
             >
               <SimpleFormIterator
                 inline
-                getItemLabel={(index) => `Auditor #${index + 1}`}
+                getItemLabel={(index) => `Vendor Agent #${index + 1}`}
               >
-                <TextInput source="name" label="Auditor Name" />
+                <TextInput source="name" label="Agent Name" />
                 <TextInput source="phoneNum" label="Phone Number" validate={[phoneNumber()]} />
               </SimpleFormIterator>
             </ArrayInput>

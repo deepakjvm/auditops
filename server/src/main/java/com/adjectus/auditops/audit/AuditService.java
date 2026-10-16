@@ -413,14 +413,14 @@ public class AuditService {
       status = "cancelled";
     } else if (audit.getCompleted() != null) {
       status = "completed";
-    } else if (audit.getScheduledDate() == null) {
-      status = "pending";
     } else if (audit.getVendor() != null
         || !assignedEmps.isEmpty()
         || !assignedVars.isEmpty()
         || !assignedFreelancers.isEmpty()
         || !assignedVendors.isEmpty()) {
       status = "assigned";
+    } else if (audit.getScheduledDate() == null) {
+      status = "pending";
     } else {
       if (audit.getScheduledDate() != null && !audit.getScheduledDate().isAfter(LocalDate.now())) {
         status = "missed";

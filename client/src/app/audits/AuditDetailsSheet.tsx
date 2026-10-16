@@ -162,7 +162,10 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     if (!timeFrom && !timeTo) return null;
     const fromStr = timeFrom ? timeFrom.slice(0, 5) : "";
     const toStr = timeTo ? timeTo.slice(0, 5) : "";
-    if (fromStr && toStr) return `${fromStr} - ${toStr}`;
+    if (fromStr && toStr) {
+      const isNextDay = toStr < fromStr;
+      return `${fromStr} - ${toStr}${isNextDay ? " (+1 day)" : ""}`;
+    }
     return fromStr || toStr;
   };
 
@@ -741,10 +744,10 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       )}
                     </div>
 
-                    {/* Vendor Employees (Variables) */}
+                    {/* Vendor Agents */}
                     <div>
                       <span className="text-xs font-medium text-muted-foreground block mb-1">
-                        Vendor Auditor Partners ({audit.assignedVars?.length || 0})
+                        Vendor Agents ({audit.assignedVars?.length || 0})
                       </span>
                       {audit.assignedVars && audit.assignedVars.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -755,10 +758,10 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             >
                               <div className="flex items-center justify-between">
                                 <span className="font-semibold">
-                                  {av.variable?.name || `Variable #${av.variable?.id}`}
+                                  {av.variable?.name || `Vendor Agent #${av.variable?.id}`}
                                 </span>
                                 <Badge variant="outline" className="text-[10px] bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-400">
-                                  Vendor Partner
+                                  Vendor Agent
                                 </Badge>
                               </div>
                               <div className="flex items-center justify-between text-[11px] text-muted-foreground">
@@ -781,7 +784,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground italic">
-                          No vendor employees assigned.
+                          No vendor agents assigned.
                         </span>
                       )}
                     </div>

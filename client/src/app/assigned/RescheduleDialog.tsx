@@ -209,7 +209,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
                 targetAudit.assignedVars.length > 0 && (
                   <div className="flex justify-between gap-2">
                     <span className="font-medium text-foreground shrink-0">
-                      Vendor employees:
+                      Vendor agents:
                     </span>
                     <span className="text-right truncate">
                       {targetAudit.assignedVars

@@ -37,13 +37,13 @@ export const VendorList = () => {
         <DataTable rowClick="show">
           <DataTable.Col source="name" label="Vendor Name" />
           <DataTable.Col
-            label="Variables"
+            label="Vendor Agents"
             render={(record) => {
               const variables = record?.variables || [];
               if (variables.length === 0) {
                 return (
                   <span className="text-muted-foreground text-xs italic">
-                    No variables
+                    No vendor agents
                   </span>
                 );
               }

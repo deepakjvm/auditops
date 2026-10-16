@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.store.Shift;
 
 public class AuditSpecifications {
   public static Specification<Audit> hasClientId(Long clientId) {
@@ -229,7 +230,53 @@ public class AuditSpecifications {
 
   public static Specification<Audit> isPending() {
     Specification<Audit> unscheduled = (root, query, cb) -> cb.isNull(root.get("scheduledDate"));
-    return unscheduled.and(isNotCancelled()).and(scopeToCurrentUser());
+    Specification<Audit> hasNoAssignedEmployee =
+        (root, query, cb) -> {
+          Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
+          Root<AssignedEmployee> assignedEmployee = subquery.from(AssignedEmployee.class);
+
+          subquery.select(assignedEmployee).where(cb.equal(assignedEmployee.get("audit"), root));
+
+          return cb.not(cb.exists(subquery));
+        };
+    Specification<Audit> hasNoAssignedFreelancer =
+        (root, query, cb) -> {
+          Subquery<AssignedFreelancer> subquery = query.subquery(AssignedFreelancer.class);
+          Root<AssignedFreelancer> assignedFreelancer = subquery.from(AssignedFreelancer.class);
+
+          subquery
+              .select(assignedFreelancer)
+              .where(cb.equal(assignedFreelancer.get("audit"), root));
+
+          return cb.not(cb.exists(subquery));
+        };
+    Specification<Audit> hasNoAssignedVariable =
+        (root, query, cb) -> {
+          Subquery<AssignedVariable> subquery = query.subquery(AssignedVariable.class);
+          Root<AssignedVariable> assignedVariable = subquery.from(AssignedVariable.class);
+
+          subquery.select(assignedVariable).where(cb.equal(assignedVariable.get("audit"), root));
+
+          return cb.not(cb.exists(subquery));
+        };
+    Specification<Audit> hasNoAssignedVendor =
+        (root, query, cb) -> {
+          Subquery<AssignedVendor> subquery = query.subquery(AssignedVendor.class);
+          Root<AssignedVendor> assignedVendor = subquery.from(AssignedVendor.class);
+
+          subquery.select(assignedVendor).where(cb.equal(assignedVendor.get("audit"), root));
+
+          return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
+        };
+    Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
+    return unscheduled
+        .and(hasNoAssignedEmployee)
+        .and(hasNoAssignedFreelancer)
+        .and(hasNoAssignedVariable)
+        .and(hasNoAssignedVendor)
+        .and(notCompleted)
+        .and(isNotCancelled())
+        .and(scopeToCurrentUser());
   }
 
   public static Specification<Audit> isNotCancelled() {
@@ -363,8 +410,20 @@ public class AuditSpecifications {
   }
 
   public static Specification<Audit> isScheduledToday() {
+    LocalDate today = LocalDate.now();
+    LocalDate yesterday = today.minusDays(1);
     Specification<Audit> isScheduledToday =
-        (root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now());
+        (root, query, cb) ->
+            cb.or(
+                cb.equal(root.get("scheduledDate"), today),
+                cb.and(
+                    cb.equal(root.get("scheduledDate"), yesterday),
+                    cb.or(
+                        cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
+                        cb.and(
+                            cb.isNotNull(root.get("timeFrom")),
+                            cb.isNotNull(root.get("timeTo")),
+                            cb.lessThan(root.get("timeTo"), root.get("timeFrom"))))));
     return isScheduledToday.and(isAllocated());
   }
 

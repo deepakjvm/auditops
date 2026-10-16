@@ -15,6 +15,7 @@ import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.store.Shift;
 
 @Service
 public class AllocatedService {
@@ -50,8 +51,20 @@ public class AllocatedService {
         return spec.and(
             (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
       } else if ("today".equalsIgnoreCase(s)) {
+        LocalDate today = LocalDate.now();
+        LocalDate yesterday = today.minusDays(1);
         return spec.and(
-            (root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now()));
+            (root, query, cb) ->
+                cb.or(
+                    cb.equal(root.get("scheduledDate"), today),
+                    cb.and(
+                        cb.equal(root.get("scheduledDate"), yesterday),
+                        cb.or(
+                            cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
+                            cb.and(
+                                cb.isNotNull(root.get("timeFrom")),
+                                cb.isNotNull(root.get("timeTo")),
+                                cb.lessThan(root.get("timeTo"), root.get("timeFrom")))))));
       }
     }
     return spec;
@@ -104,9 +117,22 @@ public class AllocatedService {
     long auditsCount = repo.count(spec);
     long clientsCount = auditService.countDistinctClients(spec);
 
+    LocalDate today = LocalDate.now();
+    LocalDate yesterday = today.minusDays(1);
     long todayCount =
         repo.count(
-            baseSpec.and((r, q, cb) -> cb.equal(r.get("scheduledDate"), LocalDate.now())));
+            baseSpec.and(
+                (r, q, cb) ->
+                    cb.or(
+                        cb.equal(r.get("scheduledDate"), today),
+                        cb.and(
+                            cb.equal(r.get("scheduledDate"), yesterday),
+                            cb.or(
+                                cb.equal(r.get("store").get("shift"), Shift.NIGHT_SHIFT),
+                                cb.and(
+                                    cb.isNotNull(r.get("timeFrom")),
+                                    cb.isNotNull(r.get("timeTo")),
+                                    cb.lessThan(r.get("timeTo"), r.get("timeFrom"))))))));
     long dueCount =
         repo.count(
             baseSpec.and(

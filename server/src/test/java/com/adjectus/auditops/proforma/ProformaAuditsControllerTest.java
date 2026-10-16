@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -46,6 +47,8 @@ public class ProformaAuditsControllerTest {
   @Autowired private ClientRepository clientRepository;
   @Autowired private CityRepository cityRepository;
   @Autowired private AuditRepository auditRepository;
+  @Autowired private com.adjectus.auditops.internalauditor.InternalAuditorRepository internalAuditorRepository;
+  @Autowired private com.adjectus.auditops.audit.AssignedEmpRepository assignedEmpRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -250,9 +253,11 @@ public class ProformaAuditsControllerTest {
         "Brand*",
         "SOH*",
         "Stock Value",
-        "Scheduled Date"
+        "Scheduled Date",
+        "Internal Team"
       };
 
+      assertThat(headerRow.getLastCellNum()).isEqualTo((short) expectedHeaders.length);
       for (int i = 0; i < expectedHeaders.length; i++) {
         assertThat(headerRow.getCell(i).getStringCellValue()).isEqualTo(expectedHeaders[i]);
       }
@@ -1077,7 +1082,7 @@ public class ProformaAuditsControllerTest {
       row.createCell(4).setCellValue("Warehouse");
       row.createCell(6).setCellValue("Day shift");
       row.createCell(7).setCellValue("100 Marine Drive");
-      row.createCell(8).setCellValue("Mumbay"); // Typo for Mumbai!
+      row.createCell(8).setCellValue("Mumbay"); // Very close typo (Levenshtein dist 1) for Mumbai!
       row.createCell(9).setCellValue("Brand Alpha");
       row.createCell(10).setCellValue(50);
 
@@ -1091,29 +1096,667 @@ public class ProformaAuditsControllerTest {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             baos.toByteArray());
 
+    // 1. Very close distance typo: accepted and auto-corrected to "Mumbai" with modification recorded
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.errorCount").value(0))
+        .andExpect(jsonPath("$.rows[0].city").value("Mumbai"))
+        .andExpect(jsonPath("$.modifications[0].field").value("city"))
+        .andExpect(jsonPath("$.modifications[0].originalValue").value("Mumbay"))
+        .andExpect(jsonPath("$.modifications[0].modifiedValue").value("Mumbai"));
+
+    // 2. Far off distance: rejected with suggestions and invalid value displayed
+    ByteArrayOutputStream baosFarOff = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Store", "Store Code*", "Phone", "Email", "Type (Warehouse, DB, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Store Far Off City");
+      row.createCell(1).setCellValue("STORE-FAR-1");
+      row.createCell(4).setCellValue("Warehouse");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("200 Road");
+      row.createCell(8).setCellValue("AtlantisFarAway");
+      row.createCell(9).setCellValue("Brand Alpha");
+      row.createCell(10).setCellValue(50);
+
+      wb.write(baosFarOff);
+    }
+
+    MockMultipartFile farOffFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baosFarOff.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(farOffFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errorCount").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("city"))
+        .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("AtlantisFarAway")))
+        .andExpect(jsonPath("$.rows[0].city").value("AtlantisFarAway"));
+  }
+
+  @Test
+  void testValidateAuditsWithInternalAuditorsValidation() throws Exception {
+    String pmToken = getPmToken();
+    City city = cityRepository.findAll().stream().findFirst().orElseThrow();
+    List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
+    assertThat(auditors.size()).isGreaterThanOrEqualTo(2);
+    String auditor1 = auditors.get(0).getName();
+    String auditor2 = auditors.get(1).getName();
+
+    // 1. Valid audits file with single and comma-separated internal team auditors
+    ByteArrayOutputStream baosValid = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store Alpha");
+      row1.createCell(1).setCellValue("STORE-IT-VAL-1");
+      row1.createCell(4).setCellValue("Warehouse");
+      row1.createCell(6).setCellValue("Day shift");
+      row1.createCell(7).setCellValue("100 Road");
+      row1.createCell(8).setCellValue(city.getName());
+      row1.createCell(9).setCellValue("Brand A");
+      row1.createCell(10).setCellValue(100);
+      row1.createCell(12).setCellValue(LocalDate.now().plusDays(2).toString());
+      row1.createCell(13).setCellValue(auditor1 + ", " + auditor2);
+
+      wb.write(baosValid);
+    }
+
+    MockMultipartFile validFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baosValid.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(validFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.errorCount").value(0))
+        .andExpect(jsonPath("$.rows[0].internalTeam").value(auditor1 + ", " + auditor2));
+
+    // 2. Invalid audits file with an unknown internal auditor name
+    ByteArrayOutputStream baosInvalid = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store Beta");
+      row1.createCell(1).setCellValue("STORE-IT-VAL-2");
+      row1.createCell(4).setCellValue("Warehouse");
+      row1.createCell(6).setCellValue("Day shift");
+      row1.createCell(7).setCellValue("200 Road");
+      row1.createCell(8).setCellValue(city.getName());
+      row1.createCell(9).setCellValue("Brand B");
+      row1.createCell(10).setCellValue(200);
+      row1.createCell(12).setCellValue(LocalDate.now().plusDays(3).toString());
+      row1.createCell(13).setCellValue("UnknownAuditorXYZ999");
+
+      wb.write(baosInvalid);
+    }
+
+    MockMultipartFile invalidFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baosInvalid.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(invalidFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errorCount").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("internalTeam"))
+        .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("UnknownAuditorXYZ999")));
+
+    // 3. Audits file with internal team auditor but MISSING scheduled date (business rule violation)
+    ByteArrayOutputStream baosNoDate = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store Gamma");
+      row1.createCell(1).setCellValue("STORE-IT-VAL-3");
+      row1.createCell(4).setCellValue("Warehouse");
+      row1.createCell(6).setCellValue("Day shift");
+      row1.createCell(7).setCellValue("300 Road");
+      row1.createCell(8).setCellValue(city.getName());
+      row1.createCell(9).setCellValue("Brand C");
+      row1.createCell(10).setCellValue(300);
+      // Scheduled date deliberately omitted
+      row1.createCell(13).setCellValue(auditor1);
+
+      wb.write(baosNoDate);
+    }
+
+    MockMultipartFile noDateFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baosNoDate.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(noDateFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errorCount").value(1))
+        .andExpect(jsonPath("$.errors[0].field").value("internalTeam"))
+        .andExpect(
+            jsonPath("$.errors[0].message")
+                .value("Scheduled date is required when internal team auditors are assigned."));
+  }
+
+  @Test
+  void testCreateProformaWithInternalAuditorAssignment() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+    List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
+    assertThat(auditors.size()).isGreaterThanOrEqualTo(2);
+    String auditor1 = auditors.get(0).getName();
+    String auditor2 = auditors.get(1).getName();
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      String uniqueStoreCode = "STORE-INT-TEAM-" + System.currentTimeMillis();
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Assigned Store 1");
+      row.createCell(1).setCellValue(uniqueStoreCode);
+      row.createCell(2).setCellValue("9123456780");
+      row.createCell(3).setCellValue("assigned@store.com");
+      row.createCell(4).setCellValue("Warehouse");
+      row.createCell(5).setCellValue("Super stockist");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("123 Assigned Boulevard");
+      row.createCell(8).setCellValue(city.getName());
+      row.createCell(9).setCellValue("Assigned Brand");
+      row.createCell(10).setCellValue(150);
+      row.createCell(11).setCellValue(50000);
+      row.createCell(12).setCellValue(LocalDate.now().plusDays(5).toString());
+      row.createCell(13).setCellValue(auditor1 + ", " + auditor2);
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    String uniquePiNumber = "PI-INT-TEAM-" + System.currentTimeMillis();
     MvcResult result =
         mockMvc
             .perform(
-                multipart("/api/proformas/validate-audits")
+                multipart("/api/proformas")
                     .file(auditsFile)
+                    .param("number", uniquePiNumber)
+                    .param("amount", "250000")
+                    .param("clientId", String.valueOf(client.getId()))
                     .header("Authorization", "Bearer " + pmToken))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.valid").value(false))
-            .andExpect(jsonPath("$.errorCount").value(1))
             .andReturn();
 
-    JsonNode resNode = objectMapper.readTree(result.getResponse().getContentAsString());
-    JsonNode errors = resNode.get("errors");
-    assertThat(errors).isNotEmpty();
+    JsonNode jsonNode = objectMapper.readTree(result.getResponse().getContentAsString());
+    long createdId = jsonNode.get("id").asLong();
 
-    JsonNode cityError = errors.get(0);
-    assertThat(cityError.get("field").asText()).isEqualTo("city");
-    assertThat(cityError.get("message").asText()).contains("City 'Mumbay' does not exist in the database. Did you mean:");
-    assertThat(cityError.get("message").asText()).contains("Mumbai");
+    // Verify audits for proforma have status "assigned"
+    MvcResult auditsResult =
+        mockMvc
+            .perform(
+                get("/api/proformas/" + createdId + "/audits")
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"id\",\"ASC\"]")
+                    .param("filter", "{}")
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
 
-    JsonNode suggestions = cityError.get("suggestions");
-    assertThat(suggestions).isNotNull();
-    assertThat(suggestions.size()).isGreaterThanOrEqualTo(1);
-    assertThat(suggestions.get(0).asText()).contains("Mumbai");
+    JsonNode auditsJson = objectMapper.readTree(auditsResult.getResponse().getContentAsString());
+    assertThat(auditsJson.isArray()).isTrue();
+    assertThat(auditsJson.size()).isEqualTo(1);
+
+    JsonNode firstAuditNode = auditsJson.get(0);
+    long auditId = firstAuditNode.get("id").asLong();
+    assertThat(firstAuditNode.get("status").asText()).isEqualTo("assigned");
+
+    // Verify AssignedEmployee records created in database
+    Audit loadedAudit = auditRepository.findById(auditId).orElseThrow();
+    assertThat(loadedAudit.getAssignedAt()).isNotNull();
+
+    List<com.adjectus.auditops.audit.AssignedEmployee> assignments =
+        assignedEmpRepository.findByAudit(loadedAudit);
+    assertThat(assignments).hasSize(2);
+    List<String> assignedNames =
+        assignments.stream().map(ae -> ae.getEmployee().getName()).toList();
+    assertThat(assignedNames).containsExactlyInAnyOrder(auditor1, auditor2);
+
+    // Querying with filter {"status": "assigned"} should return this audit
+    mockMvc
+        .perform(
+            get("/api/proformas/" + createdId + "/audits")
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{\"status\":\"assigned\"}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(auditId))
+        .andExpect(jsonPath("$[0].status").value("assigned"));
+  }
+
+  @Test
+  void testCreateProformaWithInvalidInternalAuditorFails() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      String uniqueStoreCode = "STORE-BAD-AUDITOR-" + System.currentTimeMillis();
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Bad Auditor Store");
+      row.createCell(1).setCellValue(uniqueStoreCode);
+      row.createCell(4).setCellValue("Warehouse");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("123 Road");
+      row.createCell(8).setCellValue(city.getName());
+      row.createCell(9).setCellValue("Bad Brand");
+      row.createCell(10).setCellValue(100);
+      row.createCell(12).setCellValue(LocalDate.now().plusDays(5).toString());
+      row.createCell(13).setCellValue("Ghost Auditor Not In DB");
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    String uniquePiNumber = "PI-BAD-AUDITOR-" + System.currentTimeMillis();
+    mockMvc
+        .perform(
+            multipart("/api/proformas")
+                .file(auditsFile)
+                .param("number", uniquePiNumber)
+                .param("amount", "100000")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Ghost Auditor Not In DB"));
+  }
+
+  @Test
+  void testCreateProformaWithInternalAuditorsWithoutScheduledDateFails() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+    List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
+    assertThat(auditors).isNotEmpty();
+    String auditorName = auditors.get(0).getName();
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      String uniqueStoreCode = "STORE-NO-SCHED-" + System.currentTimeMillis();
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("No Schedule Store");
+      row.createCell(1).setCellValue(uniqueStoreCode);
+      row.createCell(4).setCellValue("Warehouse");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("789 Road");
+      row.createCell(8).setCellValue(city.getName());
+      row.createCell(9).setCellValue("Brand X");
+      row.createCell(10).setCellValue(100);
+      // Scheduled date deliberately omitted (cell 12)
+      row.createCell(13).setCellValue(auditorName);
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    String uniquePiNumber = "PI-NO-SCHED-" + System.currentTimeMillis();
+    mockMvc
+        .perform(
+            multipart("/api/proformas")
+                .file(auditsFile)
+                .param("number", uniquePiNumber)
+                .param("amount", "100000")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Scheduled date is required when internal team auditors are assigned"));
+  }
+
+  @Test
+  void testValidateAuditsWithUniqueFirstNameAuditorExpandsToFullName() throws Exception {
+    String pmToken = getPmToken();
+    City city = cityRepository.findAll().get(0);
+    List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
+    assertThat(auditors).isNotEmpty();
+    com.adjectus.auditops.internalauditor.InternalAuditor auditor = auditors.get(0);
+    String fullName = auditor.getName();
+    String firstName = fullName.trim().split("\\s+")[0];
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      String uniqueStoreCode = "STORE-FIRST-NAME-" + System.currentTimeMillis();
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("First Name Store");
+      row.createCell(1).setCellValue(uniqueStoreCode);
+      row.createCell(4).setCellValue("Warehouse");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("100 Road");
+      row.createCell(8).setCellValue(city.getName());
+      row.createCell(9).setCellValue("Brand F");
+      row.createCell(10).setCellValue(100);
+      row.createCell(12).setCellValue(LocalDate.now().plusDays(5).toString());
+      // Provide only first name:
+      row.createCell(13).setCellValue(firstName);
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.errorCount").value(0))
+        .andExpect(jsonPath("$.rows[0].internalTeam").value(fullName))
+        .andExpect(jsonPath("$.modifications[0].field").value("internalTeam"))
+        .andExpect(jsonPath("$.modifications[0].originalValue").value(firstName))
+        .andExpect(jsonPath("$.modifications[0].modifiedValue").value(fullName));
+  }
+
+  @Test
+  void testValidateAuditsWithDuplicateFirstNameAuditorDoesNotModify() throws Exception {
+    String pmToken = getPmToken();
+    City city = cityRepository.findAll().get(0);
+    List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
+    assertThat(auditors).isNotEmpty();
+    String existingFullName = auditors.get(0).getName();
+    String firstName = existingFullName.trim().split("\\s+")[0];
+
+    // Create a temporary auditor with the same first name
+    com.adjectus.auditops.internalauditor.InternalAuditor dupAuditor =
+        new com.adjectus.auditops.internalauditor.InternalAuditor();
+    dupAuditor.setName(firstName + " DuplicateSurName");
+    dupAuditor.setEmail("dup" + System.currentTimeMillis() + "@test.com");
+    dupAuditor.setEmployeeCode("DUP" + System.currentTimeMillis());
+    dupAuditor.setPhoneNum("9888888888");
+    dupAuditor.setLocation("Mumbai");
+    dupAuditor = internalAuditorRepository.save(dupAuditor);
+
+    try {
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      try (Workbook wb = new XSSFWorkbook()) {
+        Sheet sheet = wb.createSheet("Audits");
+        Row header = sheet.createRow(0);
+        String[] headers = {
+          "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+          "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+          "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+        };
+        for (int i = 0; i < headers.length; i++) {
+          header.createCell(i).setCellValue(headers[i]);
+        }
+
+        Row row = sheet.createRow(1);
+        row.createCell(0).setCellValue("Dup Store");
+        row.createCell(1).setCellValue("STORE-DUP-" + System.currentTimeMillis());
+        row.createCell(4).setCellValue("Warehouse");
+        row.createCell(6).setCellValue("Day shift");
+        row.createCell(7).setCellValue("100 Road");
+        row.createCell(8).setCellValue(city.getName());
+        row.createCell(9).setCellValue("Brand D");
+        row.createCell(10).setCellValue(100);
+        row.createCell(12).setCellValue(LocalDate.now().plusDays(5).toString());
+        // Provide the shared first name:
+        row.createCell(13).setCellValue(firstName);
+
+        wb.write(baos);
+      }
+
+      MockMultipartFile auditsFile =
+          new MockMultipartFile(
+              "auditsFile",
+              "audits.xlsx",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              baos.toByteArray());
+
+      mockMvc
+          .perform(
+              multipart("/api/proformas/validate-audits")
+                  .file(auditsFile)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.valid").value(false))
+          .andExpect(jsonPath("$.errorCount").value(1))
+          .andExpect(jsonPath("$.errors[0].field").value("internalTeam"))
+          .andExpect(
+              jsonPath("$.errors[0].message")
+                  .value(
+                      org.hamcrest.Matchers.containsString(
+                          "Multiple internal auditors found with first name '" + firstName + "'")))
+          .andExpect(jsonPath("$.rows[0].internalTeam").value(firstName));
+    } finally {
+      internalAuditorRepository.delete(dupAuditor);
+    }
+  }
+
+  @Test
+  void testCreateProformaWithCloseCityTypoAndFirstNameAuditorSucceeds() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
+    assertThat(auditors).isNotEmpty();
+    com.adjectus.auditops.internalauditor.InternalAuditor auditor = auditors.get(0);
+    String fullName = auditor.getName();
+    String firstName = fullName.trim().split("\\s+")[0];
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Party name", "Store Code*", "Phone", "Email", "Type (Warehouse, Store, ...)*",
+        "Super/Sub-stockist (Warehouse)", "Shift*", "Address*", "City*", "Brand*",
+        "SOH*", "Stock Value", "Scheduled Date", "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      String uniqueStoreCode = "STORE-AUTO-MOD-" + System.currentTimeMillis();
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Auto Mod Store");
+      row.createCell(1).setCellValue(uniqueStoreCode);
+      row.createCell(4).setCellValue("Warehouse");
+      row.createCell(6).setCellValue("Day shift");
+      row.createCell(7).setCellValue("500 Auto Blvd");
+      row.createCell(8).setCellValue("Mumbay"); // Typo for Mumbai (dist 1)
+      row.createCell(9).setCellValue("Brand Auto");
+      row.createCell(10).setCellValue(100);
+      row.createCell(12).setCellValue(LocalDate.now().plusDays(5).toString());
+      row.createCell(13).setCellValue(firstName); // First name only
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    String uniquePiNumber = "PI-AUTO-MOD-" + System.currentTimeMillis();
+    MvcResult result =
+        mockMvc
+            .perform(
+                multipart("/api/proformas")
+                    .file(auditsFile)
+                    .param("number", uniquePiNumber)
+                    .param("amount", "200000")
+                    .param("clientId", String.valueOf(client.getId()))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode jsonNode = objectMapper.readTree(result.getResponse().getContentAsString());
+    long createdId = jsonNode.get("id").asLong();
+
+    // Verify audit is created and city is resolved to "Mumbai"
+    MvcResult auditsResult =
+        mockMvc
+            .perform(
+                get("/api/proformas/" + createdId + "/audits")
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"id\",\"ASC\"]")
+                    .param("filter", "{}")
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode auditsJson = objectMapper.readTree(auditsResult.getResponse().getContentAsString());
+    assertThat(auditsJson.size()).isEqualTo(1);
+    JsonNode auditNode = auditsJson.get(0);
+    assertThat(auditNode.get("status").asText()).isEqualTo("assigned");
+
+    long auditId = auditNode.get("id").asLong();
+    Audit createdAudit = auditRepository.findById(auditId).orElseThrow();
+    assertThat(createdAudit.getStore().getCity().getName()).isEqualTo("Mumbai");
+
+    List<com.adjectus.auditops.audit.AssignedEmployee> assignments =
+        assignedEmpRepository.findByAudit(createdAudit);
+    assertThat(assignments).hasSize(1);
+    assertThat(assignments.get(0).getEmployee().getName()).isEqualTo(fullName);
   }
 }

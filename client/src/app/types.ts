@@ -64,6 +64,7 @@ export interface Employee extends RaRecord {
   email: string;
   role?: string;
   avatar?: string;
+  auditingThatDay?: boolean;
 }
 
 export interface InternalAuditor extends Employee {
@@ -86,7 +87,11 @@ export interface Variable extends RaRecord {
   location?: string;
   hasCompletedAudits?: boolean;
   role?: string;
+  auditingThatDay?: boolean;
 }
+
+// Vendor Agent (vendor employee/agent; under company lingo, vendor agents and freelancers are both variables)
+export type VendorAgent = Variable;
 
 export interface Vendor extends RaRecord {
   id: number;
@@ -109,7 +114,9 @@ export interface Freelancer extends RaRecord {
   hasCompletedAudits?: boolean;
   role?: string;
   avatar?: string;
+  auditingThatDay?: boolean;
 }
+
 
 export interface AssignedEmployee {
   id: number;
@@ -146,6 +153,8 @@ export interface AssignedVariable {
   leavingSelfieUrl?: string;
   leavingAt?: string;
 }
+
+export type AssignedVendorAgent = AssignedVariable;
 
 export interface CompletedAudit {
   id: number;

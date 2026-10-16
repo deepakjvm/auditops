@@ -143,7 +143,7 @@ public class AuthController {
               emp.getPhoneNum()));
     }
 
-    // 4. Check Auditor (Variable / Vendor Employee)
+    // 4. Check Auditor (Vendor Agent)
     var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
     if (varOpt.isPresent()) {
       Variable variable = varOpt.get();
@@ -163,7 +163,7 @@ public class AuthController {
       }
       String token = jwtService.generateToken(userDetails, claims);
       log.info(
-          "User '{}' logged in successfully as VARIABLE AUDITOR (ID: {}, Vendor ID: {})",
+          "User '{}' logged in successfully as VENDOR AGENT (ID: {}, Vendor ID: {})",
           cleanEmail,
           variable.getId(),
           vendorId);

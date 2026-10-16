@@ -78,13 +78,13 @@ public class DevDataSeederTest {
     assertEquals("ROLE_AUDITOR", emp.getRole());
     assertEquals("Delhi NCR", emp.getLocation());
 
-    // 4. Verify Variable Auditor record
+    // 4. Verify Vendor Agent record
     Variable var = variableRepo.findByEmailIgnoreCase("deepak.var@adjectus.com").orElse(null);
-    assertNotNull(var, "Developer variable auditor record must exist");
+    assertNotNull(var, "Developer vendor agent record must exist");
     assertEquals("Deepak Chauhan", var.getName());
     assertEquals("9014816328", var.getPhoneNum());
     assertEquals("ROLE_AUDITOR", var.getRole());
-    assertNotNull(var.getVendor(), "Developer variable auditor must have a vendor assigned");
+    assertNotNull(var.getVendor(), "Developer vendor agent must have a vendor assigned");
 
     // 5. Test login for Business Head
     mockMvc
@@ -135,7 +135,7 @@ public class DevDataSeederTest {
         .andExpect(jsonPath("$.name").value("Deepak Chauhan"))
         .andExpect(jsonPath("$.phoneNum").value("9014816328"));
 
-    // 8. Test login for Variable Auditor
+    // 8. Test login for Vendor Agent
     mockMvc
         .perform(
             post("/api/auth/login")
@@ -149,44 +149,71 @@ public class DevDataSeederTest {
         .andExpect(jsonPath("$.name").value("Deepak Chauhan"))
         .andExpect(jsonPath("$.phoneNum").value("9014816328"));
 
-    // 9. Verify demo accounts are NOT seeded in DevDataSeeder, but company Business Head & PMs ARE seeded
+    // 9. Verify real company people are NOT seeded in dev, only dev and fake users exist
     assertTrue(
         businessHeadRepo.findByEmailIgnoreCase("businesshead@adjectus.com").isEmpty(),
         "Demo Business Head must not exist in dev");
     assertTrue(
-        businessHeadRepo.findByEmailIgnoreCase("bh1@example.com").isPresent(),
-        "Company Business Head (Demo Business Head 1) must exist in dev");
-    assertTrue(
-        employeeRepo.findByEmailIgnoreCase("auditor.emp@adjectus.com").isEmpty(),
-        "Demo Auditor must not exist in dev");
+        businessHeadRepo.findByEmailIgnoreCase("bh1@example.com").isEmpty(),
+        "Company Business Head (Demo Business Head 1) must NOT exist in dev");
+    assertEquals(1, businessHeadRepo.count(), "Only dev Business Head must exist in dev");
+
     assertTrue(
         projectMgrRepo.findByEmailIgnoreCase("pm@adjectus.com").isEmpty(),
         "Demo PM must not exist in dev");
     assertTrue(
-        projectMgrRepo.findByEmailIgnoreCase("pm3@example.com").isPresent(),
-        "Company PM (Demo PM 3) must exist in dev");
+        projectMgrRepo.findByEmailIgnoreCase("pm3@example.com").isEmpty(),
+        "Company PM (Demo PM 3) must NOT exist in dev");
     assertTrue(
-        projectMgrRepo.findByEmailIgnoreCase("bh2@example.com").isPresent(),
-        "Company PM (Demo Business Head 2) must exist in dev");
+        projectMgrRepo.findByEmailIgnoreCase("bh2@example.com").isEmpty(),
+        "Company PM (Demo Business Head 2) must NOT exist in dev");
+    assertTrue(
+        projectMgrRepo.findByEmailIgnoreCase("pm1@example.com").isEmpty(),
+        "Company PM (Demo PM 1) must NOT exist in dev");
+    assertTrue(
+        projectMgrRepo.findByEmailIgnoreCase("pm2@example.com").isEmpty(),
+        "Company PM (Demo PM 2) must NOT exist in dev");
 
-    // 10. Verify proformas are assigned to seeded PMs including Demo PM 3
+    // Verify 3 fake PMs exist
+    assertTrue(projectMgrRepo.findByEmailIgnoreCase("rohan.v@adjectus.com").isPresent(), "Fake PM Rohan must exist");
+    assertTrue(projectMgrRepo.findByEmailIgnoreCase("priya.s@adjectus.com").isPresent(), "Fake PM Priya must exist");
+    assertTrue(projectMgrRepo.findByEmailIgnoreCase("amit.p@adjectus.com").isPresent(), "Fake PM Amit must exist");
+    assertEquals(5, projectMgrRepo.count(), "Exactly 5 PMs (1 dev, 1 auth test, 3 fake) must exist in dev");
+
+    // Verify internal auditors: 1 dev + 14 fake = 15 total, no real auditors
+    assertTrue(employeeRepo.count() >= 15, "At least 15 internal auditors (1 dev + 14 fake) must exist in dev");
+    assertTrue(employeeRepo.findByEmailIgnoreCase("auditor1@example.com").isEmpty(), "Real auditor Manoj must NOT exist in dev");
+    assertTrue(employeeRepo.findByEmailIgnoreCase("auditor2@example.com").isEmpty(), "Real auditor Basid must NOT exist in dev");
+    assertTrue(employeeRepo.findByEmailIgnoreCase("aarav.s@adjectus.com").isPresent(), "Fake auditor Aarav must exist in dev");
+
+    // 10. Verify proformas are assigned to dev PM and fake PMs, but NOT manualTestPm
     List<ProformaInvoice> proformas = proformaRepo.findAll();
+    assertFalse(proformas.isEmpty(), "Proformas must exist");
     assertTrue(
         proformas.stream()
             .anyMatch(
                 p ->
                     p.getProjectManager() != null
-                        && "pm3@example.com"
+                        && "deepak.pm@adjectus.com"
                             .equalsIgnoreCase(p.getProjectManager().getEmail())),
-        "Demo PM 3 must have proformas in dev");
+        "Developer PM must have proformas in dev");
 
     assertTrue(
         proformas.stream()
             .anyMatch(
                 p ->
                     p.getProjectManager() != null
-                        && "bh2@example.com"
+                        && "rohan.v@adjectus.com"
                             .equalsIgnoreCase(p.getProjectManager().getEmail())),
-        "Demo Business Head 2 must have proformas in dev");
+        "Fake PM Rohan must have proformas in dev");
+
+    assertTrue(
+        proformas.stream()
+            .noneMatch(
+                p ->
+                    p.getProjectManager() != null
+                        && "deepak.chauhan@adjectus.com"
+                            .equalsIgnoreCase(p.getProjectManager().getEmail())),
+        "Manual test PM must NOT have proformas (kept separate for auth flow)");
   }
 }

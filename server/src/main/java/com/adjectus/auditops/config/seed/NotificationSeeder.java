@@ -14,13 +14,17 @@ public class NotificationSeeder {
   private final NotificationRepository repo;
 
   public List<Notification> seed() {
+    return seed("pm3@example.com");
+  }
+
+  public List<Notification> seed(String pmEmail) {
     List<Notification> list = new ArrayList<>();
     LocalDateTime now = LocalDateTime.now();
 
-    // 1. PM Notifications (pm3@example.com / ROLE_PROJECT_MANAGER)
+    // 1. PM Notifications (ROLE_PROJECT_MANAGER)
     Notification pm1 = new Notification();
     pm1.setRecipientRole("ROLE_PROJECT_MANAGER");
-    pm1.setRecipientEmail("pm3@example.com");
+    pm1.setRecipientEmail(pmEmail);
     pm1.setTitle("New Billing Claim Submitted");
     pm1.setMessage("Auditor submitted an outstation travel and stay billing claim of ₹3,450 for review.");
     pm1.setType("BILLING");
@@ -31,7 +35,7 @@ public class NotificationSeeder {
 
     Notification pm2 = new Notification();
     pm2.setRecipientRole("ROLE_PROJECT_MANAGER");
-    pm2.setRecipientEmail("pm3@example.com");
+    pm2.setRecipientEmail(pmEmail);
     pm2.setTitle("Disputed Claim Responded");
     pm2.setMessage("Auditor updated revised fare tickets for audit #839. Ready for final review.");
     pm2.setType("BILLING");
@@ -42,7 +46,7 @@ public class NotificationSeeder {
 
     Notification pm3 = new Notification();
     pm3.setRecipientRole("ROLE_PROJECT_MANAGER");
-    pm3.setRecipientEmail("pm3@example.com");
+    pm3.setRecipientEmail(pmEmail);
     pm3.setTitle("Upcoming Audits Alert");
     pm3.setMessage("5 audits are scheduled within the next 48 hours. Please verify auditor assignments.");
     pm3.setType("WARNING");
@@ -53,7 +57,7 @@ public class NotificationSeeder {
 
     Notification pm4 = new Notification();
     pm4.setRecipientRole("ROLE_PROJECT_MANAGER");
-    pm4.setRecipientEmail("pm3@example.com");
+    pm4.setRecipientEmail(pmEmail);
     pm4.setTitle("Audit Completed");
     pm4.setMessage("Store D-Mart Electronic City stock count has been signed off and completed.");
     pm4.setType("SUCCESS");
@@ -65,7 +69,7 @@ public class NotificationSeeder {
 
     Notification pm5 = new Notification();
     pm5.setRecipientRole("ROLE_PROJECT_MANAGER");
-    pm5.setRecipientEmail("pm3@example.com");
+    pm5.setRecipientEmail(pmEmail);
     pm5.setTitle("Proforma Invoice Processed");
     pm5.setMessage("Proforma invoice for Tata Croma has been verified with 12 stores.");
     pm5.setType("INFO");

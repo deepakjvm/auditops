@@ -24,6 +24,9 @@ public class AssignedVarSeeder {
   }
 
   public List<AssignedVariable> seed(List<Audit> audits, List<Variable> variables) {
+    if (audits == null || audits.isEmpty() || variables == null || variables.isEmpty()) {
+      return List.of();
+    }
     List<AssignedVariable> assignedVars = new ArrayList<>();
     List<AssignedVendor> assignedVendors = new ArrayList<>();
 

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import me.xdrop.fuzzywuzzy.FuzzySearch;
 import org.apache.commons.text.similarity.JaroWinklerSimilarity;
@@ -204,6 +205,90 @@ public class CityFuzzySearchService {
           + String.join(", ", suggestions) + "?";
     }
     return "City '" + cityDisplay + "' does not exist in the database";
+  }
+
+  public Optional<City> findCloseCityMatch(String inputCity, Collection<City> candidateCities) {
+    if (inputCity == null || inputCity.isBlank() || candidateCities == null || candidateCities.isEmpty()) {
+      return Optional.empty();
+    }
+    String qTrim = inputCity.trim();
+    String qLower = qTrim.toLowerCase(Locale.ROOT);
+    String qSqueezed = squeeze(qLower);
+
+    // 1. Exact match (case-insensitive)
+    for (City c : candidateCities) {
+      if (c != null && c.getName() != null && c.getName().trim().equalsIgnoreCase(qLower)) {
+        return Optional.of(c);
+      }
+    }
+
+    // 2. Known historical / colloquial aliases (e.g. Bangalore -> Bengaluru, Bombay -> Mumbai)
+    List<String> aliasTargets = KNOWN_ALIASES.get(qLower);
+    if (aliasTargets != null) {
+      for (String target : aliasTargets) {
+        for (City c : candidateCities) {
+          if (c != null && c.getName() != null && c.getName().trim().equalsIgnoreCase(target)) {
+            return Optional.of(c);
+          }
+        }
+      }
+    }
+
+    // 3. Find candidates with very close Levenshtein distance
+    int bestDist = Integer.MAX_VALUE;
+    List<City> bestMatches = new ArrayList<>();
+
+    for (City candidate : candidateCities) {
+      if (candidate == null || candidate.getName() == null || candidate.getName().isBlank()) {
+        continue;
+      }
+      String cLower = candidate.getName().trim().toLowerCase(Locale.ROOT);
+      String cSqueezed = squeeze(cLower);
+
+      int dist = levenshteinDistance.apply(qLower, cLower);
+      int minLen = Math.min(qLower.length(), cLower.length());
+      int maxLen = Math.max(qLower.length(), cLower.length());
+
+      boolean isVeryClose = false;
+
+      // Squashed repeated characters match with minimal edit distance (e.g. Kolkatta vs Kolkata)
+      if (qSqueezed.equals(cSqueezed) && dist <= 2) {
+        isVeryClose = true;
+      }
+      // Distance 1: for strings of 3+ letters, 1 typo/insertion/deletion is very close
+      else if (dist == 1 && minLen >= 3) {
+        isVeryClose = true;
+      }
+      // Distance 2: for strings of 5+ letters where edits are at most 40% of word length
+      else if (dist == 2 && minLen >= 5 && ((double) dist / maxLen) <= 0.40) {
+        isVeryClose = true;
+      }
+
+      if (isVeryClose) {
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestMatches.clear();
+          bestMatches.add(candidate);
+        } else if (dist == bestDist) {
+          bestMatches.add(candidate);
+        }
+      }
+    }
+
+    // Only accept if there is an unambiguous, single distinct city match
+    List<String> distinctNames =
+        bestMatches.stream()
+            .map(City::getName)
+            .filter(Objects::nonNull)
+            .map(String::trim)
+            .distinct()
+            .toList();
+
+    if (distinctNames.size() == 1) {
+      return Optional.of(bestMatches.get(0));
+    }
+
+    return Optional.empty();
   }
 
   private static String squeeze(String s) {

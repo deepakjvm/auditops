@@ -32,6 +32,20 @@ public class ProjectMgrSeeder {
     return seed();
   }
 
+  public List<ProjectManager> seedFake(int count) {
+    String defaultPassword = passwordEncoder.encode("password");
+    List<ProjectManager> fakePms =
+        List.of(
+            createProjectManager(
+                "Rohan Verma", "ADJ9001", "9811001101", "rohan.v@adjectus.com", defaultPassword),
+            createProjectManager(
+                "Priya Sharma", "ADJ9002", "9811001102", "priya.s@adjectus.com", defaultPassword),
+            createProjectManager(
+                "Amit Patel", "ADJ9003", "9811001103", "amit.p@adjectus.com", defaultPassword));
+
+    return projectMgrRepo.saveAll(fakePms.subList(0, Math.min(count, fakePms.size())));
+  }
+
   private ProjectManager createProjectManager(
       String name, String employeeCode, String phoneNum, String email, String password) {
     ProjectManager pm = new ProjectManager();

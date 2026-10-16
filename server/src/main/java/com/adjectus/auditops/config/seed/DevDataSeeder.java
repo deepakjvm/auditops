@@ -60,7 +60,6 @@ public class DevDataSeeder implements CommandLineRunner {
   private final BillingSeeder billingSeeder;
   private final NotificationSeeder notificationSeeder;
   private final AuditRepository auditRepo;
-  private final BusinessHeadSeeder businessHeadSeeder;
   private final ProjectMgrSeeder projectMgrSeeder;
 
   private final BusinessHeadRepository businessHeadRepo;
@@ -81,7 +80,7 @@ public class DevDataSeeder implements CommandLineRunner {
 
     String defaultPassword = passwordEncoder.encode("password");
 
-    // 1. Business Head record for developer
+    // 1. Business Head record for developer (only dev BH is the BH)
     BusinessHead developerBusinessHead = new BusinessHead();
     developerBusinessHead.setName("Deepak Chauhan");
     developerBusinessHead.setEmail("deepak.bh@adjectus.com");
@@ -89,14 +88,12 @@ public class DevDataSeeder implements CommandLineRunner {
     developerBusinessHead.setRole("ROLE_BUSINESS_HEAD");
     businessHeadRepo.save(developerBusinessHead);
 
-    businessHeadSeeder.seed();
-
     List<City> cities = citySeeder.seed();
     List<Completed> completeds = completedSeeder.seed(2000);
     List<Cancelled> cancelleds = cancelledSeeder.seed(9);
     List<Vendor> vendors = vendorSeeder.seed(25);
 
-    // 2. Variable Auditor record for developer
+    // 2. Vendor Agent record for developer
     Variable developerVar = new Variable();
     developerVar.setName("Deepak Chauhan");
     developerVar.setPhoneNum("9014816328");
@@ -116,7 +113,7 @@ public class DevDataSeeder implements CommandLineRunner {
 
     List<Freelancer> freelancers = freelancerSeeder.seed(50, cities);
 
-    // 3. Internal Auditor (Employee) record for developer
+    // 3. Internal Auditor (Employee) record for developer + 14 fake internal auditors
     InternalAuditor developerEmp = new InternalAuditor();
     developerEmp.setName("Deepak Chauhan");
     developerEmp.setEmployeeCode("ADJ0697");
@@ -127,12 +124,12 @@ public class DevDataSeeder implements CommandLineRunner {
     developerEmp.setLocation("Delhi NCR");
     developerEmp = internalAuditorRepo.save(developerEmp);
 
-    List<InternalAuditor> internalAuditors = internalAuditorSeeder.seed(300);
+    List<InternalAuditor> fakeAuditors = internalAuditorSeeder.seedFake(14);
     List<InternalAuditor> allInternalAuditors = new ArrayList<>();
     allInternalAuditors.add(developerEmp);
-    allInternalAuditors.addAll(internalAuditors);
+    allInternalAuditors.addAll(fakeAuditors);
 
-    // 4. Project Manager record for developer
+    // 4. Project Manager record for developer + 3 fake PMs
     ProjectManager developerPm = new ProjectManager();
     developerPm.setName("Deepak Chauhan");
     developerPm.setEmail("deepak.pm@adjectus.com");
@@ -140,7 +137,7 @@ public class DevDataSeeder implements CommandLineRunner {
     developerPm.setRole("ROLE_PROJECT_MANAGER");
     developerPm = projectMgrRepo.save(developerPm);
 
-    // 5. Unassigned Project Manager record for manual password setup testing
+    // 5. Unassigned Project Manager record for manual password setup testing (kept separate)
     ProjectManager manualTestPm = new ProjectManager();
     manualTestPm.setName("Deepak Chauhan");
     manualTestPm.setPhoneNum("9014816328");
@@ -149,11 +146,11 @@ public class DevDataSeeder implements CommandLineRunner {
     manualTestPm.setRole("ROLE_PROJECT_MANAGER");
     projectMgrRepo.save(manualTestPm);
 
-    List<ProjectManager> projectMgrs = projectMgrSeeder.seed();
+    List<ProjectManager> fakePms = projectMgrSeeder.seedFake(3);
 
     List<ProjectManager> pmsForProformas = new ArrayList<>();
     pmsForProformas.add(developerPm);
-    pmsForProformas.addAll(projectMgrs);
+    pmsForProformas.addAll(fakePms);
 
     List<ProformaInvoice> proformas = proformaSeeder.seed(pmsForProformas);
     List<Client> clients = clientSeeder.seed(25);
@@ -179,7 +176,7 @@ public class DevDataSeeder implements CommandLineRunner {
     List<Audit> completedAudits =
         audits.stream().filter(a -> a.getCompleted() != null).toList();
     billingSeeder.seed(completedAudits, allInternalAuditors);
-    notificationSeeder.seed();
+    notificationSeeder.seed("deepak.pm@adjectus.com");
 
     Notification pmNotif = new Notification();
     pmNotif.setRecipientRole("ROLE_PROJECT_MANAGER");

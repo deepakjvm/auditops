@@ -76,13 +76,13 @@ export const VariableManager = ({
           vendorId: numericVendorId,
         },
       });
-      notify("Variable auditor added successfully", { type: "info" });
+      notify("Vendor agent added successfully", { type: "info" });
       setNewName("");
       setNewPhone("");
       refetch();
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Failed to add variable";
+        err instanceof Error ? err.message : "Failed to add vendor agent";
       notify(msg, { type: "warning" });
     } finally {
       setIsAdding(false);
@@ -120,18 +120,18 @@ export const VariableManager = ({
         },
         previousData: { id },
       });
-      notify("Variable updated successfully", { type: "info" });
+      notify("Vendor agent updated successfully", { type: "info" });
       setEditingId(null);
       refetch();
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Failed to update variable";
+        err instanceof Error ? err.message : "Failed to update vendor agent";
       notify(msg, { type: "warning" });
     }
   };
 
   const handleDeleteVariable = async (v: VariableItem) => {
-    if (!window.confirm(`Are you sure you want to delete variable "${v.name}"?`)) {
+    if (!window.confirm(`Are you sure you want to delete vendor agent "${v.name}"?`)) {
       return;
     }
 
@@ -140,11 +140,11 @@ export const VariableManager = ({
         id: v.id,
         previousData: v,
       });
-      notify("Variable deleted", { type: "info" });
+      notify("Vendor agent deleted", { type: "info" });
       refetch();
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Failed to delete variable";
+        err instanceof Error ? err.message : "Failed to delete vendor agent";
       notify(msg, { type: "warning" });
     }
   };
@@ -155,11 +155,11 @@ export const VariableManager = ({
         <div className="flex items-center gap-2">
           <Users className="w-5 h-5 text-primary" />
           <CardTitle className="text-lg">
-            Variables {vendorName ? `for ${vendorName}` : ""}
+            Vendor Agents {vendorName ? `for ${vendorName}` : ""}
           </CardTitle>
         </div>
         <CardDescription>
-          Manage variable auditors associated with this vendor.
+          Manage vendor agents associated with this vendor.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -181,11 +181,11 @@ export const VariableManager = ({
           />
           <Button type="submit" disabled={isAdding || !newName.trim()} size="sm">
             <Plus className="w-4 h-4 mr-1" />
-            Add Variable
+            Add Vendor Agent
           </Button>
         </form>
 
-        {/* Variables Table */}
+        {/* Vendor Agents Table */}
         <div className="border rounded-md overflow-hidden">
           <Table>
             <TableHeader>
@@ -203,7 +203,7 @@ export const VariableManager = ({
                     colSpan={4}
                     className="text-center py-4 text-muted-foreground"
                   >
-                    Loading variables...
+                    Loading vendor agents...
                   </TableCell>
                 </TableRow>
               ) : !variables || variables.length === 0 ? (
@@ -212,7 +212,7 @@ export const VariableManager = ({
                     colSpan={4}
                     className="text-center py-6 text-muted-foreground text-sm"
                   >
-                    No variable auditors found for this vendor. Add one above.
+                    No vendor agents found for this vendor. Add one above.
                   </TableCell>
                 </TableRow>
               ) : (
@@ -291,7 +291,7 @@ export const VariableManager = ({
                             variant="ghost"
                             className="h-8 w-8 text-muted-foreground hover:text-foreground"
                             onClick={() => startEdit(v)}
-                            title="Edit Variable"
+                            title="Edit Vendor Agent"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
@@ -300,7 +300,7 @@ export const VariableManager = ({
                             variant="ghost"
                             className="h-8 w-8 text-destructive hover:text-destructive/90"
                             onClick={() => handleDeleteVariable(v)}
-                            title="Delete Variable"
+                            title="Delete Vendor Agent"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>

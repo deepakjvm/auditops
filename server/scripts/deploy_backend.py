@@ -128,16 +128,36 @@ def main():
     )
 
     print("\nDeployment triggered on ECS.")
-    print("Waiting for Fargate task to start and obtain a public IP...")
+    print("Waiting for ECS service deployment to settle...")
 
-    public_ip = ""
-    for attempt in range(24):
+    for attempt in range(36):
         time.sleep(10)
+        desc_res = run_cmd(
+            aws_base_cmd + [
+                "ecs", "describe-services",
+                "--cluster", ecs_cluster,
+                "--services", ecs_service,
+                "--query", "services[0].[length(deployments),runningCount]",
+                "--output", "text"
+            ],
+            capture_output=True
+        )
+        parts = desc_res.stdout.strip().split()
+        dep_count = int(parts[0]) if len(parts) > 0 and parts[0].isdigit() else 2
+        running_count = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        print(f"[{(attempt + 1) * 10}s] Active deployments: {dep_count}, Running tasks: {running_count}")
+        if dep_count == 1 and running_count >= 1:
+            print("✓ Deployment complete! Service has settled.")
+            break
+
+    print("Discovering active Fargate task Public IP...")
+    public_ip = ""
+    for attempt in range(12):
         public_ip = get_task_public_ip(aws_base_cmd, ecs_cluster, ecs_service)
         if public_ip and public_ip != "None":
             print(f"Discovered Task Public IP: {public_ip}")
             break
-        print(f"[{attempt * 10}s] Task provisioning in progress...")
+        time.sleep(5)
 
     backend_api_url = f"http://{public_ip}:8080/api" if public_ip else "Pending (check with ./deploy-backend.py status)"
     health_url = f"http://{public_ip}:8080/actuator/health" if public_ip else ""

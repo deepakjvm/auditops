@@ -72,7 +72,7 @@ const overviewFilters = [
     <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="variableId" reference="variables" alwaysOn>
-    <AutocompleteInput placeholder="Filter by variable" label={false} optionText="name" />
+    <AutocompleteInput placeholder="Filter by vendor agent" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="brandId" reference="brands" alwaysOn>
     <AutocompleteInput placeholder="Filter by brand" label={false} optionText="name" />
@@ -192,6 +192,7 @@ export const Overview = () => {
                     {record.timeFrom && record.timeTo && (
                       <span className="text-[11px] text-muted-foreground font-normal">
                         {record.timeFrom.slice(0, 5)} - {record.timeTo.slice(0, 5)}
+                        {record.timeTo < record.timeFrom && " (+1 day)"}
                       </span>
                     )}
                   </div>
@@ -226,7 +227,7 @@ export const Overview = () => {
               />
 
               <DataTable.Col
-                label="Variables"
+                label="Vendor Agents"
                 source="assignedVars"
                 className="w-36 max-w-36"
                 render={(record: Audit) => (

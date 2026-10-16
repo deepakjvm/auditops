@@ -43,7 +43,7 @@ public class AssignedEmpSeeder {
         // Explicit primary employee assignment is handled below
         continue;
       }
-      if (i == 2003) {
+      if (i == 2003 && audit.getVendor() != null) {
         // Pure vendor audit - deliberately no employee assigned
         continue;
       }

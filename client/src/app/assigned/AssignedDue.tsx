@@ -65,7 +65,7 @@ const dueFilters = [
     <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="variableId" reference="variables" alwaysOn>
-    <AutocompleteInput placeholder="Filter by variable" label={false} optionText="name" />
+    <AutocompleteInput placeholder="Filter by vendor agent" label={false} optionText="name" />
   </ReferenceInput>,
   <ReferenceInput source="brandId" reference="brands" alwaysOn>
     <AutocompleteInput placeholder="Filter by brand" label={false} optionText="name" />
@@ -75,7 +75,9 @@ const dueFilters = [
 const AssignedDueAlertBanner = () => {
   const { data } = useListContext();
   const criticalCount = React.useMemo(() => {
-    return (data || []).filter((item: any) => isCriticalOverdue(item.scheduledDate)).length;
+    return (data || []).filter((item: any) =>
+      isCriticalOverdue(item.scheduledDate, item.store?.shift, item.timeFrom, item.timeTo)
+    ).length;
   }, [data]);
 
   if (!criticalCount) return null;
@@ -147,7 +149,7 @@ export const AssignedDue = () => {
               return false;
             }}
             rowClassName={(record: any) =>
-              isCriticalOverdue(record?.scheduledDate)
+              isCriticalOverdue(record?.scheduledDate, record?.store?.shift, record?.timeFrom, record?.timeTo)
                 ? "bg-red-500/[0.08] hover:bg-red-500/[0.14] dark:bg-red-950/40 dark:hover:bg-red-950/60 transition-colors"
                 : undefined
             }
@@ -165,7 +167,12 @@ export const AssignedDue = () => {
             <DataTable.Col
               source="id"
               render={(record: any) => {
-                const isCritical = isCriticalOverdue(record?.scheduledDate);
+                const isCritical = isCriticalOverdue(
+                  record?.scheduledDate,
+                  record?.store?.shift,
+                  record?.timeFrom,
+                  record?.timeTo
+                );
                 return (
                   <span
                     className={cn(
@@ -186,7 +193,7 @@ export const AssignedDue = () => {
             <DataTable.Col
               label="Status"
               render={(record: any) => {
-                if (isDueToday(record?.scheduledDate)) {
+                if (isDueToday(record?.scheduledDate, record?.status, record?.store?.shift, record?.timeFrom, record?.timeTo)) {
                   return (
                     <Badge
                       variant="outline"
@@ -196,7 +203,12 @@ export const AssignedDue = () => {
                     </Badge>
                   );
                 }
-                const overdueDays = getOverdueDays(record?.scheduledDate);
+                const overdueDays = getOverdueDays(
+                  record?.scheduledDate,
+                  record?.store?.shift,
+                  record?.timeFrom,
+                  record?.timeTo
+                );
                 if (overdueDays >= 3) {
                   return (
                     <Badge
@@ -223,7 +235,12 @@ export const AssignedDue = () => {
               source="scheduledDate"
               label="Scheduled date"
               render={(record: any) => {
-                const overdueDays = getOverdueDays(record?.scheduledDate);
+                const overdueDays = getOverdueDays(
+                  record?.scheduledDate,
+                  record?.store?.shift,
+                  record?.timeFrom,
+                  record?.timeTo
+                );
                 if (overdueDays >= 3) {
                   return (
                     <span className="inline-flex items-center gap-1.5 font-semibold text-red-600 dark:text-red-400">
@@ -235,7 +252,7 @@ export const AssignedDue = () => {
                     </span>
                   );
                 }
-                if (isDueToday(record?.scheduledDate)) {
+                if (isDueToday(record?.scheduledDate, record?.status, record?.store?.shift, record?.timeFrom, record?.timeTo)) {
                   return (
                     <span className="font-semibold text-amber-700 dark:text-amber-400">
                       {record.scheduledDate} (Today)
@@ -274,7 +291,7 @@ export const AssignedDue = () => {
             />
 
             <DataTable.Col
-              label="Variables"
+              label="Vendor Agents"
               source="assignedVars"
               className="w-36 max-w-36"
               render={(record: any) => (

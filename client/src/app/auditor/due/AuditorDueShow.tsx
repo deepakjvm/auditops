@@ -19,7 +19,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
 
-import { getOverdueDays, isCriticalOverdue } from "./dueUtils";
+import { getOverdueDays, isCriticalOverdue, isDueToday } from "./dueUtils";
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
@@ -54,7 +54,9 @@ const filters = [
 const AuditorDueClientAlertBanner = () => {
   const { data } = useListContext();
   const criticalCount = useMemo(() => {
-    return (data || []).filter((item: any) => isCriticalOverdue(item.scheduledDate)).length;
+    return (data || []).filter((item: any) =>
+      isCriticalOverdue(item.scheduledDate, item.store?.shift, item.timeFrom, item.timeTo)
+    ).length;
   }, [data]);
 
   if (!criticalCount) return null;
@@ -125,7 +127,7 @@ export const AuditorDueShow = () => {
               return false;
             }}
             rowClassName={(record: any) =>
-              isCriticalOverdue(record?.scheduledDate)
+              isCriticalOverdue(record?.scheduledDate, record?.store?.shift, record?.timeFrom, record?.timeTo)
                 ? "bg-red-500/[0.08] hover:bg-red-500/[0.14] dark:bg-red-950/40 dark:hover:bg-red-950/60 transition-colors"
                 : undefined
             }
@@ -134,7 +136,12 @@ export const AuditorDueShow = () => {
               source="id"
               label="Audit #"
               render={(record: any) => {
-                const isCritical = isCriticalOverdue(record?.scheduledDate);
+                const isCritical = isCriticalOverdue(
+                  record?.scheduledDate,
+                  record?.store?.shift,
+                  record?.timeFrom,
+                  record?.timeTo
+                );
                 return (
                   <span
                     className={cn(
@@ -153,7 +160,8 @@ export const AuditorDueShow = () => {
               source="status"
               render={(record: any) => {
                 const isToday =
-                  record.scheduledDate === todayStr || record.status === "TODAY";
+                  record.scheduledDate === todayStr ||
+                  isDueToday(record?.scheduledDate, record?.status, record?.store?.shift, record?.timeFrom, record?.timeTo);
                 if (isToday) {
                   return (
                     <Badge
@@ -165,7 +173,12 @@ export const AuditorDueShow = () => {
                   );
                 }
 
-                const overdueDays = getOverdueDays(record.scheduledDate);
+                const overdueDays = getOverdueDays(
+                  record?.scheduledDate,
+                  record?.store?.shift,
+                  record?.timeFrom,
+                  record?.timeTo
+                );
                 const isCritical = overdueDays >= 3;
 
                 if (isCritical) {
@@ -195,7 +208,12 @@ export const AuditorDueShow = () => {
               source="scheduledDate"
               label="Scheduled date"
               render={(record: any) => {
-                const overdueDays = getOverdueDays(record?.scheduledDate);
+                const overdueDays = getOverdueDays(
+                  record?.scheduledDate,
+                  record?.store?.shift,
+                  record?.timeFrom,
+                  record?.timeTo
+                );
                 if (overdueDays >= 3) {
                   return (
                     <span className="inline-flex items-center gap-1.5 font-semibold text-red-600 dark:text-red-400">

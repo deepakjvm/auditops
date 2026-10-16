@@ -35,6 +35,10 @@ public class Freelancer {
   @JsonProperty("hasCompletedAudits")
   private Boolean hasCompletedAudits;
 
+  @jakarta.persistence.Transient
+  @JsonProperty("auditingThatDay")
+  private Boolean auditingThatDay;
+
   public Freelancer(Long id, String name, String phoneNum, Integer fee, String location) {
     this.id = id;
     this.name = name;

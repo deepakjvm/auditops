@@ -15,12 +15,9 @@ import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.city.City;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
-import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.store.StoreType;
-import com.adjectus.auditops.vendor.Variable;
-import com.adjectus.auditops.vendor.Vendor;
 
 @Component
 @Profile({"prod", "!dev"})
@@ -33,16 +30,11 @@ public class ProdDataSeeder implements CommandLineRunner {
   private final ClientSeeder clientSeeder;
   private final BrandSeeder brandSeeder;
   private final CancelledSeeder cancelledSeeder;
-  private final FreelancerSeeder freelancerSeeder;
-  private final AssignedFreelancerSeeder assignedFreelancerSeeder;
   private final InternalAuditorSeeder internalAuditorSeeder;
-  private final VendorSeeder vendorSeeder;
-  private final VariableSeeder variableSeeder;
   private final ProjectMgrSeeder projectMgrSeeder;
   private final StoreTypeSeeder storeTypeSeeder;
   private final StoreSeeder storeSeeder;
   private final AuditSeeder auditSeeder;
-  private final AssignedVarSeeder assignedVarSeeder;
   private final AssignedEmpSeeder assignedEmpSeeder;
   private final BillingSeeder billingSeeder;
   private final NotificationSeeder notificationSeeder;
@@ -59,10 +51,7 @@ public class ProdDataSeeder implements CommandLineRunner {
     List<City> cities = citySeeder.seed();
     List<Completed> completeds = completedSeeder.seed(2000);
     List<Cancelled> cancelleds = cancelledSeeder.seed(9);
-    List<Vendor> vendors = vendorSeeder.seed(25);
-    List<Variable> variables = variableSeeder.seed(vendors);
-    List<Freelancer> freelancers = freelancerSeeder.seed(50, cities);
-    List<InternalAuditor> internalAuditors = internalAuditorSeeder.seed(300);
+    List<InternalAuditor> internalAuditors = internalAuditorSeeder.seed(15);
     List<ProjectManager> projectMgrs = projectMgrSeeder.seed();
 
     // Exclude test PM "Demo PM 3" so no audits or proformas are assigned to him
@@ -79,13 +68,11 @@ public class ProdDataSeeder implements CommandLineRunner {
     List<Brand> brands = brandSeeder.seed(clients);
     List<StoreType> storeTypes = storeTypeSeeder.seed();
     List<Store> stores = storeSeeder.seed(500, cities, brands, storeTypes);
-    List<Audit> audits = auditSeeder.seed(completeds, cancelleds, vendors, proformas, stores);
-    assignedVarSeeder.seed(audits, variables);
+    List<Audit> audits = auditSeeder.seed(completeds, cancelleds, List.of(), proformas, stores);
     assignedEmpSeeder.seed(audits, internalAuditors);
-    assignedFreelancerSeeder.seed(audits, freelancers);
     List<Audit> completedAudits =
         audits.stream().filter(a -> a.getCompleted() != null).toList();
     billingSeeder.seed(completedAudits, internalAuditors);
-    notificationSeeder.seed();
+    notificationSeeder.seed("pm3@example.com");
   }
 }
