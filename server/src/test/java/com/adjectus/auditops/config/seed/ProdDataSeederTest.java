@@ -50,45 +50,57 @@ public class ProdDataSeederTest {
   }
 
   @Test
-  void testProdDataSeederExcludesAmanKumarFromAudits() {
+  void testProdDataSeederSeedsPersonnelAndMasterDataOnlyWithoutAuditsOrClients() {
     // 1. Verify ProdDataSeeder bean is loaded under 'prod' profile
     assertNotNull(prodDataSeeder, "ProdDataSeeder must be registered as a Spring bean in prod");
 
-    // 2. Verify Demo PM 3 exists as the test PM
+    // 2. Verify all 4 real PMs exist, including Demo PM 3 without special treatment
+    List<ProjectManager> allPms = projectMgrRepo.findAll();
+    assertTrue(allPms.size() >= 4, "At least 4 project managers should exist");
     ProjectManager aman = projectMgrRepo.findByEmail("pm3@example.com").orElse(null);
-    assertNotNull(aman, "Demo PM 3 must exist in project_managers table");
+    assertNotNull(aman, "Demo PM 3 must exist in project_managers table as a standard PM");
     assertEquals("Demo PM 3", aman.getName());
     assertEquals("EMP0013", aman.getEmployeeCode());
 
-    // 3. Verify other PMs exist
-    List<ProjectManager> allPms = projectMgrRepo.findAll();
-    assertTrue(allPms.size() >= 4, "At least 4 project managers should exist");
-
-    // 4. Verify that ProdDataSeeder's exclusion logic correctly filters out Demo PM 3
-    List<ProjectManager> otherPms =
-        allPms.stream()
-            .filter(
-                pm ->
-                    !"Demo PM 3".equalsIgnoreCase(pm.getName())
-                        && !"pm3@example.com".equalsIgnoreCase(pm.getEmail()))
-            .toList();
-
-    assertEquals(allPms.size() - 1, otherPms.size(), "otherPms must contain all PMs except Demo PM 3");
-    assertTrue(otherPms.stream().noneMatch(pm -> "pm3@example.com".equalsIgnoreCase(pm.getEmail())));
-
-    // 5. Verify that other PMs have proformas
-    List<ProformaInvoice> proformas = proformaRepo.findAll();
-    assertFalse(proformas.isEmpty(), "Proformas must exist in database");
-
-    // 6. Verify ProdDataSeeder does not depend on or seed VendorSeeder, FreelancerSeeder, or VariableSeeder
+    // 3. Verify ProdDataSeeder does NOT depend on audit, client, proforma, store, brand, or vendor seeders
     var fields = ProdDataSeeder.class.getDeclaredFields();
-    assertTrue(
-        java.util.Arrays.stream(fields)
-            .noneMatch(
-                f ->
-                    f.getType().getSimpleName().contains("Vendor")
-                        || f.getType().getSimpleName().contains("Freelancer")
-                        || f.getType().getSimpleName().contains("Variable")),
-        "ProdDataSeeder must not include Vendor, Freelancer, or Variable seeders");
+    List<String> prohibitedSeederTypes = List.of(
+        "AuditSeeder",
+        "ProformaSeeder",
+        "ClientSeeder",
+        "BrandSeeder",
+        "StoreSeeder",
+        "CompletedSeeder",
+        "CancelledSeeder",
+        "AssignedEmpSeeder",
+        "BillingSeeder",
+        "VendorSeeder",
+        "FreelancerSeeder",
+        "VariableSeeder",
+        "NotificationSeeder"
+    );
+
+    for (String prohibited : prohibitedSeederTypes) {
+      assertTrue(
+          java.util.Arrays.stream(fields)
+              .noneMatch(f -> f.getType().getSimpleName().equals(prohibited)),
+          "ProdDataSeeder must NOT contain field of type: " + prohibited);
+    }
+
+    // 4. Verify ProdDataSeeder only retains master & personnel seeders
+    List<String> allowedFieldTypes = List.of(
+        "BusinessHeadSeeder",
+        "CitySeeder",
+        "StoreTypeSeeder",
+        "InternalAuditorSeeder",
+        "ProjectMgrSeeder",
+        "ProjectMgrRepository"
+    );
+
+    for (var field : fields) {
+      assertTrue(
+          allowedFieldTypes.contains(field.getType().getSimpleName()),
+          "ProdDataSeeder contains unexpected field: " + field.getType().getSimpleName());
+    }
   }
 }
