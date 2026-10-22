@@ -14,15 +14,14 @@ import { AlertTriangle, CalendarCheck, Camera, CheckCircle2, Eye, Mail } from "l
 import { format } from "date-fns";
 import { useListContext } from "ra-core";
 import { cn } from "@/lib/utils";
-
-import { useSearchParams } from "react-router";
+import { toast } from "sonner";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { AuditorDueAggregates } from "./AuditorDueAggregates";
 import { getOverdueDays, isCriticalOverdue, isDueToday } from "./dueUtils";
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
-import { SelfieModal } from "../SelfieModal";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code, client, city..." alwaysOn />,
@@ -82,12 +81,9 @@ const AuditorDueAlertBanner = () => {
 };
 
 export const AuditorDueOverview = () => {
+  const navigate = useNavigate();
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
   const [executingAudit, setExecutingAudit] = React.useState<any | null>(null);
-  const [selfieAudit, setSelfieAudit] = React.useState<{
-    audit: any;
-    type: "reached" | "leaving";
-  } | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
   const filterDefaultValues = React.useMemo(() => {
@@ -261,8 +257,9 @@ export const AuditorDueOverview = () => {
               label="Actions"
               source="id"
               render={(record: any) => {
-                const hasReached = !!record.reachedSelfieUrl;
-                const hasLeft = !!record.leavingSelfieUrl;
+                const hasCheckIn = !!record.hasCheckInSelfie || !!record.reachedSelfieUrl;
+                const hasCheckOut = !!record.hasCheckOutSelfie || !!record.leavingSelfieUrl;
+                const canSubmitReport = hasCheckIn && hasCheckOut;
                 return (
                   <div
                     className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap"
@@ -270,51 +267,70 @@ export const AuditorDueOverview = () => {
                   >
                     <Button
                       size="sm"
-                      variant={hasReached ? "outline" : "default"}
+                      variant={hasCheckIn ? "outline" : "default"}
                       className={cn(
                         "h-8 gap-1 text-xs cursor-pointer",
-                        hasReached
+                        hasCheckIn
                           ? "border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
                           : "bg-blue-600 hover:bg-blue-700 text-white"
                       )}
-                      onClick={() => setSelfieAudit({ audit: record, type: "reached" })}
+                      onClick={() => navigate(`/audits/${record.id}/selfies?type=checkin`)}
                       title={
-                        record.reachedAt
-                          ? `Reached at: ${format(new Date(record.reachedAt), "hh:mm a, dd MMM")}`
-                          : "Upload reached selfie"
+                        hasCheckIn
+                          ? "Check-in selfie recorded"
+                          : "Upload check-in selfie"
                       }
                     >
                       <Camera className="size-3.5" />
-                      <span>Reached selfie</span>
-                      {hasReached && <CheckCircle2 className="size-3 text-emerald-600 ml-0.5" />}
+                      <span>Check-in selfie</span>
+                      {hasCheckIn && <CheckCircle2 className="size-3 text-emerald-600 ml-0.5" />}
                     </Button>
 
                     <Button
                       size="sm"
-                      variant={hasLeft ? "outline" : "default"}
+                      variant={hasCheckOut ? "outline" : "default"}
                       className={cn(
                         "h-8 gap-1 text-xs cursor-pointer",
-                        hasLeft
+                        hasCheckOut
                           ? "border-purple-300 text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300"
                           : "bg-purple-600 hover:bg-purple-700 text-white"
                       )}
-                      onClick={() => setSelfieAudit({ audit: record, type: "leaving" })}
+                      onClick={() => navigate(`/audits/${record.id}/selfies?type=checkout`)}
                       title={
-                        record.leavingAt
-                          ? `Left at: ${format(new Date(record.leavingAt), "hh:mm a, dd MMM")}`
-                          : "Upload leaving selfie"
+                        hasCheckOut
+                          ? "Check-out selfie recorded"
+                          : "Upload check-out selfie"
                       }
                     >
                       <Camera className="size-3.5" />
-                      <span>Leaving selfie</span>
-                      {hasLeft && <CheckCircle2 className="size-3 text-purple-600 ml-0.5" />}
+                      <span>Check-out selfie</span>
+                      {hasCheckOut && <CheckCircle2 className="size-3 text-purple-600 ml-0.5" />}
                     </Button>
 
                     <Button
                       size="sm"
                       variant="default"
-                      className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                      onClick={() => setExecutingAudit(record)}
+                      disabled={!canSubmitReport}
+                      className={cn(
+                        "h-8 gap-1.5 text-white cursor-pointer",
+                        canSubmitReport
+                          ? "bg-emerald-600 hover:bg-emerald-700"
+                          : "bg-gray-400 opacity-60 cursor-not-allowed"
+                      )}
+                      onClick={() => {
+                        if (!canSubmitReport) {
+                          toast.error(
+                            "At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting report."
+                          );
+                          return;
+                        }
+                        setExecutingAudit(record);
+                      }}
+                      title={
+                        canSubmitReport
+                          ? "Submit final variance report and sign-off copy"
+                          : "Cannot submit report: At least one check-in and one check-out selfie required"
+                      }
                     >
                       <CalendarCheck className="size-3.5" />
                       <span>Submit report</span>
@@ -336,17 +352,6 @@ export const AuditorDueOverview = () => {
           <ListPagination className="justify-start mt-2" />
         </div>
       </List>
-
-      <SelfieModal
-        audit={selfieAudit?.audit}
-        type={selfieAudit?.type || "reached"}
-        isOpen={!!selfieAudit}
-        onClose={() => setSelfieAudit(null)}
-        onSuccess={() => {
-          setSelfieAudit(null);
-          window.location.reload();
-        }}
-      />
 
       <AuditExecutionModal
         audit={executingAudit}

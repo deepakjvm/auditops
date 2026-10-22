@@ -22,6 +22,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
@@ -198,6 +199,21 @@ public class StorageService {
       return new ResponseInputStream<>(response, AbortableInputStream.create(new ByteArrayInputStream(data)));
     }
     return s3Client.getObject(GetObjectRequest.builder().bucket(bucket).key(key).build());
+  }
+
+  public void delete(String keyOrUrl) {
+    if (keyOrUrl == null || keyOrUrl.isBlank()) return;
+    try {
+      String key = extractKey(keyOrUrl);
+      if (inMemory) {
+        inMemoryStorage.remove(key);
+        return;
+      }
+      s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+      log.info("Deleted object with key '{}' from bucket '{}'", key, bucket);
+    } catch (Exception e) {
+      log.warn("Failed to delete object from storage: {}", keyOrUrl, e);
+    }
   }
 
   public String getUrl(String key) {

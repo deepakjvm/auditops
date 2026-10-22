@@ -33,8 +33,7 @@ The output bundle will be placed in `client/dist/`.
 ## 🏛️ Architecture
 
 - **`src/app/`**: Core application source code.
-  - `business-head/`: Business Head Executive Dashboard, KPI analytics, PM portfolio monitoring.
-  - `dashboard/`: PM & Auditor dashboards.
+  - `dashboard/`: Unified operations dashboard for Business Heads (with PM filter), PMs, and Auditors.
   - `audits/`, `pending/`, `scheduled/`, `assigned/`, `completed/`, `cancelled/`: Audit lifecycle management.
   - `proformas/`: Proforma invoice creation and batch auditor assignment.
   - `pm-billing/`, `completed-billing/`: Billing and accounts clearance.

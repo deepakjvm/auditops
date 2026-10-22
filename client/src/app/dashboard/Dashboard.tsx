@@ -1,7 +1,6 @@
 import { usePermissions } from "ra-core";
 import { Loading } from "@/components/admin/loading";
 import { ShieldAlert } from "lucide-react";
-import { BusinessHeadDashboard } from "../business-head";
 import { AuditorDashboard } from "../auditor";
 import { PmDashboard } from "./PmDashboard";
 
@@ -12,11 +11,7 @@ export const Dashboard = () => {
     return <Loading />;
   }
 
-  if (permissions === "ROLE_BUSINESS_HEAD") {
-    return <BusinessHeadDashboard />;
-  }
-
-  if (permissions === "ROLE_PROJECT_MANAGER") {
+  if (permissions === "ROLE_BUSINESS_HEAD" || permissions === "ROLE_PROJECT_MANAGER") {
     return <PmDashboard />;
   }
 

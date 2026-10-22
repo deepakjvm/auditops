@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -34,6 +35,7 @@ public class AuditorControllerTest {
   @Autowired private InternalAuditorRepository employeeRepository;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepository;
+  @Autowired private AuditSelfieRepository auditSelfieRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -116,7 +118,11 @@ public class AuditorControllerTest {
       AssignedEmployee newAssignment = new AssignedEmployee(null, audit, emp);
       assignedEmpRepository.save(newAssignment);
       targetAudit = audit;
+      myAssignment = newAssignment;
     }
+    myAssignment.setReachedSelfieUrl("https://example.com/checkin.jpg");
+    myAssignment.setLeavingSelfieUrl("https://example.com/checkout.jpg");
+    assignedEmpRepository.save(myAssignment);
     targetAudit.setCompleted(null);
     targetAudit.setCancelled(null);
     targetAudit.setScheduledDate(LocalDate.now());
@@ -165,7 +171,11 @@ public class AuditorControllerTest {
       AssignedEmployee newAssignment = new AssignedEmployee(null, audit, emp);
       assignedEmpRepository.save(newAssignment);
       targetAudit = audit;
+      myAssignment = newAssignment;
     }
+    myAssignment.setReachedSelfieUrl("https://example.com/checkin.jpg");
+    myAssignment.setLeavingSelfieUrl("https://example.com/checkout.jpg");
+    assignedEmpRepository.save(myAssignment);
     targetAudit.setCompleted(null);
     targetAudit.setCancelled(null);
     targetAudit.setScheduledDate(LocalDate.now());
@@ -207,7 +217,10 @@ public class AuditorControllerTest {
         employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     Audit audit = auditRepository.findAll().get(0);
-    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp));
+    AssignedEmployee pastAe = new AssignedEmployee(null, audit, emp);
+    pastAe.setReachedSelfieUrl("https://example.com/checkin.jpg");
+    pastAe.setLeavingSelfieUrl("https://example.com/checkout.jpg");
+    assignedEmpRepository.save(pastAe);
 
     MockMultipartFile selfieFile =
         new MockMultipartFile(
@@ -229,7 +242,10 @@ public class AuditorControllerTest {
         employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
 
     Audit audit = auditRepository.findAll().get(0);
-    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp));
+    AssignedEmployee pastAe = new AssignedEmployee(null, audit, emp);
+    pastAe.setReachedSelfieUrl("https://example.com/checkin.jpg");
+    pastAe.setLeavingSelfieUrl("https://example.com/checkout.jpg");
+    assignedEmpRepository.save(pastAe);
 
     LocalDate pastScheduledDate = LocalDate.now().minusDays(4);
     audit.setCompleted(null);
@@ -847,5 +863,179 @@ public class AuditorControllerTest {
           .as("Disputed item via filter at index %d should have interaction date >= item at index %d", i - 1, i)
           .isAfterOrEqualTo(filteredInteractionDates.get(i));
     }
+  }
+
+  @Test
+  @Transactional
+  void testCompleteAuditBlockedWithoutSelfies() throws Exception {
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    Audit audit = auditRepository.findAll().get(0);
+    audit.setCompleted(null);
+    audit.setCancelled(null);
+    audit.setScheduledDate(LocalDate.now());
+    auditRepository.save(audit);
+
+    auditSelfieRepository.deleteByAuditId(audit.getId());
+    assignedEmpRepository.deleteByAudit(audit);
+
+    AssignedEmployee ae = new AssignedEmployee(null, audit, emp);
+    assignedEmpRepository.save(ae);
+
+    String requestJson =
+        """
+        {
+          "date": "%s",
+          "notes": "Testing missing selfie validation"
+        }
+        """.formatted(LocalDate.now());
+
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestJson)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result -> {
+              String body = result.getResponse().getContentAsString();
+              assertThat(body).contains("At least one check-in selfie and one check-out selfie must be uploaded");
+            });
+  }
+
+  @Test
+  @Transactional
+  void testSelfieEndpointsAndMaxLimitAndOwnership() throws Exception {
+    String token1 = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp1 =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    InternalAuditor emp2 =
+        employeeRepository.findAll().stream()
+            .filter(e -> !e.getEmail().equalsIgnoreCase(emp1.getEmail()))
+            .findFirst()
+            .orElseThrow();
+    String token2 = getAuditorToken(emp2.getEmail());
+
+    Audit audit = auditRepository.findAll().get(0);
+    audit.setCompleted(null);
+    audit.setCancelled(null);
+    audit.setScheduledDate(LocalDate.now());
+    auditRepository.save(audit);
+
+    auditSelfieRepository.deleteByAuditId(audit.getId());
+    assignedEmpRepository.deleteByAudit(audit);
+
+    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp1));
+    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp2));
+
+    // Initially 0 selfies
+    mockMvc
+        .perform(get("/api/auditor/audits/" + audit.getId() + "/selfies").header("Authorization", "Bearer " + token1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckIn").value(false))
+        .andExpect(jsonPath("$.hasCheckOut").value(false))
+        .andExpect(jsonPath("$.checkInCount").value(0))
+        .andExpect(jsonPath("$.checkOutCount").value(0));
+
+    // Auditor 1 uploads check-in selfie
+    MockMultipartFile checkInFile1 =
+        new MockMultipartFile("file", "ci1.jpg", "image/jpeg", "image data 1".getBytes());
+    MvcResult uploadResult1 =
+        mockMvc
+            .perform(
+                multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKIN")
+                    .file(checkInFile1)
+                    .header("Authorization", "Bearer " + token1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.type").value("checkin"))
+            .andExpect(jsonPath("$.isOwner").value(true))
+            .andExpect(jsonPath("$.uploaderEmail").value(emp1.getEmail()))
+            .andReturn();
+
+    Long selfieId1 =
+        objectMapper.readTree(uploadResult1.getResponse().getContentAsString()).get("id").asLong();
+
+    // Auditor 2 views selfies: Auditor 2 sees selfie 1, but isOwner is false for Auditor 2
+    mockMvc
+        .perform(get("/api/auditor/audits/" + audit.getId() + "/selfies").header("Authorization", "Bearer " + token2))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckIn").value(true))
+        .andExpect(jsonPath("$.checkInCount").value(1))
+        .andExpect(jsonPath("$.checkInSelfies[0].isOwner").value(false));
+
+    // Auditor 2 attempts to delete Auditor 1's selfie -> 403 Forbidden
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + selfieId1)
+                .header("Authorization", "Bearer " + token2))
+        .andExpect(status().isForbidden());
+
+    // Upload remaining check-ins up to 5
+    for (int i = 2; i <= 5; i++) {
+      MockMultipartFile ci =
+          new MockMultipartFile("file", "ci" + i + ".jpg", "image/jpeg", ("image data " + i).getBytes());
+      mockMvc
+          .perform(
+              multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKIN")
+                  .file(ci)
+                  .header("Authorization", "Bearer " + token1))
+          .andExpect(status().isOk());
+    }
+
+    // 6th check-in upload should fail with 400 Bad Request
+    MockMultipartFile ci6 =
+        new MockMultipartFile("file", "ci6.jpg", "image/jpeg", "image data 6".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKIN")
+                .file(ci6)
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result -> {
+              String body = result.getResponse().getContentAsString();
+              assertThat(body).contains("Maximum 5 check-in selfies allowed for this audit");
+            });
+
+    // Upload 1 check-out selfie by Auditor 2
+    MockMultipartFile co1 =
+        new MockMultipartFile("file", "co1.jpg", "image/jpeg", "co image data".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKOUT")
+                .file(co1)
+                .header("Authorization", "Bearer " + token2))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.type").value("checkout"))
+        .andExpect(jsonPath("$.isOwner").value(true));
+
+    // Check-in (5) and check-out (1) are present -> now complete audit works!
+    String requestJson =
+        """
+        {
+          "date": "%s",
+          "notes": "Completed after selfies uploaded"
+        }
+        """.formatted(LocalDate.now());
+
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestJson)
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+    // Auditor 1 can delete their own selfie
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + selfieId1)
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isNoContent());
   }
 }

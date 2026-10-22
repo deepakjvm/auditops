@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.AuditorAuditItem;
 import com.adjectus.auditops.audit.dto.AuditorCompleteRequest;
 import com.adjectus.auditops.audit.dto.AuditorCompletedAggregates;
@@ -172,6 +174,42 @@ public class AuditorController {
     }
     String email = authentication.getName();
     return ResponseEntity.ok(auditorService.completeAudit(email, id, request));
+  }
+
+  @GetMapping("/audits/{id}/selfies")
+  public ResponseEntity<AuditSelfiesResponse> getSelfies(
+      Authentication authentication, @PathVariable Long id) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(auditorService.getSelfies(email, id));
+  }
+
+  @PostMapping(value = "/audits/{id}/selfies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<Map<String, Object>> uploadSelfieMultipart(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam("type") String type,
+      @RequestPart("file") MultipartFile file) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(auditorService.uploadSelfie(email, id, type, file));
+  }
+
+  @DeleteMapping("/audits/{id}/selfies/{selfieId}")
+  public ResponseEntity<Void> deleteSelfie(
+      Authentication authentication,
+      @PathVariable Long id,
+      @PathVariable Long selfieId) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    auditorService.deleteSelfie(email, id, selfieId);
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping(value = "/audits/{id}/selfie", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

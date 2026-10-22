@@ -480,7 +480,10 @@ public class NotificationControllerTest {
         a.setCancelled(null);
         auditRepository.save(a);
         assignedEmpRepository.deleteByAudit(a);
-        assignedEmpRepository.save(new AssignedEmployee(null, a, employee));
+        AssignedEmployee ae = new AssignedEmployee(null, a, employee);
+        ae.setReachedSelfieUrl("https://example.com/reached.jpg");
+        ae.setLeavingSelfieUrl("https://example.com/leaving.jpg");
+        assignedEmpRepository.save(ae);
 
         String completeJson =
             """
@@ -510,7 +513,10 @@ public class NotificationControllerTest {
     lastAudit.setCancelled(null);
     auditRepository.save(lastAudit);
     assignedEmpRepository.deleteByAudit(lastAudit);
-    assignedEmpRepository.save(new AssignedEmployee(null, lastAudit, employee));
+    AssignedEmployee lastAe = new AssignedEmployee(null, lastAudit, employee);
+    lastAe.setReachedSelfieUrl("https://example.com/reached.jpg");
+    lastAe.setLeavingSelfieUrl("https://example.com/leaving.jpg");
+    assignedEmpRepository.save(lastAe);
 
     String lastCompleteJson =
         """

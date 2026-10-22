@@ -21,6 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.audit.dto.AuditSelfieDto;
+import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.AuditorAuditItem;
 import com.adjectus.auditops.audit.dto.AuditorCompleteRequest;
 import com.adjectus.auditops.audit.dto.AuditorCompletedAggregates;
@@ -56,6 +58,7 @@ public class AuditorService {
   private final VariableRepository variableRepository;
   private final AssignedEmpRepository assignedEmpRepository;
   private final AssignedVarRepository assignedVarRepository;
+  private final AuditSelfieRepository auditSelfieRepository;
   private final CompletedRepository completedRepository;
   private final BillingRequestRepository billingRequestRepository;
   private final StorageService storageService;
@@ -879,6 +882,11 @@ public class AuditorService {
             .filter(b -> b.getAudit() != null)
             .collect(Collectors.toMap(b -> b.getAudit().getId(), b -> b, (b1, b2) -> b1));
 
+    Map<Long, List<AuditSelfie>> selfiesByAudit =
+        auditSelfieRepository.findByAuditIn(audits).stream()
+            .filter(s -> s.getAudit() != null)
+            .collect(Collectors.groupingBy(s -> s.getAudit().getId()));
+
     List<AuditorAuditItem> items =
         audits.stream()
             .map(
@@ -888,7 +896,8 @@ public class AuditorService {
                         identity,
                         empsByAudit.getOrDefault(a.getId(), Collections.emptyList()),
                         varsByAudit.getOrDefault(a.getId(), Collections.emptyList()),
-                        billingByAudit.get(a.getId())))
+                        billingByAudit.get(a.getId()),
+                        selfiesByAudit.getOrDefault(a.getId(), Collections.emptyList())))
             .toList();
 
     return new PageImpl<>(items, pageable, auditsPage.getTotalElements());
@@ -923,7 +932,8 @@ public class AuditorService {
     }
 
     BillingRequest billing = billingRequestRepository.findByAuditIdWithItems(auditId).orElse(null);
-    return toAuditorAuditItem(audit, identity, emps, vars, billing);
+    List<AuditSelfie> selfies = auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit);
+    return toAuditorAuditItem(audit, identity, emps, vars, billing, selfies);
   }
 
   @Transactional(readOnly = true)
@@ -1401,6 +1411,26 @@ public class AuditorService {
           HttpStatus.BAD_REQUEST, "Audits can only be completed on or after the scheduled date");
     }
 
+    long checkInCount = auditSelfieRepository.countByAuditIdAndType(auditId, "CHECKIN");
+    long checkOutCount = auditSelfieRepository.countByAuditIdAndType(auditId, "CHECKOUT");
+
+    if (checkInCount == 0) {
+      checkInCount =
+          emps.stream().filter(ae -> ae.getReachedSelfieUrl() != null).count()
+              + vars.stream().filter(av -> av.getReachedSelfieUrl() != null).count();
+    }
+    if (checkOutCount == 0) {
+      checkOutCount =
+          emps.stream().filter(ae -> ae.getLeavingSelfieUrl() != null).count()
+              + vars.stream().filter(av -> av.getLeavingSelfieUrl() != null).count();
+    }
+
+    if (checkInCount < 1 || checkOutCount < 1) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting the audit report");
+    }
+
     Completed completed = new Completed();
     completed.setDate(
         audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
@@ -1440,7 +1470,13 @@ public class AuditorService {
 
     checkAndTriggerProformaCompletion(audit.getProforma());
 
-    return toAuditorAuditItem(audit, identity, emps, vars, null);
+    return toAuditorAuditItem(
+        audit,
+        identity,
+        emps,
+        vars,
+        null,
+        auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit));
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -1467,6 +1503,16 @@ public class AuditorService {
       List<AssignedEmployee> assignedEmps,
       List<AssignedVariable> assignedVars,
       BillingRequest billingRequest) {
+    return toAuditorAuditItem(audit, currentIdentity, assignedEmps, assignedVars, billingRequest, null);
+  }
+
+  private AuditorAuditItem toAuditorAuditItem(
+      Audit audit,
+      AuditorIdentity currentIdentity,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      BillingRequest billingRequest,
+      List<AuditSelfie> selfies) {
 
     String status;
     if (audit.getCompleted() != null) {
@@ -1591,6 +1637,24 @@ public class AuditorService {
               billingRequest.getRejectionReason());
     }
 
+    long checkInCount = 0;
+    long checkOutCount = 0;
+    if (selfies != null && !selfies.isEmpty()) {
+      checkInCount = selfies.stream().filter(s -> "CHECKIN".equalsIgnoreCase(s.getType())).count();
+      checkOutCount = selfies.stream().filter(s -> "CHECKOUT".equalsIgnoreCase(s.getType())).count();
+    }
+    if (checkInCount == 0) {
+      checkInCount = assignedEmps.stream().filter(ae -> ae.getReachedSelfieUrl() != null).count()
+          + assignedVars.stream().filter(av -> av.getReachedSelfieUrl() != null).count();
+    }
+    if (checkOutCount == 0) {
+      checkOutCount = assignedEmps.stream().filter(ae -> ae.getLeavingSelfieUrl() != null).count()
+          + assignedVars.stream().filter(av -> av.getLeavingSelfieUrl() != null).count();
+    }
+
+    boolean hasCheckIn = checkInCount > 0;
+    boolean hasCheckOut = checkOutCount > 0;
+
     return new AuditorAuditItem(
         audit.getId(),
         status,
@@ -1612,7 +1676,79 @@ public class AuditorService {
         currentReachedSelfieUrl,
         currentReachedAt,
         currentLeavingSelfieUrl,
-        currentLeavingAt);
+        currentLeavingAt,
+        hasCheckIn,
+        hasCheckOut,
+        (int) checkInCount,
+        (int) checkOutCount);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditSelfiesResponse getSelfies(String email, Long auditId) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    verifyAuditorAssigned(identity, audit);
+
+    List<AuditSelfie> allSelfies = auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit);
+
+    List<AuditSelfieDto> checkInSelfies =
+        allSelfies.stream()
+            .filter(s -> "CHECKIN".equalsIgnoreCase(s.getType()))
+            .map(s -> toAuditSelfieDto(s, email))
+            .toList();
+
+    List<AuditSelfieDto> checkOutSelfies =
+        allSelfies.stream()
+            .filter(s -> "CHECKOUT".equalsIgnoreCase(s.getType()))
+            .map(s -> toAuditSelfieDto(s, email))
+            .toList();
+
+    boolean hasCheckIn = !checkInSelfies.isEmpty();
+    boolean hasCheckOut = !checkOutSelfies.isEmpty();
+    boolean canComplete = hasCheckIn && hasCheckOut;
+
+    String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
+    String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
+    String cityName =
+        audit.getStore() != null && audit.getStore().getCity() != null
+            ? audit.getStore().getCity().getName()
+            : null;
+    String brandName =
+        audit.getStore() != null && audit.getStore().getBrand() != null
+            ? audit.getStore().getBrand().getName()
+            : null;
+    String clientName =
+        audit.getStore() != null
+                && audit.getStore().getBrand() != null
+                && audit.getStore().getBrand().getClient() != null
+            ? audit.getStore().getBrand().getClient().getName()
+            : null;
+    String shift =
+        audit.getStore() != null && audit.getStore().getShift() != null
+            ? audit.getStore().getShift().name()
+            : null;
+
+    return new AuditSelfiesResponse(
+        audit.getId(),
+        storeName,
+        storeCode,
+        cityName,
+        brandName,
+        clientName,
+        audit.getScheduledDate(),
+        shift,
+        checkInSelfies,
+        checkOutSelfies,
+        hasCheckIn,
+        hasCheckOut,
+        canComplete,
+        checkInSelfies.size(),
+        checkOutSelfies.size(),
+        5);
   }
 
   @Transactional
@@ -1621,20 +1757,34 @@ public class AuditorService {
     if (file == null || file.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is required");
     }
-    if (type == null
-        || (!"reached".equalsIgnoreCase(type.trim())
-            && !"leaving".equalsIgnoreCase(type.trim()))) {
+    String cleanType = type != null ? type.trim().toLowerCase() : "";
+    String normalizedType;
+    if ("reached".equals(cleanType) || "checkin".equals(cleanType) || "check-in".equals(cleanType)) {
+      normalizedType = "CHECKIN";
+    } else if ("leaving".equals(cleanType) || "checkout".equals(cleanType) || "check-out".equals(cleanType)) {
+      normalizedType = "CHECKOUT";
+    } else {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Invalid selfie type. Must be 'reached' or 'leaving'");
+          HttpStatus.BAD_REQUEST, "Invalid selfie type. Must be 'check-in' or 'check-out'");
     }
 
     Audit audit =
         auditRepository
             .findById(auditId)
-            .orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
     AuditorIdentity identity = getAuditorIdentity(email);
+    verifyAuditorAssigned(identity, audit);
+
+    long existingCount = auditSelfieRepository.countByAuditIdAndType(auditId, normalizedType);
+    if (existingCount >= 5) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Maximum 5 "
+              + ("CHECKIN".equals(normalizedType) ? "check-in" : "check-out")
+              + " selfies allowed for this audit");
+    }
+
     String selfieUrl;
     try {
       selfieUrl = storageService.upload(file, "selfies");
@@ -1643,9 +1793,19 @@ public class AuditorService {
       throw new ResponseStatusException(
           HttpStatus.INTERNAL_SERVER_ERROR, "Failed to upload selfie");
     }
-    LocalDateTime now = LocalDateTime.now();
 
-    String cleanType = type.trim().toLowerCase();
+    AuditSelfie selfie =
+        new AuditSelfie(
+            audit,
+            normalizedType,
+            selfieUrl,
+            identity.type(),
+            identity.id(),
+            identity.name(),
+            identity.email());
+    selfie = auditSelfieRepository.save(selfie);
+
+    LocalDateTime now = selfie.getCreatedAt();
     String reachedUrl = null;
     LocalDateTime reachedAt = null;
     String leavingUrl = null;
@@ -1655,60 +1815,127 @@ public class AuditorService {
       List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
       AssignedEmployee target =
           emps.stream()
-              .filter(
-                  ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+              .filter(ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
               .findFirst()
-              .orElseThrow(
-                  () ->
-                      new ResponseStatusException(
-                          HttpStatus.FORBIDDEN, "Auditor is not assigned to this audit"));
-      if ("reached".equals(cleanType)) {
-        target.setReachedSelfieUrl(selfieUrl);
-        target.setReachedAt(now);
-      } else {
-        target.setLeavingSelfieUrl(selfieUrl);
-        target.setLeavingAt(now);
+              .orElse(null);
+      if (target != null) {
+        if ("CHECKIN".equals(normalizedType)) {
+          target.setReachedSelfieUrl(selfieUrl);
+          target.setReachedAt(now);
+        } else {
+          target.setLeavingSelfieUrl(selfieUrl);
+          target.setLeavingAt(now);
+        }
+        assignedEmpRepository.save(target);
+        reachedUrl = target.getReachedSelfieUrl();
+        reachedAt = target.getReachedAt();
+        leavingUrl = target.getLeavingSelfieUrl();
+        leavingAt = target.getLeavingAt();
       }
-      assignedEmpRepository.save(target);
-      reachedUrl = target.getReachedSelfieUrl();
-      reachedAt = target.getReachedAt();
-      leavingUrl = target.getLeavingSelfieUrl();
-      leavingAt = target.getLeavingAt();
     } else if ("VARIABLE".equals(identity.type())) {
       List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
       AssignedVariable target =
           vars.stream()
-              .filter(
-                  av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()))
+              .filter(av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()))
               .findFirst()
-              .orElseThrow(
-                  () ->
-                      new ResponseStatusException(
-                          HttpStatus.FORBIDDEN, "Auditor is not assigned to this audit"));
-      if ("reached".equals(cleanType)) {
-        target.setReachedSelfieUrl(selfieUrl);
-        target.setReachedAt(now);
-      } else {
-        target.setLeavingSelfieUrl(selfieUrl);
-        target.setLeavingAt(now);
+              .orElse(null);
+      if (target != null) {
+        if ("CHECKIN".equals(normalizedType)) {
+          target.setReachedSelfieUrl(selfieUrl);
+          target.setReachedAt(now);
+        } else {
+          target.setLeavingSelfieUrl(selfieUrl);
+          target.setLeavingAt(now);
+        }
+        assignedVarRepository.save(target);
+        reachedUrl = target.getReachedSelfieUrl();
+        reachedAt = target.getReachedAt();
+        leavingUrl = target.getLeavingSelfieUrl();
+        leavingAt = target.getLeavingAt();
       }
-      assignedVarRepository.save(target);
-      reachedUrl = target.getReachedSelfieUrl();
-      reachedAt = target.getReachedAt();
-      leavingUrl = target.getLeavingSelfieUrl();
-      leavingAt = target.getLeavingAt();
     }
 
     Map<String, Object> resp = new java.util.HashMap<>();
+    resp.put("id", selfie.getId());
     resp.put("auditId", auditId);
-    resp.put("type", cleanType);
+    resp.put("type", normalizedType.toLowerCase());
     resp.put("selfieUrl", selfieUrl);
     resp.put("timestamp", now);
-    resp.put("reachedSelfieUrl", reachedUrl);
-    resp.put("reachedAt", reachedAt);
+    resp.put("uploaderEmail", email);
+    resp.put("isOwner", true);
+    resp.put("reachedSelfieUrl", reachedUrl != null ? reachedUrl : selfieUrl);
+    resp.put("reachedAt", reachedAt != null ? reachedAt : now);
     resp.put("leavingSelfieUrl", leavingUrl);
     resp.put("leavingAt", leavingAt);
     return resp;
+  }
+
+  @Transactional
+  public void deleteSelfie(String email, Long auditId, Long selfieId) {
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    AuditorIdentity identity = getAuditorIdentity(email);
+    verifyAuditorAssigned(identity, audit);
+
+    AuditSelfie selfie =
+        auditSelfieRepository
+            .findById(selfieId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Selfie not found"));
+
+    if (selfie.getAudit() == null || !selfie.getAudit().getId().equals(auditId)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selfie does not belong to this audit");
+    }
+
+    if (!selfie.getUploaderEmail().equalsIgnoreCase(email.trim())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You can only delete your own selfies");
+    }
+
+    auditSelfieRepository.delete(selfie);
+
+    try {
+      storageService.delete(selfie.getSelfieUrl());
+    } catch (Exception e) {
+      log.warn("Could not delete selfie file from storage: {}", e.getMessage());
+    }
+  }
+
+  private AuditSelfieDto toAuditSelfieDto(AuditSelfie selfie, String currentAuditorEmail) {
+    boolean isOwner =
+        selfie.getUploaderEmail() != null
+            && selfie.getUploaderEmail().equalsIgnoreCase(currentAuditorEmail.trim());
+    return new AuditSelfieDto(
+        selfie.getId(),
+        selfie.getType(),
+        selfie.getSelfieUrl(),
+        selfie.getUploaderName(),
+        selfie.getUploaderEmail(),
+        selfie.getUploaderType(),
+        selfie.getUploaderId(),
+        selfie.getCreatedAt(),
+        isOwner);
+  }
+
+  private void verifyAuditorAssigned(AuditorIdentity identity, Audit audit) {
+    boolean isAssigned;
+    if ("EMPLOYEE".equals(identity.type())) {
+      isAssigned =
+          assignedEmpRepository.findByAuditIn(List.of(audit)).stream()
+              .anyMatch(
+                  ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()));
+    } else {
+      isAssigned =
+          assignedVarRepository.findByAuditIn(List.of(audit)).stream()
+              .anyMatch(
+                  av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+    }
+    if (!isAssigned) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "Auditor is not assigned to this audit");
+    }
   }
 
   private void checkAndTriggerProformaCompletion(ProformaInvoice proforma) {

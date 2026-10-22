@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +13,17 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { apiUrl, httpClient } from "../dataProvider";
-import { CheckCircle2, FileCheck, FileSpreadsheet, Loader2, Store as StoreIcon, Upload, User } from "lucide-react";
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  FileCheck,
+  FileSpreadsheet,
+  Loader2,
+  Store as StoreIcon,
+  Upload,
+  User,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   compressImageIfNeeded,
@@ -44,8 +55,19 @@ export const AuditExecutionModal = ({
 
   if (!audit) return null;
 
+  const hasCheckIn = !!audit?.hasCheckInSelfie || !!audit?.reachedSelfieUrl;
+  const hasCheckOut = !!audit?.hasCheckOutSelfie || !!audit?.leavingSelfieUrl;
+  const canSubmit = hasCheckIn && hasCheckOut;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!canSubmit) {
+      setError(
+        "Cannot submit report: At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting report."
+      );
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -135,6 +157,36 @@ export const AuditExecutionModal = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+          {!canSubmit && (
+            <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold">Selfies required before submission</p>
+                  <p className="text-[11px] text-amber-800">
+                    {!hasCheckIn && !hasCheckOut
+                      ? "Both check-in and check-out selfies are missing."
+                      : !hasCheckIn
+                      ? "Check-in selfie is missing."
+                      : "Check-out selfie is missing."}{" "}
+                    At least one of each is required from the audit team.
+                  </p>
+                </div>
+              </div>
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="shrink-0 h-7 text-xs bg-white border-amber-300 hover:bg-amber-100/50"
+              >
+                <Link to={`/audits/${audit.id}/selfies`}>
+                  <Camera className="h-3.5 w-3.5 mr-1 text-amber-700" />
+                  Upload Selfies
+                </Link>
+              </Button>
+            </div>
+          )}
+
           {error && (
             <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">
               {error}
@@ -275,7 +327,7 @@ export const AuditExecutionModal = ({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting || compressing}>
+            <Button type="submit" disabled={submitting || compressing || !canSubmit}>
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />

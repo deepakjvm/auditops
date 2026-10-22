@@ -34,6 +34,7 @@ import {
   BillingRequestPage,
   auditorCompleted,
   AuditorCompletedShow,
+  AuditorSelfiePage,
 } from "./auditor";
 import {
   pmBilling,
@@ -58,6 +59,9 @@ function App() {
     >
       <CustomRoutes noLayout>
         <Route path="/set-password" element={<SetPasswordPage />} />
+      </CustomRoutes>
+      <CustomRoutes>
+        <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
       </CustomRoutes>
       {(permissions) => {
         if (permissions === "ROLE_BUSINESS_HEAD") {
@@ -119,6 +123,10 @@ function App() {
                 <Route
                   path="forClient/:clientId"
                   element={<AuditorDueShow />}
+                />
+                <Route
+                  path=":id/selfies"
+                  element={<AuditorSelfiePage />}
                 />
               </Resource>
               <Resource {...auditorBilling}>
