@@ -1,6 +1,7 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { toast } from "sonner";
 import {
   Calendar,
   CalendarClock,
@@ -24,6 +25,7 @@ import {
   ReceiptText,
   AlertCircle,
   RotateCcw,
+  Loader2,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -35,6 +37,14 @@ import {
   SheetDescription,
   SheetFooter,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -135,10 +145,14 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [resetOpen, setResetOpen] = React.useState(false);
   const [reassignOpen, setReassignOpen] = React.useState(false);
+  const [approveOpen, setApproveOpen] = React.useState(false);
+  const [approving, setApproving] = React.useState(false);
+  const queryClient = useQueryClient();
   const {
     data: audit,
     isLoading,
     isError,
+    refetch,
   } = useQuery<AuditDetailResponse | null>({
     queryKey: ["auditDetails", auditId],
     queryFn: async () => {
@@ -148,6 +162,26 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     },
     enabled: !!auditId && open,
   });
+
+  const handleApprove = async () => {
+    if (!audit) return;
+    setApproving(true);
+    try {
+      await httpClient(`${apiUrl}/audits/in-review/${audit.id}/approve`, {
+        method: "POST",
+      });
+      toast.success(`Audit #${audit.id} approved successfully and moved to Completed.`);
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/in-review"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/completed"] });
+      refetch();
+      setApproveOpen(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to approve audit");
+    } finally {
+      setApproving(false);
+    }
+  };
 
   const formatDate = (dateStr?: string | null) => {
     if (!dateStr) return "-";
@@ -224,6 +258,18 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
           >
             <UserCheck className="h-3.5 w-3.5" />
             Assigned
+          </Badge>
+        );
+      case "in_review":
+      case "in-review":
+      case "inreview":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 gap-1.5 font-medium"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            In Review
           </Badge>
         );
       case "completed":
@@ -1010,6 +1056,20 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               Reset to pending
             </Button>
           )}
+          {canReschedule &&
+            audit &&
+            (audit.status?.toLowerCase() === "in_review" ||
+              audit.status?.toLowerCase() === "in-review" ||
+              audit.completed?.status === "IN_REVIEW") && (
+              <Button
+                variant="default"
+                onClick={() => setApproveOpen(true)}
+                className="cursor-pointer gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Approve audit
+              </Button>
+            )}
           <Button variant="outline" onClick={onClose} className="cursor-pointer">
             Close
           </Button>
@@ -1074,6 +1134,57 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
           onClose();
         }}
       />
+    )}
+    {canReschedule && audit && (
+      <Dialog
+        open={approveOpen}
+        onOpenChange={(isOpen: boolean) => {
+          if (!isOpen) setApproveOpen(false);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              Approve Audit Completion
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to approve Audit #{audit.id} (
+              {audit.store?.name})?
+              <br />
+              <br />
+              Once approved, the audit will transition to <strong>Completed audits</strong>,
+              and will be available for billing by the assigned auditors.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex gap-2 justify-end">
+            <Button
+              variant="outline"
+              onClick={() => setApproveOpen(false)}
+              disabled={approving}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => handleApprove()}
+              disabled={approving}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+            >
+              {approving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Approving...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Approve Audit
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     )}
   </>
   );

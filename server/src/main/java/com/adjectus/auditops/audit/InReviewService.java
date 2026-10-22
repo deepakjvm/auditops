@@ -1,0 +1,228 @@
+package com.adjectus.auditops.audit;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.audit.dto.AuditDetailResponse;
+import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
+import com.adjectus.auditops.audit.dto.AuditWithAuditors;
+import com.adjectus.auditops.audit.dto.CompletedFilters;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
+import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.security.SecurityUtils;
+
+@Service
+public class InReviewService {
+  private final AuditRepository repo;
+  private final AssignedEmpRepository assignedEmpRepo;
+  private final AssignedVarRepository assignedVarRepo;
+  private final AuditService auditService;
+  private final AuditorService auditorService;
+  private final ProjectMgrRepository projectMgrRepository;
+
+  public InReviewService(
+      AuditRepository auditRepository,
+      AssignedEmpRepository assignedEmpRepository,
+      AssignedVarRepository assignedVarRepository,
+      AuditService auditService,
+      AuditorService auditorService,
+      ProjectMgrRepository projectMgrRepository) {
+    this.repo = auditRepository;
+    this.assignedEmpRepo = assignedEmpRepository;
+    this.assignedVarRepo = assignedVarRepository;
+    this.auditService = auditService;
+    this.auditorService = auditorService;
+    this.projectMgrRepository = projectMgrRepository;
+  }
+
+  public AuditSummaryResponse getAggregates(CompletedFilters filters) {
+    Specification<Audit> spec = Specification.where(AuditSpecifications.isInReview());
+    if (filters != null) {
+      if (filters.cityId() != null) {
+        spec = spec.and(AuditSpecifications.hasCityId(filters.cityId()));
+      }
+      if (filters.clientId() != null) {
+        spec = spec.and(AuditSpecifications.hasClientId(filters.clientId()));
+      }
+      if (filters.effectiveDateRange() != null) {
+        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(filters.effectiveDateRange()));
+      }
+      if (filters.vendorId() != null) {
+        spec = spec.and(AuditSpecifications.hasVendorId(filters.vendorId()));
+      }
+      if (filters.employeeId() != null) {
+        spec = spec.and(AuditSpecifications.hasEmployeeId(filters.employeeId()));
+      }
+      if (filters.variableId() != null) {
+        spec = spec.and(AuditSpecifications.hasVariableId(filters.variableId()));
+      }
+      if (filters.brandId() != null) {
+        spec = spec.and(AuditSpecifications.hasBrandId(filters.brandId()));
+      }
+      if (filters.q() != null && !filters.q().isBlank()) {
+        String q = filters.q().trim();
+        spec =
+            spec.and(
+                Specification.where(AuditSpecifications.hasStoreNameLike(q))
+                    .or(AuditSpecifications.hasClientNameLike(q)));
+      }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
+    }
+    long auditsCount = repo.count(spec);
+    long clientsCount = auditService.countDistinctClients(spec);
+    return new AuditSummaryResponse(clientsCount, auditsCount);
+  }
+
+  public Page<ClientListItem> getClientLi(String clientQry, Pageable pageable) {
+    return repo.getInReviewClientLi(
+        clientQry != null ? clientQry : "", auditService.getCurrentPmEmailOrNull(), pageable);
+  }
+
+  public Page<AuditWithAuditors> getAll(CompletedFilters filters, Pageable pageable) {
+    Specification<Audit> spec =
+        AuditSpecifications.isInReview()
+            .and(AuditSpecifications.hasClientId(filters != null ? filters.clientId() : null))
+            .and(AuditSpecifications.hasStoreNameLike(filters != null ? filters.q() : null))
+            .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
+            .and(
+                AuditSpecifications.hasScheduledDateBetween(
+                    filters != null ? filters.effectiveDateRange() : null))
+            .and(AuditSpecifications.hasVendorId(filters != null ? filters.vendorId() : null))
+            .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
+            .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
+            .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
+    if (SecurityUtils.isCurrentUserBusinessHead() && filters != null && filters.pmId() != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+    }
+    return getAuditWithAuditorsPage(spec, pageable);
+  }
+
+  public Page<AuditWithAuditors> getForClient(
+      Long clientId, CompletedFilters filters, Pageable pageable) {
+    Specification<Audit> spec =
+        AuditSpecifications.isInReview()
+            .and(AuditSpecifications.hasClientId(clientId))
+            .and(AuditSpecifications.hasStoreNameLike(filters != null ? filters.q() : null))
+            .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
+            .and(
+                AuditSpecifications.hasScheduledDateBetween(
+                    filters != null ? filters.effectiveDateRange() : null))
+            .and(AuditSpecifications.hasVendorId(filters != null ? filters.vendorId() : null))
+            .and(AuditSpecifications.hasEmployeeId(filters != null ? filters.employeeId() : null))
+            .and(AuditSpecifications.hasVariableId(filters != null ? filters.variableId() : null))
+            .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null));
+    return getAuditWithAuditorsPage(spec, pageable);
+  }
+
+  private Page<AuditWithAuditors> getAuditWithAuditorsPage(
+      Specification<Audit> spec, Pageable pageable) {
+    Page<Audit> auditsPage = repo.findAll(spec, pageable);
+    List<Audit> audits = auditsPage.getContent();
+    if (audits.isEmpty()) {
+      return new PageImpl<>(List.of(), auditsPage.getPageable(), auditsPage.getTotalElements());
+    }
+    List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
+    List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
+    Map<Long, List<AssignedEmployee>> assiEmpsByAudits =
+        assignedEmployees.stream().collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
+    Map<Long, List<AssignedVariable>> assiVarsByAudits =
+        assignedVariables.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+    return new PageImpl<>(
+        audits.stream()
+            .map(
+                (aud) ->
+                    new AuditWithAuditors(
+                        aud.getId(),
+                        aud.getStockQty(),
+                        aud.getStockValue(),
+                        aud.getScheduledDate(),
+                        aud.getStore(),
+                        aud.getStore().getCity(),
+                        aud.getVendor(),
+                        aud.getCompleted(),
+                        aud.getCancelled(),
+                        assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
+                        assiVarsByAudits.getOrDefault(aud.getId(), List.of())))
+            .toList(),
+        auditsPage.getPageable(),
+        auditsPage.getTotalElements());
+  }
+
+  public Long getInReviewCount() {
+    return getInReviewCount(null);
+  }
+
+  public Long getInReviewCount(Long pmId) {
+    Specification<Audit> spec = AuditSpecifications.isInReview();
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
+  }
+
+  @Transactional
+  public AuditDetailResponse approveAudit(Long auditId, String approverEmail) {
+    Audit audit =
+        repo.findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
+
+    if (audit.getCompleted() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot approve an audit that has not been submitted for review");
+    }
+
+    Completed completed = audit.getCompleted();
+    if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit has already been approved");
+    }
+
+    if (SecurityUtils.isCurrentUserPm() && approverEmail != null) {
+      if (audit.getProforma() != null
+          && audit.getProforma().getProjectManager() != null
+          && !approverEmail.equalsIgnoreCase(audit.getProforma().getProjectManager().getEmail())) {
+        throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You are not authorized to approve this audit");
+      }
+    }
+
+    completed.setStatus("APPROVED");
+    completed.setApprovedAt(LocalDateTime.now());
+    if (approverEmail != null) {
+      completed.setApprovedByEmail(approverEmail);
+      var pmOpt = projectMgrRepository.findByEmailIgnoreCase(approverEmail);
+      if (pmOpt.isPresent()) {
+        completed.setApprovedById(pmOpt.get().getId());
+        completed.setApprovedByName(pmOpt.get().getName());
+        completed.setApprovedBy(pmOpt.get().getName());
+      } else {
+        completed.setApprovedByName(approverEmail);
+        completed.setApprovedBy(approverEmail);
+      }
+    }
+
+    repo.save(audit);
+
+    if (audit.getProforma() != null) {
+      auditorService.checkAndTriggerProformaCompletion(audit.getProforma());
+    }
+
+    return auditService
+        .getAuditDetails(auditId)
+        .orElseThrow(
+            () ->
+                new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Audit not found after approval"));
+  }
+}

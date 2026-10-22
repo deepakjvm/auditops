@@ -23,6 +23,7 @@ import {
   Store as StoreIcon,
   Upload,
   User,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -44,11 +45,11 @@ export const AuditExecutionModal = ({
   onClose,
   onCompleted,
 }: AuditExecutionModalProps) => {
-  const [notes, setNotes] = useState<string>(
-    audit?.completed?.notes || ""
-  );
+  const [notes, setNotes] = useState<string>(audit?.completed?.notes || "");
   const [signOffFile, setSignOffFile] = useState<File | null>(null);
-  const [varianceReportFile, setVarianceReportFile] = useState<File | null>(null);
+  const [varianceReportFile, setVarianceReportFile] = useState<File | null>(
+    null,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,16 +58,26 @@ export const AuditExecutionModal = ({
 
   const hasCheckIn = !!audit?.hasCheckInSelfie || !!audit?.reachedSelfieUrl;
   const hasCheckOut = !!audit?.hasCheckOutSelfie || !!audit?.leavingSelfieUrl;
-  const canSubmit = hasCheckIn && hasCheckOut;
+  const hasQcMedia =
+    !!audit?.hasQcMedia || (audit?.qcMediaCount && audit.qcMediaCount > 0);
+  const canSubmit = hasCheckIn && hasCheckOut && hasQcMedia;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!canSubmit) {
-      setError(
-        "Cannot submit report: At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting report."
-      );
-      return;
+      if (!hasCheckIn || !hasCheckOut) {
+        setError(
+          "Cannot submit report: At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting report.",
+        );
+        return;
+      }
+      if (!hasQcMedia) {
+        setError(
+          "Cannot submit report: At least one Quality Check media file (image or video) must be uploaded by the auditors before submitting report.",
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -98,7 +109,7 @@ export const AuditExecutionModal = ({
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to submit audit report. Please verify your data."
+          : "Failed to submit audit report. Please verify your data.",
       );
     }
   };
@@ -109,7 +120,7 @@ export const AuditExecutionModal = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Submit Variance Report & Sign-off Copy
+            Submit QC, report and sign-off
           </DialogTitle>
         </DialogHeader>
 
@@ -147,28 +158,34 @@ export const AuditExecutionModal = ({
               </div>
             )}
             {audit.projectManager && (
-              <div className={`${audit.scheduledDate ? "" : "sm:col-span-2 "}flex items-center gap-1 text-muted-foreground`}>
+              <div
+                className={`${audit.scheduledDate ? "" : "sm:col-span-2 "}flex items-center gap-1 text-muted-foreground`}
+              >
                 <User className="h-3.5 w-3.5" />
                 <span>Project Manager: </span>
-                <span className="font-medium text-foreground">{audit.projectManager.name}</span>
+                <span className="font-medium text-foreground">
+                  {audit.projectManager.name}
+                </span>
               </div>
             )}
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
-          {!canSubmit && (
+          {(!hasCheckIn || !hasCheckOut) && (
             <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Selfies required before submission</p>
+                  <p className="font-semibold">
+                    Selfies required before submission
+                  </p>
                   <p className="text-[11px] text-amber-800">
                     {!hasCheckIn && !hasCheckOut
                       ? "Both check-in and check-out selfies are missing."
                       : !hasCheckIn
-                      ? "Check-in selfie is missing."
-                      : "Check-out selfie is missing."}{" "}
+                        ? "Check-in selfie is missing."
+                        : "Check-out selfie is missing."}{" "}
                     At least one of each is required from the audit team.
                   </p>
                 </div>
@@ -187,6 +204,44 @@ export const AuditExecutionModal = ({
             </div>
           )}
 
+          {/* Quality Check Media Block */}
+          <div className="flex items-center justify-between p-3 rounded-md border bg-muted/20">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold flex items-center gap-1.5">
+                <Video className="h-4 w-4 text-primary" />
+                <span>Quality Check media</span>
+                {hasQcMedia ? (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] text-emerald-700 bg-emerald-50 border-emerald-200"
+                  >
+                    {audit?.qcMediaCount
+                      ? `${audit.qcMediaCount} uploaded`
+                      : "Uploaded"}
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] text-amber-700 bg-amber-50 border-amber-200"
+                  >
+                    Required
+                  </Badge>
+                )}
+              </div>
+            </div>
+            <Button
+              asChild
+              size="sm"
+              variant={hasQcMedia ? "outline" : "default"}
+              className="shrink-0 h-8 text-xs"
+            >
+              <Link to={`/audits/${audit.id}/qc-media`}>
+                <Camera className="h-3.5 w-3.5 mr-1" />
+                Quality Check
+              </Link>
+            </Button>
+          </div>
+
           {error && (
             <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">
               {error}
@@ -195,7 +250,10 @@ export const AuditExecutionModal = ({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label htmlFor="varianceReport" className="text-xs font-semibold flex items-center gap-1.5">
+              <Label
+                htmlFor="varianceReport"
+                className="text-xs font-semibold flex items-center gap-1.5"
+              >
                 <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
                 Variance Report (Excel file) *
               </Label>
@@ -222,10 +280,10 @@ export const AuditExecutionModal = ({
                   if (file.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
                     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
                     toast.warning(
-                      `File "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a file under 5 MB.`
+                      `File "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a file under 5 MB.`,
                     );
                     setError(
-                      `Variance report file exceeds the 5 MB limit. Please select a file smaller than 5 MB.`
+                      `Variance report file exceeds the 5 MB limit. Please select a file smaller than 5 MB.`,
                     );
                     e.target.value = "";
                     setVarianceReportFile(null);
@@ -243,7 +301,10 @@ export const AuditExecutionModal = ({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label htmlFor="signOffCopy" className="text-xs font-semibold flex items-center gap-1.5">
+              <Label
+                htmlFor="signOffCopy"
+                className="text-xs font-semibold flex items-center gap-1.5"
+              >
                 <Upload className="h-3.5 w-3.5 text-primary" />
                 Store Manager Sign-off Copy (PDF or Image) *
               </Label>
@@ -267,13 +328,16 @@ export const AuditExecutionModal = ({
               onChange={async (e) => {
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
-                  if (isPdfFile(file) && file.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
+                  if (
+                    isPdfFile(file) &&
+                    file.size > MAX_FILE_UPLOAD_SIZE_BYTES
+                  ) {
                     const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
                     toast.warning(
-                      `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+                      `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`,
                     );
                     setError(
-                      `PDF file "${file.name}" is ${sizeMb} MB, which exceeds the 5 MB limit. Please select a PDF smaller than 5 MB.`
+                      `PDF file "${file.name}" is ${sizeMb} MB, which exceeds the 5 MB limit. Please select a PDF smaller than 5 MB.`,
                     );
                     e.target.value = "";
                     setSignOffFile(null);
@@ -301,7 +365,8 @@ export const AuditExecutionModal = ({
             )}
             {signOffFile && !compressing && (
               <p className="text-[11px] text-muted-foreground">
-                Selected: {signOffFile.name} ({(signOffFile.size / 1024).toFixed(1)} KB)
+                Selected: {signOffFile.name} (
+                {(signOffFile.size / 1024).toFixed(1)} KB)
               </p>
             )}
           </div>
@@ -327,7 +392,10 @@ export const AuditExecutionModal = ({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting || compressing || !canSubmit}>
+            <Button
+              type="submit"
+              disabled={submitting || compressing || !canSubmit}
+            >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />

@@ -34,7 +34,9 @@ public class CompletedController {
 
   @GetMapping("/api/audits/completed")
   public ResponseEntity<List<AuditWithAuditors>> getAll(
-      @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
+      @RequestParam(required = false, defaultValue = "[0,24]") String range,
+      @RequestParam(required = false, defaultValue = "[\"scheduledDate\",\"DESC\"]") String sort,
+      @RequestParam(required = false, defaultValue = "{}") String filter)
       throws Exception {
     long[] rangeValues = RaQueryParser.parseRange(range);
     Sort sorting = RaQueryParser.parseSort(sort);

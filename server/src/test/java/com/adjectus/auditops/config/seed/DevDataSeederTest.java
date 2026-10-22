@@ -9,6 +9,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
+import com.adjectus.auditops.audit.Audit;
+import com.adjectus.auditops.audit.AuditQcMedia;
+import com.adjectus.auditops.audit.AuditQcMediaRepository;
+import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.audit.AuditSelfie;
+import com.adjectus.auditops.audit.AuditSelfieRepository;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +44,9 @@ public class DevDataSeederTest {
   @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private VariableRepository variableRepo;
   @Autowired private com.adjectus.auditops.proforma.ProformaRepository proformaRepo;
+  @Autowired private AuditRepository auditRepo;
+  @Autowired private AuditSelfieRepository auditSelfieRepo;
+  @Autowired private AuditQcMediaRepository auditQcMediaRepo;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -215,5 +224,43 @@ public class DevDataSeederTest {
                         && "deepak.chauhan@adjectus.com"
                             .equalsIgnoreCase(p.getProjectManager().getEmail())),
         "Manual test PM must NOT have proformas (kept separate for auth flow)");
+  }
+
+  @Test
+  void testInReviewAuditsSeeded() {
+    List<Audit> inReviewAudits =
+        auditRepo.findAll().stream()
+            .filter(
+                a ->
+                    a.getCompleted() != null
+                        && "IN_REVIEW".equalsIgnoreCase(a.getCompleted().getStatus()))
+            .toList();
+
+    assertFalse(inReviewAudits.isEmpty(), "In-review audits must be seeded in dev profile");
+    assertTrue(inReviewAudits.size() >= 10, "At least 10 in-review audits should be seeded");
+
+    // Verify developer PM has in-review audits
+    assertTrue(
+        inReviewAudits.stream()
+            .anyMatch(
+                a ->
+                    a.getProforma() != null
+                        && a.getProforma().getProjectManager() != null
+                        && "deepak.pm@adjectus.com"
+                            .equalsIgnoreCase(a.getProforma().getProjectManager().getEmail())),
+        "Developer PM must have in-review audits");
+
+    // Verify sample selfies and QC media exist for in-review audit
+    Audit sampleInReview = inReviewAudits.get(0);
+    assertNotNull(sampleInReview.getCompleted());
+    assertEquals("IN_REVIEW", sampleInReview.getCompleted().getStatus());
+
+    List<AuditSelfie> selfies = auditSelfieRepo.findByAuditOrderByCreatedAtAsc(sampleInReview);
+    assertFalse(selfies.isEmpty(), "Sample in-review audit must have selfies seeded");
+    assertTrue(selfies.stream().anyMatch(s -> "CHECKIN".equalsIgnoreCase(s.getType())));
+    assertTrue(selfies.stream().anyMatch(s -> "CHECKOUT".equalsIgnoreCase(s.getType())));
+
+    List<AuditQcMedia> qcMedia = auditQcMediaRepo.findByAuditOrderByCreatedAtAsc(sampleInReview);
+    assertFalse(qcMedia.isEmpty(), "Sample in-review audit must have QC media seeded");
   }
 }

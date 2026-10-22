@@ -2,6 +2,8 @@ export * from "./AuditorDashboard";
 export * from "./AuditExecutionModal";
 export * from "./upcoming";
 export * from "./due";
+export * from "./in-review";
 export * from "./billing";
 export * from "./completed";
 export * from "./selfies";
+export * from "./qc";

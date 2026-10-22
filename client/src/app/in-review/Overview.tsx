@@ -1,0 +1,283 @@
+import * as React from "react";
+import {
+  AutocompleteInput,
+  DataTable,
+  List,
+  ListPagination,
+  ReferenceInput,
+  SearchInput,
+} from "@/components/admin";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { format, parseISO } from "date-fns";
+import { CheckCircle2, Eye, Loader2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import { Aggregates } from "./Aggregates";
+import { DateRangeInput } from "./DateRangeInput";
+import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import {
+  AuditorListCell,
+  getAssignedEmpItems,
+  getAssignedFreelancerItems,
+  getAssignedVendorItems,
+  getAssignedVarItems,
+} from "../audits/AuditorListCell";
+import { Audit } from "../types";
+import { apiUrl, httpClient } from "../dataProvider";
+
+const filters = [
+  <SearchInput source="q" placeholder="Search party" alwaysOn />,
+  <ReferenceInput source="cityId" reference="cities" alwaysOn>
+    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
+  </ReferenceInput>,
+  <ReferenceInput source="clientId" reference="clients" alwaysOn>
+    <AutocompleteInput placeholder="Filter by clients" label={false} optionText="name" />
+  </ReferenceInput>,
+  <DateRangeInput
+    source="scheduledDateRange"
+    format={(v: any) => {
+      if (v) {
+        return {
+          from: v.from ? new Date(v.from) : undefined,
+          to: v.to ? new Date(v.to) : undefined,
+        };
+      }
+    }}
+    parse={(v: any) => {
+      if (!v || (!v.from && !v.to)) return undefined;
+      return {
+        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
+        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
+      };
+    }}
+    alwaysOn
+  />,
+  <ReferenceInput source="employeeId" reference="internal-auditors" alwaysOn>
+    <AutocompleteInput placeholder="Filter by internal auditor" label={false} optionText="name" />
+  </ReferenceInput>,
+  <ReferenceInput source="vendorId" reference="vendors" alwaysOn>
+    <AutocompleteInput placeholder="Filter by vendor" label={false} optionText="name" />
+  </ReferenceInput>,
+  <ReferenceInput source="variableId" reference="variables" alwaysOn>
+    <AutocompleteInput placeholder="Filter by vendor agent" label={false} optionText="name" />
+  </ReferenceInput>,
+  <ReferenceInput source="brandId" reference="brands" alwaysOn>
+    <AutocompleteInput placeholder="Filter by brand" label={false} optionText="name" />
+  </ReferenceInput>,
+];
+
+export const Overview = () => {
+  const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
+  const [auditToApprove, setAuditToApprove] = React.useState<Audit | null>(null);
+  const [approving, setApproving] = React.useState(false);
+  const queryClient = useQueryClient();
+
+  const handleApprove = async () => {
+    if (!auditToApprove) return;
+    setApproving(true);
+    try {
+      await httpClient(`${apiUrl}/audits/in-review/${auditToApprove.id}/approve`, {
+        method: "POST",
+      });
+      toast.success(`Audit #${auditToApprove.id} approved successfully and moved to Completed.`);
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/in-review"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/completed"] });
+      setAuditToApprove(null);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to approve audit");
+    } finally {
+      setApproving(false);
+    }
+  };
+
+  const formatDateDisplay = (val: string | undefined | null) => {
+    if (!val) return "—";
+    try {
+      return format(parseISO(val), "dd MMM yyyy");
+    } catch {
+      return val;
+    }
+  };
+
+  return (
+    <>
+      <List
+        resource="audits/in-review"
+        disableBreadcrumb
+        perPage={25}
+        sort={{ field: "scheduledDate", order: "DESC" }}
+        pagination={false}
+        disableSyncWithLocation
+        filters={filters}
+        title="In-review audits"
+      >
+        <Aggregates />
+
+        <div className="w-full min-w-0 max-w-full mb-4">
+          <DataTable
+            rowClick={(id) => {
+              setSelectedAuditId(id);
+              return false;
+            }}
+            hasBulkActions={false}
+          >
+            <DataTable.Col source="id" />
+            <DataTable.Col label="Store" source="store.name" />
+            <DataTable.Col label="Client" source="store.brand.client.name" />
+            <DataTable.Col label="Brand" source="store.brand.name" />
+            <DataTable.Col source="store.city.name" label="City" />
+            <DataTable.Col
+              source="scheduledDate"
+              label="Scheduled date"
+              render={(record: Audit) => formatDateDisplay(record.scheduledDate)}
+            />
+            <DataTable.Col
+              label="Submitted date"
+              source="completed.date"
+              render={(record: Audit) => formatDateDisplay(record.completed?.date || record.completed?.submittedAt)}
+            />
+
+            <DataTable.Col
+              label="Internal auditors"
+              source="assignedEmps"
+              className="w-36 max-w-36"
+              render={(record: Audit) => (
+                <AuditorListCell items={getAssignedEmpItems(record)} />
+              )}
+            />
+
+            <DataTable.Col
+              label="Freelancers"
+              source="assignedFreelancers"
+              className="w-36 max-w-36"
+              render={(record: Audit) => (
+                <AuditorListCell items={getAssignedFreelancerItems(record)} />
+              )}
+            />
+
+            <DataTable.Col
+              label="Vendors"
+              source="assignedVendors"
+              className="w-36 max-w-36"
+              render={(record: Audit) => (
+                <AuditorListCell items={getAssignedVendorItems(record)} />
+              )}
+            />
+
+            <DataTable.Col
+              label="Vendor Agents"
+              source="assignedVars"
+              className="w-36 max-w-36"
+              render={(record: Audit) => (
+                <AuditorListCell items={getAssignedVarItems(record)} />
+              )}
+            />
+
+            <DataTable.Col
+              label="Actions"
+              className="text-right"
+              render={(record: Audit) => (
+                <div
+                  className="flex items-center justify-end gap-1"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1.5 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAuditToApprove(record);
+                    }}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 w-8 p-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedAuditId(record.id);
+                    }}
+                    title="View audit details"
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+            />
+          </DataTable>
+          <ListPagination className="justify-start mt-2" />
+        </div>
+      </List>
+
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={!!selectedAuditId}
+        onClose={() => setSelectedAuditId(null)}
+      />
+
+      <Dialog
+        open={!!auditToApprove}
+        onOpenChange={(isOpen: boolean) => {
+          if (!isOpen) setAuditToApprove(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              Approve Audit Completion
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to approve Audit #{auditToApprove?.id} (
+              {auditToApprove?.store?.name})?
+              <br />
+              <br />
+              Once approved, the audit will transition to <strong>Completed audits</strong>,
+              and will be available for billing by the assigned auditors.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex gap-2 justify-end">
+            <Button
+              variant="outline"
+              onClick={() => setAuditToApprove(null)}
+              disabled={approving}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => handleApprove()}
+              disabled={approving}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+            >
+              {approving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Approving...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Approve Audit
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+};

@@ -10,11 +10,17 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangle, CalendarCheck, Camera, CheckCircle2, Eye, Mail } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarCheck,
+  Camera,
+  CheckCircle2,
+  Eye,
+  Mail,
+} from "lucide-react";
 import { format } from "date-fns";
 import { useListContext } from "ra-core";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 import { useNavigate, useSearchParams } from "react-router";
 
 import { AuditorDueAggregates } from "./AuditorDueAggregates";
@@ -24,12 +30,24 @@ import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
 
 const filters = [
-  <SearchInput source="q" placeholder="Search store, code, client, city..." alwaysOn />,
+  <SearchInput
+    source="q"
+    placeholder="Search store, code, client, city..."
+    alwaysOn
+  />,
   <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
+    <AutocompleteInput
+      placeholder="Filter by city"
+      label={false}
+      optionText="name"
+    />
   </ReferenceInput>,
   <ReferenceInput source="clientId" reference="clients" alwaysOn>
-    <AutocompleteInput placeholder="Filter by client" label={false} optionText="name" />
+    <AutocompleteInput
+      placeholder="Filter by client"
+      label={false}
+      optionText="name"
+    />
   </ReferenceInput>,
   <DateRangeInput
     source="scheduledDateRange"
@@ -56,7 +74,12 @@ const AuditorDueAlertBanner = () => {
   const { data } = useListContext();
   const criticalCount = React.useMemo(() => {
     return (data || []).filter((item: any) =>
-      isCriticalOverdue(item.scheduledDate, item.store?.shift, item.timeFrom, item.timeTo)
+      isCriticalOverdue(
+        item.scheduledDate,
+        item.store?.shift,
+        item.timeFrom,
+        item.timeTo,
+      ),
     ).length;
   }, [data]);
 
@@ -69,7 +92,8 @@ const AuditorDueAlertBanner = () => {
     >
       <AlertTriangle className="size-4 text-red-600 dark:text-red-400 shrink-0" />
       <AlertTitle className="font-semibold text-red-900 dark:text-red-200">
-        Warning: {criticalCount} {criticalCount === 1 ? "Audit" : "Audits"} Scheduled 3+ Days Ago
+        Warning: {criticalCount} {criticalCount === 1 ? "Audit" : "Audits"}{" "}
+        Scheduled 3+ Days Ago
       </AlertTitle>
       <AlertDescription className="text-red-800/90 dark:text-red-300/90 text-xs sm:text-sm">
         {criticalCount === 1
@@ -82,7 +106,9 @@ const AuditorDueAlertBanner = () => {
 
 export const AuditorDueOverview = () => {
   const navigate = useNavigate();
-  const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
+  const [selectedAuditId, setSelectedAuditId] = React.useState<
+    number | string | null
+  >(null);
   const [executingAudit, setExecutingAudit] = React.useState<any | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
@@ -121,7 +147,12 @@ export const AuditorDueOverview = () => {
               return false;
             }}
             rowClassName={(record: any) =>
-              isCriticalOverdue(record?.scheduledDate, record?.store?.shift, record?.timeFrom, record?.timeTo)
+              isCriticalOverdue(
+                record?.scheduledDate,
+                record?.store?.shift,
+                record?.timeFrom,
+                record?.timeTo,
+              )
                 ? "bg-red-500/[0.08] hover:bg-red-500/[0.14] dark:bg-red-950/40 dark:hover:bg-red-950/60 transition-colors"
                 : undefined
             }
@@ -135,13 +166,13 @@ export const AuditorDueOverview = () => {
                   record?.scheduledDate,
                   record?.store?.shift,
                   record?.timeFrom,
-                  record?.timeTo
+                  record?.timeTo,
                 );
                 return (
                   <span
                     className={cn(
                       "font-mono",
-                      isCritical && "font-bold text-red-700 dark:text-red-400"
+                      isCritical && "font-bold text-red-700 dark:text-red-400",
                     )}
                   >
                     #{record.id}
@@ -156,7 +187,13 @@ export const AuditorDueOverview = () => {
               render={(record: any) => {
                 const isToday =
                   record.scheduledDate === todayStr ||
-                  isDueToday(record?.scheduledDate, record?.status, record?.store?.shift, record?.timeFrom, record?.timeTo);
+                  isDueToday(
+                    record?.scheduledDate,
+                    record?.status,
+                    record?.store?.shift,
+                    record?.timeFrom,
+                    record?.timeTo,
+                  );
                 if (isToday) {
                   return (
                     <Badge
@@ -172,7 +209,7 @@ export const AuditorDueOverview = () => {
                   record?.scheduledDate,
                   record?.store?.shift,
                   record?.timeFrom,
-                  record?.timeTo
+                  record?.timeTo,
                 );
                 const isCritical = overdueDays >= 3;
 
@@ -207,7 +244,7 @@ export const AuditorDueOverview = () => {
                   record?.scheduledDate,
                   record?.store?.shift,
                   record?.timeFrom,
-                  record?.timeTo
+                  record?.timeTo,
                 );
                 if (overdueDays >= 3) {
                   return (
@@ -223,7 +260,11 @@ export const AuditorDueOverview = () => {
                 return <span>{record.scheduledDate}</span>;
               }}
             />
-            <DataTable.Col label="Store" source="store.name" className="font-medium" />
+            <DataTable.Col
+              label="Store"
+              source="store.name"
+              className="font-medium"
+            />
             <DataTable.Col label="Store Code" source="store.code" />
             <DataTable.Col label="City" source="store.city.name" />
             <DataTable.Col label="Client" source="store.brand.client.name" />
@@ -257,9 +298,14 @@ export const AuditorDueOverview = () => {
               label="Actions"
               source="id"
               render={(record: any) => {
-                const hasCheckIn = !!record.hasCheckInSelfie || !!record.reachedSelfieUrl;
-                const hasCheckOut = !!record.hasCheckOutSelfie || !!record.leavingSelfieUrl;
-                const canSubmitReport = hasCheckIn && hasCheckOut;
+                const hasCheckIn =
+                  !!record.hasCheckInSelfie || !!record.reachedSelfieUrl;
+                const hasCheckOut =
+                  !!record.hasCheckOutSelfie || !!record.leavingSelfieUrl;
+                const hasQcMedia =
+                  !!record.hasQcMedia ||
+                  (record.qcMediaCount && record.qcMediaCount > 0);
+                const canSubmitReport = hasCheckIn && hasCheckOut && hasQcMedia;
                 return (
                   <div
                     className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap"
@@ -272,9 +318,11 @@ export const AuditorDueOverview = () => {
                         "h-8 gap-1 text-xs cursor-pointer",
                         hasCheckIn
                           ? "border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
-                          : "bg-blue-600 hover:bg-blue-700 text-white"
+                          : "bg-blue-600 hover:bg-blue-700 text-white",
                       )}
-                      onClick={() => navigate(`/audits/${record.id}/selfies?type=checkin`)}
+                      onClick={() =>
+                        navigate(`/audits/${record.id}/selfies?type=checkin`)
+                      }
                       title={
                         hasCheckIn
                           ? "Check-in selfie recorded"
@@ -283,7 +331,9 @@ export const AuditorDueOverview = () => {
                     >
                       <Camera className="size-3.5" />
                       <span>Check-in selfie</span>
-                      {hasCheckIn && <CheckCircle2 className="size-3 text-emerald-600 ml-0.5" />}
+                      {hasCheckIn && (
+                        <CheckCircle2 className="size-3 text-emerald-600 ml-0.5" />
+                      )}
                     </Button>
 
                     <Button
@@ -293,9 +343,11 @@ export const AuditorDueOverview = () => {
                         "h-8 gap-1 text-xs cursor-pointer",
                         hasCheckOut
                           ? "border-purple-300 text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300"
-                          : "bg-purple-600 hover:bg-purple-700 text-white"
+                          : "bg-purple-600 hover:bg-purple-700 text-white",
                       )}
-                      onClick={() => navigate(`/audits/${record.id}/selfies?type=checkout`)}
+                      onClick={() =>
+                        navigate(`/audits/${record.id}/selfies?type=checkout`)
+                      }
                       title={
                         hasCheckOut
                           ? "Check-out selfie recorded"
@@ -304,32 +356,27 @@ export const AuditorDueOverview = () => {
                     >
                       <Camera className="size-3.5" />
                       <span>Check-out selfie</span>
-                      {hasCheckOut && <CheckCircle2 className="size-3 text-purple-600 ml-0.5" />}
+                      {hasCheckOut && (
+                        <CheckCircle2 className="size-3 text-purple-600 ml-0.5" />
+                      )}
                     </Button>
 
                     <Button
                       size="sm"
                       variant="default"
-                      disabled={!canSubmitReport}
                       className={cn(
                         "h-8 gap-1.5 text-white cursor-pointer",
                         canSubmitReport
                           ? "bg-emerald-600 hover:bg-emerald-700"
-                          : "bg-gray-400 opacity-60 cursor-not-allowed"
+                          : "bg-emerald-600/70 hover:bg-emerald-600",
                       )}
                       onClick={() => {
-                        if (!canSubmitReport) {
-                          toast.error(
-                            "At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting report."
-                          );
-                          return;
-                        }
                         setExecutingAudit(record);
                       }}
                       title={
                         canSubmitReport
                           ? "Submit final variance report and sign-off copy"
-                          : "Cannot submit report: At least one check-in and one check-out selfie required"
+                          : "Complete prerequisites (selfies & QC media) and submit report"
                       }
                     >
                       <CalendarCheck className="size-3.5" />

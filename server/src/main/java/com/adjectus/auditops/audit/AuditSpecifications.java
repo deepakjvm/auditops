@@ -165,6 +165,7 @@ public class AuditSpecifications {
       case "scheduled" -> isScheduledFuture();
       case "missed" -> isScheduledMissed();
       case "assigned" -> isAllocated();
+      case "in_review", "inreview", "in-review" -> isInReview();
       case "completed" -> isCompleted();
       case "cancelled" -> isCancelled();
       default ->
@@ -397,8 +398,29 @@ public class AuditSpecifications {
   }
 
   public static Specification<Audit> isCompleted() {
-    Specification<Audit> completed = (root, query, cb) -> cb.isNotNull(root.get("completed"));
+    Specification<Audit> completed =
+        (root, query, cb) ->
+            cb.and(
+                cb.isNotNull(root.get("completed")),
+                cb.or(
+                    cb.equal(root.get("completed").get("status"), "APPROVED"),
+                    cb.and(
+                        cb.isNull(root.get("completed").get("status")),
+                        cb.isNotNull(root.get("completed").get("approvedAt")))));
     return completed.and(scopeToCurrentUser());
+  }
+
+  public static Specification<Audit> isInReview() {
+    Specification<Audit> inReview =
+        (root, query, cb) ->
+            cb.and(
+                cb.isNotNull(root.get("completed")),
+                cb.or(
+                    cb.equal(root.get("completed").get("status"), "IN_REVIEW"),
+                    cb.and(
+                        cb.isNull(root.get("completed").get("status")),
+                        cb.isNull(root.get("completed").get("approvedAt")))));
+    return inReview.and(scopeToCurrentUser());
   }
 
   public static Specification<Audit> isUpcoming() {

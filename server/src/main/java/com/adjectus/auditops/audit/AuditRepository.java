@@ -272,6 +272,7 @@ public interface AuditRepository
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
         And a.completed Is Not Null
+        And (a.completed.status = 'APPROVED' Or (a.completed.status Is Null And a.completed.approvedAt Is Not Null))
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       Group By a.store.brand.client.id,
         a.store.brand.client.name,
@@ -285,6 +286,7 @@ public interface AuditRepository
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
         And a.completed Is Not Null
+        And (a.completed.status = 'APPROVED' Or (a.completed.status Is Null And a.completed.approvedAt Is Not Null))
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       """)
   Page<ClientListItem> getCompletedClientLi(
@@ -294,6 +296,46 @@ public interface AuditRepository
 
   default Page<ClientListItem> getCompletedClientLi(String clientQry, Pageable pageable) {
     return getCompletedClientLi(clientQry, null, pageable);
+  }
+
+  @Query(
+      value =
+          """
+      Select new com.adjectus.auditops.client.dto.ClientListItem(
+        a.store.brand.client.id,
+        a.store.brand.client.name,
+        a.store.brand.client.regionalBizMgr,
+        a.store.brand.client.rbmNum,
+        Count(*)
+      )
+      From Audit a
+      Left Join a.proforma.projectManager pm
+      Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
+        And a.completed Is Not Null
+        And (a.completed.status = 'IN_REVIEW' Or (a.completed.status Is Null And a.completed.approvedAt Is Null))
+        And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
+      Group By a.store.brand.client.id,
+        a.store.brand.client.name,
+        a.store.brand.client.regionalBizMgr,
+        a.store.brand.client.rbmNum
+      """,
+      countQuery =
+          """
+      Select Count(Distinct a.store.brand.client.id)
+      From Audit a
+      Left Join a.proforma.projectManager pm
+      Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
+        And a.completed Is Not Null
+        And (a.completed.status = 'IN_REVIEW' Or (a.completed.status Is Null And a.completed.approvedAt Is Null))
+        And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
+      """)
+  Page<ClientListItem> getInReviewClientLi(
+      @Param("clientQry") String clientQry,
+      @Param("pmEmail") String pmEmail,
+      Pageable pageable);
+
+  default Page<ClientListItem> getInReviewClientLi(String clientQry, Pageable pageable) {
+    return getInReviewClientLi(clientQry, null, pageable);
   }
 
   @Query(

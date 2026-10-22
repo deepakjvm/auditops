@@ -1,6 +1,8 @@
 package com.adjectus.auditops.config.seed;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -14,9 +16,14 @@ import com.adjectus.auditops.audit.AssignedEmpRepository;
 import com.adjectus.auditops.audit.AssignedVariable;
 import com.adjectus.auditops.audit.AssignedVarRepository;
 import com.adjectus.auditops.audit.Audit;
+import com.adjectus.auditops.audit.AuditQcMedia;
+import com.adjectus.auditops.audit.AuditQcMediaRepository;
 import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.audit.AuditSelfie;
+import com.adjectus.auditops.audit.AuditSelfieRepository;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
+import com.adjectus.auditops.audit.CompletedRepository;
 import com.adjectus.auditops.auth.BusinessHead;
 import com.adjectus.auditops.auth.BusinessHeadRepository;
 import com.adjectus.auditops.auth.ProjectManager;
@@ -70,6 +77,9 @@ public class DevDataSeeder implements CommandLineRunner {
   private final AssignedEmpRepository assignedEmpRepo;
   private final AssignedVarRepository assignedVarRepo;
   private final NotificationRepository notificationRepo;
+  private final CompletedRepository completedRepo;
+  private final AuditSelfieRepository auditSelfieRepo;
+  private final AuditQcMediaRepository auditQcMediaRepo;
 
   @Transactional
   @Override
@@ -163,18 +173,16 @@ public class DevDataSeeder implements CommandLineRunner {
     assignedEmpSeeder.seed(audits, allInternalAuditors);
     assignedFreelancerSeeder.seed(audits, freelancers);
 
-    if (audits.size() > 2004) {
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(10), developerEmp));
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(2004), developerEmp));
-    }
-
-    if (audits.size() > 2003) {
-      assignedVarRepo.save(new AssignedVariable(null, audits.get(1), developerVar));
-      assignedVarRepo.save(new AssignedVariable(null, audits.get(2003), developerVar));
-    }
+    // 6. Explicitly configure sample In-Review audits (submitted by auditors, awaiting PM approval)
+    configureInReviewAudits(audits, developerEmp, developerVar);
 
     List<Audit> completedAudits =
-        audits.stream().filter(a -> a.getCompleted() != null).toList();
+        audits.stream()
+            .filter(
+                a ->
+                    a.getCompleted() != null
+                        && "APPROVED".equalsIgnoreCase(a.getCompleted().getStatus()))
+            .toList();
     billingSeeder.seed(completedAudits, allInternalAuditors);
     notificationSeeder.seed("deepak.pm@adjectus.com");
 
@@ -188,5 +196,165 @@ public class DevDataSeeder implements CommandLineRunner {
     pmNotif.setIsRead(false);
     pmNotif.setCreatedAt(LocalDateTime.now().minusHours(1));
     notificationRepo.save(pmNotif);
+
+    Notification inReviewNotif = new Notification();
+    inReviewNotif.setRecipientRole("ROLE_PROJECT_MANAGER");
+    inReviewNotif.setRecipientEmail("deepak.pm@adjectus.com");
+    inReviewNotif.setTitle("Audits Awaiting Approval");
+    inReviewNotif.setMessage("Audits have been submitted by auditors and are awaiting your review and approval.");
+    inReviewNotif.setType("INFO");
+    inReviewNotif.setLink("/audits/in-review");
+    inReviewNotif.setIsRead(false);
+    inReviewNotif.setCreatedAt(LocalDateTime.now().minusMinutes(30));
+    notificationRepo.save(inReviewNotif);
+  }
+
+  private void configureInReviewAudits(
+      List<Audit> audits, InternalAuditor developerEmp, Variable developerVar) {
+    int inReviewCount = Math.min(25, audits.size());
+    for (int i = 0; i < inReviewCount; i++) {
+      Audit inReviewAudit = audits.get(i);
+      Completed c = inReviewAudit.getCompleted();
+      if (c != null) {
+        c.setStatus("IN_REVIEW");
+        LocalDate auditDate = LocalDate.now().minusDays(i % 4);
+        c.setDate(auditDate);
+        c.setSubmittedAt(auditDate.atTime(17, 30).minusHours(i % 5));
+        c.setApprovedAt(null);
+        c.setApprovedById(null);
+        c.setApprovedByEmail(null);
+        c.setApprovedByName(null);
+        completedRepo.save(c);
+
+        inReviewAudit.setScheduledDate(auditDate);
+        inReviewAudit.setTimeFrom(LocalTime.of(10, 0));
+        inReviewAudit.setTimeTo(LocalTime.of(18, 0));
+      }
+    }
+    auditRepo.saveAll(audits.subList(0, inReviewCount));
+
+    // Specific auditor assignments for developer accounts across In-Review, Approved, and Scheduled audits
+    if (developerEmp != null && audits.size() > 50) {
+      // In-review audits assigned to developer employee auditor
+      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(0), developerEmp));
+      if (audits.get(0).getCompleted() != null) {
+        audits.get(0).getCompleted().setEmployee(developerEmp);
+        completedRepo.save(audits.get(0).getCompleted());
+      }
+      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(5), developerEmp));
+      if (audits.get(5).getCompleted() != null) {
+        audits.get(5).getCompleted().setEmployee(developerEmp);
+        completedRepo.save(audits.get(5).getCompleted());
+      }
+      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(10), developerEmp));
+      if (audits.get(10).getCompleted() != null) {
+        audits.get(10).getCompleted().setEmployee(developerEmp);
+        completedRepo.save(audits.get(10).getCompleted());
+      }
+
+      // Approved completed audit assigned to developer employee auditor (available in Billing)
+      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(50), developerEmp));
+      if (audits.get(50).getCompleted() != null) {
+        audits.get(50).getCompleted().setEmployee(developerEmp);
+        completedRepo.save(audits.get(50).getCompleted());
+      }
+
+      // In-review audits assigned to developer vendor agent auditor
+      if (developerVar != null && developerVar.getVendor() != null) {
+        audits.get(1).setVendor(developerVar.getVendor());
+        assignedVarRepo.save(new AssignedVariable(null, audits.get(1), developerVar));
+        audits.get(6).setVendor(developerVar.getVendor());
+        assignedVarRepo.save(new AssignedVariable(null, audits.get(6), developerVar));
+
+        // Approved completed audit assigned to developer vendor agent auditor
+        audits.get(51).setVendor(developerVar.getVendor());
+        assignedVarRepo.save(new AssignedVariable(null, audits.get(51), developerVar));
+      }
+    }
+
+    if (developerEmp != null && audits.size() > 2004) {
+      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(2004), developerEmp));
+    }
+
+    if (developerVar != null && audits.size() > 2003 && developerVar.getVendor() != null) {
+      assignedVarRepo.save(new AssignedVariable(null, audits.get(2003), developerVar));
+    }
+
+    // Seed sample check-in / check-out selfies and QC media for in-review audits
+    if (developerEmp != null && audits.size() > 10) {
+      if (auditSelfieRepo.findByAuditOrderByCreatedAtAsc(audits.get(0)).isEmpty()) {
+        auditSelfieRepo.save(
+            new AuditSelfie(
+                audits.get(0),
+                "CHECKIN",
+                "http://127.0.0.1:9000/proforma-invoices/selfies/sample-checkin-1.jpg",
+                "EMPLOYEE",
+                developerEmp.getId(),
+                developerEmp.getName(),
+                developerEmp.getEmail()));
+
+        auditSelfieRepo.save(
+            new AuditSelfie(
+                audits.get(0),
+                "CHECKOUT",
+                "http://127.0.0.1:9000/proforma-invoices/selfies/sample-checkout-1.jpg",
+                "EMPLOYEE",
+                developerEmp.getId(),
+                developerEmp.getName(),
+                developerEmp.getEmail()));
+      }
+
+      if (auditQcMediaRepo.findByAuditOrderByCreatedAtAsc(audits.get(0)).isEmpty()) {
+        auditQcMediaRepo.save(
+            new AuditQcMedia(
+                audits.get(0),
+                "IMAGE",
+                "http://127.0.0.1:9000/proforma-invoices/qc-media/sample-qc-image-1.jpg",
+                "sample-qc-photo.jpg",
+                1024L * 1024L * 2L,
+                null,
+                "EMPLOYEE",
+                developerEmp.getId(),
+                developerEmp.getName(),
+                developerEmp.getEmail()));
+      }
+
+      if (auditSelfieRepo.findByAuditOrderByCreatedAtAsc(audits.get(10)).isEmpty()) {
+        auditSelfieRepo.save(
+            new AuditSelfie(
+                audits.get(10),
+                "CHECKIN",
+                "http://127.0.0.1:9000/proforma-invoices/selfies/sample-checkin-2.jpg",
+                "EMPLOYEE",
+                developerEmp.getId(),
+                developerEmp.getName(),
+                developerEmp.getEmail()));
+
+        auditSelfieRepo.save(
+            new AuditSelfie(
+                audits.get(10),
+                "CHECKOUT",
+                "http://127.0.0.1:9000/proforma-invoices/selfies/sample-checkout-2.jpg",
+                "EMPLOYEE",
+                developerEmp.getId(),
+                developerEmp.getName(),
+                developerEmp.getEmail()));
+      }
+
+      if (auditQcMediaRepo.findByAuditOrderByCreatedAtAsc(audits.get(10)).isEmpty()) {
+        auditQcMediaRepo.save(
+            new AuditQcMedia(
+                audits.get(10),
+                "IMAGE",
+                "http://127.0.0.1:9000/proforma-invoices/qc-media/sample-qc-image-2.jpg",
+                "sample-qc-photo.jpg",
+                1024L * 1024L * 3L,
+                null,
+                "EMPLOYEE",
+                developerEmp.getId(),
+                developerEmp.getName(),
+                developerEmp.getEmail()));
+      }
+    }
   }
 }

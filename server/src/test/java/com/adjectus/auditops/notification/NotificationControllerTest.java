@@ -27,6 +27,7 @@ import com.adjectus.auditops.audit.AssignedEmpRepository;
 import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.audit.AuditQcMediaRepository;
 import com.adjectus.auditops.audit.Completed;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
@@ -41,6 +42,7 @@ public class NotificationControllerTest {
   @Autowired private NotificationRepository notificationRepository;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepository;
+  @Autowired private AuditQcMediaRepository auditQcMediaRepository;
   @Autowired private InternalAuditorRepository employeeRepository;
   @Autowired private ProformaRepository proformaRepository;
 
@@ -475,7 +477,13 @@ public class NotificationControllerTest {
     // Assign auditor and prepare earlier audits for completion
     for (int i = 0; i < pAudits.size() - 1; i++) {
       Audit a = pAudits.get(i);
-      if (a.getCompleted() == null) {
+      if (a.getCompleted() != null && "IN_REVIEW".equalsIgnoreCase(a.getCompleted().getStatus())) {
+        mockMvc
+            .perform(
+                post("/api/audits/in-review/" + a.getId() + "/approve")
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk());
+      } else if (a.getCompleted() == null) {
         a.setScheduledDate(LocalDate.now());
         a.setCancelled(null);
         auditRepository.save(a);
@@ -484,6 +492,9 @@ public class NotificationControllerTest {
         ae.setReachedSelfieUrl("https://example.com/reached.jpg");
         ae.setLeavingSelfieUrl("https://example.com/leaving.jpg");
         assignedEmpRepository.save(ae);
+        auditQcMediaRepository.save(
+            new com.adjectus.auditops.audit.AuditQcMedia(
+                a, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", employee.getId(), employee.getName(), employee.getEmail()));
 
         String completeJson =
             """
@@ -499,6 +510,12 @@ public class NotificationControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(completeJson)
                     .header("Authorization", "Bearer " + auditorToken))
+            .andExpect(status().isOk());
+
+        mockMvc
+            .perform(
+                post("/api/audits/in-review/" + a.getId() + "/approve")
+                    .header("Authorization", "Bearer " + pmToken))
             .andExpect(status().isOk());
       }
     }
@@ -517,6 +534,9 @@ public class NotificationControllerTest {
     lastAe.setReachedSelfieUrl("https://example.com/reached.jpg");
     lastAe.setLeavingSelfieUrl("https://example.com/leaving.jpg");
     assignedEmpRepository.save(lastAe);
+    auditQcMediaRepository.save(
+        new com.adjectus.auditops.audit.AuditQcMedia(
+            lastAudit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", employee.getId(), employee.getName(), employee.getEmail()));
 
     String lastCompleteJson =
         """
@@ -533,6 +553,12 @@ public class NotificationControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(lastCompleteJson)
                 .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + lastAudit.getId() + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
 
     // Verify PM received SUCCESS notification for 100% completion

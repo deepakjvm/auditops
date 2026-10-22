@@ -59,6 +59,14 @@ public class CompletedSeeder {
         completed.setEmployee(employees.get(faker.number().numberBetween(0, employees.size())));
       }
 
+      completed.setStatus("APPROVED");
+      completed.setSubmittedAt(
+          LocalDate.of(2026, 8, 20).atStartOfDay().plusHours(18));
+      completed.setApprovedAt(
+          LocalDate.of(2026, 8, 22).atStartOfDay().plusHours(10));
+      completed.setApprovedByEmail("deepak.pm@adjectus.com");
+      completed.setApprovedByName("Deepak PM");
+
       completeds.add(completed);
     }
 

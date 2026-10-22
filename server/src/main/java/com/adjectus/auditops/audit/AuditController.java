@@ -339,4 +339,17 @@ public class AuditController {
         .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
         .body(data);
   }
+
+  @GetMapping(value = {"/api/audits/{id}/qc-media/{mediaId}/file", "/api/audits/{id}/qc-media/{mediaId}/stream"})
+  public ResponseEntity<byte[]> getQcMediaFile(
+      @PathVariable Long id,
+      @PathVariable Long mediaId) {
+    byte[] data = auditorService.getQcMediaFile(id, mediaId);
+    String contentType = auditorService.determineQcMediaContentType(mediaId, data);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+        .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+        .body(data);
+  }
 }

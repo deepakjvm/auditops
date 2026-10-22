@@ -21,15 +21,18 @@ def main():
         "info": scripts_dir / "status_client.py",
         "destroy": scripts_dir / "destroy_infra.py",
         "down": scripts_dir / "destroy_infra.py",
+        "domain": scripts_dir / "attach_custom_domain.py",
+        "cert": scripts_dir / "attach_custom_domain.py",
     }
 
     if action not in action_map:
-        print("Usage: ./deploy-client.py [infra|deploy|status|destroy]")
+        print("Usage: ./deploy-client.py [infra|deploy|status|domain|destroy]")
         print("")
         print("Commands:")
         print("  infra    - Provision S3 & CloudFront via CloudFormation")
         print("  deploy   - Build and deploy React client to S3 & invalidate CloudFront (default)")
         print("  status   - View S3 bucket, CloudFront domain, invalidation status, and live URL")
+        print("  domain   - Configure custom domain & SSL certificate on AWS CloudFront")
         print("  destroy  - Empty S3 bucket and delete CloudFormation stack (zero-cost teardown)")
         sys.exit(1)
 

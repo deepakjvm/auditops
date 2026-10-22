@@ -38,6 +38,8 @@ public class AuditorControllerTest {
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepository;
   @Autowired private AuditSelfieRepository auditSelfieRepository;
+  @Autowired private AuditQcMediaRepository auditQcMediaRepository;
+  @Autowired private com.adjectus.auditops.proforma.ProformaRepository proformaRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -50,6 +52,19 @@ public class AuditorControllerTest {
 
   private String getAuditorToken(String email) throws Exception {
     Map<String, String> request = Map.of("email", email, "password", "password");
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+  }
+
+  private String getPmToken() throws Exception {
+    Map<String, String> request = Map.of("email", "deepak.pm@adjectus.com", "password", "password");
     MvcResult result =
         mockMvc
             .perform(
@@ -125,6 +140,9 @@ public class AuditorControllerTest {
     myAssignment.setReachedSelfieUrl("https://example.com/checkin.jpg");
     myAssignment.setLeavingSelfieUrl("https://example.com/checkout.jpg");
     assignedEmpRepository.save(myAssignment);
+    auditQcMediaRepository.save(
+        new AuditQcMedia(
+            targetAudit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
     targetAudit.setCompleted(null);
     targetAudit.setCancelled(null);
     targetAudit.setScheduledDate(LocalDate.now());
@@ -146,7 +164,7 @@ public class AuditorControllerTest {
                 .content(requestJson)
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"))
         .andExpect(
             jsonPath("$.completed.notes").value("Physical count verified with store manager"));
   }
@@ -178,6 +196,9 @@ public class AuditorControllerTest {
     myAssignment.setReachedSelfieUrl("https://example.com/checkin.jpg");
     myAssignment.setLeavingSelfieUrl("https://example.com/checkout.jpg");
     assignedEmpRepository.save(myAssignment);
+    auditQcMediaRepository.save(
+        new AuditQcMedia(
+            targetAudit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
     targetAudit.setCompleted(null);
     targetAudit.setCancelled(null);
     targetAudit.setScheduledDate(LocalDate.now());
@@ -205,7 +226,7 @@ public class AuditorControllerTest {
                 .param("notes", "Physical stock audit completed with supervisor")
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"))
         .andExpect(jsonPath("$.completed.signOffCopyUrl").isString())
         .andExpect(jsonPath("$.completed.varianceReportUrl").isString())
         .andExpect(jsonPath("$.completed.date").value(targetAudit.getScheduledDate().toString()));
@@ -223,6 +244,9 @@ public class AuditorControllerTest {
     pastAe.setReachedSelfieUrl("https://example.com/checkin.jpg");
     pastAe.setLeavingSelfieUrl("https://example.com/checkout.jpg");
     assignedEmpRepository.save(pastAe);
+    auditQcMediaRepository.save(
+        new AuditQcMedia(
+            audit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
 
     MockMultipartFile selfieFile =
         new MockMultipartFile(
@@ -248,6 +272,9 @@ public class AuditorControllerTest {
     pastAe.setReachedSelfieUrl("https://example.com/checkin.jpg");
     pastAe.setLeavingSelfieUrl("https://example.com/checkout.jpg");
     assignedEmpRepository.save(pastAe);
+    auditQcMediaRepository.save(
+        new AuditQcMedia(
+            audit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
 
     LocalDate pastScheduledDate = LocalDate.now().minusDays(4);
     audit.setCompleted(null);
@@ -272,7 +299,7 @@ public class AuditorControllerTest {
                 .content(requestJson)
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"))
         .andExpect(jsonPath("$.completed.date").value(pastScheduledDate.toString()));
   }
 
@@ -1015,7 +1042,11 @@ public class AuditorControllerTest {
         .andExpect(jsonPath("$.type").value("checkout"))
         .andExpect(jsonPath("$.isOwner").value(true));
 
-    // Check-in (5) and check-out (1) are present -> now complete audit works!
+    // Check-in (5) and check-out (1) are present
+    auditQcMediaRepository.save(
+        new AuditQcMedia(
+            audit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp1.getId(), emp1.getName(), emp1.getEmail()));
+
     String requestJson =
         """
         {
@@ -1031,7 +1062,7 @@ public class AuditorControllerTest {
                 .content(requestJson)
                 .header("Authorization", "Bearer " + token1))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("COMPLETED"));
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"));
 
     // Check that selfie image can be downloaded/viewed via streaming endpoint
     mockMvc
@@ -1052,5 +1083,321 @@ public class AuditorControllerTest {
             delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + selfieId1)
                 .header("Authorization", "Bearer " + token1))
         .andExpect(status().isNoContent());
+  }
+
+  @Test
+  @Transactional
+  void testQcMediaEndpointsAndConstraints() throws Exception {
+    String token1 = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp1 =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    InternalAuditor emp2 =
+        employeeRepository.findAll().stream()
+            .filter(e -> !e.getEmail().equalsIgnoreCase(emp1.getEmail()))
+            .findFirst()
+            .orElseThrow();
+    String token2 = getAuditorToken(emp2.getEmail());
+
+    Audit audit = auditRepository.findAll().get(0);
+    audit.setCompleted(null);
+    audit.setCancelled(null);
+    audit.setScheduledDate(LocalDate.now());
+    auditRepository.save(audit);
+
+    assignedEmpRepository.deleteByAudit(audit);
+    AssignedEmployee ae1 = new AssignedEmployee(null, audit, emp1);
+    ae1.setReachedSelfieUrl("https://example.com/reached.jpg");
+    ae1.setLeavingSelfieUrl("https://example.com/leaving.jpg");
+    assignedEmpRepository.save(ae1);
+    AssignedEmployee ae2 = new AssignedEmployee(null, audit, emp2);
+    assignedEmpRepository.save(ae2);
+
+    // Ensure audit_qc_media is empty for this audit initially
+    auditQcMediaRepository.deleteAll(auditQcMediaRepository.findByAuditOrderByCreatedAtAsc(audit));
+
+    // 1. Initial GET /qc-media: 0 items, hasQcMedia is false
+    mockMvc
+        .perform(get("/api/auditor/audits/" + audit.getId() + "/qc-media").header("Authorization", "Bearer " + token1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasQcMedia").value(false))
+        .andExpect(jsonPath("$.imageCount").value(0))
+        .andExpect(jsonPath("$.videoCount").value(0));
+
+    // 2. Submit report fails because QC media is missing
+    String completeJson = """
+        {
+          "date": "%s",
+          "notes": "Testing missing QC media"
+        }
+        """.formatted(LocalDate.now());
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(completeJson)
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String body = result.getResponse().getContentAsString();
+          assertThat(body).contains("At least one quality check media file (QC image or QC video) must be uploaded");
+        });
+
+    // 3. Upload a QC image by Auditor 1
+    MockMultipartFile qcImage =
+        new MockMultipartFile("file", "qc1.jpg", "image/jpeg", "fake qc image bytes".getBytes());
+    MvcResult imgResult =
+        mockMvc
+            .perform(
+                multipart("/api/auditor/audits/" + audit.getId() + "/qc-media")
+                    .file(qcImage)
+                    .param("mediaType", "IMAGE")
+                    .header("Authorization", "Bearer " + token1))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.mediaType").value("IMAGE"))
+            .andExpect(jsonPath("$.isOwner").value(true))
+            .andReturn();
+
+    Long imgMediaId = objectMapper.readTree(imgResult.getResponse().getContentAsString()).get("id").asLong();
+
+    // 4. Video duration > 30 seconds is rejected
+    MockMultipartFile longVideo =
+        new MockMultipartFile("file", "long_video.mp4", "video/mp4", "video bytes".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + audit.getId() + "/qc-media")
+                .file(longVideo)
+                .param("mediaType", "VIDEO")
+                .param("duration", "35.2")
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String body = result.getResponse().getContentAsString();
+          assertThat(body).contains("Video duration exceeds the 30-second limit");
+        });
+
+    // 5. Valid QC video upload by Auditor 2 (<= 30s)
+    MockMultipartFile validVideo =
+        new MockMultipartFile("file", "store_qc.mp4", "video/mp4", "compressed store video bytes".getBytes());
+    MvcResult videoResult =
+        mockMvc
+            .perform(
+                multipart("/api/auditor/audits/" + audit.getId() + "/qc-media")
+                    .file(validVideo)
+                    .param("mediaType", "VIDEO")
+                    .param("duration", "24.5")
+                    .header("Authorization", "Bearer " + token2))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.mediaType").value("VIDEO"))
+            .andExpect(jsonPath("$.isOwner").value(true))
+            .andReturn();
+
+    Long videoMediaId = objectMapper.readTree(videoResult.getResponse().getContentAsString()).get("id").asLong();
+
+    // 6. Attempting to upload a second QC video fails (max 1 video)
+    MockMultipartFile secondVideo =
+        new MockMultipartFile("file", "second.mp4", "video/mp4", "another video".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + audit.getId() + "/qc-media")
+                .file(secondVideo)
+                .param("mediaType", "VIDEO")
+                .param("duration", "15.0")
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isBadRequest())
+        .andExpect(result -> {
+          String body = result.getResponse().getContentAsString();
+          assertThat(body).contains("Only one QC video is allowed per audit");
+        });
+
+    // 7. Verify GET /qc-media reflects 1 image and 1 video
+    mockMvc
+        .perform(get("/api/auditor/audits/" + audit.getId() + "/qc-media").header("Authorization", "Bearer " + token1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasQcMedia").value(true))
+        .andExpect(jsonPath("$.imageCount").value(1))
+        .andExpect(jsonPath("$.videoCount").value(1))
+        .andExpect(jsonPath("$.video.id").value(videoMediaId));
+
+    // 8. Stream video file via /api/auditor/audits/{id}/qc-media/{mediaId}/file
+    mockMvc
+        .perform(get("/api/auditor/audits/" + audit.getId() + "/qc-media/" + videoMediaId + "/file"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("video")))
+        .andExpect(content().bytes("compressed store video bytes".getBytes()));
+
+    // 9. Now report submission succeeds since selfies and QC media exist!
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(completeJson)
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"));
+
+    // 10. Auditor 1 cannot delete Auditor 2's video (403 Forbidden)
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/qc-media/" + videoMediaId)
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isForbidden());
+
+    // 11. Auditor 2 can delete their own video
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/qc-media/" + videoMediaId)
+                .header("Authorization", "Bearer " + token2))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  @Transactional
+  void testInReviewAuditsAndPmApprovalLifecycle() throws Exception {
+    String auditorToken = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp = employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    com.adjectus.auditops.proforma.ProformaInvoice pmProforma =
+        proformaRepository.findAll().stream()
+            .filter(
+                p ->
+                    p.getProjectManager() != null
+                        && "deepak.pm@adjectus.com"
+                            .equalsIgnoreCase(p.getProjectManager().getEmail()))
+            .findFirst()
+            .orElseThrow();
+    Audit sample = auditRepository.findAll().get(0);
+    Audit audit = new Audit();
+    audit.setStore(sample.getStore());
+    audit.setProforma(pmProforma);
+    audit.setScheduledDate(LocalDate.now());
+    audit.setStockQty(100);
+    audit.setStockValue(50000);
+    audit = auditRepository.save(audit);
+
+    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp));
+
+    // Upload check-in selfie and check-out selfie
+    auditSelfieRepository.save(
+        new AuditSelfie(audit, "CHECKIN", "https://example.com/checkin.jpg", "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
+    auditSelfieRepository.save(
+        new AuditSelfie(audit, "CHECKOUT", "https://example.com/checkout.jpg", "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
+
+    // Upload QC media
+    auditQcMediaRepository.save(
+        new AuditQcMedia(audit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
+
+    // 1. Auditor submits report
+    String completeJson =
+        """
+        {
+          "date": "%s",
+          "notes": "Submitted for PM review"
+        }
+        """
+            .formatted(LocalDate.now());
+
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(completeJson)
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"))
+        .andExpect(jsonPath("$.completed.status").value("IN_REVIEW"));
+
+    // 2. Auditor checks GET /api/auditor/in-review -> audit is present!
+    mockMvc
+        .perform(
+            get("/api/auditor/in-review")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 3. Auditor GET /api/auditor/in-review/aggregates
+    mockMvc
+        .perform(
+            get("/api/auditor/in-review/aggregates")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.auditsCount").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+    // 4. Auditor GET /api/auditor/in-review/groupedByClient
+    mockMvc
+        .perform(
+            get("/api/auditor/in-review/groupedByClient")
+                .param("range", "[0,24]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    // 5. Auditor checks GET /api/auditor/billing -> audit is NOT present before PM approval!
+    mockMvc
+        .perform(
+            get("/api/auditor/billing")
+                .param("range", "[0,24]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").doesNotExist());
+
+    // 6. PM checks GET /api/audits/in-review -> audit is present!
+    String pmToken = getPmToken();
+    mockMvc
+        .perform(
+            get("/api/audits/in-review")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 7. PM checks GET /api/audits/completed -> audit is NOT present yet!
+    mockMvc
+        .perform(
+            get("/api/audits/completed")
+                .param("range", "[0,24]")
+                .param("sort", "[\"scheduledDate\",\"DESC\"]")
+                .param("filter", "{}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").doesNotExist());
+
+    // 8. PM approves audit via POST /api/audits/in-review/{id}/approve
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + audit.getId() + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+
+    // 9. Now PM checks GET /api/audits/completed -> audit IS present!
+    mockMvc
+        .perform(
+            get("/api/audits/completed")
+                .param("range", "[0,99]")
+                .param("sort", "[\"scheduledDate\",\"DESC\"]")
+                .param("filter", "{}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 10. Auditor checks GET /api/auditor/billing -> audit IS now present in billing!
+    mockMvc
+        .perform(
+            get("/api/auditor/billing")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 11. Auditor checks GET /api/auditor/in-review -> audit is NO longer in review!
+    mockMvc
+        .perform(
+            get("/api/auditor/in-review")
+                .param("range", "[0,24]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").doesNotExist());
   }
 }

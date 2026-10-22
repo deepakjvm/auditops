@@ -195,7 +195,12 @@ public class AuditService {
                   if (aud.getCancelled() != null) {
                     status = "cancelled";
                   } else if (aud.getCompleted() != null) {
-                    status = "completed";
+                    if ("IN_REVIEW".equalsIgnoreCase(aud.getCompleted().getStatus())
+                        || aud.getCompleted().getApprovedAt() == null) {
+                      status = "in_review";
+                    } else {
+                      status = "completed";
+                    }
                   } else if (aud.getVendor() != null || !auditors.isEmpty()) {
                     status = "assigned";
                   } else {
@@ -412,7 +417,12 @@ public class AuditService {
     if (audit.getCancelled() != null) {
       status = "cancelled";
     } else if (audit.getCompleted() != null) {
-      status = "completed";
+      if ("IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
+          || audit.getCompleted().getApprovedAt() == null) {
+        status = "in_review";
+      } else {
+        status = "completed";
+      }
     } else if (audit.getVendor() != null
         || !assignedEmps.isEmpty()
         || !assignedVars.isEmpty()

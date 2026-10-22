@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.audit.dto.AuditQcMediaDto;
+import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
 import com.adjectus.auditops.audit.dto.AuditSelfieDto;
 import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.AuditorAuditItem;
@@ -60,6 +62,7 @@ public class AuditorService {
   private final AssignedEmpRepository assignedEmpRepository;
   private final AssignedVarRepository assignedVarRepository;
   private final AuditSelfieRepository auditSelfieRepository;
+  private final AuditQcMediaRepository auditQcMediaRepository;
   private final CompletedRepository completedRepository;
   private final BillingRequestRepository billingRequestRepository;
   private final StorageService storageService;
@@ -815,6 +818,142 @@ public class AuditorService {
     return getCompletedGroupedByClient(email, q, null, pageable);
   }
 
+  @Transactional(readOnly = true)
+  public Page<AuditorAuditItem> getInReviewAudits(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange,
+      Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec = spec.and(AuditSpecifications.isInReview());
+
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    return getAuditorAuditItemsPage(spec, identity, pageable);
+  }
+
+  @Transactional(readOnly = true)
+  public AuditorCompletedAggregates getInReviewAggregates(
+      String email,
+      Long clientId,
+      Long cityId,
+      Long brandId,
+      String q,
+      DateRange dateRange) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec = spec.and(AuditSpecifications.isInReview());
+
+    if (clientId != null) {
+      spec = spec.and(AuditSpecifications.hasClientId(clientId));
+    }
+    if (cityId != null) {
+      spec = spec.and(AuditSpecifications.hasCityId(cityId));
+    }
+    if (brandId != null) {
+      spec = spec.and(AuditSpecifications.hasBrandId(brandId));
+    }
+    if (dateRange != null) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (q != null && !q.isBlank()) {
+      String queryLower = "%" + q.toLowerCase().trim() + "%";
+      Specification<Audit> qSpec =
+          (root, query, cb) ->
+              cb.or(
+                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
+                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
+                  cb.like(
+                      cb.lower(root.get("store").get("brand").get("client").get("name")),
+                      queryLower));
+      spec = spec.and(qSpec);
+    }
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    long auditsCount = matchingAudits.size();
+    long totalStockCounted =
+        matchingAudits.stream()
+            .mapToLong(a -> a.getStockQty() != null ? a.getStockQty() : 0)
+            .sum();
+    long totalStockValueCounted =
+        matchingAudits.stream()
+            .mapToLong(a -> a.getStockValue() != null ? a.getStockValue() : 0)
+            .sum();
+    long clientsCount =
+        matchingAudits.stream()
+            .map(
+                a ->
+                    a.getStore() != null
+                            && a.getStore().getBrand() != null
+                            && a.getStore().getBrand().getClient() != null
+                        ? a.getStore().getBrand().getClient().getId()
+                        : null)
+            .filter(Objects::nonNull)
+            .distinct()
+            .count();
+
+    return new AuditorCompletedAggregates(
+        clientsCount, auditsCount, totalStockCounted, totalStockValueCounted, 0L);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ClientListItem> getInReviewGroupedByClient(
+      String email, String q, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+
+    Specification<Audit> spec =
+        "EMPLOYEE".equals(identity.type())
+            ? AuditSpecifications.hasEmployeeId(identity.id())
+            : AuditSpecifications.hasVariableId(identity.id());
+
+    spec = spec.and(AuditSpecifications.isInReview());
+
+    List<Audit> matchingAudits = auditRepository.findAll(spec);
+    return groupAuditsByClient(matchingAudits, q, pageable);
+  }
+
   private Page<ClientListItem> groupAuditsByClient(
       List<Audit> audits, String q, Pageable pageable) {
     Map<Client, Long> clientCounts =
@@ -1006,9 +1145,10 @@ public class AuditorService {
           HttpStatus.FORBIDDEN, "You are not authorized to submit billing for this audit");
     }
 
-    if (audit.getCompleted() == null) {
+    if (audit.getCompleted() == null
+        || !"APPROVED".equalsIgnoreCase(audit.getCompleted().getStatus())) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Billing can only be submitted for completed audits");
+          HttpStatus.BAD_REQUEST, "Billing can only be submitted for approved completed audits");
     }
 
     BillingRequest billing =
@@ -1175,9 +1315,10 @@ public class AuditorService {
           HttpStatus.FORBIDDEN, "You are not authorized to submit billing for this audit");
     }
 
-    if (audit.getCompleted() == null) {
+    if (audit.getCompleted() == null
+        || !"APPROVED".equalsIgnoreCase(audit.getCompleted().getStatus())) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Billing can only be submitted for completed audits");
+          HttpStatus.BAD_REQUEST, "Billing can only be submitted for approved completed audits");
     }
 
     BillingRequest billing =
@@ -1432,10 +1573,21 @@ public class AuditorService {
           "At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting the audit report");
     }
 
+    long qcMediaCount = auditQcMediaRepository.countByAuditId(auditId);
+    if (qcMediaCount < 1) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "At least one quality check media file (QC image or QC video) must be uploaded by the auditors before submitting the audit report");
+    }
+
     Completed completed = new Completed();
     completed.setDate(
         audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
     completed.setNotes(request.notes());
+    completed.setStatus("IN_REVIEW");
+    completed.setSubmittedAt(LocalDateTime.now());
+    completed.setApprovedAt(null);
+    completed.setApprovedBy(null);
 
     if ("EMPLOYEE".equals(identity.type())) {
       InternalAuditor submittingEmp = employeeRepository.findById(identity.id()).orElse(null);
@@ -1461,15 +1613,13 @@ public class AuditorService {
     audit.setCompleted(completed);
     audit = auditRepository.save(audit);
     log.info(
-        "Audit ID {} marked COMPLETED by auditor '{}' (type: {}, ID: {}), signOffUrl={}, varianceReportUrl={}",
+        "Audit ID {} submitted for review (IN_REVIEW) by auditor '{}' (type: {}, ID: {}), signOffUrl={}, varianceReportUrl={}",
         auditId,
         email,
         identity.type(),
         identity.id(),
         completed.getSignOffCopyUrl(),
         completed.getVarianceReportUrl());
-
-    checkAndTriggerProformaCompletion(audit.getProforma());
 
     return toAuditorAuditItem(
         audit,
@@ -1517,7 +1667,12 @@ public class AuditorService {
 
     String status;
     if (audit.getCompleted() != null) {
-      status = "COMPLETED";
+      if ("IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
+          || audit.getCompleted().getApprovedAt() == null) {
+        status = "IN_REVIEW";
+      } else {
+        status = "COMPLETED";
+      }
     } else if (audit.getCancelled() != null) {
       status = "CANCELLED";
     } else if (audit.getScheduledDate() != null) {
@@ -1656,6 +1811,10 @@ public class AuditorService {
     boolean hasCheckIn = checkInCount > 0;
     boolean hasCheckOut = checkOutCount > 0;
 
+    long qcMediaCount = auditQcMediaRepository.countByAuditId(audit.getId());
+    long qcVideoCount = auditQcMediaRepository.countByAuditIdAndMediaType(audit.getId(), "VIDEO");
+    boolean hasQcMedia = qcMediaCount > 0;
+
     return new AuditorAuditItem(
         audit.getId(),
         status,
@@ -1681,7 +1840,10 @@ public class AuditorService {
         hasCheckIn,
         hasCheckOut,
         (int) checkInCount,
-        (int) checkOutCount);
+        (int) checkOutCount,
+        hasQcMedia,
+        (int) qcMediaCount,
+        (int) qcVideoCount);
   }
 
   @Transactional(readOnly = true)
@@ -1981,6 +2143,258 @@ public class AuditorService {
         isOwner);
   }
 
+  @Transactional(readOnly = true)
+  public AuditQcMediaResponse getQcMedia(String email, Long auditId) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    verifyAuditorAssigned(identity, audit);
+
+    List<AuditQcMedia> allMedia = auditQcMediaRepository.findByAuditOrderByCreatedAtAsc(audit);
+
+    List<AuditQcMediaDto> images =
+        allMedia.stream()
+            .filter(m -> "IMAGE".equalsIgnoreCase(m.getMediaType()))
+            .map(m -> toAuditQcMediaDto(m, email))
+            .toList();
+
+    AuditQcMediaDto video =
+        allMedia.stream()
+            .filter(m -> "VIDEO".equalsIgnoreCase(m.getMediaType()))
+            .map(m -> toAuditQcMediaDto(m, email))
+            .findFirst()
+            .orElse(null);
+
+    boolean hasQcMedia = !images.isEmpty() || video != null;
+
+    String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
+    String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
+    String cityName =
+        audit.getStore() != null && audit.getStore().getCity() != null
+            ? audit.getStore().getCity().getName()
+            : null;
+    String brandName =
+        audit.getStore() != null && audit.getStore().getBrand() != null
+            ? audit.getStore().getBrand().getName()
+            : null;
+    String clientName =
+        audit.getStore() != null
+                && audit.getStore().getBrand() != null
+                && audit.getStore().getBrand().getClient() != null
+            ? audit.getStore().getBrand().getClient().getName()
+            : null;
+    String shift =
+        audit.getStore() != null && audit.getStore().getShift() != null
+            ? audit.getStore().getShift().name()
+            : null;
+
+    return new AuditQcMediaResponse(
+        audit.getId(),
+        storeName,
+        storeCode,
+        cityName,
+        brandName,
+        clientName,
+        audit.getScheduledDate(),
+        shift,
+        images,
+        video,
+        hasQcMedia,
+        images.size(),
+        video != null ? 1 : 0,
+        20,
+        1);
+  }
+
+  @Transactional
+  public AuditQcMediaDto uploadQcMedia(
+      String email,
+      Long auditId,
+      String mediaType,
+      Double durationSeconds,
+      MultipartFile file)
+      throws IOException {
+    if (file == null || file.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File is required");
+    }
+
+    AuditorIdentity identity = getAuditorIdentity(email);
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    verifyAuditorAssigned(identity, audit);
+
+    String contentType = file.getContentType();
+    String normalizedType =
+        (mediaType != null && !mediaType.isBlank())
+            ? mediaType.trim().toUpperCase()
+            : (contentType != null && contentType.startsWith("video/") ? "VIDEO" : "IMAGE");
+
+    if ("VIDEO".equalsIgnoreCase(normalizedType)) {
+      // Rule: At most 1 video allowed
+      long existingVideoCount =
+          auditQcMediaRepository.countByAuditIdAndMediaType(auditId, "VIDEO");
+      if (existingVideoCount >= 1) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Only one QC video is allowed per audit. Please delete the existing video to upload a new one.");
+      }
+
+      // Rule: Max duration 30 seconds
+      if (durationSeconds != null && durationSeconds > 30.5) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Video duration exceeds the 30-second limit (duration: "
+                + Math.round(durationSeconds)
+                + "s)");
+      }
+
+      // Rule: Max file size 100 MB
+      long maxVideoBytes = 100L * 1024L * 1024L;
+      if (file.getSize() > maxVideoBytes) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Video file exceeds the 100 MB limit (size: "
+                + (file.getSize() / (1024 * 1024))
+                + " MB)");
+      }
+    } else {
+      normalizedType = "IMAGE";
+      long existingImageCount =
+          auditQcMediaRepository.countByAuditIdAndMediaType(auditId, "IMAGE");
+      if (existingImageCount >= 20) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Maximum 20 QC images allowed per audit");
+      }
+    }
+
+    String folder = "VIDEO".equals(normalizedType) ? "qc-videos" : "qc-images";
+    String mediaUrl = storageService.upload(file, folder);
+
+    AuditQcMedia media =
+        new AuditQcMedia(
+            audit,
+            normalizedType,
+            mediaUrl,
+            file.getOriginalFilename(),
+            file.getSize(),
+            durationSeconds,
+            identity.type(),
+            identity.id(),
+            identity.name(),
+            identity.email());
+
+    media = auditQcMediaRepository.save(media);
+    log.info(
+        "Uploaded QC media [ID: {}, type: {}] for audit ID {} by '{}'",
+        media.getId(),
+        normalizedType,
+        auditId,
+        email);
+
+    return toAuditQcMediaDto(media, email);
+  }
+
+  @Transactional
+  public void deleteQcMedia(String email, Long auditId, Long mediaId) {
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    AuditorIdentity identity = getAuditorIdentity(email);
+    verifyAuditorAssigned(identity, audit);
+
+    AuditQcMedia media =
+        auditQcMediaRepository
+            .findById(mediaId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Media not found"));
+
+    if (media.getAudit() == null || !media.getAudit().getId().equals(auditId)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Media does not belong to this audit");
+    }
+
+    if (!media.getUploaderEmail().equalsIgnoreCase(email.trim())) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You can only delete your own uploaded media");
+    }
+
+    auditQcMediaRepository.delete(media);
+
+    try {
+      storageService.delete(media.getMediaUrl());
+    } catch (Exception e) {
+      log.warn("Could not delete QC media file from storage: {}", e.getMessage());
+    }
+  }
+
+  public String resolveQcMediaDisplayUrl(Long auditId, Long mediaId, String rawUrl) {
+    if (rawUrl == null || rawUrl.isBlank()) {
+      return null;
+    }
+    String presigned = storageService.generatePresignedUrl(rawUrl, Duration.ofHours(24));
+    if (presigned != null && !presigned.isBlank()) {
+      return presigned;
+    }
+    if (auditId != null && mediaId != null) {
+      return "/api/auditor/audits/" + auditId + "/qc-media/" + mediaId + "/file";
+    }
+    return rawUrl;
+  }
+
+  public byte[] getQcMediaFile(Long auditId, Long mediaId) {
+    AuditQcMedia media =
+        auditQcMediaRepository
+            .findById(mediaId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "QC media not found"));
+    if (media.getAudit() == null || !media.getAudit().getId().equals(auditId)) {
+      throw new ResponseStatusException(
+          HttpStatus.NOT_FOUND, "QC media does not belong to this audit");
+    }
+    return storageService.download(media.getMediaUrl());
+  }
+
+  public String determineQcMediaContentType(Long mediaId, byte[] data) {
+    AuditQcMedia media = auditQcMediaRepository.findById(mediaId).orElse(null);
+    if (media != null && "VIDEO".equalsIgnoreCase(media.getMediaType())) {
+      if (media.getMediaUrl() != null) {
+        String lower = media.getMediaUrl().toLowerCase();
+        if (lower.endsWith(".webm")) return "video/webm";
+        if (lower.endsWith(".mov")) return "video/quicktime";
+        if (lower.endsWith(".mkv")) return "video/x-matroska";
+      }
+      return "video/mp4";
+    }
+    return determineContentType(mediaId, data);
+  }
+
+  private AuditQcMediaDto toAuditQcMediaDto(AuditQcMedia media, String currentAuditorEmail) {
+    boolean isOwner =
+        media.getUploaderEmail() != null
+            && media.getUploaderEmail().equalsIgnoreCase(currentAuditorEmail.trim());
+    Long auditId = media.getAudit() != null ? media.getAudit().getId() : null;
+    String displayUrl = resolveQcMediaDisplayUrl(auditId, media.getId(), media.getMediaUrl());
+    return new AuditQcMediaDto(
+        media.getId(),
+        media.getMediaType(),
+        displayUrl,
+        media.getOriginalFilename(),
+        media.getFileSizeBytes(),
+        media.getDurationSeconds(),
+        media.getUploaderName(),
+        media.getUploaderEmail(),
+        media.getUploaderType(),
+        media.getUploaderId(),
+        media.getCreatedAt(),
+        isOwner);
+  }
+
   private void verifyAuditorAssigned(AuditorIdentity identity, Audit audit) {
     boolean isAssigned;
     if ("EMPLOYEE".equals(identity.type())) {
@@ -2000,7 +2414,7 @@ public class AuditorService {
     }
   }
 
-  private void checkAndTriggerProformaCompletion(ProformaInvoice proforma) {
+  public void checkAndTriggerProformaCompletion(ProformaInvoice proforma) {
     if (proforma == null || proforma.getId() == null || notificationService == null) {
       return;
     }
@@ -2011,9 +2425,22 @@ public class AuditorService {
 
     boolean allFinished =
         proformaAudits.stream()
-            .allMatch(a -> a.getCompleted() != null || a.getCancelled() != null);
+            .allMatch(
+                a ->
+                    (a.getCompleted() != null
+                            && ("APPROVED".equalsIgnoreCase(a.getCompleted().getStatus())
+                                || (a.getCompleted().getStatus() == null
+                                    && a.getCompleted().getApprovedAt() != null)))
+                        || a.getCancelled() != null);
     long completedCount =
-        proformaAudits.stream().filter(a -> a.getCompleted() != null).count();
+        proformaAudits.stream()
+            .filter(
+                a ->
+                    a.getCompleted() != null
+                        && ("APPROVED".equalsIgnoreCase(a.getCompleted().getStatus())
+                            || (a.getCompleted().getStatus() == null
+                                && a.getCompleted().getApprovedAt() != null)))
+            .count();
 
     if (allFinished && completedCount > 0) {
       String link = "/proformas/" + proforma.getId() + "/audits";

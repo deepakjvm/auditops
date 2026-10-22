@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.audit.dto.AuditQcMediaDto;
+import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
 import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.AuditorAuditItem;
 import com.adjectus.auditops.audit.dto.AuditorCompleteRequest;
@@ -218,6 +220,58 @@ public class AuditorController {
       @PathVariable Long selfieId) {
     byte[] data = auditorService.getSelfieFile(id, selfieId);
     String contentType = auditorService.determineContentType(selfieId, data);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+        .contentType(MediaType.parseMediaType(contentType))
+        .body(data);
+  }
+
+  @GetMapping("/audits/{id}/qc-media")
+  public ResponseEntity<AuditQcMediaResponse> getQcMedia(
+      Authentication authentication, @PathVariable Long id) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(auditorService.getQcMedia(email, id));
+  }
+
+  @PostMapping(value = "/audits/{id}/qc-media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<AuditQcMediaDto> uploadQcMedia(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam(value = "mediaType", required = false) String mediaType,
+      @RequestParam(value = "duration", required = false) Double duration,
+      @RequestPart("file") MultipartFile file)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(
+        auditorService.uploadQcMedia(email, id, mediaType, duration, file));
+  }
+
+  @DeleteMapping("/audits/{id}/qc-media/{mediaId}")
+  public ResponseEntity<Void> deleteQcMedia(
+      Authentication authentication,
+      @PathVariable Long id,
+      @PathVariable Long mediaId) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    auditorService.deleteQcMedia(email, id, mediaId);
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping(value = {"/audits/{id}/qc-media/{mediaId}/file", "/audits/{id}/qc-media/{mediaId}/stream"})
+  public ResponseEntity<byte[]> getQcMediaFile(
+      @PathVariable Long id,
+      @PathVariable Long mediaId) {
+    byte[] data = auditorService.getQcMediaFile(id, mediaId);
+    String contentType = auditorService.determineQcMediaContentType(mediaId, data);
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
         .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
@@ -526,6 +580,150 @@ public class AuditorController {
 
   @GetMapping("/due/{id}")
   public ResponseEntity<AuditorAuditItem> getDueAuditById(
+      Authentication authentication, @PathVariable Long id) {
+    return getAuditById(authentication, id);
+  }
+
+  // --- IN-REVIEW AUDITS RESOURCE ---
+
+  @GetMapping("/in-review")
+  public ResponseEntity<List<AuditorAuditItem>> getInReviewAudits(
+      Authentication authentication,
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    Page<AuditorAuditItem> page =
+        auditorService.getInReviewAudits(
+            email,
+            fp.clientId(),
+            fp.cityId(),
+            fp.brandId(),
+            fp.q(),
+            fp.dateRange(),
+            pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range", "inReviewAudits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/in-review/aggregates")
+  public ResponseEntity<AuditorCompletedAggregates> getInReviewAggregates(
+      Authentication authentication, @RequestParam(required = false) String filter) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+    return ResponseEntity.ok(
+        auditorService.getInReviewAggregates(
+            email, fp.clientId(), fp.cityId(), fp.brandId(), fp.q(), fp.dateRange()));
+  }
+
+  @GetMapping("/in-review/groupedByClient")
+  public ResponseEntity<List<ClientListItem>> getInReviewGroupedByClient(
+      Authentication authentication,
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit);
+
+    Page<ClientListItem> page = auditorService.getInReviewGroupedByClient(email, fp.q(), pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range",
+        "clientsWithInReviewAudits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping({"/in-review/forClient", "/in-review/forClient/{clientId}"})
+  public ResponseEntity<List<AuditorAuditItem>> getInReviewForClient(
+      Authentication authentication,
+      @PathVariable(required = false) Long clientId,
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    FilterParams fp = parseFilter(filter);
+    Long targetClientId = clientId != null ? clientId : fp.clientId();
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    Page<AuditorAuditItem> page =
+        auditorService.getInReviewAudits(
+            email,
+            targetClientId,
+            fp.cityId(),
+            fp.brandId(),
+            fp.q(),
+            fp.dateRange(),
+            pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range",
+        "clientInReviewAudits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/in-review/{id}")
+  public ResponseEntity<AuditorAuditItem> getInReviewAuditById(
       Authentication authentication, @PathVariable Long id) {
     return getAuditById(authentication, id);
   }

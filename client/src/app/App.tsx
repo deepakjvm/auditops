@@ -23,32 +23,30 @@ import { PendingShow } from "./pending/PendingShow";
 import { ScheduledShow } from "./scheduled/ScheduledShow";
 import { ScheduledList } from "./scheduled/ScheduledList";
 import { AssignedShow } from "./assigned/AssignedShow";
+import { InReviewShow, inReview } from "./in-review";
 import { CompletedShow } from "./completed/CompletedShow";
 import {
   auditorDue,
   AuditorDueShow,
   auditorUpcoming,
   AuditorUpcomingShow,
+  auditorInReview,
+  AuditorInReviewShow,
   auditorBilling,
   AuditorBillingShow,
   BillingRequestPage,
   auditorCompleted,
   AuditorCompletedShow,
   AuditorSelfiePage,
+  AuditorQcMediaPage,
 } from "./auditor";
 import {
   pmBilling,
   AuditorBillingShow as PmAuditorBillingShow,
   PmBillingReviewPage,
 } from "./pm-billing";
-import {
-  completedBilling,
-  CompletedBillingShow,
-} from "./completed-billing";
-import {
-  cancelledAudits,
-  CancelledShow,
-} from "./cancelled";
+import { completedBilling, CompletedBillingShow } from "./completed-billing";
+import { cancelledAudits, CancelledShow } from "./cancelled";
 
 function App() {
   return (
@@ -62,6 +60,7 @@ function App() {
       </CustomRoutes>
       <CustomRoutes>
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
+        <Route path="/audits/:id/qc-media" element={<AuditorQcMediaPage />} />
       </CustomRoutes>
       {(permissions) => {
         if (permissions === "ROLE_BUSINESS_HEAD") {
@@ -85,6 +84,9 @@ function App() {
               <Resource {...assigned}>
                 <Route path="forClient/:clientId" element={<AssignedShow />} />
               </Resource>
+              <Resource {...inReview}>
+                <Route path="forClient/:clientId" element={<InReviewShow />} />
+              </Resource>
               <Resource {...completed}>
                 <Route path="forClient/:clientId" element={<CompletedShow />} />
               </Resource>
@@ -92,11 +94,17 @@ function App() {
                 <Route path="forClient/:clientId" element={<CancelledShow />} />
               </Resource>
               <Resource {...pmBilling}>
-                <Route path="forClient/:clientId" element={<PmAuditorBillingShow />} />
+                <Route
+                  path="forClient/:clientId"
+                  element={<PmAuditorBillingShow />}
+                />
                 <Route path=":id" element={<PmBillingReviewPage />} />
               </Resource>
               <Resource {...completedBilling}>
-                <Route path="forClient/:clientId" element={<CompletedBillingShow />} />
+                <Route
+                  path="forClient/:clientId"
+                  element={<CompletedBillingShow />}
+                />
                 <Route path=":id" element={<PmBillingReviewPage />} />
               </Resource>
               <Resource {...internalAuditors} />
@@ -124,9 +132,13 @@ function App() {
                   path="forClient/:clientId"
                   element={<AuditorDueShow />}
                 />
+                <Route path=":id/selfies" element={<AuditorSelfiePage />} />
+                <Route path=":id/qc-media" element={<AuditorQcMediaPage />} />
+              </Resource>
+              <Resource {...auditorInReview}>
                 <Route
-                  path=":id/selfies"
-                  element={<AuditorSelfiePage />}
+                  path="forClient/:clientId"
+                  element={<AuditorInReviewShow />}
                 />
               </Resource>
               <Resource {...auditorBilling}>
@@ -134,14 +146,8 @@ function App() {
                   path="forClient/:clientId"
                   element={<AuditorBillingShow />}
                 />
-                <Route
-                  path=":id"
-                  element={<BillingRequestPage />}
-                />
-                <Route
-                  path=":id/request"
-                  element={<BillingRequestPage />}
-                />
+                <Route path=":id" element={<BillingRequestPage />} />
+                <Route path=":id/request" element={<BillingRequestPage />} />
               </Resource>
               <Resource {...auditorCompleted}>
                 <Route
@@ -176,6 +182,9 @@ function App() {
             <Resource {...assigned}>
               <Route path="forClient/:clientId" element={<AssignedShow />} />
             </Resource>
+            <Resource {...inReview}>
+              <Route path="forClient/:clientId" element={<InReviewShow />} />
+            </Resource>
             <Resource {...completed}>
               <Route path="forClient/:clientId" element={<CompletedShow />} />
             </Resource>
@@ -183,11 +192,17 @@ function App() {
               <Route path="forClient/:clientId" element={<CancelledShow />} />
             </Resource>
             <Resource {...pmBilling}>
-              <Route path="forClient/:clientId" element={<PmAuditorBillingShow />} />
+              <Route
+                path="forClient/:clientId"
+                element={<PmAuditorBillingShow />}
+              />
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
             <Resource {...completedBilling}>
-              <Route path="forClient/:clientId" element={<CompletedBillingShow />} />
+              <Route
+                path="forClient/:clientId"
+                element={<CompletedBillingShow />}
+              />
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
             <Resource {...variables} />

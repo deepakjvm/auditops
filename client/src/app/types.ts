@@ -162,6 +162,10 @@ export interface CompletedAudit {
   notes?: string;
   signOffCopyUrl?: string;
   varianceReportUrl?: string;
+  status?: string;
+  submittedAt?: string;
+  approvedAt?: string;
+  approvedBy?: string;
   employee?: Employee;
   completedAt?: string;
   conductedBy?: string;
