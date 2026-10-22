@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -1855,17 +1856,27 @@ public class AuditorService {
       }
     }
 
+    String displayUrl = resolveSelfieDisplayUrl(auditId, selfie.getId(), selfieUrl);
     Map<String, Object> resp = new java.util.HashMap<>();
     resp.put("id", selfie.getId());
     resp.put("auditId", auditId);
     resp.put("type", normalizedType.toLowerCase());
-    resp.put("selfieUrl", selfieUrl);
+    resp.put("selfieUrl", displayUrl);
+    resp.put("rawSelfieUrl", selfieUrl);
     resp.put("timestamp", now);
     resp.put("uploaderEmail", email);
     resp.put("isOwner", true);
-    resp.put("reachedSelfieUrl", reachedUrl != null ? reachedUrl : selfieUrl);
+    resp.put(
+        "reachedSelfieUrl",
+        reachedUrl != null
+            ? resolveSelfieDisplayUrl(auditId, selfie.getId(), reachedUrl)
+            : displayUrl);
     resp.put("reachedAt", reachedAt != null ? reachedAt : now);
-    resp.put("leavingSelfieUrl", leavingUrl);
+    resp.put(
+        "leavingSelfieUrl",
+        leavingUrl != null
+            ? resolveSelfieDisplayUrl(auditId, selfie.getId(), leavingUrl)
+            : null);
     resp.put("leavingAt", leavingAt);
     return resp;
   }
@@ -1903,14 +1914,65 @@ public class AuditorService {
     }
   }
 
+  public String resolveSelfieDisplayUrl(Long auditId, Long selfieId, String rawUrl) {
+    if (rawUrl == null || rawUrl.isBlank()) {
+      return null;
+    }
+    String presigned = storageService.generatePresignedUrl(rawUrl, Duration.ofHours(24));
+    if (presigned != null && !presigned.isBlank()) {
+      return presigned;
+    }
+    if (auditId != null && selfieId != null) {
+      return "/api/auditor/audits/" + auditId + "/selfies/" + selfieId + "/file";
+    }
+    return rawUrl;
+  }
+
+  public byte[] getSelfieFile(Long auditId, Long selfieId) {
+    AuditSelfie selfie =
+        auditSelfieRepository
+            .findById(selfieId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Selfie not found"));
+    if (selfie.getAudit() == null || !selfie.getAudit().getId().equals(auditId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Selfie does not belong to this audit");
+    }
+    return storageService.download(selfie.getSelfieUrl());
+  }
+
+  public String determineContentType(Long selfieId, byte[] data) {
+    if (data != null && data.length >= 4) {
+      if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8) {
+        return "image/jpeg";
+      }
+      if ((data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
+        return "image/png";
+      }
+      if (data.length >= 12
+          && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+          && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+        return "image/webp";
+      }
+    }
+    AuditSelfie selfie = auditSelfieRepository.findById(selfieId).orElse(null);
+    if (selfie != null && selfie.getSelfieUrl() != null) {
+      String lower = selfie.getSelfieUrl().toLowerCase();
+      if (lower.endsWith(".png")) return "image/png";
+      if (lower.endsWith(".webp")) return "image/webp";
+      if (lower.endsWith(".gif")) return "image/gif";
+    }
+    return "image/jpeg";
+  }
+
   private AuditSelfieDto toAuditSelfieDto(AuditSelfie selfie, String currentAuditorEmail) {
     boolean isOwner =
         selfie.getUploaderEmail() != null
             && selfie.getUploaderEmail().equalsIgnoreCase(currentAuditorEmail.trim());
+    Long auditId = selfie.getAudit() != null ? selfie.getAudit().getId() : null;
+    String displayUrl = resolveSelfieDisplayUrl(auditId, selfie.getId(), selfie.getSelfieUrl());
     return new AuditSelfieDto(
         selfie.getId(),
         selfie.getType(),
-        selfie.getSelfieUrl(),
+        displayUrl,
         selfie.getUploaderName(),
         selfie.getUploaderEmail(),
         selfie.getUploaderType(),

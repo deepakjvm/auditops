@@ -1,9 +1,11 @@
 package com.adjectus.auditops.storage;
 
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,12 +32,15 @@ import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 @Service
 public class StorageService {
   private static final Logger log = LoggerFactory.getLogger(StorageService.class);
 
   private final S3Client s3Client;
+  private final S3Presigner s3Presigner;
   private final String bucket;
   private final String endpoint;
   private final String region;
@@ -55,27 +60,54 @@ public class StorageService {
 
     if (this.inMemory) {
       this.s3Client = null;
+      this.s3Presigner = null;
       log.info("StorageService initialized in IN-MEMORY mode for bucket '{}'.", this.bucket);
       return;
     }
 
     var s3Builder = S3Client.builder().region(Region.of(this.region));
+    var presignerBuilder = S3Presigner.builder().region(Region.of(this.region));
 
     if (this.endpoint != null && !this.endpoint.isBlank()) {
-      s3Builder.endpointOverride(URI.create(this.endpoint));
+      URI endpointUri = URI.create(this.endpoint);
+      s3Builder.endpointOverride(endpointUri);
       s3Builder.serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build());
+      presignerBuilder.endpointOverride(endpointUri);
+      presignerBuilder.serviceConfiguration(
+          S3Configuration.builder().pathStyleAccessEnabled(true).build());
     }
 
     if (accessKey != null && !accessKey.isBlank() && secretKey != null && !secretKey.isBlank()) {
-      s3Builder.credentialsProvider(
+      var creds =
           StaticCredentialsProvider.create(
-              AwsBasicCredentials.create(accessKey.trim(), secretKey.trim())));
+              AwsBasicCredentials.create(accessKey.trim(), secretKey.trim()));
+      s3Builder.credentialsProvider(creds);
+      presignerBuilder.credentialsProvider(creds);
     } else {
       // Default for AWS ECS (Task Role, Web Identity, EC2 Instance metadata)
-      s3Builder.credentialsProvider(DefaultCredentialsProvider.create());
+      var defaultCreds = DefaultCredentialsProvider.create();
+      s3Builder.credentialsProvider(defaultCreds);
+      presignerBuilder.credentialsProvider(defaultCreds);
     }
 
     this.s3Client = s3Builder.build();
+    this.s3Presigner = presignerBuilder.build();
+  }
+
+  @PreDestroy
+  public void destroy() {
+    if (s3Presigner != null) {
+      try {
+        s3Presigner.close();
+      } catch (Exception ignored) {
+      }
+    }
+    if (s3Client != null) {
+      try {
+        s3Client.close();
+      } catch (Exception ignored) {
+      }
+    }
   }
 
   @PostConstruct
@@ -165,13 +197,54 @@ public class StorageService {
   }
 
   public String extractKey(String url) {
-    if (url == null) return null;
+    if (url == null || url.isBlank()) return null;
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      try {
+        URI uri = URI.create(url);
+        String path = uri.getPath();
+        if (path != null) {
+          while (path.startsWith("/")) {
+            path = path.substring(1);
+          }
+          if (path.startsWith(bucket + "/")) {
+            path = path.substring(bucket.length() + 1);
+          }
+          return path;
+        }
+      } catch (Exception e) {
+        // fallback to substring search below
+      }
+    }
     String prefix = "/" + bucket + "/";
     int idx = url.indexOf(prefix);
     if (idx != -1) {
       return url.substring(idx + prefix.length());
     }
     return url;
+  }
+
+  public String generatePresignedUrl(String keyOrUrl, Duration duration) {
+    if (keyOrUrl == null || keyOrUrl.isBlank()) {
+      return null;
+    }
+    if (inMemory || s3Presigner == null) {
+      return null;
+    }
+    try {
+      String key = extractKey(keyOrUrl);
+      if (key == null || key.isBlank()) return null;
+      GetObjectRequest getObjectRequest =
+          GetObjectRequest.builder().bucket(bucket).key(key).build();
+      GetObjectPresignRequest presignRequest =
+          GetObjectPresignRequest.builder()
+              .signatureDuration(duration != null ? duration : Duration.ofHours(24))
+              .getObjectRequest(getObjectRequest)
+              .build();
+      return s3Presigner.presignGetObject(presignRequest).url().toString();
+    } catch (Exception e) {
+      log.warn("Could not generate presigned URL for key '{}': {}", keyOrUrl, e.getMessage());
+      return null;
+    }
   }
 
   public byte[] download(String keyOrUrl) {

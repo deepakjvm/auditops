@@ -13,6 +13,11 @@ import {
   Clock,
   Eye,
   User,
+  ExternalLink,
+  Download,
+  AlertCircle,
+  RotateCcw,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -23,6 +28,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
 import { format } from "date-fns";
@@ -65,6 +71,12 @@ interface AuditSelfiesResponse {
   maxAllowedPerType: number;
 }
 
+interface PendingUpload {
+  file: File;
+  previewUrl: string;
+  type: "checkin" | "checkout";
+}
+
 export const AuditorSelfiePage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -79,9 +91,22 @@ export const AuditorSelfiePage = () => {
   const [activeTab, setActiveTab] = useState<string>(initialTab);
   const [uploading, setUploading] = useState<boolean>(false);
   const [compressing, setCompressing] = useState<boolean>(false);
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  // Pre-upload preview state
+  const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(null);
+
+  // Full-size view modal state
+  const [selectedSelfie, setSelectedSelfie] = useState<SelfieItem | null>(null);
+  const [lightboxLoading, setLightboxLoading] = useState<boolean>(true);
+  const [lightboxError, setLightboxError] = useState<boolean>(false);
+
+  // Delete state
   const [selfieToDelete, setSelfieToDelete] = useState<SelfieItem | null>(null);
   const [deleting, setDeleting] = useState<boolean>(false);
+
+  // Track images that failed initial URL so we fallback to streaming proxy
+  const [imageFallbacks, setImageFallbacks] = useState<Record<number, string>>({});
+  const [imageErrors, setImageErrors] = useState<Record<number, boolean>>({});
 
   const checkInInputRef = useRef<HTMLInputElement>(null);
   const checkOutInputRef = useRef<HTMLInputElement>(null);
@@ -99,6 +124,41 @@ export const AuditorSelfiePage = () => {
   const checkOutCount = data?.checkOutSelfies?.length || 0;
   const maxLimit = data?.maxAllowedPerType || 5;
 
+  const resolveDisplayUrl = (url: string, selfieId?: number): string => {
+    if (selfieId && imageFallbacks[selfieId]) {
+      return imageFallbacks[selfieId];
+    }
+    if (!url) return "";
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      return url;
+    }
+    const token = localStorage.getItem("token");
+    const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
+    if (url.startsWith("/api")) {
+      const base = apiUrl.replace(/\/api$/, "");
+      return `${base}${url}${tokenQuery}`;
+    }
+    if (selfieId && id) {
+      return `${apiUrl}/auditor/audits/${id}/selfies/${selfieId}/file${tokenQuery}`;
+    }
+    return url;
+  };
+
+  const getStreamingProxyUrl = (selfieId: number): string => {
+    const token = localStorage.getItem("token");
+    const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
+    return `${apiUrl}/auditor/audits/${id}/selfies/${selfieId}/file${tokenQuery}`;
+  };
+
+  const handleImageError = (selfie: SelfieItem) => {
+    const fallback = getStreamingProxyUrl(selfie.id);
+    if (imageFallbacks[selfie.id] !== fallback) {
+      setImageFallbacks((prev) => ({ ...prev, [selfie.id]: fallback }));
+    } else {
+      setImageErrors((prev) => ({ ...prev, [selfie.id]: true }));
+    }
+  };
+
   const handleUploadButtonClick = (type: "checkin" | "checkout") => {
     const currentCount = type === "checkin" ? checkInCount : checkOutCount;
     if (currentCount >= maxLimit) {
@@ -108,13 +168,19 @@ export const AuditorSelfiePage = () => {
       return;
     }
     if (type === "checkin") {
-      checkInInputRef.current?.click();
+      if (checkInInputRef.current) {
+        checkInInputRef.current.value = "";
+        checkInInputRef.current.click();
+      }
     } else {
-      checkOutInputRef.current?.click();
+      if (checkOutInputRef.current) {
+        checkOutInputRef.current.value = "";
+        checkOutInputRef.current.click();
+      }
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: string) => {
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>, type: "checkin" | "checkout") => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -135,6 +201,23 @@ export const AuditorSelfiePage = () => {
       return;
     }
 
+    // Create a local blob preview for user confirmation before upload
+    const previewUrl = URL.createObjectURL(file);
+    setPendingUpload({ file, previewUrl, type });
+    e.target.value = "";
+  };
+
+  const cancelPendingUpload = () => {
+    if (pendingUpload?.previewUrl) {
+      URL.revokeObjectURL(pendingUpload.previewUrl);
+    }
+    setPendingUpload(null);
+  };
+
+  const confirmAndUploadPending = async () => {
+    if (!pendingUpload) return;
+    const { file, type, previewUrl } = pendingUpload;
+
     try {
       setCompressing(true);
       const processedFile = await compressImageIfNeeded(file);
@@ -152,6 +235,7 @@ export const AuditorSelfiePage = () => {
       toast.success(
         `${type === "checkin" ? "Check-in" : "Check-out"} selfie uploaded successfully!`
       );
+      cancelPendingUpload();
       await queryClient.invalidateQueries({ queryKey: ["auditSelfies", id] });
       await queryClient.invalidateQueries({ queryKey: ["audits"] });
       await queryClient.invalidateQueries({ queryKey: ["auditor"] });
@@ -160,7 +244,9 @@ export const AuditorSelfiePage = () => {
     } finally {
       setCompressing(false);
       setUploading(false);
-      e.target.value = "";
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
     }
   };
 
@@ -174,6 +260,9 @@ export const AuditorSelfiePage = () => {
       });
       toast.success("Selfie deleted successfully.");
       setSelfieToDelete(null);
+      if (selectedSelfie?.id === selfieToDelete.id) {
+        setSelectedSelfie(null);
+      }
       await queryClient.invalidateQueries({ queryKey: ["auditSelfies", id] });
       await queryClient.invalidateQueries({ queryKey: ["audits"] });
       await queryClient.invalidateQueries({ queryKey: ["auditor"] });
@@ -181,6 +270,30 @@ export const AuditorSelfiePage = () => {
       toast.error(err?.message || "Failed to delete selfie.");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const openLightbox = (selfie: SelfieItem) => {
+    setSelectedSelfie(selfie);
+    setLightboxLoading(true);
+    setLightboxError(false);
+  };
+
+  const handleDownload = async (selfie: SelfieItem) => {
+    const url = resolveDisplayUrl(selfie.selfieUrl, selfie.id);
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = `audit-${id}-${selfie.type.toLowerCase()}-${selfie.id}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(url, "_blank");
     }
   };
 
@@ -196,7 +309,7 @@ export const AuditorSelfiePage = () => {
   if (isError || !data) {
     return (
       <div className="p-6 max-w-2xl mx-auto space-y-4">
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)} className="gap-1.5">
+        <Button variant="outline" size="sm" onClick={() => navigate(-1)} className="gap-1.5 cursor-pointer">
           <ArrowLeft className="size-4" />
           Back
         </Button>
@@ -206,7 +319,7 @@ export const AuditorSelfiePage = () => {
             <p className="text-xs text-muted-foreground">
               Could not retrieve selfies for this audit. You may not be assigned or the audit does not exist.
             </p>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <Button variant="outline" size="sm" onClick={() => refetch()} className="cursor-pointer">
               Try Again
             </Button>
           </CardContent>
@@ -230,59 +343,117 @@ export const AuditorSelfiePage = () => {
 
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-        {selfies.map((selfie) => (
-          <Card key={selfie.id} className="overflow-hidden border group relative">
-            <div className="aspect-[4/3] bg-muted relative overflow-hidden flex items-center justify-center">
-              <img
-                src={selfie.selfieUrl}
-                alt={`${typeName} selfie`}
-                className="w-full h-full object-cover transition-transform group-hover:scale-105"
-              />
-              <button
-                type="button"
-                onClick={() => setPreviewImage(selfie.selfieUrl)}
-                className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer"
-                title="View full size"
+        {selfies.map((selfie) => {
+          const displayUrl = resolveDisplayUrl(selfie.selfieUrl, selfie.id);
+          const hasError = imageErrors[selfie.id];
+
+          return (
+            <Card key={selfie.id} className="overflow-hidden border group relative flex flex-col">
+              {/* Photo Frame with portrait 3:4 aspect ratio tailored for selfie framing */}
+              <div
+                className="aspect-[3/4] sm:aspect-square md:aspect-[3/4] bg-muted/60 relative overflow-hidden flex items-center justify-center cursor-pointer select-none"
+                onClick={() => openLightbox(selfie)}
               >
-                <Eye className="size-6 drop-shadow" />
-              </button>
-            </div>
-            <CardContent className="p-3 space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-semibold text-foreground flex items-center gap-1 truncate" title={selfie.uploaderName}>
-                  <User className="size-3 text-muted-foreground shrink-0" />
-                  {selfie.uploaderName}
-                </span>
-                {selfie.isOwner && (
-                  <Badge variant="secondary" className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
-                    You
-                  </Badge>
+                {hasError ? (
+                  <div className="flex flex-col items-center justify-center text-center p-4 text-muted-foreground space-y-2">
+                    <AlertCircle className="size-8 text-amber-500/80" />
+                    <span className="text-xs font-medium">Image unavailable</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs h-7 px-2"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setImageErrors((prev) => ({ ...prev, [selfie.id]: false }));
+                        setImageFallbacks((prev) => ({
+                          ...prev,
+                          [selfie.id]: `${getStreamingProxyUrl(selfie.id)}&_t=${Date.now()}`,
+                        }));
+                      }}
+                    >
+                      <RotateCcw className="size-3 mr-1" />
+                      Retry
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <img
+                      src={displayUrl}
+                      alt={`${typeName} selfie by ${selfie.uploaderName}`}
+                      className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                      loading="lazy"
+                      onError={() => handleImageError(selfie)}
+                    />
+
+                    {/* Desktop Hover & Mobile Tap Overlay */}
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                      <div className="bg-black/60 px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-medium backdrop-blur-xs shadow">
+                        <Eye className="size-4" />
+                        <span>View Photo</span>
+                      </div>
+                    </div>
+
+                    {/* Mobile Tap Hint Badge */}
+                    <div className="sm:hidden absolute bottom-2 right-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-xs pointer-events-none">
+                      <Eye className="size-3" />
+                      <span>View</span>
+                    </div>
+                  </>
                 )}
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t">
-                <span>
-                  {selfie.createdAt
-                    ? format(new Date(selfie.createdAt), "hh:mm a, dd MMM")
-                    : "Recently"}
-                </span>
+              {/* Card Footer / Metadata */}
+              <CardContent className="p-3 space-y-2 text-xs mt-auto bg-card">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-foreground flex items-center gap-1.5 truncate" title={selfie.uploaderName}>
+                    <User className="size-3.5 text-muted-foreground shrink-0" />
+                    <span className="truncate">{selfie.uploaderName}</span>
+                  </span>
+                  {selfie.isOwner && (
+                    <Badge variant="secondary" className="text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300 shrink-0">
+                      You
+                    </Badge>
+                  )}
+                </div>
 
-                {selfie.isOwner && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 w-6 p-0 text-destructive hover:bg-destructive/10"
-                    onClick={() => setSelfieToDelete(selfie)}
-                    title="Delete your selfie"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1.5 border-t">
+                  <span>
+                    {selfie.createdAt
+                      ? format(new Date(selfie.createdAt), "hh:mm a, dd MMM")
+                      : "Recently"}
+                  </span>
+
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground cursor-pointer"
+                      onClick={() => openLightbox(selfie)}
+                      title="View full size"
+                    >
+                      <Eye className="size-3.5" />
+                    </Button>
+
+                    {selfie.isOwner && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 w-6 p-0 text-destructive hover:bg-destructive/10 cursor-pointer"
+                        onClick={() => setSelfieToDelete(selfie)}
+                        title="Delete your selfie"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     );
   };
@@ -379,7 +550,7 @@ export const AuditorSelfiePage = () => {
                     capture="user"
                     disabled={uploading || compressing}
                     className="hidden"
-                    onChange={(e) => handleFileUpload(e, "checkin")}
+                    onChange={(e) => handleFileSelected(e, "checkin")}
                   />
                   <Button
                     type="button"
@@ -388,17 +559,8 @@ export const AuditorSelfiePage = () => {
                     onClick={() => handleUploadButtonClick("checkin")}
                     className="bg-blue-600 hover:bg-blue-700 text-white cursor-pointer gap-1.5 text-xs h-8"
                   >
-                    {uploading || compressing ? (
-                      <>
-                        <Loader2 className="size-3.5 animate-spin" />
-                        {compressing ? "Optimizing..." : "Uploading..."}
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="size-3.5" />
-                        Upload Check-in Selfie
-                      </>
-                    )}
+                    <Upload className="size-3.5" />
+                    Upload Check-in Selfie
                   </Button>
                 </div>
               </div>
@@ -433,7 +595,7 @@ export const AuditorSelfiePage = () => {
                     capture="user"
                     disabled={uploading || compressing}
                     className="hidden"
-                    onChange={(e) => handleFileUpload(e, "checkout")}
+                    onChange={(e) => handleFileSelected(e, "checkout")}
                   />
                   <Button
                     type="button"
@@ -442,17 +604,8 @@ export const AuditorSelfiePage = () => {
                     onClick={() => handleUploadButtonClick("checkout")}
                     className="bg-purple-600 hover:bg-purple-700 text-white cursor-pointer gap-1.5 text-xs h-8"
                   >
-                    {uploading || compressing ? (
-                      <>
-                        <Loader2 className="size-3.5 animate-spin" />
-                        {compressing ? "Optimizing..." : "Uploading..."}
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="size-3.5" />
-                        Upload Check-out Selfie
-                      </>
-                    )}
+                    <Upload className="size-3.5" />
+                    Upload Check-out Selfie
                   </Button>
                 </div>
               </div>
@@ -463,6 +616,207 @@ export const AuditorSelfiePage = () => {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Pre-upload Photo Preview / Confirmation Dialog */}
+      <Dialog open={!!pendingUpload} onOpenChange={(open) => !open && cancelPendingUpload()}>
+        <DialogContent className="sm:max-w-md p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold flex items-center gap-2">
+              <Camera className="size-4 text-primary" />
+              <span>Review {pendingUpload?.type === "checkin" ? "Check-in" : "Check-out"} Photo</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Preview your photo before submitting. Ensure your face and store background are clearly visible.
+            </DialogDescription>
+          </DialogHeader>
+
+          {pendingUpload && (
+            <div className="space-y-3 py-2">
+              <div className="relative rounded-lg overflow-hidden border bg-black/5 dark:bg-black/40 flex items-center justify-center max-h-[55vh]">
+                <img
+                  src={pendingUpload.previewUrl}
+                  alt="Captured selfie preview"
+                  className="max-h-[50vh] w-auto max-w-full object-contain rounded"
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-muted-foreground bg-muted/50 px-3 py-2 rounded-md">
+                <span className="font-medium text-foreground">
+                  {pendingUpload.type === "checkin" ? "Check-in selfie" : "Check-out selfie"}
+                </span>
+                <span>{(pendingUpload.file.size / (1024 * 1024)).toFixed(2)} MB</span>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const currentType = pendingUpload?.type;
+                cancelPendingUpload();
+                if (currentType) {
+                  setTimeout(() => handleUploadButtonClick(currentType), 150);
+                }
+              }}
+              disabled={uploading || compressing}
+              className="cursor-pointer gap-1.5"
+            >
+              <RotateCcw className="size-3.5" />
+              Retake Photo
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={confirmAndUploadPending}
+              disabled={uploading || compressing}
+              className={`cursor-pointer gap-1.5 text-white ${
+                pendingUpload?.type === "checkin"
+                  ? "bg-blue-600 hover:bg-blue-700"
+                  : "bg-purple-600 hover:bg-purple-700"
+              }`}
+            >
+              {uploading || compressing ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  {compressing ? "Optimizing..." : "Uploading..."}
+                </>
+              ) : (
+                <>
+                  <Upload className="size-3.5" />
+                  Confirm & Upload
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Full-Featured Lightbox / Fullscreen Dialog */}
+      <Dialog open={!!selectedSelfie} onOpenChange={(open) => !open && setSelectedSelfie(null)}>
+        <DialogContent className="max-w-[94vw] sm:max-w-3xl md:max-w-4xl p-0 overflow-hidden bg-black/95 text-white border-white/10 shadow-2xl">
+          {selectedSelfie && (
+            <div className="flex flex-col max-h-[90vh]">
+              {/* Header Bar */}
+              <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-black/60 backdrop-blur-sm">
+                <div className="flex items-center gap-2 truncate pr-2">
+                  <DialogTitle className="text-sm sm:text-base font-medium truncate flex items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={`text-xs border-0 ${
+                        selectedSelfie.type === "CHECKIN"
+                          ? "bg-blue-500/20 text-blue-300"
+                          : "bg-purple-500/20 text-purple-300"
+                      }`}
+                    >
+                      {selectedSelfie.type === "CHECKIN" ? "Check-in" : "Check-out"}
+                    </Badge>
+                    <span className="truncate">{selectedSelfie.uploaderName}</span>
+                  </DialogTitle>
+                  <span className="text-xs text-white/60 hidden sm:inline">
+                    &bull;{" "}
+                    {selectedSelfie.createdAt
+                      ? format(new Date(selectedSelfie.createdAt), "hh:mm a, dd MMM yyyy")
+                      : "Recently"}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2 text-white/80 hover:text-white hover:bg-white/10 cursor-pointer text-xs gap-1"
+                    onClick={() => handleDownload(selectedSelfie)}
+                    title="Download original photo"
+                  >
+                    <Download className="size-3.5" />
+                    <span className="hidden sm:inline">Download</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 px-2 text-white/80 hover:text-white hover:bg-white/10 cursor-pointer text-xs gap-1"
+                    onClick={() =>
+                      window.open(
+                        resolveDisplayUrl(selectedSelfie.selfieUrl, selectedSelfie.id),
+                        "_blank"
+                      )
+                    }
+                    title="Open original in new tab"
+                  >
+                    <ExternalLink className="size-3.5" />
+                    <span className="hidden sm:inline">Open Original</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0 text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+                    onClick={() => setSelectedSelfie(null)}
+                    title="Close preview"
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* Main Image Body */}
+              <div className="relative p-2 sm:p-4 flex-1 flex items-center justify-center overflow-auto min-h-[40vh] max-h-[75vh]">
+                {lightboxLoading && !lightboxError && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="size-8 animate-spin text-white/70" />
+                  </div>
+                )}
+
+                {lightboxError ? (
+                  <div className="flex flex-col items-center justify-center gap-3 text-center p-6">
+                    <AlertCircle className="size-10 text-amber-400" />
+                    <p className="text-sm font-medium">Unable to load full size image</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setLightboxError(false);
+                        setLightboxLoading(true);
+                        setImageFallbacks((prev) => ({
+                          ...prev,
+                          [selectedSelfie.id]: `${getStreamingProxyUrl(selectedSelfie.id)}&_t=${Date.now()}`,
+                        }));
+                      }}
+                      className="text-xs text-white bg-white/10 border-white/20 hover:bg-white/20"
+                    >
+                      <RotateCcw className="size-3 mr-1" /> Retry Loading
+                    </Button>
+                  </div>
+                ) : (
+                  <img
+                    src={resolveDisplayUrl(selectedSelfie.selfieUrl, selectedSelfie.id)}
+                    alt={`${selectedSelfie.type} selfie by ${selectedSelfie.uploaderName}`}
+                    className="max-h-[72vh] w-auto max-w-full object-contain mx-auto rounded shadow-2xl transition-opacity duration-200"
+                    onLoad={() => setLightboxLoading(false)}
+                    onError={() => {
+                      setLightboxLoading(false);
+                      const fallback = getStreamingProxyUrl(selectedSelfie.id);
+                      if (imageFallbacks[selectedSelfie.id] !== fallback) {
+                        setImageFallbacks((prev) => ({ ...prev, [selectedSelfie.id]: fallback }));
+                      } else {
+                        setLightboxError(true);
+                      }
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={!!selfieToDelete} onOpenChange={(open) => !open && setSelfieToDelete(null)}>
@@ -477,9 +831,13 @@ export const AuditorSelfiePage = () => {
             <p>Are you sure you want to delete this selfie? This photo will be permanently removed.</p>
             {selfieToDelete && (
               <div className="p-2 bg-muted rounded border flex items-center gap-2">
-                <img src={selfieToDelete.selfieUrl} alt="thumbnail" className="size-10 rounded object-cover" />
-                <div>
-                  <span className="font-medium text-foreground block">
+                <img
+                  src={resolveDisplayUrl(selfieToDelete.selfieUrl, selfieToDelete.id)}
+                  alt="thumbnail"
+                  className="size-10 rounded object-cover"
+                />
+                <div className="truncate">
+                  <span className="font-medium text-foreground block truncate">
                     {selfieToDelete.type === "CHECKIN" ? "Check-in selfie" : "Check-out selfie"}
                   </span>
                   <span className="text-[11px] text-muted-foreground">
@@ -496,6 +854,7 @@ export const AuditorSelfiePage = () => {
               size="sm"
               onClick={() => setSelfieToDelete(null)}
               disabled={deleting}
+              className="cursor-pointer"
             >
               Cancel
             </Button>
@@ -505,7 +864,7 @@ export const AuditorSelfiePage = () => {
               size="sm"
               onClick={handleDeleteSelfie}
               disabled={deleting}
-              className="gap-1.5"
+              className="gap-1.5 cursor-pointer"
             >
               {deleting ? (
                 <>
@@ -517,19 +876,6 @@ export const AuditorSelfiePage = () => {
               )}
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Image Preview Lightbox Dialog */}
-      <Dialog open={!!previewImage} onOpenChange={(open) => !open && setPreviewImage(null)}>
-        <DialogContent className="max-w-[90vw] max-h-[90vh] p-1 bg-black/90 border-none flex items-center justify-center">
-          {previewImage && (
-            <img
-              src={previewImage}
-              alt="Full size selfie preview"
-              className="max-w-full max-h-[85vh] object-contain rounded"
-            />
-          )}
         </DialogContent>
       </Dialog>
     </div>

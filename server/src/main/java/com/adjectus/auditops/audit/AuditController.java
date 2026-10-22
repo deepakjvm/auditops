@@ -28,11 +28,16 @@ import com.adjectus.auditops.security.SecurityUtils;
 public class AuditController {
   private final AuditService svc;
   private final ProjectMgrRepository projectMgrRepo;
+  private final AuditorService auditorService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public AuditController(AuditService auditService, ProjectMgrRepository projectMgrRepo) {
+  public AuditController(
+      AuditService auditService,
+      ProjectMgrRepository projectMgrRepo,
+      AuditorService auditorService) {
     this.svc = auditService;
     this.projectMgrRepo = projectMgrRepo;
+    this.auditorService = auditorService;
   }
 
   private Long parsePmIdFilter(String filter, Long pmId) {
@@ -320,5 +325,18 @@ public class AuditController {
     }
     auditIds = auditIds.stream().distinct().toList();
     return ResponseEntity.ok(svc.resetToPendingBulk(auditIds));
+  }
+
+  @GetMapping(value = {"/api/audits/{id}/selfies/{selfieId}/file", "/api/audits/{id}/selfies/{selfieId}/image"})
+  public ResponseEntity<byte[]> getSelfieFile(
+      @PathVariable Long id,
+      @PathVariable Long selfieId) {
+    byte[] data = auditorService.getSelfieFile(id, selfieId);
+    String contentType = auditorService.determineContentType(selfieId, data);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+        .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+        .body(data);
   }
 }

@@ -212,6 +212,19 @@ public class AuditorController {
     return ResponseEntity.noContent().build();
   }
 
+  @GetMapping(value = {"/audits/{id}/selfies/{selfieId}/file", "/audits/{id}/selfies/{selfieId}/image"})
+  public ResponseEntity<byte[]> getSelfieFile(
+      @PathVariable Long id,
+      @PathVariable Long selfieId) {
+    byte[] data = auditorService.getSelfieFile(id, selfieId);
+    String contentType = auditorService.determineContentType(selfieId, data);
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
+        .contentType(MediaType.parseMediaType(contentType))
+        .body(data);
+  }
+
   @PostMapping(value = "/audits/{id}/selfie", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public ResponseEntity<Map<String, Object>> uploadSelfie(
       Authentication authentication,

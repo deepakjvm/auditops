@@ -22,6 +22,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
@@ -1030,6 +1032,19 @@ public class AuditorControllerTest {
                 .header("Authorization", "Bearer " + token1))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+    // Check that selfie image can be downloaded/viewed via streaming endpoint
+    mockMvc
+        .perform(get("/api/auditor/audits/" + audit.getId() + "/selfies/" + selfieId1 + "/file"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("image")))
+        .andExpect(content().bytes("image data 1".getBytes()));
+
+    // Also via /api/audits/{id}/selfies/{selfieId}/file
+    mockMvc
+        .perform(get("/api/audits/" + audit.getId() + "/selfies/" + selfieId1 + "/file"))
+        .andExpect(status().isOk())
+        .andExpect(content().bytes("image data 1".getBytes()));
 
     // Auditor 1 can delete their own selfie
     mockMvc

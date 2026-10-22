@@ -28,12 +28,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       @NonNull FilterChain filterChain)
       throws ServletException, IOException {
     final String authHeader = request.getHeader("Authorization");
-    if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+    String jwt = null;
+    if (authHeader != null && authHeader.startsWith("Bearer ")) {
+      jwt = authHeader.substring(7);
+    } else {
+      String paramToken = request.getParameter("token");
+      if (paramToken != null && !paramToken.isBlank()) {
+        jwt = paramToken.trim();
+      }
+    }
+
+    if (jwt == null || jwt.isBlank()) {
       filterChain.doFilter(request, response);
       return;
     }
 
-    final String jwt = authHeader.substring(7);
     try {
       final String userEmail = jwtService.extractUsername(jwt);
       if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
