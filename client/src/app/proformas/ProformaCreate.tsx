@@ -310,7 +310,7 @@ export const ProformaCreate = () => {
         <ClientSection />
         <FileInput
           source="invoiceDocument"
-          label="Invoice Document"
+          label="PI Document"
         >
           <FileField source="src" title="title" />
         </FileInput>

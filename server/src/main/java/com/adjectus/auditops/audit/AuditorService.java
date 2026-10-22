@@ -1556,15 +1556,19 @@ public class AuditorService {
     long checkInCount = auditSelfieRepository.countByAuditIdAndType(auditId, "CHECKIN");
     long checkOutCount = auditSelfieRepository.countByAuditIdAndType(auditId, "CHECKOUT");
 
-    if (checkInCount == 0) {
-      checkInCount =
-          emps.stream().filter(ae -> ae.getReachedSelfieUrl() != null).count()
-              + vars.stream().filter(av -> av.getReachedSelfieUrl() != null).count();
-    }
-    if (checkOutCount == 0) {
-      checkOutCount =
-          emps.stream().filter(ae -> ae.getLeavingSelfieUrl() != null).count()
-              + vars.stream().filter(av -> av.getLeavingSelfieUrl() != null).count();
+    // Only fallback if this audit has no records in audit_selfies at all (legacy records)
+    long totalSelfies = auditSelfieRepository.countByAuditId(auditId);
+    if (totalSelfies == 0) {
+      if (checkInCount == 0) {
+        checkInCount =
+            emps.stream().filter(ae -> ae.getReachedSelfieUrl() != null).count()
+                + vars.stream().filter(av -> av.getReachedSelfieUrl() != null).count();
+      }
+      if (checkOutCount == 0) {
+        checkOutCount =
+            emps.stream().filter(ae -> ae.getLeavingSelfieUrl() != null).count()
+                + vars.stream().filter(av -> av.getLeavingSelfieUrl() != null).count();
+      }
     }
 
     if (checkInCount < 1 || checkOutCount < 1) {
@@ -1798,18 +1802,43 @@ public class AuditorService {
     if (selfies != null && !selfies.isEmpty()) {
       checkInCount = selfies.stream().filter(s -> "CHECKIN".equalsIgnoreCase(s.getType())).count();
       checkOutCount = selfies.stream().filter(s -> "CHECKOUT".equalsIgnoreCase(s.getType())).count();
-    }
-    if (checkInCount == 0) {
+    } else {
       checkInCount = assignedEmps.stream().filter(ae -> ae.getReachedSelfieUrl() != null).count()
           + assignedVars.stream().filter(av -> av.getReachedSelfieUrl() != null).count();
-    }
-    if (checkOutCount == 0) {
       checkOutCount = assignedEmps.stream().filter(ae -> ae.getLeavingSelfieUrl() != null).count()
           + assignedVars.stream().filter(av -> av.getLeavingSelfieUrl() != null).count();
     }
 
     boolean hasCheckIn = checkInCount > 0;
     boolean hasCheckOut = checkOutCount > 0;
+
+    if (!hasCheckIn) {
+      currentReachedSelfieUrl = null;
+      currentReachedAt = null;
+    }
+    if (!hasCheckOut) {
+      currentLeavingSelfieUrl = null;
+      currentLeavingAt = null;
+    }
+
+    List<AuditorAuditItem.CoAuditorSummary> sanitizedCoAuditors = new ArrayList<>();
+    for (AuditorAuditItem.CoAuditorSummary ca : coAuditors) {
+      String reached = hasCheckIn ? ca.reachedSelfieUrl() : null;
+      LocalDateTime reachedAt = hasCheckIn ? ca.reachedAt() : null;
+      String leaving = hasCheckOut ? ca.leavingSelfieUrl() : null;
+      LocalDateTime leavingAt = hasCheckOut ? ca.leavingAt() : null;
+      sanitizedCoAuditors.add(
+          new AuditorAuditItem.CoAuditorSummary(
+              ca.id(),
+              ca.name(),
+              ca.phoneNum(),
+              ca.type(),
+              ca.isCurrent(),
+              reached,
+              reachedAt,
+              leaving,
+              leavingAt));
+    }
 
     long qcMediaCount = auditQcMediaRepository.countByAuditId(audit.getId());
     long qcVideoCount = auditQcMediaRepository.countByAuditIdAndMediaType(audit.getId(), "VIDEO");
@@ -1829,7 +1858,7 @@ public class AuditorService {
         audit.getVendor(),
         pmSummary,
         proformaNumber,
-        coAuditors,
+        sanitizedCoAuditors,
         audit.getCompleted(),
         audit.getCancelled(),
         billingSummary,
@@ -2067,10 +2096,95 @@ public class AuditorService {
           HttpStatus.FORBIDDEN, "You can only delete your own selfies");
     }
 
+    String type = selfie.getType();
+    String uploaderType = selfie.getUploaderType();
+    Long uploaderId = selfie.getUploaderId();
+    String deletedUrl = selfie.getSelfieUrl();
+
     auditSelfieRepository.delete(selfie);
+    auditSelfieRepository.flush();
+
+    // Query remaining selfies of this type for this uploader and audit
+    List<AuditSelfie> remaining =
+        auditSelfieRepository.findByAuditIdAndTypeOrderByCreatedAtAsc(auditId, type).stream()
+            .filter(
+                s ->
+                    uploaderType.equalsIgnoreCase(s.getUploaderType())
+                        && uploaderId.equals(s.getUploaderId()))
+            .toList();
+
+    AuditSelfie latestRemaining = remaining.isEmpty() ? null : remaining.get(remaining.size() - 1);
+    String newUrl = latestRemaining != null ? latestRemaining.getSelfieUrl() : null;
+    LocalDateTime newAt = latestRemaining != null ? latestRemaining.getCreatedAt() : null;
+
+    if ("EMPLOYEE".equalsIgnoreCase(uploaderType)) {
+      List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+      for (AssignedEmployee ae : emps) {
+        boolean isUploader =
+            ae.getEmployee() != null && ae.getEmployee().getId().equals(uploaderId);
+        boolean changed = false;
+        if (isUploader) {
+          if ("CHECKIN".equalsIgnoreCase(type)) {
+            ae.setReachedSelfieUrl(newUrl);
+            ae.setReachedAt(newAt);
+            changed = true;
+          } else {
+            ae.setLeavingSelfieUrl(newUrl);
+            ae.setLeavingAt(newAt);
+            changed = true;
+          }
+        } else {
+          if (deletedUrl != null && deletedUrl.equals(ae.getReachedSelfieUrl())) {
+            ae.setReachedSelfieUrl(null);
+            ae.setReachedAt(null);
+            changed = true;
+          }
+          if (deletedUrl != null && deletedUrl.equals(ae.getLeavingSelfieUrl())) {
+            ae.setLeavingSelfieUrl(null);
+            ae.setLeavingAt(null);
+            changed = true;
+          }
+        }
+        if (changed) {
+          assignedEmpRepository.save(ae);
+        }
+      }
+    } else if ("VARIABLE".equalsIgnoreCase(uploaderType)) {
+      List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+      for (AssignedVariable av : vars) {
+        boolean isUploader =
+            av.getVariable() != null && av.getVariable().getId().equals(uploaderId);
+        boolean changed = false;
+        if (isUploader) {
+          if ("CHECKIN".equalsIgnoreCase(type)) {
+            av.setReachedSelfieUrl(newUrl);
+            av.setReachedAt(newAt);
+            changed = true;
+          } else {
+            av.setLeavingSelfieUrl(newUrl);
+            av.setLeavingAt(newAt);
+            changed = true;
+          }
+        } else {
+          if (deletedUrl != null && deletedUrl.equals(av.getReachedSelfieUrl())) {
+            av.setReachedSelfieUrl(null);
+            av.setReachedAt(null);
+            changed = true;
+          }
+          if (deletedUrl != null && deletedUrl.equals(av.getLeavingSelfieUrl())) {
+            av.setLeavingSelfieUrl(null);
+            av.setLeavingAt(null);
+            changed = true;
+          }
+        }
+        if (changed) {
+          assignedVarRepository.save(av);
+        }
+      }
+    }
 
     try {
-      storageService.delete(selfie.getSelfieUrl());
+      storageService.delete(deletedUrl);
     } catch (Exception e) {
       log.warn("Could not delete selfie file from storage: {}", e.getMessage());
     }

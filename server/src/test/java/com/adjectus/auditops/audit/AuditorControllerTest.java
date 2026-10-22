@@ -1400,4 +1400,224 @@ public class AuditorControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").doesNotExist());
   }
+
+  @Test
+  @Transactional
+  void testSelfieUploadedStatusResetsOnDeleteWhenNoImageLeft() throws Exception {
+    String token = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp =
+        employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    Audit audit = auditRepository.findAll().get(0);
+    audit.setCompleted(null);
+    audit.setCancelled(null);
+    audit.setScheduledDate(LocalDate.now());
+    auditRepository.save(audit);
+
+    assignedEmpRepository.deleteByAudit(audit);
+    AssignedEmployee ae = new AssignedEmployee(null, audit, emp);
+    assignedEmpRepository.save(ae);
+
+    auditSelfieRepository.deleteByAuditId(audit.getId());
+
+    // 1. Initial state: 0 selfies, hasCheckInSelfie is false, reachedSelfieUrl is null
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckInSelfie").value(false))
+        .andExpect(jsonPath("$.hasCheckOutSelfie").value(false))
+        .andExpect(jsonPath("$.checkInCount").value(0))
+        .andExpect(jsonPath("$.checkOutCount").value(0))
+        .andExpect(jsonPath("$.reachedSelfieUrl").doesNotExist());
+
+    // 2. Upload check-in selfie 1
+    MockMultipartFile checkInFile1 =
+        new MockMultipartFile("file", "ci1.jpg", "image/jpeg", "test image 1".getBytes());
+    MvcResult uploadResult1 =
+        mockMvc
+            .perform(
+                multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKIN")
+                    .file(checkInFile1)
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.type").value("checkin"))
+            .andReturn();
+
+    Long selfieId1 =
+        objectMapper.readTree(uploadResult1.getResponse().getContentAsString()).get("id").asLong();
+
+    // Verify status is now uploaded
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckInSelfie").value(true))
+        .andExpect(jsonPath("$.checkInCount").value(1))
+        .andExpect(jsonPath("$.reachedSelfieUrl").isNotEmpty());
+
+    // Also check assigned employee in repository has reachedSelfieUrl
+    AssignedEmployee savedAe =
+        assignedEmpRepository.findByAuditIn(List.of(audit)).stream().findFirst().orElseThrow();
+    assertThat(savedAe.getReachedSelfieUrl()).isNotEmpty();
+
+    // 3. Delete check-in selfie 1 -> status MUST reset to not uploaded
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + selfieId1)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isNoContent());
+
+    // Verify GET /api/auditor/audits/{id} has reset
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckInSelfie").value(false))
+        .andExpect(jsonPath("$.checkInCount").value(0))
+        .andExpect(jsonPath("$.reachedSelfieUrl").doesNotExist());
+
+    // Verify assigned employee entity in DB has been reset to null
+    savedAe = assignedEmpRepository.findByAuditIn(List.of(audit)).stream().findFirst().orElseThrow();
+    assertThat(savedAe.getReachedSelfieUrl()).isNull();
+    assertThat(savedAe.getReachedAt()).isNull();
+
+    // Verify GET /api/auditor/due also reflects reset status
+    mockMvc
+        .perform(
+            get("/api/auditor/due")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$[?(@.id == " + audit.getId() + ")].hasCheckInSelfie").value(false))
+        .andExpect(
+            jsonPath("$[?(@.id == " + audit.getId() + ")].checkInCount").value(0));
+
+    // Verify report submission fails because check-in selfie was deleted
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":\"" + LocalDate.now() + "\",\"notes\":\"test\"}")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result -> {
+              String body = result.getResponse().getContentAsString();
+              assertThat(body).contains("check-in selfie");
+            });
+
+    // 4. Test check-out upload and delete reset
+    MockMultipartFile checkOutFile =
+        new MockMultipartFile("file", "co1.jpg", "image/jpeg", "checkout image".getBytes());
+    MvcResult uploadResultCo =
+        mockMvc
+            .perform(
+                multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKOUT")
+                    .file(checkOutFile)
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    Long selfieIdCo =
+        objectMapper.readTree(uploadResultCo.getResponse().getContentAsString()).get("id").asLong();
+
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckOutSelfie").value(true))
+        .andExpect(jsonPath("$.checkOutCount").value(1))
+        .andExpect(jsonPath("$.leavingSelfieUrl").isNotEmpty());
+
+    // Delete check-out selfie
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + selfieIdCo)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckOutSelfie").value(false))
+        .andExpect(jsonPath("$.checkOutCount").value(0))
+        .andExpect(jsonPath("$.leavingSelfieUrl").doesNotExist());
+
+    savedAe = assignedEmpRepository.findByAuditIn(List.of(audit)).stream().findFirst().orElseThrow();
+    assertThat(savedAe.getLeavingSelfieUrl()).isNull();
+    assertThat(savedAe.getLeavingAt()).isNull();
+
+    // 5. Test multiple selfies: upload 2 check-ins, delete 1, then delete the remaining 1
+    MockMultipartFile ci1 =
+        new MockMultipartFile("file", "ci1.jpg", "image/jpeg", "ci 1".getBytes());
+    Long id1 =
+        objectMapper
+            .readTree(
+                mockMvc
+                    .perform(
+                        multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKIN")
+                            .file(ci1)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .get("id")
+            .asLong();
+
+    MockMultipartFile ci2 =
+        new MockMultipartFile("file", "ci2.jpg", "image/jpeg", "ci 2".getBytes());
+    Long id2 =
+        objectMapper
+            .readTree(
+                mockMvc
+                    .perform(
+                        multipart("/api/auditor/audits/" + audit.getId() + "/selfies?type=CHECKIN")
+                            .file(ci2)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString())
+            .get("id")
+            .asLong();
+
+    // Deleting selfie 2 should leave selfie 1 intact
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + id2)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckInSelfie").value(true))
+        .andExpect(jsonPath("$.checkInCount").value(1));
+
+    // Deleting selfie 1 should now reset to false / 0 / null
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + audit.getId() + "/selfies/" + id1)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(
+            get("/api/auditor/audits/" + audit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCheckInSelfie").value(false))
+        .andExpect(jsonPath("$.checkInCount").value(0))
+        .andExpect(jsonPath("$.reachedSelfieUrl").doesNotExist());
+  }
 }

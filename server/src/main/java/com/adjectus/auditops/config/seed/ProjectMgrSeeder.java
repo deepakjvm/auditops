@@ -23,7 +23,9 @@ public class ProjectMgrSeeder {
             createProjectManager(
                 "Demo PM 2", "EMP0012", "9000000012", "pm2@example.com", null),
             createProjectManager(
-                "Demo PM 3", "EMP0013", "9000000013", "pm3@example.com", null));
+                "Demo PM 3", "EMP0013", "9000000013", "pm3@example.com", null),
+            createProjectManager(
+                "Demo PM 4", "EMP0014", "9000000014", "pm4@example.com", null));
 
     return projectMgrRepo.saveAll(projectMgrs);
   }

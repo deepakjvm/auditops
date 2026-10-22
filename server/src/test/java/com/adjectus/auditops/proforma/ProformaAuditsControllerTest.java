@@ -241,19 +241,21 @@ public class ProformaAuditsControllerTest {
       assertThat(headerRow).isNotNull();
 
       String[] expectedHeaders = {
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
         "Party name",
-        "Store Code*",
+        "Store Code",
         "Phone",
         "Email",
-        "Type (Warehouse, Store, ...)*",
         "Super/Sub-stockist (Warehouse)",
-        "Shift*",
-        "Address*",
-        "City*",
-        "Brand*",
-        "SOH*",
+        "Address",
+        "SOH",
         "Stock Value",
         "Scheduled Date",
+        "From Time",
+        "To Time",
         "Internal Team"
       };
 
@@ -995,13 +997,13 @@ public class ProformaAuditsControllerTest {
       row1.createCell(9).setCellValue("Brand A");
       row1.createCell(10).setCellValue(100);
 
-      // Row 3: Missing store code, invalid SOH, past scheduled date
+      // Row 3: Missing store code, party name, and address, invalid SOH, past scheduled date
       Row row2 = sheet.createRow(2);
-      row2.createCell(0).setCellValue("Store Missing Code");
+      row2.createCell(0).setCellValue(""); // Missing party name!
       row2.createCell(1).setCellValue(""); // Missing store code!
       row2.createCell(4).setCellValue("Warehouse");
       row2.createCell(6).setCellValue("Night shift");
-      row2.createCell(7).setCellValue("200 Road");
+      row2.createCell(7).setCellValue(""); // Missing address!
       row2.createCell(8).setCellValue(city.getName());
       row2.createCell(9).setCellValue("Brand B");
       row2.createCell(10).setCellValue("not-a-number"); // Invalid SOH!
@@ -1758,5 +1760,301 @@ public class ProformaAuditsControllerTest {
         assignedEmpRepository.findByAudit(createdAudit);
     assertThat(assignments).hasSize(1);
     assertThat(assignments.get(0).getEmployee().getName()).isEqualTo(fullName);
+  }
+
+  @Test
+  void testCreateProformaWithFromAndToTimesSucceeds() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Party name",
+        "Store Code",
+        "Phone",
+        "Email",
+        "Super/Sub-stockist (Warehouse)",
+        "Address",
+        "SOH",
+        "Stock Value",
+        "Scheduled Date",
+        "From Time",
+        "To Time",
+        "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      // Row 1: Day shift with from=09:30, to=17:30
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Brand Time Test 1");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Party Store With Times");
+      row1.createCell(5).setCellValue("STORE-TIME-1-" + System.currentTimeMillis());
+      row1.createCell(9).setCellValue("123 Time Street");
+      row1.createCell(12).setCellValue(LocalDate.now().plusDays(5).toString());
+      row1.createCell(13).setCellValue("09:30");
+      row1.createCell(14).setCellValue("17:30");
+
+      // Row 2: Night shift with from=21:00, to=06:00
+      Row row2 = sheet.createRow(2);
+      row2.createCell(0).setCellValue("Warehouse");
+      row2.createCell(1).setCellValue("Brand Time Test 2");
+      row2.createCell(2).setCellValue(city.getName());
+      row2.createCell(3).setCellValue("Night shift");
+      row2.createCell(4).setCellValue("Night Store With Times");
+      row2.createCell(5).setCellValue("STORE-TIME-2-" + System.currentTimeMillis());
+      row2.createCell(9).setCellValue("456 Night Road");
+      row2.createCell(12).setCellValue(LocalDate.now().plusDays(6).toString());
+      row2.createCell(13).setCellValue("21:00");
+      row2.createCell(14).setCellValue("06:00");
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    String piNumber = "PI-TIME-" + System.currentTimeMillis();
+    MvcResult result =
+        mockMvc
+            .perform(
+                multipart("/api/proformas")
+                    .file(auditsFile)
+                    .param("number", piNumber)
+                    .param("amount", "150000")
+                    .param("clientId", String.valueOf(client.getId()))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode jsonNode = objectMapper.readTree(result.getResponse().getContentAsString());
+    long createdId = jsonNode.get("id").asLong();
+
+    MvcResult auditsResult =
+        mockMvc
+            .perform(
+                get("/api/proformas/" + createdId + "/audits")
+                    .param("range", "[0,24]")
+                    .param("sort", "[\"id\",\"ASC\"]")
+                    .param("filter", "{}")
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode auditsJson = objectMapper.readTree(auditsResult.getResponse().getContentAsString());
+    assertThat(auditsJson.size()).isEqualTo(2);
+
+    Audit audit1 = auditRepository.findById(auditsJson.get(0).get("id").asLong()).orElseThrow();
+    assertThat(audit1.getTimeFrom()).isEqualTo(java.time.LocalTime.of(9, 30));
+    assertThat(audit1.getTimeTo()).isEqualTo(java.time.LocalTime.of(17, 30));
+
+    Audit audit2 = auditRepository.findById(auditsJson.get(1).get("id").asLong()).orElseThrow();
+    assertThat(audit2.getTimeFrom()).isEqualTo(java.time.LocalTime.of(21, 0));
+    assertThat(audit2.getTimeTo()).isEqualTo(java.time.LocalTime.of(6, 0));
+  }
+
+  @Test
+  void testValidateAuditsFile_OnlyFromOrOnlyTo_Invalid() throws Exception {
+    String pmToken = getPmToken();
+    City city = cityRepository.findAll().get(0);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Address", "From Time", "To Time"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      // Row 1: only From Time provided (To Time missing)
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Brand 1");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Store Only From");
+      row1.createCell(7).setCellValue("10:00");
+
+      // Row 2: only To Time provided (From Time missing)
+      Row row2 = sheet.createRow(2);
+      row2.createCell(0).setCellValue("Store");
+      row2.createCell(1).setCellValue("Brand 2");
+      row2.createCell(2).setCellValue(city.getName());
+      row2.createCell(3).setCellValue("Day shift");
+      row2.createCell(4).setCellValue("Store Only To");
+      row2.createCell(8).setCellValue("18:00");
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    MvcResult result =
+        mockMvc
+            .perform(
+                multipart("/api/proformas/validate-audits")
+                    .file(auditsFile)
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.valid").value(false))
+            .andExpect(jsonPath("$.errorCount").value(2))
+            .andReturn();
+
+    JsonNode resNode = objectMapper.readTree(result.getResponse().getContentAsString());
+    JsonNode errors = resNode.get("errors");
+    assertThat(errors.size()).isEqualTo(2);
+
+    boolean foundToRequiredError = false;
+    boolean foundFromRequiredError = false;
+    for (JsonNode err : errors) {
+      if (err.get("field").asText().equals("toTime") && err.get("message").asText().contains("To time is required")) {
+        foundToRequiredError = true;
+      }
+      if (err.get("field").asText().equals("fromTime") && err.get("message").asText().contains("From time is required")) {
+        foundFromRequiredError = true;
+      }
+    }
+    assertThat(foundToRequiredError).isTrue();
+    assertThat(foundFromRequiredError).isTrue();
+  }
+
+  @Test
+  void testCreateProforma_OptionalStoreCodeAddressSoh_AtLeastOneOfPartyCodeAddress() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    // 1. Valid cases: only party name, only store code, only address (SOH omitted)
+    ByteArrayOutputStream baosValid = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Address", "SOH"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      // Row 1: only party name provided
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Brand Party Only");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Party Only Store");
+
+      // Row 2: only store code provided
+      Row row2 = sheet.createRow(2);
+      row2.createCell(0).setCellValue("Store");
+      row2.createCell(1).setCellValue("Brand Code Only");
+      row2.createCell(2).setCellValue(city.getName());
+      row2.createCell(3).setCellValue("Day shift");
+      row2.createCell(5).setCellValue("CODE-ONLY-" + System.currentTimeMillis());
+
+      // Row 3: only address provided
+      Row row3 = sheet.createRow(3);
+      row3.createCell(0).setCellValue("Store");
+      row3.createCell(1).setCellValue("Brand Addr Only");
+      row3.createCell(2).setCellValue(city.getName());
+      row3.createCell(3).setCellValue("Day shift");
+      row3.createCell(6).setCellValue("Address Only Location 789");
+
+      wb.write(baosValid);
+    }
+
+    MockMultipartFile validAuditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baosValid.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/proformas")
+                .file(validAuditsFile)
+                .param("number", "PI-PARTIAL-" + System.currentTimeMillis())
+                .param("amount", "100000")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk());
+
+    // 2. Invalid case: party name, store code, AND address all missing
+    ByteArrayOutputStream baosInvalid = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Address"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Brand Invalid");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      // cells 4, 5, 6 omitted!
+
+      wb.write(baosInvalid);
+    }
+
+    MockMultipartFile invalidAuditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baosInvalid.toByteArray());
+
+    // validate-audits should flag it
+    mockMvc
+        .perform(
+            multipart("/api/proformas/validate-audits")
+                .file(invalidAuditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].message").value("At least one of party name, store code, or address must be provided"));
+
+    // create proforma should reject with 400
+    mockMvc
+        .perform(
+            multipart("/api/proformas")
+                .file(invalidAuditsFile)
+                .param("number", "PI-REJECT-" + System.currentTimeMillis())
+                .param("amount", "100000")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
   }
 }

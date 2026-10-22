@@ -1,6 +1,7 @@
 package com.adjectus.auditops.proforma.dto;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 public interface PiAuditLi {
   Long getId();
@@ -10,6 +11,10 @@ public interface PiAuditLi {
   Integer getStockQty();
 
   LocalDate getScheduledDate();
+
+  LocalTime getTimeFrom();
+
+  LocalTime getTimeTo();
 
   interface PiAuditStore {
     String getName();

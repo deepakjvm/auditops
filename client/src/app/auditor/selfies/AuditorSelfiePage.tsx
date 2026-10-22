@@ -39,6 +39,7 @@ import {
   MAX_FILE_UPLOAD_SIZE_BYTES,
   MAX_FILE_UPLOAD_SIZE_MB,
 } from "@/lib/imageCompression";
+import { invalidateAuditorQueries } from "../auditorUtils";
 
 interface SelfieItem {
   id: number;
@@ -236,9 +237,7 @@ export const AuditorSelfiePage = () => {
         `${type === "checkin" ? "Check-in" : "Check-out"} selfie uploaded successfully!`
       );
       cancelPendingUpload();
-      await queryClient.invalidateQueries({ queryKey: ["auditSelfies", id] });
-      await queryClient.invalidateQueries({ queryKey: ["audits"] });
-      await queryClient.invalidateQueries({ queryKey: ["auditor"] });
+      await invalidateAuditorQueries(queryClient, id);
     } catch (err: any) {
       toast.error(err?.message || `Failed to upload ${type} selfie. Please try again.`);
     } finally {
@@ -263,9 +262,7 @@ export const AuditorSelfiePage = () => {
       if (selectedSelfie?.id === selfieToDelete.id) {
         setSelectedSelfie(null);
       }
-      await queryClient.invalidateQueries({ queryKey: ["auditSelfies", id] });
-      await queryClient.invalidateQueries({ queryKey: ["audits"] });
-      await queryClient.invalidateQueries({ queryKey: ["auditor"] });
+      await invalidateAuditorQueries(queryClient, id);
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete selfie.");
     } finally {

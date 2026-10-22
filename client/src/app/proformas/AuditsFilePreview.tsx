@@ -169,38 +169,8 @@ export const AuditsFilePreview = ({
         },
       },
       {
-        headerName: "Party name",
-        field: "store",
-        minWidth: 140,
-      },
-      {
-        headerName: "Store Code*",
-        field: "storeCode",
-        minWidth: 140,
-      },
-      {
-        headerName: "Store Type*",
+        headerName: "Type (Warehouse, Store, ...)*",
         field: "storeType",
-        minWidth: 130,
-      },
-      {
-        headerName: "Stockist Type",
-        field: "stockistType",
-        minWidth: 140,
-      },
-      {
-        headerName: "Shift*",
-        field: "shift",
-        minWidth: 110,
-      },
-      {
-        headerName: "Address*",
-        field: "address",
-        minWidth: 180,
-      },
-      {
-        headerName: "City*",
-        field: "city",
         minWidth: 130,
       },
       {
@@ -209,7 +179,47 @@ export const AuditsFilePreview = ({
         minWidth: 130,
       },
       {
-        headerName: "SOH*",
+        headerName: "City*",
+        field: "city",
+        minWidth: 130,
+      },
+      {
+        headerName: "Shift*",
+        field: "shift",
+        minWidth: 110,
+      },
+      {
+        headerName: "Party name",
+        field: "store",
+        minWidth: 140,
+      },
+      {
+        headerName: "Store Code",
+        field: "storeCode",
+        minWidth: 140,
+      },
+      {
+        headerName: "Phone",
+        field: "phone",
+        minWidth: 130,
+      },
+      {
+        headerName: "Email",
+        field: "email",
+        minWidth: 160,
+      },
+      {
+        headerName: "Super/Sub-stockist (Warehouse)",
+        field: "stockistType",
+        minWidth: 140,
+      },
+      {
+        headerName: "Address",
+        field: "address",
+        minWidth: 180,
+      },
+      {
+        headerName: "SOH",
         field: "soh",
         minWidth: 100,
       },
@@ -224,18 +234,18 @@ export const AuditsFilePreview = ({
         minWidth: 140,
       },
       {
+        headerName: "From Time",
+        field: "fromTime",
+        minWidth: 120,
+      },
+      {
+        headerName: "To Time",
+        field: "toTime",
+        minWidth: 120,
+      },
+      {
         headerName: "Internal Team",
         field: "internalTeam",
-        minWidth: 160,
-      },
-      {
-        headerName: "Phone",
-        field: "phone",
-        minWidth: 130,
-      },
-      {
-        headerName: "Email",
-        field: "email",
         minWidth: 160,
       },
     ];

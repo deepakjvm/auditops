@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -188,19 +189,21 @@ public class ProformaService {
       headerStyle.setFont(font);
 
       String[] headers = {
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
         "Party name",
-        "Store Code*",
+        "Store Code",
         "Phone",
         "Email",
-        "Type (Warehouse, Store, ...)*",
         "Super/Sub-stockist (Warehouse)",
-        "Shift*",
-        "Address*",
-        "City*",
-        "Brand*",
-        "SOH*",
+        "Address",
+        "SOH",
         "Stock Value",
         "Scheduled Date",
+        "From Time",
+        "To Time",
         "Internal Team"
       };
 
@@ -269,13 +272,10 @@ public class ProformaService {
 
     if (!mapping.isLegacy) {
       List<String> missingCols = new ArrayList<>();
-      if (mapping.storeCodeCol == -1) missingCols.add("Store Code*");
       if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
-      if (mapping.shiftCol == -1) missingCols.add("Shift*");
-      if (mapping.addressCol == -1) missingCols.add("Address*");
-      if (mapping.cityCol == -1) missingCols.add("City*");
       if (mapping.brandCol == -1) missingCols.add("Brand*");
-      if (mapping.sohCol == -1) missingCols.add("SOH*");
+      if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.shiftCol == -1) missingCols.add("Shift*");
 
       if (!missingCols.isEmpty()) {
         fileErrors.add("Missing required column(s): " + String.join(", ", missingCols));
@@ -296,20 +296,22 @@ public class ProformaService {
                 "clientName",
                 "address")
             : List.of(
+                "storeType",
+                "brand",
+                "city",
+                "shift",
                 "store",
                 "storeCode",
-                "storeType",
+                "phone",
+                "email",
                 "stockistType",
-                "shift",
                 "address",
-                "city",
-                "brand",
                 "soh",
                 "stockValue",
                 "scheduledDate",
-                "internalTeam",
-                "phone",
-                "email");
+                "fromTime",
+                "toTime",
+                "internalTeam");
 
     List<City> allCities = cityRepo.findAll();
     Set<String> validCityNames =
@@ -412,31 +414,33 @@ public class ProformaService {
                   dataRowIndex, displayRowNum, "city", "City", msg, trimmedCity, suggestions));
         }
       } else {
+        String storeTypeStr = mapping.storeTypeCol != -1 ? getString(row.getCell(mapping.storeTypeCol)) : null;
+        String brandName = mapping.brandCol != -1 ? getString(row.getCell(mapping.brandCol)) : null;
+        String cityName = mapping.cityCol != -1 ? getString(row.getCell(mapping.cityCol)) : null;
+        String shiftStr = mapping.shiftCol != -1 ? getString(row.getCell(mapping.shiftCol)) : null;
         String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : "";
         String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
         String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : "";
         String email = mapping.emailCol != -1 ? getString(row.getCell(mapping.emailCol)) : "";
-        String storeTypeStr = mapping.storeTypeCol != -1 ? getString(row.getCell(mapping.storeTypeCol)) : null;
         String stockistTypeStr = mapping.stockistTypeCol != -1 ? getString(row.getCell(mapping.stockistTypeCol)) : "";
-        String shiftStr = mapping.shiftCol != -1 ? getString(row.getCell(mapping.shiftCol)) : null;
         String address = mapping.addressCol != -1 ? getString(row.getCell(mapping.addressCol)) : null;
-        String cityName = mapping.cityCol != -1 ? getString(row.getCell(mapping.cityCol)) : null;
-        String brandName = mapping.brandCol != -1 ? getString(row.getCell(mapping.brandCol)) : null;
         Cell sohCell = mapping.sohCol != -1 ? row.getCell(mapping.sohCol) : null;
         Cell stockValueCell = mapping.stockValueCol != -1 ? row.getCell(mapping.stockValueCol) : null;
         Cell scheduledDateCell = mapping.scheduledDateCol != -1 ? row.getCell(mapping.scheduledDateCol) : null;
+        Cell fromTimeCell = mapping.fromTimeCol != -1 ? row.getCell(mapping.fromTimeCol) : null;
+        Cell toTimeCell = mapping.toTimeCol != -1 ? row.getCell(mapping.toTimeCol) : null;
         Cell internalTeamCell = mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null;
 
+        rowData.put("storeType", storeTypeStr != null ? storeTypeStr : "");
+        rowData.put("brand", brandName != null ? brandName : "");
+        rowData.put("city", cityName != null ? cityName : "");
+        rowData.put("shift", shiftStr != null ? shiftStr : "");
         rowData.put("store", storeName != null ? storeName : "");
         rowData.put("storeCode", storeCode != null ? storeCode : "");
         rowData.put("phone", phone != null ? phone : "");
         rowData.put("email", email != null ? email : "");
-        rowData.put("storeType", storeTypeStr != null ? storeTypeStr : "");
         rowData.put("stockistType", stockistTypeStr != null ? stockistTypeStr : "");
-        rowData.put("shift", shiftStr != null ? shiftStr : "");
         rowData.put("address", address != null ? address : "");
-        rowData.put("city", cityName != null ? cityName : "");
-        rowData.put("brand", brandName != null ? brandName : "");
 
         String sohRaw = sohCell != null ? ssDataFormatter.formatCellValue(sohCell).trim() : "";
         rowData.put("soh", sohRaw);
@@ -447,67 +451,30 @@ public class ProformaService {
         String scheduledDateRaw = scheduledDateCell != null ? ssDataFormatter.formatCellValue(scheduledDateCell).trim() : "";
         rowData.put("scheduledDate", scheduledDateRaw);
 
+        String fromTimeRaw = fromTimeCell != null ? ssDataFormatter.formatCellValue(fromTimeCell).trim() : "";
+        rowData.put("fromTime", fromTimeRaw);
+
+        String toTimeRaw = toTimeCell != null ? ssDataFormatter.formatCellValue(toTimeCell).trim() : "";
+        rowData.put("toTime", toTimeRaw);
+
         String internalTeamRaw = internalTeamCell != null ? ssDataFormatter.formatCellValue(internalTeamCell).trim() : "";
         rowData.put("internalTeam", internalTeamRaw);
 
-        // 1. Store Code
-        if (storeCode == null || storeCode.isBlank()) {
-          String msg = "Store code is required";
-          rowErrors.put("storeCode", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "storeCode", "Store Code*", msg, ""));
-        } else {
-          String trimmedCode = storeCode.trim();
-          String upperCode = trimmedCode.toUpperCase(Locale.ROOT);
-          if (storeCodeSeenRow.containsKey(upperCode)) {
-            int prevRow = storeCodeSeenRow.get(upperCode);
-            String msg = "Duplicate store code '" + trimmedCode + "' (also at row " + prevRow + ")";
-            rowErrors.put("storeCode", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "storeCode", "Store Code*", msg, trimmedCode));
-          } else {
-            storeCodeSeenRow.put(upperCode, displayRowNum);
-          }
-        }
-
-        // 2. Store Type
+        // 1. Store Type
         if (storeTypeStr == null || storeTypeStr.isBlank()) {
           String msg = "Store type is required (e.g. Warehouse, Store, Retail)";
           rowErrors.put("storeType", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "storeType", "Type*", msg, ""));
         }
 
-        // 3. Stockist Type
-        if (stockistTypeStr != null && !stockistTypeStr.isBlank()) {
-          String norm = stockistTypeStr.trim().toUpperCase(Locale.ROOT).replace("-", "_").replace(" ", "_");
-          if (!"SUPER_STOCKIST".equals(norm) && !"SUB_STOCKIST".equals(norm)) {
-            String msg = "Stockist type should be one of 'Super stockist' or 'Sub stockist'";
-            rowErrors.put("stockistType", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "stockistType", "Super/Sub-stockist", msg, stockistTypeStr));
-          }
+        // 2. Brand
+        if (brandName == null || brandName.isBlank()) {
+          String msg = "Brand is required";
+          rowErrors.put("brand", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, ""));
         }
 
-        // 4. Shift
-        if (shiftStr == null || shiftStr.isBlank()) {
-          String msg = "Shift is required ('Day shift' or 'Night shift')";
-          rowErrors.put("shift", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "shift", "Shift*", msg, ""));
-        } else {
-          boolean isDay = "Day shift".equalsIgnoreCase(shiftStr) || "DAY_SHIFT".equalsIgnoreCase(shiftStr) || "Day".equalsIgnoreCase(shiftStr);
-          boolean isNight = "Night shift".equalsIgnoreCase(shiftStr) || "NIGHT_SHIFT".equalsIgnoreCase(shiftStr) || "Night".equalsIgnoreCase(shiftStr);
-          if (!isDay && !isNight) {
-            String msg = "Shift should be one of 'Day shift' or 'Night shift'";
-            rowErrors.put("shift", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "shift", "Shift*", msg, shiftStr));
-          }
-        }
-
-        // 5. Address
-        if (address == null || address.isBlank()) {
-          String msg = "Address is required";
-          rowErrors.put("address", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "address", "Address*", msg, ""));
-        }
-
-        // 6. City
+        // 3. City
         if (cityName == null || cityName.isBlank()) {
           String msg = "City is required";
           rowErrors.put("city", msg);
@@ -551,19 +518,70 @@ public class ProformaService {
           }
         }
 
-        // 7. Brand
-        if (brandName == null || brandName.isBlank()) {
-          String msg = "Brand is required";
-          rowErrors.put("brand", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, ""));
+        // 4. Shift
+        if (shiftStr == null || shiftStr.isBlank()) {
+          String msg = "Shift is required ('Day shift' or 'Night shift')";
+          rowErrors.put("shift", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "shift", "Shift*", msg, ""));
+        } else {
+          boolean isDay = "Day shift".equalsIgnoreCase(shiftStr) || "DAY_SHIFT".equalsIgnoreCase(shiftStr) || "Day".equalsIgnoreCase(shiftStr);
+          boolean isNight = "Night shift".equalsIgnoreCase(shiftStr) || "NIGHT_SHIFT".equalsIgnoreCase(shiftStr) || "Night".equalsIgnoreCase(shiftStr);
+          if (!isDay && !isNight) {
+            String msg = "Shift should be one of 'Day shift' or 'Night shift'";
+            rowErrors.put("shift", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "shift", "Shift*", msg, shiftStr));
+          }
         }
 
-        // 8. SOH
-        if (sohCell == null || sohRaw.isBlank()) {
-          String msg = "SOH is required";
-          rowErrors.put("soh", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "soh", "SOH*", msg, ""));
-        } else {
+        // 5. Party name, Store Code, Address - At least one required
+        boolean hasPartyName = storeName != null && !storeName.isBlank();
+        boolean hasStoreCode = storeCode != null && !storeCode.isBlank();
+        boolean hasAddress = address != null && !address.isBlank();
+
+        if (!hasPartyName && !hasStoreCode && !hasAddress) {
+          String msg = "At least one of party name, store code, or address must be provided";
+          rowErrors.put("store", msg);
+          rowErrors.put("storeCode", msg);
+          rowErrors.put("address", msg);
+          cellErrors.add(
+              new AuditCellError(
+                  dataRowIndex,
+                  displayRowNum,
+                  "storeCode",
+                  "Store Code / Address / Party name",
+                  msg,
+                  ""));
+        }
+
+        if (hasStoreCode) {
+          String trimmedCode = storeCode.trim();
+          String upperCode = trimmedCode.toUpperCase(Locale.ROOT);
+          if (storeCodeSeenRow.containsKey(upperCode)) {
+            int prevRow = storeCodeSeenRow.get(upperCode);
+            String msg = "Duplicate store code '" + trimmedCode + "' (also at row " + prevRow + ")";
+            rowErrors.put("storeCode", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "storeCode", "Store Code", msg, trimmedCode));
+          } else {
+            storeCodeSeenRow.put(upperCode, displayRowNum);
+          }
+        }
+
+        // 6. Stockist Type
+        if (stockistTypeStr != null && !stockistTypeStr.isBlank()) {
+          String norm = stockistTypeStr.trim().toUpperCase(Locale.ROOT).replace("-", "_").replace(" ", "_");
+          if (!"SUPER_STOCKIST".equals(norm) && !"SUB_STOCKIST".equals(norm)) {
+            String msg = "Stockist type should be one of 'Super stockist' or 'Sub stockist'";
+            rowErrors.put("stockistType", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "stockistType", "Super/Sub-stockist", msg, stockistTypeStr));
+          }
+        }
+
+        // 7. SOH (optional)
+        if (sohCell != null
+            && !sohRaw.isBlank()
+            && !sohRaw.equalsIgnoreCase("null")
+            && !sohRaw.equalsIgnoreCase("n/a")
+            && !sohRaw.equalsIgnoreCase("-")) {
           try {
             if (sohCell.getCellType() == CellType.NUMERIC) {
               double val = sohCell.getNumericCellValue();
@@ -576,7 +594,7 @@ public class ProformaService {
           } catch (Exception e) {
             String msg = "SOH must be a valid number";
             rowErrors.put("soh", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "soh", "SOH*", msg, sohRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "soh", "SOH", msg, sohRaw));
           }
         }
 
@@ -628,6 +646,45 @@ public class ProformaService {
               rowErrors.put("scheduledDate", msg);
               cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "scheduledDate", "Scheduled Date", msg, scheduledDateRaw));
             }
+          }
+        }
+
+        // 10. From Time and To Time (optional, but only providing from or only providing to is invalid)
+        boolean hasFrom = isValuePresent(fromTimeCell, fromTimeRaw);
+        boolean hasTo = isValuePresent(toTimeCell, toTimeRaw);
+
+        if (hasFrom && !hasTo) {
+          String msg = "To time is required when from time is provided";
+          rowErrors.put("toTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, ""));
+        } else if (!hasFrom && hasTo) {
+          String msg = "From time is required when to time is provided";
+          rowErrors.put("fromTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, ""));
+        } else if (hasFrom && hasTo) {
+          LocalTime parsedFrom = parseLocalTime(fromTimeCell, fromTimeRaw);
+          LocalTime parsedTo = parseLocalTime(toTimeCell, toTimeRaw);
+
+          if (parsedFrom == null) {
+            String msg = "Invalid time format for from time '" + fromTimeRaw + "'. Expected format: HH:mm (e.g. 09:00).";
+            rowErrors.put("fromTime", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, fromTimeRaw));
+          } else {
+            rowData.put("fromTime", parsedFrom.format(DateTimeFormatter.ofPattern("HH:mm")));
+          }
+
+          if (parsedTo == null) {
+            String msg = "Invalid time format for to time '" + toTimeRaw + "'. Expected format: HH:mm (e.g. 18:00).";
+            rowErrors.put("toTime", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
+          } else {
+            rowData.put("toTime", parsedTo.format(DateTimeFormatter.ofPattern("HH:mm")));
+          }
+
+          if (parsedFrom != null && parsedTo != null && parsedTo.equals(parsedFrom)) {
+            String msg = "Departure time cannot be the same as arrival time";
+            rowErrors.put("toTime", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
           }
         }
 
@@ -902,7 +959,7 @@ public class ProformaService {
         processLegacyRow(row, legacyStores, defaultStoreType, defaultBrand);
       }
       for (Store s : legacyStores) {
-        parsedRows.add(new ParsedAuditRow(s, null, null, null, List.of()));
+        parsedRows.add(new ParsedAuditRow(s, null, null, null, null, null, List.of()));
       }
     } else {
       validateRequiredHeaders(mapping);
@@ -933,6 +990,8 @@ public class ProformaService {
       audit.setProforma(proforma);
       audit.setStockQty(p.stockQty());
       audit.setStockValue(p.stockValue());
+      audit.setTimeFrom(p.timeFrom());
+      audit.setTimeTo(p.timeTo());
       if (p.scheduledDate() != null) {
         audit.setScheduledDate(p.scheduledDate());
         audit.setScheduledAt(LocalDateTime.now());
@@ -986,13 +1045,10 @@ public class ProformaService {
 
   private void validateRequiredHeaders(ColumnMapping mapping) {
     List<String> missingCols = new ArrayList<>();
-    if (mapping.storeCodeCol == -1) missingCols.add("Store Code*");
     if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
-    if (mapping.shiftCol == -1) missingCols.add("Shift*");
-    if (mapping.addressCol == -1) missingCols.add("Address*");
-    if (mapping.cityCol == -1) missingCols.add("City*");
     if (mapping.brandCol == -1) missingCols.add("Brand*");
-    if (mapping.sohCol == -1) missingCols.add("SOH*");
+    if (mapping.cityCol == -1) missingCols.add("City*");
+    if (mapping.shiftCol == -1) missingCols.add("Shift*");
 
     if (!missingCols.isEmpty()) {
       throw new ResponseStatusException(
@@ -1011,11 +1067,18 @@ public class ProformaService {
     int rowNum = row.getRowNum();
 
     String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : null;
+    String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
+    String address = mapping.addressCol != -1 ? getString(row.getCell(mapping.addressCol)) : null;
 
-    String storeCode = getString(row.getCell(mapping.storeCodeCol));
-    if (storeCode == null || storeCode.isBlank()) {
+    boolean hasParty = storeName != null && !storeName.isBlank();
+    boolean hasCode = storeCode != null && !storeCode.isBlank();
+    boolean hasAddr = address != null && !address.isBlank();
+    if (!hasParty && !hasCode && !hasAddr) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Store code is required at row " + (rowNum + 1));
+          HttpStatus.BAD_REQUEST,
+          "At least one of party name, store code, or address must be provided at row "
+              + (rowNum + 1)
+              + ".");
     }
 
     String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : null;
@@ -1075,12 +1138,6 @@ public class ProformaService {
           "Shift should be one of day shift or night shift at row " + (rowNum + 1));
     }
 
-    String address = getString(row.getCell(mapping.addressCol));
-    if (address == null || address.isBlank()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Address is required at row " + (rowNum + 1));
-    }
-
     String cityName = getString(row.getCell(mapping.cityCol));
     if (cityName == null || cityName.isBlank()) {
       throw new ResponseStatusException(
@@ -1122,7 +1179,10 @@ public class ProformaService {
                   return brandRepo.save(b);
                 });
 
-    Integer soh = parseInteger(row.getCell(mapping.sohCol), "SOH", rowNum);
+    Integer soh =
+        mapping.sohCol != -1
+            ? parseOptionalInteger(row.getCell(mapping.sohCol), "SOH", rowNum)
+            : null;
     Integer stockValue =
         mapping.stockValueCol != -1
             ? parseOptionalInteger(row.getCell(mapping.stockValueCol), "Stock value", rowNum)
@@ -1130,19 +1190,44 @@ public class ProformaService {
 
     Store store = new Store();
     store.setName(storeName != null && !storeName.isBlank() ? storeName.trim() : null);
-    store.setCode(storeCode.trim());
+    store.setCode(storeCode != null && !storeCode.isBlank() ? storeCode.trim() : null);
     store.setPhoneNum(phone != null && !phone.isBlank() ? phone.trim() : null);
     store.setEmail(email != null && !email.isBlank() ? email.trim() : null);
     store.setStockistType(stockistType);
     store.setStoreType(storeType);
     store.setShift(shift);
-    store.setAddress(address.trim());
+    store.setAddress(address != null && !address.isBlank() ? address.trim() : null);
     store.setCity(city);
     store.setBrand(brand);
     LocalDate scheduledDate =
         mapping.scheduledDateCol != -1
             ? parseLocalDate(row.getCell(mapping.scheduledDateCol), "Scheduled date", rowNum)
             : null;
+
+    LocalTime fromTime =
+        mapping.fromTimeCol != -1
+            ? parseOptionalLocalTime(row.getCell(mapping.fromTimeCol), "From time", rowNum)
+            : null;
+    LocalTime toTime =
+        mapping.toTimeCol != -1
+            ? parseOptionalLocalTime(row.getCell(mapping.toTimeCol), "To time", rowNum)
+            : null;
+
+    if (fromTime != null && toTime == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "To time is required when from time is provided at row " + (rowNum + 1) + ".");
+    }
+    if (fromTime == null && toTime != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "From time is required when to time is provided at row " + (rowNum + 1) + ".");
+    }
+    if (fromTime != null && toTime != null && toTime.equals(fromTime)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Departure time cannot be the same as arrival time at row " + (rowNum + 1) + ".");
+    }
 
     List<InternalAuditor> internalAuditors = new ArrayList<>();
     if (mapping.internalTeamCol != -1) {
@@ -1192,7 +1277,7 @@ public class ProformaService {
           "Scheduled date is required when internal team auditors are assigned at row " + (rowNum + 1) + ".");
     }
 
-    return new ParsedAuditRow(store, soh, stockValue, scheduledDate, internalAuditors);
+    return new ParsedAuditRow(store, soh, stockValue, scheduledDate, fromTime, toTime, internalAuditors);
   }
 
   private static final List<DateTimeFormatter> DATE_FORMATTERS =
@@ -1258,6 +1343,78 @@ public class ProformaService {
           HttpStatus.BAD_REQUEST,
           "Scheduled date must be after the current date at row " + (rowNum + 1) + ".");
     }
+  }
+
+  private static final List<DateTimeFormatter> TIME_FORMATTERS =
+      List.of(
+          DateTimeFormatter.ofPattern("H:m:s"),
+          DateTimeFormatter.ofPattern("H:m"),
+          DateTimeFormatter.ofPattern("h:m:s a", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("h:m a", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("h:ma", Locale.ENGLISH),
+          DateTimeFormatter.ofPattern("h:m:sa", Locale.ENGLISH),
+          DateTimeFormatter.ISO_LOCAL_TIME);
+
+  private boolean isValuePresent(Cell cell, String raw) {
+    if (cell == null || raw == null || raw.isBlank()) {
+      return false;
+    }
+    return !raw.equalsIgnoreCase("null")
+        && !raw.equalsIgnoreCase("n/a")
+        && !raw.equalsIgnoreCase("-");
+  }
+
+  private LocalTime parseLocalTime(Cell cell, String raw) {
+    if (!isValuePresent(cell, raw)) {
+      return null;
+    }
+    if (cell != null && cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
+      try {
+        return cell.getLocalDateTimeCellValue().toLocalTime();
+      } catch (Exception ignored) {
+      }
+    }
+    String s = raw.trim();
+    for (DateTimeFormatter fmt : TIME_FORMATTERS) {
+      try {
+        return LocalTime.parse(s, fmt);
+      } catch (DateTimeParseException ignored) {
+      }
+    }
+    if (cell != null && cell.getCellType() == CellType.NUMERIC) {
+      try {
+        double d = cell.getNumericCellValue();
+        if (d >= 0 && d <= 1.0) {
+          long sec = Math.round(d * 86400);
+          return LocalTime.ofSecondOfDay(sec % 86400);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    return null;
+  }
+
+  private LocalTime parseOptionalLocalTime(Cell cell, String fieldName, int rowNum) {
+    if (cell == null || cell.getCellType() == CellType.BLANK) {
+      return null;
+    }
+    String str = ssDataFormatter.formatCellValue(cell).trim();
+    if (!isValuePresent(cell, str)) {
+      return null;
+    }
+    LocalTime parsed = parseLocalTime(cell, str);
+    if (parsed == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Invalid time format for "
+              + fieldName.toLowerCase()
+              + " '"
+              + str
+              + "' at row "
+              + (rowNum + 1)
+              + ". Expected format: HH:mm (e.g. 09:00).");
+    }
+    return parsed;
   }
 
   private Integer parseInteger(Cell cell, String fieldName, int rowNum) {
@@ -1625,6 +1782,8 @@ public class ProformaService {
       Integer stockQty,
       Integer stockValue,
       LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
       List<InternalAuditor> internalAuditors) {}
 
   private static class ColumnMapping {
@@ -1642,6 +1801,8 @@ public class ProformaService {
     int sohCol = -1;
     int stockValueCol = -1;
     int scheduledDateCol = -1;
+    int fromTimeCol = -1;
+    int toTimeCol = -1;
     int internalTeamCol = -1;
 
     static ColumnMapping fromHeaderRow(Row headerRow, DataFormatter formatter) {
@@ -1721,6 +1882,22 @@ public class ProformaService {
           case "scheduledon":
             if (mapping.scheduledDateCol == -1) mapping.scheduledDateCol = i;
             break;
+          case "fromtime":
+          case "timefrom":
+          case "from":
+          case "arrivaltime":
+          case "auditfrom":
+          case "starttime":
+            if (mapping.fromTimeCol == -1) mapping.fromTimeCol = i;
+            break;
+          case "totime":
+          case "timeto":
+          case "to":
+          case "departuretime":
+          case "auditto":
+          case "endtime":
+            if (mapping.toTimeCol == -1) mapping.toTimeCol = i;
+            break;
           case "internalteam":
           case "internalteams":
           case "internalteamauditors":
@@ -1739,7 +1916,7 @@ public class ProformaService {
         }
       }
 
-      if (mapping.storeCodeCol == -1 || mapping.cityCol == -1) {
+      if (mapping.storeTypeCol == -1 && mapping.brandCol == -1 && mapping.shiftCol == -1) {
         mapping.isLegacy = true;
       }
 

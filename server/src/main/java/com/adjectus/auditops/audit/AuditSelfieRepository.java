@@ -14,6 +14,8 @@ public interface AuditSelfieRepository extends JpaRepository<AuditSelfie, Long> 
 
   long countByAuditIdAndType(Long auditId, String type);
 
+  long countByAuditId(Long auditId);
+
   List<AuditSelfie> findByAuditIn(List<Audit> audits);
 
   void deleteByAudit(Audit audit);

@@ -56,8 +56,14 @@ export const AuditExecutionModal = ({
 
   if (!audit) return null;
 
-  const hasCheckIn = !!audit?.hasCheckInSelfie || !!audit?.reachedSelfieUrl;
-  const hasCheckOut = !!audit?.hasCheckOutSelfie || !!audit?.leavingSelfieUrl;
+  const hasCheckIn =
+    audit?.checkInCount !== undefined
+      ? audit.checkInCount > 0
+      : !!audit?.hasCheckInSelfie || !!audit?.reachedSelfieUrl;
+  const hasCheckOut =
+    audit?.checkOutCount !== undefined
+      ? audit.checkOutCount > 0
+      : !!audit?.hasCheckOutSelfie || !!audit?.leavingSelfieUrl;
   const hasQcMedia =
     !!audit?.hasQcMedia || (audit?.qcMediaCount && audit.qcMediaCount > 0);
   const canSubmit = hasCheckIn && hasCheckOut && hasQcMedia;

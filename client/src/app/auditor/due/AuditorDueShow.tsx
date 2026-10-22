@@ -299,9 +299,13 @@ export const AuditorDueShow = () => {
               source="id"
               render={(record: any) => {
                 const hasCheckIn =
-                  !!record.hasCheckInSelfie || !!record.reachedSelfieUrl;
+                  record.checkInCount !== undefined
+                    ? record.checkInCount > 0
+                    : !!record.hasCheckInSelfie || !!record.reachedSelfieUrl;
                 const hasCheckOut =
-                  !!record.hasCheckOutSelfie || !!record.leavingSelfieUrl;
+                  record.checkOutCount !== undefined
+                    ? record.checkOutCount > 0
+                    : !!record.hasCheckOutSelfie || !!record.leavingSelfieUrl;
                 const hasQcMedia =
                   !!record.hasQcMedia ||
                   (record.qcMediaCount && record.qcMediaCount > 0);

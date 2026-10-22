@@ -46,6 +46,7 @@ import {
   MAX_FILE_UPLOAD_SIZE_BYTES,
   MAX_FILE_UPLOAD_SIZE_MB,
 } from "@/lib/imageCompression";
+import { invalidateAuditorQueries } from "../auditorUtils";
 import {
   compressVideo,
   getVideoMetadata,
@@ -235,9 +236,7 @@ export const AuditorQcMediaPage: React.FC = () => {
           : `${successCount} QC photos uploaded successfully!`,
       );
       clearPendingImages();
-      await queryClient.invalidateQueries({ queryKey: ["auditQcMedia", id] });
-      await queryClient.invalidateQueries({ queryKey: ["audits"] });
-      await queryClient.invalidateQueries({ queryKey: ["auditor"] });
+      await invalidateAuditorQueries(queryClient, id);
     } catch (err: any) {
       toast.error(
         err?.message || "Failed to upload some QC photos. Please try again.",
@@ -340,9 +339,7 @@ export const AuditorQcMediaPage: React.FC = () => {
         "Quality check video compressed and uploaded successfully!",
       );
       cancelPendingVideo();
-      await queryClient.invalidateQueries({ queryKey: ["auditQcMedia", id] });
-      await queryClient.invalidateQueries({ queryKey: ["audits"] });
-      await queryClient.invalidateQueries({ queryKey: ["auditor"] });
+      await invalidateAuditorQueries(queryClient, id);
     } catch (err: any) {
       toast.error(
         err?.message || "Failed to compress or upload video. Please try again.",
@@ -377,9 +374,7 @@ export const AuditorQcMediaPage: React.FC = () => {
         setSelectedImage(null);
       }
 
-      await queryClient.invalidateQueries({ queryKey: ["auditQcMedia", id] });
-      await queryClient.invalidateQueries({ queryKey: ["audits"] });
-      await queryClient.invalidateQueries({ queryKey: ["auditor"] });
+      await invalidateAuditorQueries(queryClient, id);
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete media item.");
     } finally {

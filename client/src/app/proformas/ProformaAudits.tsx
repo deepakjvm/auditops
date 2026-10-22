@@ -100,7 +100,7 @@ export const ProformaAudits = () => {
           <RecordField label="PI Amount" source="amount" />
           <RecordField source="creationDate" />
           <RecordField
-            label="Invoice Document"
+            label="PI Document"
             source="invoiceDocumentUrl"
             render={(record) =>
               record?.invoiceDocumentUrl ? (
@@ -110,7 +110,7 @@ export const ProformaAudits = () => {
                   rel="noopener noreferrer"
                   className="text-primary underline hover:no-underline text-sm font-medium"
                 >
-                  View invoice document
+                  View PI document
                 </a>
               ) : (
                 <span className="text-muted-foreground text-sm">No document</span>
@@ -225,7 +225,21 @@ export const ProformaAudits = () => {
                   }
                 }}
               />
-              <DataTable.Col source="scheduledDate" label="Scheduled date" />
+              <DataTable.Col
+                source="scheduledDate"
+                label="Scheduled date"
+                render={(record: any) => {
+                  if (!record?.scheduledDate) return null;
+                  const dateStr = record.scheduledDate;
+                  const timeStr =
+                    record.timeFrom && record.timeTo
+                      ? ` (${record.timeFrom.slice(0, 5)} - ${record.timeTo.slice(0, 5)}${
+                          record.timeTo < record.timeFrom ? " +1d" : ""
+                        })`
+                      : "";
+                  return `${dateStr}${timeStr}`;
+                }}
+              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
         </div>
