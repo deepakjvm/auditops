@@ -35,7 +35,8 @@ public class InvitationService {
   @Value("${app.frontend.url:${APP_FRONTEND_URL:${app.cors.allowed-origin:http://localhost:5173}}}")
   private String frontendUrl;
 
-  private record UserInfo(String email, String name, String role, boolean hasPassword) {}
+  private record UserInfo(
+      String email, String name, String role, boolean hasPassword, boolean active) {}
 
   private Optional<UserInfo> findUserInfo(String email) {
     String clean = email.toLowerCase().trim();
@@ -48,7 +49,8 @@ public class InvitationService {
               b.getEmail(),
               b.getName(),
               b.getRole() != null ? b.getRole() : "ROLE_BUSINESS_HEAD",
-              b.getPassword() != null && !b.getPassword().isBlank()));
+              b.getPassword() != null && !b.getPassword().isBlank(),
+              true));
     }
 
     var pm = projectMgrRepo.findByEmailIgnoreCase(clean);
@@ -59,7 +61,8 @@ public class InvitationService {
               p.getEmail(),
               p.getName(),
               p.getRole() != null ? p.getRole() : "ROLE_PROJECT_MANAGER",
-              p.getPassword() != null && !p.getPassword().isBlank()));
+              p.getPassword() != null && !p.getPassword().isBlank(),
+              p.getActive() == null || p.getActive()));
     }
 
     var emp = internalAuditorRepo.findByEmailIgnoreCase(clean);
@@ -70,18 +73,24 @@ public class InvitationService {
               a.getEmail(),
               a.getName(),
               a.getRole() != null ? a.getRole() : "ROLE_AUDITOR",
-              a.getPassword() != null && !a.getPassword().isBlank()));
+              a.getPassword() != null && !a.getPassword().isBlank(),
+              a.getActive() == null || a.getActive()));
     }
 
     var varOpt = variableRepo.findByEmailIgnoreCase(clean);
     if (varOpt.isPresent()) {
       Variable v = varOpt.get();
+      boolean active =
+          v.getVendor() == null
+              || v.getVendor().getActive() == null
+              || v.getVendor().getActive();
       return Optional.of(
           new UserInfo(
               v.getEmail(),
               v.getName(),
               v.getRole() != null ? v.getRole() : "ROLE_AUDITOR",
-              v.getPassword() != null && !v.getPassword().isBlank()));
+              v.getPassword() != null && !v.getPassword().isBlank(),
+              active));
     }
 
     return Optional.empty();
@@ -121,6 +130,12 @@ public class InvitationService {
 
     String effectiveType =
         tokenType != null && tokenType.equalsIgnoreCase("RESET") ? "RESET" : "SETUP";
+
+    if (!userInfo.active()) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN,
+          "This account is inactive. Please contact the Business Head.");
+    }
 
     if ("RESET".equalsIgnoreCase(effectiveType) && !userInfo.hasPassword()) {
       throw new ResponseStatusException(
@@ -188,7 +203,12 @@ public class InvitationService {
 
     UserInfo info =
         findUserInfo(token.getEmail())
-            .orElse(new UserInfo(token.getEmail(), "User", token.getRole(), false));
+            .orElse(new UserInfo(token.getEmail(), "User", token.getRole(), false, true));
+
+    if (!info.active()) {
+      return InvitationVerifyResponse.invalid(
+          "This account is inactive. Please contact the Business Head.");
+    }
 
     return InvitationVerifyResponse.valid(
         token.getEmail(), info.name(), info.role(), token.getType());

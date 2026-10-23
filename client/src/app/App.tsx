@@ -13,6 +13,7 @@ import { scheduled } from "./scheduled";
 import { assigned } from "./assigned";
 import { completed } from "./completed";
 import { proformas } from "./proformas";
+import { projectManagers } from "./project-managers";
 import { internalAuditors } from "./internal-auditors";
 import { vendors } from "./vendors";
 import { freelancers } from "./freelancers";
@@ -111,6 +112,7 @@ function App() {
                 />
                 <Route path=":id" element={<PmBillingReviewPage />} />
               </Resource>
+              <Resource {...projectManagers} />
               <Resource {...internalAuditors} />
               <Resource {...vendors} />
               <Resource {...freelancers} />
@@ -214,6 +216,7 @@ function App() {
             <Resource {...cities} />
             <Resource {...clients} />
             <Resource name="internal-auditors" recordRepresentation="name" />
+            <Resource name="project-managers" recordRepresentation="name" />
             <Resource name="brands" recordRepresentation="name" />
             <Resource name="variables" recordRepresentation="name" />
           </>

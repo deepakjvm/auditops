@@ -136,7 +136,7 @@ export const authProvider: AuthProvider = {
         return false;
       }
       if (role === "ROLE_PROJECT_MANAGER") {
-        if (resource === "internal-auditors") {
+        if (resource === "internal-auditors" || resource === "project-managers") {
           return false;
         }
         if (

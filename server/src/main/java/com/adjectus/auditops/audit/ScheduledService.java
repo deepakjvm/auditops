@@ -228,7 +228,10 @@ public class ScheduledService {
       }
     }
 
-    List<InternalAuditor> all = employeeRepo.findAll(Sort.by("name").ascending());
+    List<InternalAuditor> all =
+        employeeRepo.findAll(Sort.by("name").ascending()).stream()
+            .filter(emp -> emp.getActive() == null || emp.getActive())
+            .toList();
     for (InternalAuditor emp : all) {
       emp.setAuditingThatDay(busyEmployeeIds.contains(emp.getId()));
     }
@@ -261,7 +264,10 @@ public class ScheduledService {
       }
     }
 
-    List<Freelancer> all = freelancerRepo.findAll(Sort.by("name").ascending());
+    List<Freelancer> all =
+        freelancerRepo.findAll(Sort.by("name").ascending()).stream()
+            .filter(fl -> fl.getActive() == null || fl.getActive())
+            .toList();
     for (Freelancer fl : all) {
       fl.setAuditingThatDay(busyFreelancerIds.contains(fl.getId()));
     }
@@ -319,7 +325,10 @@ public class ScheduledService {
     if (vendorIds == null || vendorIds.isEmpty()) {
       return List.of();
     }
-    List<Vendor> vendors = vendorRepo.findAllById(vendorIds);
+    List<Vendor> vendors =
+        vendorRepo.findAllById(vendorIds).stream()
+            .filter(v -> v.getActive() == null || v.getActive())
+            .toList();
     if (vendors.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor with given id not found.");
     }
@@ -380,7 +389,10 @@ public class ScheduledService {
       }
     }
 
-    List<Vendor> allVendors = vendorRepo.findAll(Sort.by("name").ascending());
+    List<Vendor> allVendors =
+        vendorRepo.findAll(Sort.by("name").ascending()).stream()
+            .filter(v -> v.getActive() == null || v.getActive())
+            .toList();
     List<Variable> allVariables = variableRepo.findAll();
 
     Map<Long, Integer> totalVarsByVendor = new HashMap<>();

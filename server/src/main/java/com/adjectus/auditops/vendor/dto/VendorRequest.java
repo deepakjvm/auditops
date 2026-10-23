@@ -12,16 +12,22 @@ public record VendorRequest(
     String phoneNum,
     String agreementUrl,
     String commercialUrl,
-    Object variables) {
+    Object variables,
+    Boolean active) {
 
   private static final ObjectMapper mapper = new ObjectMapper();
 
   public VendorRequest(String name, String phoneNum) {
-    this(name, phoneNum, null, null, null);
+    this(name, phoneNum, null, null, null, null);
   }
 
   public VendorRequest(String name, String phoneNum, Object variables) {
-    this(name, phoneNum, null, null, variables);
+    this(name, phoneNum, null, null, variables, null);
+  }
+
+  public VendorRequest(
+      String name, String phoneNum, String agreementUrl, String commercialUrl, Object variables) {
+    this(name, phoneNum, agreementUrl, commercialUrl, variables, null);
   }
 
   public record VariableItem(String name, String phoneNum) {}

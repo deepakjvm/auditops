@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Breadcrumb,
   Edit,
+  SelectInput,
   SimpleForm,
   TextInput,
   FileInput,
@@ -9,7 +10,7 @@ import {
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { Link, useParams, useNavigate } from "react-router";
-import { required, useRecordContext, useDataProvider, useNotify } from "ra-core";
+import { required, useRecordContext, useDataProvider, useNotify, usePermissions } from "ra-core";
 import { phoneNumber } from "@/lib/validators";
 import { VariableManager } from "./VariableManager";
 import { FileText, ExternalLink, Trash2, Ban } from "lucide-react";
@@ -57,6 +58,8 @@ const VendorEditForm = () => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
   const navigate = useNavigate();
+  const { permissions } = usePermissions();
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -136,6 +139,30 @@ const VendorEditForm = () => {
           validate={[phoneNumber()]}
           helperText="Contact phone number for the vendor agency (e.g. 10 digits)"
         />
+
+        {isBusinessHead && (
+          <div className="flex flex-col gap-1.5">
+            <SelectInput
+              source="active"
+              label="Status"
+              choices={[
+                { id: true, name: "Active" },
+                {
+                  id: false,
+                  name: record?.hasOngoingAudits
+                    ? "Inactive (Cannot deactivate: assigned to ongoing audits)"
+                    : "Inactive",
+                  disabled: !!record?.hasOngoingAudits,
+                },
+              ]}
+            />
+            {record?.hasOngoingAudits && (
+              <span className="text-xs text-amber-600 dark:text-amber-400">
+                This vendor is assigned to ongoing audits and cannot be marked inactive.
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="pt-2 border-t space-y-4">
           <div>

@@ -7,6 +7,7 @@ import { Link, useParams } from "react-router";
 import { useRecordContext } from "ra-core";
 import { BrandManager } from "./BrandManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Building, Phone, UserCheck } from "lucide-react";
 
 const ClientShowContent = () => {
@@ -20,6 +21,21 @@ const ClientShowContent = () => {
           <CardTitle className="text-xl font-bold flex items-center gap-2">
             <Building className="w-5 h-5 text-primary" />
             {record.name}
+            {record.active === false ? (
+              <Badge
+                variant="outline"
+                className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
+              >
+                Inactive
+              </Badge>
+            ) : (
+              <Badge
+                variant="outline"
+                className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
+              >
+                Active
+              </Badge>
+            )}
           </CardTitle>
           <EditButton record={record} />
         </CardHeader>

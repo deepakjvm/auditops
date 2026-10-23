@@ -1,5 +1,7 @@
 package com.adjectus.auditops.client;
 
+import jakarta.persistence.criteria.Predicate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -15,16 +17,39 @@ public class ClientService {
   }
 
   public Page<Client> getAll(Pageable pageable) {
-    return repo.findAll(pageable);
+    return getAll(null, pageable);
+  }
+
+  public Page<Client> getAll(Boolean active, Pageable pageable) {
+    if (active == null) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll((root, query, cb) -> cb.equal(root.get("active"), active), pageable);
   }
 
   public Page<Client> getAllWithFilter(String q, Pageable pageable) {
-    if (q == null || q.isBlank()) {
+    return getAllWithFilter(q, null, pageable);
+  }
+
+  public Page<Client> getAllWithFilter(String q, Boolean active, Pageable pageable) {
+    if ((q == null || q.isBlank()) && active == null) {
       return repo.findAll(pageable);
     }
-    String search = q.trim();
-    return repo.findByNameContainingIgnoreCaseOrRegionalBizMgrContainingIgnoreCase(
-        search, search, pageable);
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<Predicate> predicates = new ArrayList<>();
+          if (q != null && !q.isBlank()) {
+            String search = "%" + q.trim().toLowerCase() + "%";
+            var name = cb.like(cb.lower(root.get("name")), search);
+            var rbm = cb.like(cb.lower(root.get("regionalBizMgr")), search);
+            predicates.add(cb.or(name, rbm));
+          }
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          return cb.and(predicates.toArray(new Predicate[0]));
+        },
+        pageable);
   }
 
   public Optional<Client> getOne(long id) {

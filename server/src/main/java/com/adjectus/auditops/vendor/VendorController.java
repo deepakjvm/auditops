@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -114,7 +116,9 @@ public class VendorController {
     }
 
     java.util.Map<Long, java.time.LocalDate> lastUsedMap = new java.util.HashMap<>();
+    java.util.Set<Long> ongoingIds = new java.util.HashSet<>();
     if (auditRepo != null) {
+      ongoingIds.addAll(auditRepo.findVendorIdsWithOngoingAudits());
       mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByDirectVendor());
       mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedVariableVendor());
       mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedVendor());
@@ -122,6 +126,7 @@ public class VendorController {
 
     for (Vendor v : list) {
       v.setHasCompletedAudits(completedIds.contains(v.getId()));
+      v.setHasOngoingAudits(ongoingIds.contains(v.getId()));
       v.setLastUsedForAuditingDate(lastUsedMap.get(v.getId()));
     }
   }
@@ -175,6 +180,7 @@ public class VendorController {
       throws Exception {
 
     String q = null;
+    Boolean activeFilter = null;
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -183,6 +189,9 @@ public class VendorController {
         List<Vendor> list = svc.getMany(ids);
         populateVendorExtras(list);
         return ResponseEntity.ok().body(list);
+      }
+      if (root.has("active") && !root.get("active").isNull()) {
+        activeFilter = root.get("active").asBoolean();
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -208,7 +217,9 @@ public class VendorController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Vendor> page =
-        (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
+        (q != null && !q.isBlank())
+            ? svc.getAllWithFilter(q, activeFilter, pageable)
+            : svc.getAll(activeFilter, pageable);
     populateVendorExtras(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
@@ -230,6 +241,7 @@ public class VendorController {
                           && assignedVarRepo.hasCompletedAuditsByVendorAgents(id));
               vendor.setHasCompletedAudits(hasCompleted);
               if (auditRepo != null) {
+                vendor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForVendor(id));
                 vendor.setLastUsedForAuditingDate(auditRepo.findLastUsedDateForVendor(id));
               }
               return ResponseEntity.ok(vendor);
@@ -246,6 +258,7 @@ public class VendorController {
     vendor.setPhoneNum(reqBody.phoneNum());
     vendor.setAgreementUrl(reqBody.agreementUrl());
     vendor.setCommercialUrl(reqBody.commercialUrl());
+    vendor.setActive(reqBody.active() != null ? reqBody.active() : true);
     populateCreator(vendor);
     Vendor createdVendor = svc.create(vendor);
 
@@ -269,6 +282,7 @@ public class VendorController {
       @RequestParam(value = "phoneNum", required = false) String phoneNum,
       @RequestParam(value = "agreementUrl", required = false) String agreementUrl,
       @RequestParam(value = "commercialUrl", required = false) String commercialUrl,
+      @RequestParam(value = "active", required = false) Boolean active,
       @RequestPart(value = "agreement", required = false) MultipartFile agreementFile,
       @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFileAlias,
       @RequestPart(value = "commercial", required = false) MultipartFile commercialFile,
@@ -295,6 +309,7 @@ public class VendorController {
     vendor.setPhoneNum(phoneNum);
     vendor.setAgreementUrl(finalAgreementUrl);
     vendor.setCommercialUrl(finalCommercialUrl);
+    vendor.setActive(active != null ? active : true);
     populateCreator(vendor);
     Vendor createdVendor = svc.create(vendor);
 
@@ -337,6 +352,16 @@ public class VendorController {
     if (reqBody.commercialUrl() != null) {
       vendor.setCommercialUrl(reqBody.commercialUrl());
     }
+    if (reqBody.active() != null && !reqBody.active()) {
+      if (auditRepo != null && auditRepo.hasOngoingAuditsForVendor(id)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Cannot mark vendor inactive because they are assigned to ongoing audits.");
+      }
+      vendor.setActive(false);
+    } else if (reqBody.active() != null) {
+      vendor.setActive(reqBody.active());
+    }
 
     if (reqBody.variables() != null) {
       List<VendorRequest.VariableItem> varItems = reqBody.extractVariables();
@@ -353,6 +378,9 @@ public class VendorController {
     }
 
     Vendor updatedVendor = svc.update(vendor);
+    if (auditRepo != null) {
+      updatedVendor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForVendor(id));
+    }
     return ResponseEntity.ok().body(updatedVendor);
   }
 
@@ -364,6 +392,7 @@ public class VendorController {
       @RequestParam(value = "phoneNum", required = false) String phoneNum,
       @RequestParam(value = "agreementUrl", required = false) String agreementUrl,
       @RequestParam(value = "commercialUrl", required = false) String commercialUrl,
+      @RequestParam(value = "active", required = false) Boolean active,
       @RequestPart(value = "agreement", required = false) MultipartFile agreementFile,
       @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFileAlias,
       @RequestPart(value = "commercial", required = false) MultipartFile commercialFile,
@@ -382,6 +411,16 @@ public class VendorController {
     }
     if (phoneNum != null) {
       vendor.setPhoneNum(phoneNum);
+    }
+    if (active != null && !active) {
+      if (auditRepo != null && auditRepo.hasOngoingAuditsForVendor(id)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Cannot mark vendor inactive because they are assigned to ongoing audits.");
+      }
+      vendor.setActive(false);
+    } else if (active != null) {
+      vendor.setActive(active);
     }
 
     MultipartFile effAgreement =
@@ -422,6 +461,9 @@ public class VendorController {
     }
 
     Vendor updatedVendor = svc.update(vendor);
+    if (auditRepo != null) {
+      updatedVendor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForVendor(id));
+    }
     return ResponseEntity.ok().body(updatedVendor);
   }
 

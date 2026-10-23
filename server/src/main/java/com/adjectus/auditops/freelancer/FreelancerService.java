@@ -1,5 +1,6 @@
 package com.adjectus.auditops.freelancer;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -13,13 +14,41 @@ public class FreelancerService {
   private final FreelancerRepository repo;
 
   public Page<Freelancer> getAll(Pageable pageable) {
-    return repo.findAll(pageable);
+    return getAll(null, pageable);
+  }
+
+  public Page<Freelancer> getAll(Boolean active, Pageable pageable) {
+    if (active == null) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll((root, query, cb) -> cb.equal(root.get("active"), active), pageable);
   }
 
   public Page<Freelancer> getAllWithFilter(String q, Pageable pageable) {
-    return repo
-        .findByNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumContainingOrLocationContainingIgnoreCase(
-            q, q, q, q, pageable);
+    return getAllWithFilter(q, null, pageable);
+  }
+
+  public Page<Freelancer> getAllWithFilter(String q, Boolean active, Pageable pageable) {
+    if ((q == null || q.isBlank()) && active == null) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+          if (q != null && !q.isBlank()) {
+            String search = "%" + q.trim().toLowerCase() + "%";
+            var name = cb.like(cb.lower(root.get("name")), search);
+            var phone = cb.like(cb.lower(root.get("phoneNum")), search);
+            var email = cb.like(cb.lower(root.get("email")), search);
+            var location = cb.like(cb.lower(root.get("location")), search);
+            predicates.add(cb.or(name, phone, email, location));
+          }
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        },
+        pageable);
   }
 
   public List<Freelancer> getMany(List<Long> ids) {

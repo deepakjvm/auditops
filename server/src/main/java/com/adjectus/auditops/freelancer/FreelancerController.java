@@ -37,6 +37,7 @@ public class FreelancerController {
   private final FreelancerService svc;
   private final PasswordEncoder passwordEncoder;
   private final AssignedFreelancerRepository assignedFreelancerRepo;
+  private final com.adjectus.auditops.audit.AuditRepository auditRepo;
   private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo;
   private final com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
@@ -69,8 +70,11 @@ public class FreelancerController {
     if (list == null || list.isEmpty()) return;
     List<Long> completedIds = assignedFreelancerRepo.findFreelancerIdsWithCompletedAudits();
     Set<Long> completedSet = new HashSet<>(completedIds);
+    List<Long> ongoingIds = auditRepo != null ? auditRepo.findFreelancerIdsWithOngoingAudits() : List.of();
+    Set<Long> ongoingSet = new HashSet<>(ongoingIds);
     for (Freelancer fl : list) {
       fl.setHasCompletedAudits(completedSet.contains(fl.getId()));
+      fl.setHasOngoingAudits(ongoingSet.contains(fl.getId()));
     }
   }
 
@@ -82,6 +86,7 @@ public class FreelancerController {
       throws Exception {
 
     String q = null;
+    Boolean activeFilter = null;
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -90,6 +95,9 @@ public class FreelancerController {
         List<Freelancer> list = svc.getMany(ids);
         populateCompletedAudits(list);
         return ResponseEntity.ok().body(list);
+      }
+      if (root.has("active") && !root.get("active").isNull()) {
+        activeFilter = root.get("active").asBoolean();
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -115,7 +123,9 @@ public class FreelancerController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Freelancer> page =
-        (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
+        (q != null && !q.isBlank())
+            ? svc.getAllWithFilter(q, activeFilter, pageable)
+            : svc.getAll(activeFilter, pageable);
     populateCompletedAudits(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
@@ -132,6 +142,9 @@ public class FreelancerController {
         .map(
             fl -> {
               fl.setHasCompletedAudits(assignedFreelancerRepo.hasCompletedAudits(fl.getId()));
+              if (auditRepo != null) {
+                fl.setHasOngoingAudits(auditRepo.hasOngoingAuditsForFreelancer(fl.getId()));
+              }
               return ResponseEntity.ok(fl);
             })
         .orElseGet(() -> ResponseEntity.notFound().build());
@@ -175,6 +188,11 @@ public class FreelancerController {
     }
     fl.setRole("ROLE_AUDITOR");
     fl.setPassword(null);
+    if (reqBody.containsKey("active") && reqBody.get("active") != null) {
+      fl.setActive(Boolean.parseBoolean(reqBody.get("active").toString()));
+    } else {
+      fl.setActive(true);
+    }
     populateCreator(fl);
     Freelancer created = svc.create(fl);
     return ResponseEntity.created(new URI("/api/freelancers/" + created.getId())).body(created);
@@ -233,7 +251,23 @@ public class FreelancerController {
         fl.setLocation(locObj.toString().trim());
       }
     }
-    return ResponseEntity.ok(svc.update(fl));
+    if (reqBody.containsKey("active")) {
+      Object actObj = reqBody.get("active");
+      if (actObj != null) {
+        boolean targetActive = Boolean.parseBoolean(actObj.toString());
+        if (!targetActive && auditRepo != null && auditRepo.hasOngoingAuditsForFreelancer(id)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Cannot mark freelancer inactive because they are assigned to ongoing audits.");
+        }
+        fl.setActive(targetActive);
+      }
+    }
+    Freelancer updated = svc.update(fl);
+    if (auditRepo != null) {
+      updated.setHasOngoingAudits(auditRepo.hasOngoingAuditsForFreelancer(id));
+    }
+    return ResponseEntity.ok(updated);
   }
 
   @DeleteMapping("/api/freelancers/{id}")

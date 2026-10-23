@@ -52,6 +52,10 @@ public class AuthController {
     try {
       authenticationManager.authenticate(
           new UsernamePasswordAuthenticationToken(cleanEmail, request.password()));
+    } catch (org.springframework.security.authentication.DisabledException e) {
+      log.warn("Login attempt for disabled/inactive account '{}'", cleanEmail);
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("message", "Your account is inactive. Please contact the Business Head."));
     } catch (Exception e) {
       log.warn("Failed login attempt for email '{}'", cleanEmail);
       if (invitationService.userExists(cleanEmail) && !invitationService.isPasswordSet(cleanEmail)) {

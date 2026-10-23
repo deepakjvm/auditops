@@ -34,6 +34,8 @@ export interface Client extends RaRecord {
   name: string;
   regionalBizMgr: string;
   rbmNum: string;
+  active?: boolean;
+  hasOngoingAudits?: boolean;
   brands?: Brand[];
   auditsCnt?: number;
   latestScheduledAt?: string;
@@ -64,6 +66,8 @@ export interface Employee extends RaRecord {
   email: string;
   role?: string;
   avatar?: string;
+  active?: boolean;
+  hasOngoingAudits?: boolean;
   auditingThatDay?: boolean;
 }
 
@@ -76,6 +80,11 @@ export interface InternalAuditor extends Employee {
 
 export interface BusinessHeadUser extends Employee {}
 export interface ProjectManagerUser extends Employee {}
+
+export interface ProjectManager extends Employee {
+  employeeCode?: string;
+  phoneNum?: string;
+}
 
 export interface Variable extends RaRecord {
   id: number;
@@ -97,6 +106,8 @@ export interface Vendor extends RaRecord {
   id: number;
   name: string;
   phoneNum?: string;
+  active?: boolean;
+  hasOngoingAudits?: boolean;
   variables?: Variable[];
   availableVariablesCount?: number;
   totalVariablesCount?: number;
@@ -117,6 +128,8 @@ export interface Freelancer extends RaRecord {
   email?: string;
   location?: string;
   fee: number;
+  active?: boolean;
+  hasOngoingAudits?: boolean;
   hasCompletedAudits?: boolean;
   role?: string;
   avatar?: string;

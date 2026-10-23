@@ -7,6 +7,7 @@ import { Link, useParams } from "react-router";
 import { useRecordContext } from "ra-core";
 import { VariableManager } from "./VariableManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Store, FileText, ExternalLink, Download, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -22,6 +23,21 @@ const VendorShowContent = () => {
             <CardTitle className="text-xl font-bold flex items-center gap-2">
               <Store className="w-5 h-5 text-primary" />
               {record.name}
+              {record.active === false ? (
+                <Badge
+                  variant="outline"
+                  className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
+                >
+                  Inactive
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
+                >
+                  Active
+                </Badge>
+              )}
             </CardTitle>
             {record.phoneNum && (
               <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-1">

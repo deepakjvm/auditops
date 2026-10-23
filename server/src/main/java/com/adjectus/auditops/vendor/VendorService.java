@@ -25,15 +25,39 @@ public class VendorService {
   }
 
   public Page<Vendor> getAll(Pageable pageable) {
-    return repo.findAll(pageable);
+    return getAll(null, pageable);
+  }
+
+  public Page<Vendor> getAll(Boolean active, Pageable pageable) {
+    if (active == null) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll((root, query, cb) -> cb.equal(root.get("active"), active), pageable);
   }
 
   public Page<Vendor> getAllWithFilter(String q, Pageable pageable) {
-    if (q == null || q.isBlank()) {
+    return getAllWithFilter(q, null, pageable);
+  }
+
+  public Page<Vendor> getAllWithFilter(String q, Boolean active, Pageable pageable) {
+    if ((q == null || q.isBlank()) && active == null) {
       return repo.findAll(pageable);
     }
-    String search = q.trim();
-    return repo.findByNameContainingIgnoreCaseOrPhoneNumContaining(search, search, pageable);
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+          if (q != null && !q.isBlank()) {
+            String search = "%" + q.trim().toLowerCase() + "%";
+            var name = cb.like(cb.lower(root.get("name")), search);
+            var phone = cb.like(cb.lower(root.get("phoneNum")), search);
+            predicates.add(cb.or(name, phone));
+          }
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        },
+        pageable);
   }
 
   public Optional<Vendor> getOne(long id) {

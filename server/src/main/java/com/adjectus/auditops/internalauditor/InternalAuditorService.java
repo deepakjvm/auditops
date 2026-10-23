@@ -1,5 +1,6 @@
 package com.adjectus.auditops.internalauditor;
 
+import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -25,17 +26,42 @@ public class InternalAuditorService {
   }
 
   public Page<InternalAuditor> getAll(Pageable pageable) {
-    return repo.findAll(pageable);
+    return getAll(null, pageable);
+  }
+
+  public Page<InternalAuditor> getAll(Boolean active, Pageable pageable) {
+    if (active == null) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll((root, query, cb) -> cb.equal(root.get("active"), active), pageable);
   }
 
   public Page<InternalAuditor> getAllWithFilter(String q, Pageable pageable) {
-    if (q == null || q.isBlank()) {
+    return getAllWithFilter(q, null, pageable);
+  }
+
+  public Page<InternalAuditor> getAllWithFilter(String q, Boolean active, Pageable pageable) {
+    if ((q == null || q.isBlank()) && active == null) {
       return repo.findAll(pageable);
     }
-    String search = q.trim();
-    return repo
-        .findByNameContainingIgnoreCaseOrPhoneNumContainingIgnoreCaseOrEmployeeCodeContainingIgnoreCaseOrLocationContainingIgnoreCase(
-            search, search, search, search, pageable);
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<Predicate> predicates = new ArrayList<>();
+          if (q != null && !q.isBlank()) {
+            String search = "%" + q.trim().toLowerCase() + "%";
+            Predicate name = cb.like(cb.lower(root.get("name")), search);
+            Predicate phone = cb.like(cb.lower(root.get("phoneNum")), search);
+            Predicate code = cb.like(cb.lower(root.get("employeeCode")), search);
+            Predicate loc = cb.like(cb.lower(root.get("location")), search);
+            Predicate email = cb.like(cb.lower(root.get("email")), search);
+            predicates.add(cb.or(name, phone, code, loc, email));
+          }
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          return cb.and(predicates.toArray(new Predicate[0]));
+        },
+        pageable);
   }
 
   public Optional<InternalAuditor> getOne(long id) {

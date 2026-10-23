@@ -592,6 +592,169 @@ public interface AuditRepository
       """)
   LocalDate findLastUsedDateForVendor(@Param("vendorId") Long vendorId);
 
+  // Ongoing audit checks to prevent inactive deactivation of PMs, IAs, Vendors, Freelancers, Clients
+
+  @Query(
+      """
+      SELECT COUNT(a) > 0 FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.proforma.projectManager.id = :pmId
+        AND a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  boolean hasOngoingAuditsForProjectManager(@Param("pmId") Long pmId);
+
+  @Query(
+      """
+      SELECT DISTINCT pm.id FROM Audit a
+      JOIN a.proforma pi
+      JOIN pi.projectManager pm
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findProjectManagerIdsWithOngoingAudits();
+
+  @Query(
+      """
+      SELECT COUNT(a) > 0 FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+        AND (
+          EXISTS (SELECT 1 FROM AssignedEmployee ae WHERE ae.audit = a AND ae.internalAuditor.id = :auditorId)
+          OR (c IS NOT NULL AND c.internalAuditor.id = :auditorId)
+        )
+      """)
+  boolean hasOngoingAuditsForInternalAuditor(@Param("auditorId") Long auditorId);
+
+  @Query(
+      """
+      SELECT DISTINCT ae.internalAuditor.id FROM AssignedEmployee ae
+      JOIN ae.audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND ae.internalAuditor IS NOT NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findInternalAuditorIdsWithOngoingAssignedAudits();
+
+  @Query(
+      """
+      SELECT DISTINCT c.internalAuditor.id FROM Audit a
+      JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND c.internalAuditor IS NOT NULL
+        AND (c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findInternalAuditorIdsWithOngoingInReviewAudits();
+
+  default List<Long> findInternalAuditorIdsWithOngoingAudits() {
+    List<Long> assigned = findInternalAuditorIdsWithOngoingAssignedAudits();
+    List<Long> inReview = findInternalAuditorIdsWithOngoingInReviewAudits();
+    java.util.Set<Long> set = new java.util.HashSet<>(assigned);
+    set.addAll(inReview);
+    return new java.util.ArrayList<>(set);
+  }
+
+  @Query(
+      """
+      SELECT COUNT(a) > 0 FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+        AND (
+          a.vendor.id = :vendorId
+          OR EXISTS (SELECT 1 FROM AssignedVendor avend WHERE avend.audit = a AND avend.vendor.id = :vendorId)
+          OR EXISTS (SELECT 1 FROM AssignedVariable av WHERE av.audit = a AND av.variable.vendor.id = :vendorId)
+        )
+      """)
+  boolean hasOngoingAuditsForVendor(@Param("vendorId") Long vendorId);
+
+  @Query(
+      """
+      SELECT DISTINCT a.vendor.id FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND a.vendor IS NOT NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findVendorIdsWithDirectOngoingAudits();
+
+  @Query(
+      """
+      SELECT DISTINCT avend.vendor.id FROM AssignedVendor avend
+      JOIN avend.audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND avend.vendor IS NOT NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findVendorIdsWithAssignedOngoingAudits();
+
+  @Query(
+      """
+      SELECT DISTINCT av.variable.vendor.id FROM AssignedVariable av
+      JOIN av.audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND av.variable.vendor IS NOT NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findVendorIdsWithVariableOngoingAudits();
+
+  default List<Long> findVendorIdsWithOngoingAudits() {
+    List<Long> direct = findVendorIdsWithDirectOngoingAudits();
+    List<Long> assigned = findVendorIdsWithAssignedOngoingAudits();
+    List<Long> vars = findVendorIdsWithVariableOngoingAudits();
+    java.util.Set<Long> set = new java.util.HashSet<>(direct);
+    set.addAll(assigned);
+    set.addAll(vars);
+    return new java.util.ArrayList<>(set);
+  }
+
+  @Query(
+      """
+      SELECT COUNT(af) > 0 FROM AssignedFreelancer af
+      JOIN af.audit a
+      LEFT JOIN a.completed c
+      WHERE af.freelancer.id = :freelancerId
+        AND a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  boolean hasOngoingAuditsForFreelancer(@Param("freelancerId") Long freelancerId);
+
+  @Query(
+      """
+      SELECT DISTINCT af.freelancer.id FROM AssignedFreelancer af
+      JOIN af.audit a
+      LEFT JOIN a.completed c
+      WHERE af.freelancer IS NOT NULL
+        AND a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findFreelancerIdsWithOngoingAudits();
+
+  @Query(
+      """
+      SELECT COUNT(a) > 0 FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.store.brand.client.id = :clientId
+        AND a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  boolean hasOngoingAuditsForClient(@Param("clientId") Long clientId);
+
+  @Query(
+      """
+      SELECT DISTINCT a.store.brand.client.id FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.store.brand.client IS NOT NULL
+        AND a.cancelled IS NULL
+        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
+      """)
+  List<Long> findClientIdsWithOngoingAudits();
+
   default Page<PiAuditLi> findBy(Specification<Audit> spec, Pageable pageable) {
     return findBy(spec, q -> q.as(PiAuditLi.class).page(pageable));
   }

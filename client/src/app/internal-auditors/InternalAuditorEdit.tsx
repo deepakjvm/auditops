@@ -5,14 +5,45 @@ import {
   SimpleForm,
   TextInput,
 } from "@/components/admin";
-import { email, required } from "ra-core";
+import { email, required, useRecordContext } from "ra-core";
 import { phoneNumber } from "@/lib/validators";
+import type { InternalAuditor } from "@/app/types";
 
 const vehicleChoices = [
   { id: "Car", name: "Car" },
   { id: "Bike", name: "Bike" },
   { id: "None", name: "None" },
 ];
+
+const StatusField = () => {
+  const record = useRecordContext<InternalAuditor>();
+  const choices = [
+    { id: true, name: "Active" },
+    {
+      id: false,
+      name: record?.hasOngoingAudits
+        ? "Inactive (Cannot deactivate: assigned to ongoing audits)"
+        : "Inactive",
+      disabled: !!record?.hasOngoingAudits,
+    },
+  ];
+
+  return (
+    <div className="flex-1 flex flex-col gap-1.5">
+      <SelectInput
+        source="active"
+        label="Status"
+        choices={choices}
+        className="[&>button]:bg-white w-full"
+      />
+      {record?.hasOngoingAudits && (
+        <span className="text-xs text-amber-600 dark:text-amber-400">
+          This internal auditor is assigned to ongoing audits and cannot be marked inactive.
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const InternalAuditorEdit = () => (
   <Edit>
@@ -65,6 +96,9 @@ export const InternalAuditorEdit = () => (
               choices={vehicleChoices}
               className="[&>button]:bg-white flex-1"
             />
+          </div>
+          <div className="flex flex-col md:flex-row gap-4">
+            <StatusField />
           </div>
         </div>
       </div>

@@ -34,6 +34,9 @@ public class Freelancer {
   private String location;
   private Integer fee;
 
+  @jakarta.persistence.Column(name = "active", nullable = false)
+  private Boolean active = true;
+
   private LocalDateTime createdAt = LocalDateTime.now();
   private String createdByName;
   private String createdByEmail;
@@ -41,6 +44,10 @@ public class Freelancer {
   @Transient
   @JsonProperty("hasCompletedAudits")
   private Boolean hasCompletedAudits;
+
+  @Transient
+  @JsonProperty("hasOngoingAudits")
+  private Boolean hasOngoingAudits = false;
 
   @Transient
   @JsonProperty("auditingThatDay")

@@ -2,13 +2,14 @@ import { useState } from "react";
 import {
   Breadcrumb,
   Edit,
+  SelectInput,
   SimpleForm,
   TextInput,
   NumberInput,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { Link, useParams, useNavigate } from "react-router";
-import { required, email, useRecordContext, useDataProvider, useNotify } from "ra-core";
+import { required, email, useRecordContext, useDataProvider, useNotify, usePermissions } from "ra-core";
 import { phoneNumber } from "@/lib/validators";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +24,8 @@ const FreelancerEditForm = () => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
   const navigate = useNavigate();
+  const { permissions } = usePermissions();
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -109,6 +112,30 @@ const FreelancerEditForm = () => {
           label="Email Address"
           validate={email()}
         />
+
+        {isBusinessHead && (
+          <div className="flex flex-col gap-1.5">
+            <SelectInput
+              source="active"
+              label="Status"
+              choices={[
+                { id: true, name: "Active" },
+                {
+                  id: false,
+                  name: record?.hasOngoingAudits
+                    ? "Inactive (Cannot deactivate: assigned to ongoing audits)"
+                    : "Inactive",
+                  disabled: !!record?.hasOngoingAudits,
+                },
+              ]}
+            />
+            {record?.hasOngoingAudits && (
+              <span className="text-xs text-amber-600 dark:text-amber-400">
+                This freelancer is assigned to ongoing audits and cannot be marked inactive.
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Delete action */}
         <div className="pt-4 border-t flex items-center justify-between">

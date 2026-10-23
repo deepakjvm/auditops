@@ -61,9 +61,11 @@ public class SecurityConfig {
       var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
       if (pmOpt.isPresent()) {
         var pm = pmOpt.get();
+        boolean disabled = Boolean.FALSE.equals(pm.getActive());
         return User.builder()
             .username(pm.getEmail())
             .password(pm.getPassword() != null ? pm.getPassword() : "")
+            .disabled(disabled)
             .authorities(
                 List.of(
                     new SimpleGrantedAuthority(
@@ -75,9 +77,11 @@ public class SecurityConfig {
       var empOpt = internalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
       if (empOpt.isPresent()) {
         var emp = empOpt.get();
+        boolean disabled = Boolean.FALSE.equals(emp.getActive());
         return User.builder()
             .username(emp.getEmail())
             .password(emp.getPassword() != null ? emp.getPassword() : "")
+            .disabled(disabled)
             .authorities(
                 List.of(
                     new SimpleGrantedAuthority(
@@ -89,9 +93,12 @@ public class SecurityConfig {
       var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
       if (varOpt.isPresent()) {
         var variable = varOpt.get();
+        boolean disabled =
+            variable.getVendor() != null && Boolean.FALSE.equals(variable.getVendor().getActive());
         return User.builder()
             .username(variable.getEmail())
             .password(variable.getPassword() != null ? variable.getPassword() : "")
+            .disabled(disabled)
             .authorities(
                 List.of(
                     new SimpleGrantedAuthority(
@@ -216,6 +223,7 @@ public class SecurityConfig {
                     .requestMatchers(
                         HttpMethod.GET,
                         "/api/internal-auditors/**",
+                        "/api/project-managers/**",
                         "/api/vendors/**",
                         "/api/variables/**",
                         "/api/cities/**",
@@ -233,6 +241,7 @@ public class SecurityConfig {
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
                     .requestMatchers(
                         "/api/internal-auditors/**",
+                        "/api/project-managers/**",
                         "/api/cities/**",
                         "/api/clients/**",
                         "/api/brands/**")

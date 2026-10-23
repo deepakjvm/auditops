@@ -37,6 +37,9 @@ public class Vendor {
   private String agreementUrl;
   private String commercialUrl;
 
+  @jakarta.persistence.Column(name = "active", nullable = false)
+  private Boolean active = true;
+
   private LocalDateTime createdAt = LocalDateTime.now();
   private String createdByName;
   private String createdByEmail;
@@ -44,6 +47,10 @@ public class Vendor {
   @Transient
   @JsonProperty("hasCompletedAudits")
   private Boolean hasCompletedAudits;
+
+  @Transient
+  @JsonProperty("hasOngoingAudits")
+  private Boolean hasOngoingAudits = false;
 
   @Transient
   @JsonProperty("lastUsedForAuditingDate")

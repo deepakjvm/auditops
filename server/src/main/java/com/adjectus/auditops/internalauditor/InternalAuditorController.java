@@ -3,13 +3,16 @@ package com.adjectus.auditops.internalauditor;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -20,9 +23,11 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.city.CityRepository;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
@@ -35,6 +40,7 @@ public class InternalAuditorController {
   private final PasswordEncoder passwordEncoder;
   private final CityRepository cityRepo;
   private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo;
+  private final AuditRepository auditRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -42,23 +48,34 @@ public class InternalAuditorController {
       InternalAuditorService internalAuditorService,
       PasswordEncoder passwordEncoder,
       CityRepository cityRepository,
-      com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo) {
+      com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          AuditRepository auditRepo) {
     this.svc = internalAuditorService;
     this.passwordEncoder = passwordEncoder;
     this.cityRepo = cityRepository;
     this.projectMgrRepo = projectMgrRepo;
+    this.auditRepo = auditRepo;
+  }
+
+  public InternalAuditorController(
+      InternalAuditorService internalAuditorService,
+      PasswordEncoder passwordEncoder,
+      CityRepository cityRepository,
+      com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo) {
+    this(internalAuditorService, passwordEncoder, cityRepository, projectMgrRepo, null);
   }
 
   public InternalAuditorController(
       InternalAuditorService internalAuditorService,
       PasswordEncoder passwordEncoder,
       CityRepository cityRepository) {
-    this(internalAuditorService, passwordEncoder, cityRepository, null);
+    this(internalAuditorService, passwordEncoder, cityRepository, null, null);
   }
 
   public InternalAuditorController(
       InternalAuditorService internalAuditorService, PasswordEncoder passwordEncoder) {
-    this(internalAuditorService, passwordEncoder, null, null);
+    this(internalAuditorService, passwordEncoder, null, null, null);
   }
 
   private String resolveTargetPmEmail(String filter, Long pmId) {
@@ -93,12 +110,16 @@ public class InternalAuditorController {
       throws Exception {
 
     String q = null;
+    Boolean activeFilter = null;
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
+      }
+      if (root.has("active") && !root.get("active").isNull()) {
+        activeFilter = root.get("active").asBoolean();
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -124,7 +145,17 @@ public class InternalAuditorController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<InternalAuditor> page =
-        (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
+        (q != null && !q.isBlank())
+            ? svc.getAllWithFilter(q, activeFilter, pageable)
+            : svc.getAll(activeFilter, pageable);
+
+    if (auditRepo != null) {
+      List<Long> ongoingAuditorIds = auditRepo.findInternalAuditorIdsWithOngoingAudits();
+      Set<Long> ongoingSet = new HashSet<>(ongoingAuditorIds);
+      for (InternalAuditor ia : page.getContent()) {
+        ia.setHasOngoingAudits(ongoingSet.contains(ia.getId()));
+      }
+    }
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -137,7 +168,12 @@ public class InternalAuditorController {
   @GetMapping("/api/internal-auditors/{id}")
   public ResponseEntity<InternalAuditor> getOne(@PathVariable long id) {
     return svc.getOne(id)
-        .map((auditor) -> ResponseEntity.ok().body(auditor))
+        .map((auditor) -> {
+          if (auditRepo != null) {
+            auditor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForInternalAuditor(id));
+          }
+          return ResponseEntity.ok().body(auditor);
+        })
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
@@ -148,11 +184,12 @@ public class InternalAuditorController {
     auditor.setName(reqBody.name());
     auditor.setEmployeeCode(reqBody.employeeCode());
     auditor.setPhoneNum(reqBody.phoneNum());
-    auditor.setEmail(reqBody.email());
+    auditor.setEmail(reqBody.email() != null ? reqBody.email().trim().toLowerCase() : null);
     auditor.setLocation(reqBody.location());
     auditor.setVehicle(reqBody.vehicle());
     auditor.setRole("ROLE_AUDITOR");
     auditor.setPassword(null);
+    auditor.setActive(reqBody.active() != null ? reqBody.active() : true);
 
     InternalAuditor savedAuditor = svc.create(auditor);
     return ResponseEntity.created(new URI("/api/internal-auditors/" + savedAuditor.getId())).body(savedAuditor);
@@ -179,7 +216,7 @@ public class InternalAuditorController {
       existingAuditor.setPhoneNum(reqBody.phoneNum());
     }
     if (reqBody.email() != null) {
-      existingAuditor.setEmail(reqBody.email());
+      existingAuditor.setEmail(reqBody.email().trim().toLowerCase());
     }
     if (reqBody.location() != null) {
       existingAuditor.setLocation(reqBody.location());
@@ -187,8 +224,21 @@ public class InternalAuditorController {
     if (reqBody.vehicle() != null) {
       existingAuditor.setVehicle(reqBody.vehicle());
     }
+    if (reqBody.active() != null && !reqBody.active()) {
+      if (auditRepo != null && auditRepo.hasOngoingAuditsForInternalAuditor(id)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Cannot mark internal auditor inactive because they are assigned to ongoing audits.");
+      }
+      existingAuditor.setActive(false);
+    } else if (reqBody.active() != null) {
+      existingAuditor.setActive(reqBody.active());
+    }
 
     InternalAuditor updatedAuditor = svc.update(existingAuditor);
+    if (auditRepo != null) {
+      updatedAuditor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForInternalAuditor(id));
+    }
     return ResponseEntity.ok().body(updatedAuditor);
   }
 

@@ -34,6 +34,8 @@ public class InvitationFlowIntegrationTest {
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private InternalAuditorRepository internalAuditorRepo;
   @Autowired private InvitationTokenRepository invitationTokenRepo;
+  @Autowired private ProjectMgrRepository projectMgrRepo;
+  @Autowired private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
   // Mock EmailService to avoid attempting network SMTP in tests
   @MockitoBean private EmailService emailService;
@@ -60,13 +62,16 @@ public class InvitationFlowIntegrationTest {
         java.util.List.of(
             TEST_EMAIL,
             "nopw.auditor@adjectus.com",
-            "haspw.auditor@adjectus.com");
+            "haspw.auditor@adjectus.com",
+            "inactive.auditor@adjectus.com",
+            "inactive.pm@adjectus.com");
     for (String email : emails) {
       var tokens = invitationTokenRepo.findByEmailIgnoreCase(email);
       if (!tokens.isEmpty()) {
         invitationTokenRepo.deleteAll(tokens);
       }
       internalAuditorRepo.findByEmailIgnoreCase(email).ifPresent(internalAuditorRepo::delete);
+      projectMgrRepo.findByEmailIgnoreCase(email).ifPresent(projectMgrRepo::delete);
     }
   }
 
@@ -317,5 +322,93 @@ public class InvitationFlowIntegrationTest {
             jsonPath("$.message")
                 .value(
                     "A password has already been set for this account. If you forgot your password, please use the Forgot Password page to reset it."));
+  }
+
+  @Test
+  void testInactiveInternalAuditorCannotRequestInvitationOrLogin() throws Exception {
+    String email = "inactive.auditor@adjectus.com";
+    String password = "AuditorPassword123!";
+
+    InternalAuditor auditor = new InternalAuditor();
+    auditor.setName("Inactive Auditor");
+    auditor.setEmail(email);
+    auditor.setEmployeeCode("INACT001");
+    auditor.setPhoneNum("9876543299");
+    auditor.setLocation("Delhi NCR");
+    auditor.setRole("ROLE_AUDITOR");
+    auditor.setPassword(passwordEncoder.encode(password));
+    auditor.setActive(false);
+    internalAuditorRepo.save(auditor);
+
+    // 1. Attempt login when inactive -> expect 401 with inactive message
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.message").value("Your account is inactive. Please contact the Business Head."));
+
+    // 2. Attempt requesting invite/setup token when inactive -> expect 403 Forbidden
+    mockMvc
+        .perform(
+            post("/api/auth/invite")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email))))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.message").value("This account is inactive. Please contact the Business Head."));
+
+    // 3. Mark active back
+    auditor.setActive(true);
+    internalAuditorRepo.save(auditor);
+
+    // 4. Login now succeeds!
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.token").isNotEmpty())
+        .andExpect(jsonPath("$.role").value("ROLE_AUDITOR"));
+  }
+
+  @Test
+  void testInactiveProjectManagerCannotRequestInvitationOrLogin() throws Exception {
+    String email = "inactive.pm@adjectus.com";
+    String password = "PmPassword123!";
+
+    ProjectManager pm = new ProjectManager();
+    pm.setName("Inactive PM");
+    pm.setEmail(email);
+    pm.setEmployeeCode("PMINACT01");
+    pm.setPhoneNum("9876543288");
+    pm.setRole("ROLE_PROJECT_MANAGER");
+    pm.setPassword(passwordEncoder.encode(password));
+    pm.setActive(false);
+    projectMgrRepo.save(pm);
+
+    // 1. Attempt login when inactive -> expect 401 with inactive message
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.message").value("Your account is inactive. Please contact the Business Head."));
+
+    // 2. Mark active back
+    pm.setActive(true);
+    projectMgrRepo.save(pm);
+
+    // 3. Login now succeeds!
+    mockMvc
+        .perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.token").isNotEmpty())
+        .andExpect(jsonPath("$.role").value("ROLE_PROJECT_MANAGER"));
   }
 }

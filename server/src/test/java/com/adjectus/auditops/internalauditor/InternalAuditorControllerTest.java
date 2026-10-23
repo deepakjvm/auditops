@@ -134,8 +134,29 @@ public class InternalAuditorControllerTest {
         .andExpect(jsonPath("$.employeeCode").value("ADJ9991"))
         .andExpect(jsonPath("$.location").value("Mumbai"))
         .andExpect(jsonPath("$.vehicle").value("Car"))
+        .andExpect(jsonPath("$.active").value(true))
         .andExpect(jsonPath("$.detailedAddress").doesNotExist())
         .andExpect(jsonPath("$.city").doesNotExist());
+
+    // Test marking inactive
+    mockMvc
+        .perform(
+            put("/api/internal-auditors/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\": false}")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.active").value(false));
+
+    // Test marking active back
+    mockMvc
+        .perform(
+            put("/api/internal-auditors/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\": true}")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.active").value(true));
 
     mockMvc
         .perform(

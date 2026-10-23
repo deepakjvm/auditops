@@ -32,6 +32,13 @@ public class Client {
   private String regionalBizMgr;
   private String rbmNum;
 
+  @jakarta.persistence.Column(name = "active", nullable = false)
+  private Boolean active = true;
+
+  @jakarta.persistence.Transient
+  @com.fasterxml.jackson.annotation.JsonProperty("hasOngoingAudits")
+  private Boolean hasOngoingAudits = false;
+
   @OneToMany(
       mappedBy = "client",
       cascade = CascadeType.ALL,
