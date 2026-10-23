@@ -34,11 +34,20 @@ public class ProdDataSeederTest {
 
   private List<ProjectManager> seededPms;
 
+  private static final List<String> REAL_PM_EMAILS =
+      List.of(
+          "bh2@example.com",
+          "pm1@example.com",
+          "pm2@example.com",
+          "pm3@example.com",
+          "pm4@example.com");
+
   @BeforeEach
   void setUp() {
-    if (projectMgrRepo.findByEmail("pm3@example.com").isEmpty()) {
-      seededPms = projectMgrSeeder.seed();
+    for (String email : REAL_PM_EMAILS) {
+      projectMgrRepo.findByEmailIgnoreCase(email).ifPresent(projectMgrRepo::delete);
     }
+    seededPms = projectMgrSeeder.seed();
   }
 
   @AfterEach
@@ -46,6 +55,9 @@ public class ProdDataSeederTest {
     if (seededPms != null && !seededPms.isEmpty()) {
       projectMgrRepo.deleteAll(seededPms);
       seededPms = null;
+    }
+    for (String email : REAL_PM_EMAILS) {
+      projectMgrRepo.findByEmailIgnoreCase(email).ifPresent(projectMgrRepo::delete);
     }
   }
 

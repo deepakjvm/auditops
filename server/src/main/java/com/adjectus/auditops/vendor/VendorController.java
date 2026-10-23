@@ -38,6 +38,9 @@ public class VendorController {
   private final VendorService svc;
   private final VariableRepository variableRepo;
   private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo;
+  private final com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo;
+  private final com.adjectus.auditops.audit.AssignedVarRepository assignedVarRepo;
+  private final com.adjectus.auditops.audit.AuditRepository auditRepo;
   private final StorageService storageService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
@@ -46,16 +49,99 @@ public class VendorController {
       VendorService vendorService,
       VariableRepository variableRepository,
       com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo,
+      com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo,
+      com.adjectus.auditops.audit.AssignedVarRepository assignedVarRepo,
+      com.adjectus.auditops.audit.AuditRepository auditRepo,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
           StorageService storageService) {
     this.svc = vendorService;
     this.variableRepo = variableRepository;
     this.projectMgrRepo = projectMgrRepo;
+    this.businessHeadRepo = businessHeadRepo;
+    this.assignedVarRepo = assignedVarRepo;
+    this.auditRepo = auditRepo;
     this.storageService = storageService;
   }
 
+  public VendorController(
+      VendorService vendorService,
+      VariableRepository variableRepository,
+      com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo,
+      StorageService storageService) {
+    this(vendorService, variableRepository, projectMgrRepo, null, null, null, storageService);
+  }
+
   public VendorController(VendorService vendorService, VariableRepository variableRepository) {
-    this(vendorService, variableRepository, null, null);
+    this(vendorService, variableRepository, null, null, null, null, null);
+  }
+
+  private void populateCreator(Vendor vendor) {
+    if (vendor.getCreatedAt() == null) {
+      vendor.setCreatedAt(java.time.LocalDateTime.now());
+    }
+    if (vendor.getHasCompletedAudits() == null) {
+      vendor.setHasCompletedAudits(false);
+    }
+    com.adjectus.auditops.security.SecurityUtils.getCurrentUserEmail()
+        .ifPresent(
+            email -> {
+              vendor.setCreatedByEmail(email);
+              if (projectMgrRepo != null) {
+                projectMgrRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(pm -> vendor.setCreatedByName(pm.getName()));
+              }
+              if (vendor.getCreatedByName() == null && businessHeadRepo != null) {
+                businessHeadRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(bh -> vendor.setCreatedByName(bh.getName()));
+              }
+              if (vendor.getCreatedByName() == null) {
+                vendor.setCreatedByName(email);
+              }
+            });
+  }
+
+  private void populateVendorExtras(List<Vendor> list) {
+    if (list == null || list.isEmpty()) return;
+
+    java.util.Set<Long> completedIds = new java.util.HashSet<>();
+    if (assignedVarRepo != null) {
+      completedIds.addAll(assignedVarRepo.findVendorIdsWithCompletedAudits());
+    }
+    if (auditRepo != null) {
+      completedIds.addAll(auditRepo.findVendorIdsWithDirectCompletedAudits());
+    }
+
+    java.util.Map<Long, java.time.LocalDate> lastUsedMap = new java.util.HashMap<>();
+    if (auditRepo != null) {
+      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByDirectVendor());
+      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedVariableVendor());
+      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedVendor());
+    }
+
+    for (Vendor v : list) {
+      v.setHasCompletedAudits(completedIds.contains(v.getId()));
+      v.setLastUsedForAuditingDate(lastUsedMap.get(v.getId()));
+    }
+  }
+
+  private void mergeLastUsed(
+      java.util.Map<Long, java.time.LocalDate> map, List<Object[]> rows) {
+    if (rows == null) return;
+    for (Object[] row : rows) {
+      if (row != null && row.length >= 2 && row[0] instanceof Long id && row[1] != null) {
+        java.time.LocalDate date = null;
+        if (row[1] instanceof java.time.LocalDate ld) {
+          date = ld;
+        } else if (row[1] instanceof java.sql.Date sd) {
+          date = sd.toLocalDate();
+        }
+        if (date != null) {
+          map.merge(id, date, (d1, d2) -> d1.isAfter(d2) ? d1 : d2);
+        }
+      }
+    }
   }
 
   private String resolveTargetPmEmail(String filter, Long pmId) {
@@ -94,7 +180,9 @@ public class VendorController {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
-        return ResponseEntity.ok().body(svc.getMany(ids));
+        List<Vendor> list = svc.getMany(ids);
+        populateVendorExtras(list);
+        return ResponseEntity.ok().body(list);
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -121,6 +209,7 @@ public class VendorController {
 
     Page<Vendor> page =
         (q != null && !q.isBlank()) ? svc.getAllWithFilter(q, pageable) : svc.getAll(pageable);
+    populateVendorExtras(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -133,7 +222,18 @@ public class VendorController {
   @GetMapping("/api/vendors/{id}")
   public ResponseEntity<Vendor> getOne(@PathVariable long id) {
     return svc.getOne(id)
-        .map(ResponseEntity::ok)
+        .map(
+            vendor -> {
+              boolean hasCompleted =
+                  (auditRepo != null && auditRepo.hasCompletedAuditsForVendor(id))
+                      || (assignedVarRepo != null
+                          && assignedVarRepo.hasCompletedAuditsByVendorAgents(id));
+              vendor.setHasCompletedAudits(hasCompleted);
+              if (auditRepo != null) {
+                vendor.setLastUsedForAuditingDate(auditRepo.findLastUsedDateForVendor(id));
+              }
+              return ResponseEntity.ok(vendor);
+            })
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
@@ -146,6 +246,7 @@ public class VendorController {
     vendor.setPhoneNum(reqBody.phoneNum());
     vendor.setAgreementUrl(reqBody.agreementUrl());
     vendor.setCommercialUrl(reqBody.commercialUrl());
+    populateCreator(vendor);
     Vendor createdVendor = svc.create(vendor);
 
     List<VendorRequest.VariableItem> varItems = reqBody.extractVariables();
@@ -194,6 +295,7 @@ public class VendorController {
     vendor.setPhoneNum(phoneNum);
     vendor.setAgreementUrl(finalAgreementUrl);
     vendor.setCommercialUrl(finalCommercialUrl);
+    populateCreator(vendor);
     Vendor createdVendor = svc.create(vendor);
 
     if (variablesJson != null && !variablesJson.isBlank()) {
@@ -345,6 +447,15 @@ public class VendorController {
     Optional<Vendor> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
+    }
+    boolean hasCompletedAudits =
+        (auditRepo != null && auditRepo.hasCompletedAuditsForVendor(id))
+            || (assignedVarRepo != null
+                && assignedVarRepo.hasCompletedAuditsByVendorAgents(id));
+    if (hasCompletedAudits) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST,
+          "Cannot delete vendor whose agents have completed audits");
     }
     svc.delete(optional.get());
     return ResponseEntity.ok().body(optional.get());

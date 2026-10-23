@@ -31,6 +31,14 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
   List<Long> findVariableIdsWithCompletedAudits();
 
   @Query(
+      "SELECT COUNT(av) > 0 FROM AssignedVariable av WHERE av.variable.vendor.id = :vendorId AND av.audit.completed IS NOT NULL")
+  boolean hasCompletedAuditsByVendorAgents(@Param("vendorId") Long vendorId);
+
+  @Query(
+      "SELECT DISTINCT av.variable.vendor.id FROM AssignedVariable av WHERE av.audit.completed IS NOT NULL AND av.variable.vendor IS NOT NULL")
+  List<Long> findVendorIdsWithCompletedAudits();
+
+  @Query(
       """
       Select new com.adjectus.auditops.vendor.dto.VendorWorkload(
         var.vendor.id,

@@ -66,10 +66,17 @@ export const LoginPage = (props: { redirectTo?: string }) => {
       });
       let errorText = "";
       try {
-        const data = await res.json();
-        errorText = data.message || data.error || "";
+        const text = await res.text();
+        if (text) {
+          try {
+            const data = JSON.parse(text);
+            errorText = data.message || data.error || text;
+          } catch {
+            errorText = text;
+          }
+        }
       } catch {
-        errorText = await res.text().catch(() => "");
+        errorText = "";
       }
 
       if (res.ok) {
@@ -111,10 +118,17 @@ export const LoginPage = (props: { redirectTo?: string }) => {
       });
       let errorText = "";
       try {
-        const data = await res.json();
-        errorText = data.message || data.error || "";
+        const text = await res.text();
+        if (text) {
+          try {
+            const data = JSON.parse(text);
+            errorText = data.message || data.error || text;
+          } catch {
+            errorText = text;
+          }
+        }
       } catch {
-        errorText = await res.text().catch(() => "");
+        errorText = "";
       }
 
       if (res.ok) {
@@ -284,7 +298,14 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                           Your account exists for{" "}
                           <strong>{passwordNotSetInfo.email}</strong>, but no
                           password has been established. Click below to receive a
-                          password setup link via email.
+                          password setup link, or go to the{" "}
+                          <a
+                            href="#/set-password"
+                            className="font-medium underline text-amber-950 dark:text-amber-100"
+                          >
+                            Set Password
+                          </a>{" "}
+                          page.
                         </p>
                       </div>
                     </div>
@@ -349,17 +370,12 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                       validate={required()}
                     />
                     <div className="flex justify-end pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setViewMode("forgot_password");
-                          setForgotError("");
-                          setForgotSuccess(false);
-                        }}
+                      <a
+                        href="#/forgot-password"
                         className="text-xs text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                       >
                         Forgot password?
-                      </button>
+                      </a>
                     </div>
                   </div>
 
@@ -370,6 +386,16 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                   >
                     {loading ? "Signing in..." : "Sign in"}
                   </Button>
+
+                  <div className="pt-3 border-t border-border/60 text-center text-xs text-muted-foreground flex items-center justify-center gap-1.5">
+                    <span>First time logging in?</span>
+                    <a
+                      href="#/set-password"
+                      className="font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                    >
+                      Set up your password
+                    </a>
+                  </div>
                 </Form>
               </>
             ) : (

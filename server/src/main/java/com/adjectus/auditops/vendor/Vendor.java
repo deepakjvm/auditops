@@ -1,6 +1,7 @@
 package com.adjectus.auditops.vendor;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -8,7 +9,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -32,6 +37,25 @@ public class Vendor {
   private String agreementUrl;
   private String commercialUrl;
 
+  private LocalDateTime createdAt = LocalDateTime.now();
+  private String createdByName;
+  private String createdByEmail;
+
+  @Transient
+  @JsonProperty("hasCompletedAudits")
+  private Boolean hasCompletedAudits;
+
+  @Transient
+  @JsonProperty("lastUsedForAuditingDate")
+  private LocalDate lastUsedForAuditingDate;
+
+  @PrePersist
+  public void prePersist() {
+    if (this.createdAt == null) {
+      this.createdAt = LocalDateTime.now();
+    }
+  }
+
   @OneToMany(
       mappedBy = "vendor",
       cascade = CascadeType.ALL,
@@ -44,6 +68,7 @@ public class Vendor {
     this.id = id;
     this.name = name;
     this.variables = new ArrayList<>();
+    this.createdAt = LocalDateTime.now();
   }
 
   public Vendor(Long id, String name, String phoneNum) {
@@ -51,11 +76,13 @@ public class Vendor {
     this.name = name;
     this.phoneNum = phoneNum;
     this.variables = new ArrayList<>();
+    this.createdAt = LocalDateTime.now();
   }
 
   public Vendor(Long id, String name, List<Variable> variables) {
     this.id = id;
     this.name = name;
     this.variables = variables != null ? variables : new ArrayList<>();
+    this.createdAt = LocalDateTime.now();
   }
 }

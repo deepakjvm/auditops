@@ -140,7 +140,6 @@ export const authProvider: AuthProvider = {
           return false;
         }
         if (
-          resource === "vendors" ||
           resource === "cities" ||
           resource === "clients" ||
           resource === "brands"

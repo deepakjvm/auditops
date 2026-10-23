@@ -5,7 +5,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -31,13 +34,24 @@ public class Freelancer {
   private String location;
   private Integer fee;
 
-  @jakarta.persistence.Transient
+  private LocalDateTime createdAt = LocalDateTime.now();
+  private String createdByName;
+  private String createdByEmail;
+
+  @Transient
   @JsonProperty("hasCompletedAudits")
   private Boolean hasCompletedAudits;
 
-  @jakarta.persistence.Transient
+  @Transient
   @JsonProperty("auditingThatDay")
   private Boolean auditingThatDay;
+
+  @PrePersist
+  public void prePersist() {
+    if (this.createdAt == null) {
+      this.createdAt = LocalDateTime.now();
+    }
+  }
 
   public Freelancer(Long id, String name, String phoneNum, Integer fee, String location) {
     this.id = id;
@@ -46,5 +60,6 @@ public class Freelancer {
     this.fee = fee;
     this.location = location;
     this.role = "ROLE_AUDITOR";
+    this.createdAt = LocalDateTime.now();
   }
 }

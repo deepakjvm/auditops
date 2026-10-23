@@ -182,7 +182,7 @@ public class VendorAndVariableControllerTest {
   }
 
   @Test
-  void testProjectManagerCanReadVendorsAndVariablesButCannotCreate() throws Exception {
+  void testProjectManagerCanManageVendorsAndVariables() throws Exception {
     String pmToken = getPmToken();
 
     // PM CAN read vendors
@@ -201,16 +201,64 @@ public class VendorAndVariableControllerTest {
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
 
-    // PM CANNOT create vendor
-    Map<String, Object> createVendor = Map.of("name", "PmVendor", "phoneNum", "1234567890");
+    // PM CAN create vendor
+    Map<String, Object> createVendor =
+        Map.of(
+            "name", "PmVendor Solutions",
+            "phoneNum", "9123456780",
+            "variables",
+            List.of(
+                Map.of("name", "PM Agent 1", "phoneNum", "9111111110"),
+                Map.of("name", "PM Agent 2", "phoneNum", "9111111120")));
+
+    MvcResult pmVendorResult =
+        mockMvc
+            .perform(
+                post("/api/vendors")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(createVendor))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("PmVendor Solutions"))
+            .andExpect(jsonPath("$.createdAt").isNotEmpty())
+            .andExpect(jsonPath("$.createdByName").isNotEmpty())
+            .andReturn();
+
+    long pmVendorId =
+        objectMapper
+            .readTree(pmVendorResult.getResponse().getContentAsString())
+            .get("id")
+            .asLong();
+
+    // PM CAN edit vendor
+    Map<String, Object> updateVendor =
+        Map.of(
+            "name", "PmVendor Solutions Updated",
+            "phoneNum", "9123456789");
 
     mockMvc
         .perform(
-            post("/api/vendors")
+            put("/api/vendors/" + pmVendorId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(createVendor))
+                .content(objectMapper.writeValueAsString(updateVendor))
                 .header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("PmVendor Solutions Updated"))
+        .andExpect(jsonPath("$.phoneNum").value("9123456789"));
+
+    // PM can search vendor by phone number
+    mockMvc
+        .perform(
+            get("/api/vendors")
+                .param("filter", "{\"q\":\"9123456789\"}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].name").value("PmVendor Solutions Updated"));
+
+    // PM CAN delete vendor if no agents completed audits
+    mockMvc
+        .perform(delete("/api/vendors/" + pmVendorId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk());
 
     // PM CAN create variable
     List<Vendor> vendors = vendorRepo.findAll();
@@ -464,6 +512,56 @@ public class VendorAndVariableControllerTest {
     // 7. Attempting to delete must fail with 400 Bad Request
     mockMvc
         .perform(delete("/api/freelancers/" + flId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void testVendorDeletionBlockedWhenAgentCompletedAuditAndLastUsedDate() throws Exception {
+    String pmToken = getPmToken();
+
+    // 1. Create a vendor with an agent
+    Map<String, Object> vendorReq =
+        Map.of(
+            "name", "Delta Audits Private Ltd",
+            "phoneNum", "9876543211",
+            "variables", List.of(Map.of("name", "Delta Agent", "phoneNum", "9876543212")));
+
+    MvcResult res =
+        mockMvc
+            .perform(
+                post("/api/vendors")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(vendorReq))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.createdByName").isNotEmpty())
+            .andExpect(jsonPath("$.hasCompletedAudits").value(false))
+            .andReturn();
+
+    long vendorId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+
+    // Get the created agent
+    Vendor v = vendorRepo.findById(vendorId).orElseThrow();
+    assertFalse(v.getVariables().isEmpty());
+    Variable agent = v.getVariables().get(0);
+
+    // 2. Link the agent to a completed audit
+    var completedAudits = auditRepo.findByCompletedIsNotNull();
+    assertFalse(completedAudits.isEmpty());
+    com.adjectus.auditops.audit.Audit compAudit = completedAudits.get(0);
+
+    assignedVarRepo.save(new com.adjectus.auditops.audit.AssignedVariable(null, compAudit, agent));
+
+    // 3. Now vendor getOne should reflect hasCompletedAudits = true and lastUsedForAuditingDate
+    mockMvc
+        .perform(get("/api/vendors/" + vendorId).header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasCompletedAudits").value(true))
+        .andExpect(jsonPath("$.lastUsedForAuditingDate").isNotEmpty());
+
+    // 4. Attempting to delete vendor must fail with 400 Bad Request
+    mockMvc
+        .perform(delete("/api/vendors/" + vendorId).header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isBadRequest());
   }
 }

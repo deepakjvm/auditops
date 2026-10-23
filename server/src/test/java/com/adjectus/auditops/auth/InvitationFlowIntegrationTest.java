@@ -56,11 +56,18 @@ public class InvitationFlowIntegrationTest {
   }
 
   private void cleanUp() {
-    var tokens = invitationTokenRepo.findByEmailIgnoreCase(TEST_EMAIL);
-    if (!tokens.isEmpty()) {
-      invitationTokenRepo.deleteAll(tokens);
+    java.util.List<String> emails =
+        java.util.List.of(
+            TEST_EMAIL,
+            "nopw.auditor@adjectus.com",
+            "haspw.auditor@adjectus.com");
+    for (String email : emails) {
+      var tokens = invitationTokenRepo.findByEmailIgnoreCase(email);
+      if (!tokens.isEmpty()) {
+        invitationTokenRepo.deleteAll(tokens);
+      }
+      internalAuditorRepo.findByEmailIgnoreCase(email).ifPresent(internalAuditorRepo::delete);
     }
-    internalAuditorRepo.findByEmailIgnoreCase(TEST_EMAIL).ifPresent(internalAuditorRepo::delete);
   }
 
   @Test
@@ -262,5 +269,53 @@ public class InvitationFlowIntegrationTest {
                         Map.of("email", TEST_EMAIL, "password", brandNewPassword))))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").isNotEmpty());
+  }
+
+  @Test
+  void testForgotPasswordWhenPasswordNotSetFailsWith400() throws Exception {
+    InternalAuditor auditor = new InternalAuditor();
+    auditor.setName("NoPw Auditor");
+    auditor.setEmail("nopw.auditor@adjectus.com");
+    auditor.setEmployeeCode("NOPW001");
+    auditor.setPhoneNum("9876543211");
+    auditor.setLocation("Delhi NCR");
+    auditor.setRole("ROLE_AUDITOR");
+    auditor.setPassword(null);
+    internalAuditorRepo.save(auditor);
+
+    mockMvc
+        .perform(
+            post("/api/auth/forgot-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", "nopw.auditor@adjectus.com"))))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.message")
+                .value(
+                    "You have not set up a password yet. Please use the Set Password page to create your initial password."));
+  }
+
+  @Test
+  void testSetPasswordWhenPasswordAlreadySetFailsWith400() throws Exception {
+    InternalAuditor auditor = new InternalAuditor();
+    auditor.setName("HasPw Auditor");
+    auditor.setEmail("haspw.auditor@adjectus.com");
+    auditor.setEmployeeCode("HASPW001");
+    auditor.setPhoneNum("9876543212");
+    auditor.setLocation("Delhi NCR");
+    auditor.setRole("ROLE_AUDITOR");
+    auditor.setPassword("ExistingPassword123!");
+    internalAuditorRepo.save(auditor);
+
+    mockMvc
+        .perform(
+            post("/api/auth/invite")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", "haspw.auditor@adjectus.com"))))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.message")
+                .value(
+                    "A password has already been set for this account. If you forgot your password, please use the Forgot Password page to reset it."));
   }
 }

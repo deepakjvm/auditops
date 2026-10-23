@@ -17,14 +17,15 @@ export const futureDate = (message = "Date must be in the future") => {
 };
 
 /**
- * Validates standard 10-digit mobile number format.
+ * Validates standard 10-digit mobile number format (supports optional +91/91 country code prefix).
  */
 export const phoneNumber = (message = "Please enter a valid 10-digit phone number") => {
   return (value: any) => {
     if (!value) return undefined;
-    const cleaned = String(value).replace(/[\s\-()]/g, "");
+    const cleaned = String(value).replace(/[\s\-()+]/g, "");
+    const digits = cleaned.length === 12 && cleaned.startsWith("91") ? cleaned.slice(2) : cleaned;
     const phoneRegex = /^[0-9]{10}$/;
-    return phoneRegex.test(cleaned) ? undefined : message;
+    return phoneRegex.test(digits) ? undefined : message;
   };
 };
 

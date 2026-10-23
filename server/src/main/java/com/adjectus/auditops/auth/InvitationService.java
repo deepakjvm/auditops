@@ -122,6 +122,18 @@ public class InvitationService {
     String effectiveType =
         tokenType != null && tokenType.equalsIgnoreCase("RESET") ? "RESET" : "SETUP";
 
+    if ("RESET".equalsIgnoreCase(effectiveType) && !userInfo.hasPassword()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "You have not set up a password yet. Please use the Set Password page to create your initial password.");
+    }
+
+    if ("SETUP".equalsIgnoreCase(effectiveType) && userInfo.hasPassword()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "A password has already been set for this account. If you forgot your password, please use the Forgot Password page to reset it.");
+    }
+
     // Invalidate existing unused tokens for this email
     var existingTokens = invitationTokenRepo.findByEmailIgnoreCase(cleanEmail);
     for (var t : existingTokens) {
@@ -259,10 +271,10 @@ public class InvitationService {
   }
 
   private void sendPasswordEmail(String toEmail, String name, String tokenStr, String type) {
-    String setupUrl = getBaseFrontendUrl() + "/#/set-password?token=" + tokenStr;
-    String displayName = name != null && !name.isBlank() ? name : "Team Member";
-
     boolean isReset = "RESET".equalsIgnoreCase(type);
+    String targetPath = isReset ? "/#/reset-password?token=" : "/#/set-password?token=";
+    String setupUrl = getBaseFrontendUrl() + targetPath + tokenStr;
+    String displayName = name != null && !name.isBlank() ? name : "Team Member";
     String subject = isReset ? "AuditOps - Reset your password" : "AuditOps - Set up your password";
     String actionHeading = isReset ? "Reset Your Password" : "Set Up Your Password";
     String buttonText = isReset ? "Reset Password" : "Set Up Password";

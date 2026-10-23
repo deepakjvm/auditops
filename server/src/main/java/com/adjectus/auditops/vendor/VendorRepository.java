@@ -9,4 +9,6 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 public interface VendorRepository extends JpaRepository<Vendor, Long>, JpaSpecificationExecutor<Vendor> {
   List<Vendor> findByIdIn(List<Long> ids);
   Page<Vendor> findByNameContainingIgnoreCase(String name, Pageable pageable);
+  Page<Vendor> findByNameContainingIgnoreCaseOrPhoneNumContaining(
+      String name, String phoneNum, Pageable pageable);
 }

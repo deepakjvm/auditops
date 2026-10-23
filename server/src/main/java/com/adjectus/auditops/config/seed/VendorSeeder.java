@@ -42,6 +42,9 @@ public class VendorSeeder {
       vendor.setPhoneNum(faker.phoneNumber().phoneNumber());
       vendor.setAgreementUrl(docUrl);
       vendor.setCommercialUrl(docUrl);
+      vendor.setCreatedAt(java.time.LocalDateTime.now().minusDays(i * 3L + 1));
+      vendor.setCreatedByName("Demo Business Head 2");
+      vendor.setCreatedByEmail("bh2@example.com");
       vendors.add(vendor);
     }
 

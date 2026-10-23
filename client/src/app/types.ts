@@ -96,12 +96,18 @@ export type VendorAgent = Variable;
 export interface Vendor extends RaRecord {
   id: number;
   name: string;
+  phoneNum?: string;
   variables?: Variable[];
   availableVariablesCount?: number;
   totalVariablesCount?: number;
   displayName?: string;
   agreementUrl?: string;
   commercialUrl?: string;
+  hasCompletedAudits?: boolean;
+  lastUsedForAuditingDate?: string;
+  createdAt?: string;
+  createdByName?: string;
+  createdByEmail?: string;
 }
 
 export interface Freelancer extends RaRecord {
@@ -115,6 +121,9 @@ export interface Freelancer extends RaRecord {
   role?: string;
   avatar?: string;
   auditingThatDay?: boolean;
+  createdAt?: string;
+  createdByName?: string;
+  createdByEmail?: string;
 }
 
 

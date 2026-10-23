@@ -42,6 +42,9 @@ public class FreelancerSeeder {
     primary.setPhoneNum("0987 654 3210");
     primary.setLocation("Mumbai");
     primary.setFee(1500);
+    primary.setCreatedAt(java.time.LocalDateTime.now().minusDays(14));
+    primary.setCreatedByName("Demo Business Head 2");
+    primary.setCreatedByEmail("bh2@example.com");
     freelancers.add(primary);
 
     for (int i = 1; i < count; i++) {
@@ -53,6 +56,9 @@ public class FreelancerSeeder {
       fl.setPhoneNum(faker.phoneNumber().phoneNumber());
       fl.setFee(1000 + (i % 6) * 200);
       fl.setLocation(DEFAULT_LOCATIONS.get(i % DEFAULT_LOCATIONS.size()));
+      fl.setCreatedAt(java.time.LocalDateTime.now().minusDays(i * 2L + 1));
+      fl.setCreatedByName("Demo PM 1");
+      fl.setCreatedByEmail("pm1@example.com");
       freelancers.add(fl);
     }
 

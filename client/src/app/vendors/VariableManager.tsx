@@ -17,13 +17,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Plus, Trash2, Edit2, Check, X, Users } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Trash2, Edit2, Check, X, Users, Ban } from "lucide-react";
 
 interface VariableItem {
   id: number;
   name: string;
   phoneNum: string;
+  location?: string;
+  email?: string;
   vendorId?: number;
+  hasCompletedAudits?: boolean;
 }
 
 interface VariableManagerProps {
@@ -40,11 +49,15 @@ export const VariableManager = ({
 
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newLocation, setNewLocation] = useState("");
+  const [newEmail, setNewEmail] = useState("");
   const [isAdding, setIsAdding] = useState(false);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
+  const [editLocation, setEditLocation] = useState("");
+  const [editEmail, setEditEmail] = useState("");
 
   const numericVendorId = Number(vendorId);
 
@@ -62,7 +75,13 @@ export const VariableManager = ({
     const trimmedName = newName.trim();
     if (!trimmedName) return;
 
-    if (newPhone.trim() && !/^[0-9]{10}$/.test(newPhone.trim())) {
+    const trimmedPhone = newPhone.trim();
+    if (!trimmedPhone) {
+      notify("Phone number is required", { type: "warning" });
+      return;
+    }
+
+    if (!/^[0-9]{10}$/.test(trimmedPhone.replace(/\D/g, ""))) {
       notify("Phone number must be a 10-digit number", { type: "warning" });
       return;
     }
@@ -72,13 +91,17 @@ export const VariableManager = ({
       await dataProvider.create("variables", {
         data: {
           name: trimmedName,
-          phoneNum: newPhone.trim(),
+          phoneNum: trimmedPhone,
+          location: newLocation.trim() || null,
+          email: newEmail.trim() || null,
           vendorId: numericVendorId,
         },
       });
       notify("Vendor agent added successfully", { type: "info" });
       setNewName("");
       setNewPhone("");
+      setNewLocation("");
+      setNewEmail("");
       refetch();
     } catch (err: unknown) {
       const msg =
@@ -93,19 +116,24 @@ export const VariableManager = ({
     setEditingId(v.id);
     setEditName(v.name);
     setEditPhone(v.phoneNum || "");
+    setEditLocation(v.location || "");
+    setEditEmail(v.email || "");
   };
 
   const cancelEdit = () => {
     setEditingId(null);
     setEditName("");
     setEditPhone("");
+    setEditLocation("");
+    setEditEmail("");
   };
 
   const handleSaveEdit = async (id: number) => {
     const trimmed = editName.trim();
     if (!trimmed) return;
 
-    if (editPhone.trim() && !/^[0-9]{10}$/.test(editPhone.trim())) {
+    const trimmedPhone = editPhone.trim();
+    if (trimmedPhone && !/^[0-9]{10}$/.test(trimmedPhone.replace(/\D/g, ""))) {
       notify("Phone number must be a 10-digit number", { type: "warning" });
       return;
     }
@@ -115,13 +143,15 @@ export const VariableManager = ({
         id,
         data: {
           name: trimmed,
-          phoneNum: editPhone.trim(),
+          phoneNum: trimmedPhone,
+          location: editLocation.trim() || null,
+          email: editEmail.trim() || null,
           vendorId: numericVendorId,
         },
         previousData: { id },
       });
       notify("Vendor agent updated successfully", { type: "info" });
-      setEditingId(null);
+      cancelEdit();
       refetch();
     } catch (err: unknown) {
       const msg =
@@ -131,6 +161,13 @@ export const VariableManager = ({
   };
 
   const handleDeleteVariable = async (v: VariableItem) => {
+    if (v.hasCompletedAudits) {
+      notify("Cannot delete vendor agent who has completed audits", {
+        type: "warning",
+      });
+      return;
+    }
+
     if (!window.confirm(`Are you sure you want to delete vendor agent "${v.name}"?`)) {
       return;
     }
@@ -164,25 +201,49 @@ export const VariableManager = ({
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {/* Add Variable Form */}
-        <form onSubmit={handleAddVariable} className="flex flex-wrap gap-2 max-w-xl">
-          <Input
-            placeholder="Auditor Name..."
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            disabled={isAdding}
-            className="flex-1 min-w-[160px]"
-          />
-          <Input
-            placeholder="Phone Number..."
-            value={newPhone}
-            onChange={(e) => setNewPhone(e.target.value)}
-            disabled={isAdding}
-            className="flex-1 min-w-[160px]"
-          />
-          <Button type="submit" disabled={isAdding || !newName.trim()} size="sm">
-            <Plus className="w-4 h-4 mr-1" />
-            Add Vendor Agent
-          </Button>
+        <form onSubmit={handleAddVariable} className="p-3 bg-secondary/30 rounded-lg border space-y-3">
+          <span className="text-xs font-semibold text-foreground block">
+            Add New Vendor Agent
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <Input
+              placeholder="Agent Name *"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              disabled={isAdding}
+              required
+              className="text-xs"
+            />
+            <Input
+              placeholder="Phone Number *"
+              value={newPhone}
+              onChange={(e) => setNewPhone(e.target.value)}
+              disabled={isAdding}
+              required
+              className="text-xs"
+            />
+            <Input
+              placeholder="Location"
+              value={newLocation}
+              onChange={(e) => setNewLocation(e.target.value)}
+              disabled={isAdding}
+              className="text-xs"
+            />
+            <Input
+              placeholder="Email"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              disabled={isAdding}
+              className="text-xs"
+            />
+          </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={isAdding || !newName.trim() || !newPhone.trim()} size="sm" className="h-8 text-xs">
+              <Plus className="w-3.5 h-3.5 mr-1" />
+              Add Vendor Agent
+            </Button>
+          </div>
         </form>
 
         {/* Vendor Agents Table */}
@@ -190,17 +251,20 @@ export const VariableManager = ({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-16">ID</TableHead>
-                <TableHead>Auditor Name</TableHead>
+                <TableHead className="w-14">ID</TableHead>
+                <TableHead>Agent Name</TableHead>
                 <TableHead>Phone No.</TableHead>
-                <TableHead className="w-28 text-right">Actions</TableHead>
+                <TableHead>Location</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead className="w-28">Audits</TableHead>
+                <TableHead className="w-24 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isPending ? (
                 <TableRow>
                   <TableCell
-                    colSpan={4}
+                    colSpan={7}
                     className="text-center py-4 text-muted-foreground"
                   >
                     Loading vendor agents...
@@ -209,7 +273,7 @@ export const VariableManager = ({
               ) : !variables || variables.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={4}
+                    colSpan={7}
                     className="text-center py-6 text-muted-foreground text-sm"
                   >
                     No vendor agents found for this vendor. Add one above.
@@ -226,7 +290,7 @@ export const VariableManager = ({
                         <Input
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
-                          className="h-8 text-sm"
+                          className="h-7 text-xs"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -238,7 +302,7 @@ export const VariableManager = ({
                           }}
                         />
                       ) : (
-                        <span className="font-medium">{v.name}</span>
+                        <span className="font-medium text-xs">{v.name}</span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -246,7 +310,7 @@ export const VariableManager = ({
                         <Input
                           value={editPhone}
                           onChange={(e) => setEditPhone(e.target.value)}
-                          className="h-8 text-sm"
+                          className="h-7 text-xs"
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -257,8 +321,47 @@ export const VariableManager = ({
                           }}
                         />
                       ) : (
-                        <span className="text-muted-foreground text-sm">
+                        <span className="text-muted-foreground text-xs">
                           {v.phoneNum || "—"}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {editingId === v.id ? (
+                        <Input
+                          value={editLocation}
+                          onChange={(e) => setEditLocation(e.target.value)}
+                          className="h-7 text-xs"
+                          placeholder="Location"
+                        />
+                      ) : (
+                        <span className="text-muted-foreground text-xs">
+                          {v.location || "—"}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {editingId === v.id ? (
+                        <Input
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                          className="h-7 text-xs"
+                          placeholder="Email"
+                        />
+                      ) : (
+                        <span className="text-muted-foreground text-xs">
+                          {v.email || "—"}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {v.hasCompletedAudits ? (
+                        <Badge variant="secondary" className="text-[10px] font-normal text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40">
+                          Has Completed
+                        </Badge>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground italic">
+                          None
                         </span>
                       )}
                     </TableCell>
@@ -268,20 +371,20 @@ export const VariableManager = ({
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="h-8 w-8 text-green-600 hover:text-green-700"
+                            className="h-7 w-7 text-green-600 hover:text-green-700"
                             onClick={() => handleSaveEdit(v.id)}
                             title="Save"
                           >
-                            <Check className="w-4 h-4" />
+                            <Check className="w-3.5 h-3.5" />
                           </Button>
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="h-8 w-8 text-muted-foreground"
+                            className="h-7 w-7 text-muted-foreground"
                             onClick={cancelEdit}
                             title="Cancel"
                           >
-                            <X className="w-4 h-4" />
+                            <X className="w-3.5 h-3.5" />
                           </Button>
                         </div>
                       ) : (
@@ -289,21 +392,36 @@ export const VariableManager = ({
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
                             onClick={() => startEdit(v)}
                             title="Edit Vendor Agent"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive hover:text-destructive/90"
-                            onClick={() => handleDeleteVariable(v)}
-                            title="Delete Vendor Agent"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                          {v.hasCompletedAudits ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="inline-flex p-1.5 text-muted-foreground/40 cursor-not-allowed">
+                                  <Ban className="w-3.5 h-3.5" />
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent side="top">
+                                <p className="text-xs">
+                                  Cannot delete: auditor has completed audits
+                                </p>
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 text-destructive hover:text-destructive/90"
+                              onClick={() => handleDeleteVariable(v)}
+                              title="Delete Vendor Agent"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
                         </div>
                       )}
                     </TableCell>

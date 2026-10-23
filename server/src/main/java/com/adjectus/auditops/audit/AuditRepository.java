@@ -531,6 +531,67 @@ public interface AuditRepository
 
   List<Audit> findByCompletedIsNotNull();
 
+  @Query(
+      """
+      SELECT COUNT(a) > 0 FROM Audit a
+      WHERE a.completed IS NOT NULL
+        AND (a.vendor.id = :vendorId OR EXISTS (
+            SELECT 1 FROM AssignedVariable av WHERE av.audit = a AND av.variable.vendor.id = :vendorId
+        ))
+      """)
+  boolean hasCompletedAuditsForVendor(@Param("vendorId") Long vendorId);
+
+  @Query(
+      """
+      SELECT DISTINCT a.vendor.id FROM Audit a
+      WHERE a.completed IS NOT NULL AND a.vendor IS NOT NULL
+      """)
+  List<Long> findVendorIdsWithDirectCompletedAudits();
+
+  @Query(
+      """
+      SELECT a.vendor.id, MAX(COALESCE(c.date, a.scheduledDate))
+      FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL AND a.vendor IS NOT NULL
+      GROUP BY a.vendor.id
+      """)
+  List<Object[]> findLastUsedDateByDirectVendor();
+
+  @Query(
+      """
+      SELECT av.variable.vendor.id, MAX(COALESCE(c.date, a.scheduledDate))
+      FROM AssignedVariable av
+      JOIN av.audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL AND av.variable.vendor IS NOT NULL
+      GROUP BY av.variable.vendor.id
+      """)
+  List<Object[]> findLastUsedDateByAssignedVariableVendor();
+
+  @Query(
+      """
+      SELECT avend.vendor.id, MAX(COALESCE(c.date, a.scheduledDate))
+      FROM AssignedVendor avend
+      JOIN avend.audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL AND avend.vendor IS NOT NULL
+      GROUP BY avend.vendor.id
+      """)
+  List<Object[]> findLastUsedDateByAssignedVendor();
+
+  @Query(
+      """
+      SELECT MAX(COALESCE(c.date, a.scheduledDate))
+      FROM Audit a
+      LEFT JOIN a.completed c
+      WHERE a.cancelled IS NULL
+        AND (a.vendor.id = :vendorId
+          OR EXISTS (SELECT 1 FROM AssignedVariable av WHERE av.audit = a AND av.variable.vendor.id = :vendorId)
+          OR EXISTS (SELECT 1 FROM AssignedVendor avend WHERE avend.audit = a AND avend.vendor.id = :vendorId))
+      """)
+  LocalDate findLastUsedDateForVendor(@Param("vendorId") Long vendorId);
+
   default Page<PiAuditLi> findBy(Specification<Audit> spec, Pageable pageable) {
     return findBy(spec, q -> q.as(PiAuditLi.class).page(pageable));
   }

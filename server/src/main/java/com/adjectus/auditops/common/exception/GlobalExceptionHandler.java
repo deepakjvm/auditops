@@ -2,6 +2,7 @@ package com.adjectus.auditops.common.exception;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import java.util.Map;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -22,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class GlobalExceptionHandler {
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
-  public ResponseEntity<String> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+  public ResponseEntity<Map<String, Object>> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
     String message =
         ex.getBindingResult().getFieldErrors().stream()
             .map(FieldError::getDefaultMessage)
@@ -30,25 +31,28 @@ public class GlobalExceptionHandler {
             .findFirst()
             .orElse("Validation failed");
     log.warn("Method argument validation error: {}", message);
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(message);
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("message", message, "error", message));
   }
 
   @ExceptionHandler(MissingServletRequestParameterException.class)
-  public ResponseEntity<String> handleMissingServletRequestParameter(
+  public ResponseEntity<Map<String, Object>> handleMissingServletRequestParameter(
       MissingServletRequestParameterException ex) {
     log.warn("Missing request parameter: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
   }
 
   @ExceptionHandler(MissingServletRequestPartException.class)
-  public ResponseEntity<String> handleMissingServletRequestPart(
+  public ResponseEntity<Map<String, Object>> handleMissingServletRequestPart(
       MissingServletRequestPartException ex) {
     log.warn("Missing request part: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
   }
 
   @ExceptionHandler(ConstraintViolationException.class)
-  public ResponseEntity<String> handleConstraintViolation(ConstraintViolationException ex) {
+  public ResponseEntity<Map<String, Object>> handleConstraintViolation(ConstraintViolationException ex) {
     String message =
         ex.getConstraintViolations().stream()
             .map(ConstraintViolation::getMessage)
@@ -56,30 +60,35 @@ public class GlobalExceptionHandler {
             .findFirst()
             .orElse("Validation failed");
     log.warn("Constraint violation: {}", message);
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(message);
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("message", message, "error", message));
   }
 
   @ExceptionHandler(ResponseStatusException.class)
-  public ResponseEntity<String> handleResponseStatusException(ResponseStatusException ex) {
+  public ResponseEntity<Map<String, Object>> handleResponseStatusException(ResponseStatusException ex) {
     log.warn("Request failed with status {}: {}", ex.getStatusCode(), ex.getReason());
-    return ResponseEntity.status(ex.getStatusCode()).body(ex.getReason());
+    String reason = ex.getReason() != null ? ex.getReason() : "";
+    return ResponseEntity.status(ex.getStatusCode())
+        .body(Map.of("message", reason, "error", reason));
   }
 
   @ExceptionHandler(MaxUploadSizeExceededException.class)
-  public ResponseEntity<String> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+  public ResponseEntity<Map<String, Object>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
     log.warn("Max upload size exceeded: {}", ex.getMessage());
+    String message = "File size exceeds the maximum limit allowed by the application.";
     return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-        .body("File size exceeds the maximum limit allowed by the application.");
+        .body(Map.of("message", message, "error", message));
   }
 
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<String> handleGenericException(Exception ex) throws Exception {
+  public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex) throws Exception {
     if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {
       throw ex;
     }
     log.error("Unhandled exception processing request: {}", ex.getMessage(), ex);
+    String message = "An unexpected error occurred.";
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body("An unexpected error occurred.");
+        .body(Map.of("message", message, "error", message));
   }
 }
 

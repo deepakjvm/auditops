@@ -24,7 +24,8 @@ public class StoreTypeSeeder {
             new StoreType(null, "Dark store"),
             new StoreType(null, "Super stock"),
             new StoreType(null, "Fixed asset physical tag"),
-            new StoreType(null, "Mart"));
+            new StoreType(null, "Mart"),
+            new StoreType(null, "Oyo"));
 
     return storeTypeRepo.saveAll(storeTypes);
   }

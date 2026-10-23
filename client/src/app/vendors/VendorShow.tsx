@@ -7,7 +7,7 @@ import { Link, useParams } from "react-router";
 import { useRecordContext } from "ra-core";
 import { VariableManager } from "./VariableManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Store, FileText, ExternalLink, Download } from "lucide-react";
+import { Store, FileText, ExternalLink, Download, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const VendorShowContent = () => {
@@ -18,14 +18,72 @@ const VendorShowContent = () => {
     <div className="flex flex-col gap-6 max-w-4xl">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-xl font-bold flex items-center gap-2">
-            <Store className="w-5 h-5 text-primary" />
-            {record.name}
-          </CardTitle>
+          <div>
+            <CardTitle className="text-xl font-bold flex items-center gap-2">
+              <Store className="w-5 h-5 text-primary" />
+              {record.name}
+            </CardTitle>
+            {record.phoneNum && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-1">
+                <Phone className="w-3.5 h-3.5 text-primary" />
+                <a
+                  href={`tel:${record.phoneNum}`}
+                  className="hover:underline text-foreground font-medium"
+                >
+                  {record.phoneNum}
+                </a>
+              </p>
+            )}
+          </div>
           <EditButton record={record} />
         </CardHeader>
-        <CardContent className="pt-4">
-          <h3 className="text-sm font-semibold text-muted-foreground mb-3 uppercase tracking-wider">
+        <CardContent className="pt-4 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 bg-secondary/30 rounded-lg border text-xs">
+            <div>
+              <span className="text-muted-foreground block text-[11px]">Phone Number</span>
+              <span className="font-semibold text-foreground">
+                {record.phoneNum ? (
+                  <a href={`tel:${record.phoneNum}`} className="hover:underline">
+                    {record.phoneNum}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground italic">None</span>
+                )}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block text-[11px]">Last Used for Auditing</span>
+              <span className="font-semibold text-foreground">
+                {record.lastUsedForAuditingDate
+                  ? new Date(record.lastUsedForAuditingDate).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "Never"}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block text-[11px]">PM Responsible</span>
+              <span className="font-semibold text-foreground">
+                {record.createdByName || record.createdByEmail || "-"}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block text-[11px]">Created Date</span>
+              <span className="font-semibold text-foreground">
+                {record.createdAt
+                  ? new Date(record.createdAt).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "-"}
+              </span>
+            </div>
+          </div>
+
+          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
             Vendor Documents
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

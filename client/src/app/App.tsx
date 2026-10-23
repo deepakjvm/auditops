@@ -5,6 +5,8 @@ import { Route } from "react-router";
 import { dataProvider } from "./dataProvider";
 import { authProvider } from "./authProvider";
 import { SetPasswordPage } from "./auth/SetPasswordPage";
+import { ResetPasswordPage } from "./auth/ResetPasswordPage";
+import { ForgotPasswordPage } from "./auth/ForgotPasswordPage";
 
 import { pending } from "./pending";
 import { scheduled } from "./scheduled";
@@ -13,7 +15,7 @@ import { completed } from "./completed";
 import { proformas } from "./proformas";
 import { internalAuditors } from "./internal-auditors";
 import { vendors } from "./vendors";
-import { variables } from "./variables";
+import { freelancers } from "./freelancers";
 import { cities } from "./cities";
 import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
@@ -57,6 +59,8 @@ function App() {
     >
       <CustomRoutes noLayout>
         <Route path="/set-password" element={<SetPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </CustomRoutes>
       <CustomRoutes>
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
@@ -109,11 +113,11 @@ function App() {
               </Resource>
               <Resource {...internalAuditors} />
               <Resource {...vendors} />
-              <Resource {...variables} />
+              <Resource {...freelancers} />
               <Resource {...cities} />
               <Resource {...clients} />
               <Resource name="brands" recordRepresentation="name" />
-              <Resource name="freelancers" recordRepresentation="name" />
+              <Resource name="variables" recordRepresentation="name" />
             </>
           );
         }
@@ -205,13 +209,13 @@ function App() {
               />
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
-            <Resource {...variables} />
+            <Resource {...vendors} />
+            <Resource {...freelancers} />
+            <Resource {...cities} />
+            <Resource {...clients} />
             <Resource name="internal-auditors" recordRepresentation="name" />
-            <Resource name="freelancers" recordRepresentation="name" />
-            <Resource name="vendors" recordRepresentation="name" />
-            <Resource name="cities" recordRepresentation="name" />
-            <Resource name="clients" recordRepresentation="name" />
             <Resource name="brands" recordRepresentation="name" />
+            <Resource name="variables" recordRepresentation="name" />
           </>
         );
       }}

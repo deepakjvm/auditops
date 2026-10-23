@@ -37,7 +37,33 @@ public class FreelancerController {
   private final FreelancerService svc;
   private final PasswordEncoder passwordEncoder;
   private final AssignedFreelancerRepository assignedFreelancerRepo;
+  private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo;
+  private final com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
+
+  private void populateCreator(Freelancer fl) {
+    if (fl.getCreatedAt() == null) {
+      fl.setCreatedAt(java.time.LocalDateTime.now());
+    }
+    com.adjectus.auditops.security.SecurityUtils.getCurrentUserEmail()
+        .ifPresent(
+            email -> {
+              fl.setCreatedByEmail(email);
+              if (projectMgrRepo != null) {
+                projectMgrRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(pm -> fl.setCreatedByName(pm.getName()));
+              }
+              if (fl.getCreatedByName() == null && businessHeadRepo != null) {
+                businessHeadRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(bh -> fl.setCreatedByName(bh.getName()));
+              }
+              if (fl.getCreatedByName() == null) {
+                fl.setCreatedByName(email);
+              }
+            });
+  }
 
   private void populateCompletedAudits(List<Freelancer> list) {
     if (list == null || list.isEmpty()) return;
@@ -149,6 +175,7 @@ public class FreelancerController {
     }
     fl.setRole("ROLE_AUDITOR");
     fl.setPassword(null);
+    populateCreator(fl);
     Freelancer created = svc.create(fl);
     return ResponseEntity.created(new URI("/api/freelancers/" + created.getId())).body(created);
   }

@@ -33,7 +33,7 @@ public class VendorService {
       return repo.findAll(pageable);
     }
     String search = q.trim();
-    return repo.findByNameContainingIgnoreCase(search, pageable);
+    return repo.findByNameContainingIgnoreCaseOrPhoneNumContaining(search, search, pageable);
   }
 
   public Optional<Vendor> getOne(long id) {
