@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -12,8 +13,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +31,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
+import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
+import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.Upcoming;
 import com.adjectus.auditops.audit.dto.UpcomingFilters;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
@@ -562,6 +567,116 @@ public class AuditController {
         .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
         .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
         .body(data);
+  }
+
+  @GetMapping({"/api/audits/{id}/variance-report", "/api/auditor/audits/{id}/variance-report"})
+  public ResponseEntity<?> getVarianceReport(@PathVariable Long id) {
+    String presigned = auditorService.getVarianceReportPresignedUrl(id);
+    if (presigned != null && !presigned.isBlank()) {
+      return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(presigned)).build();
+    }
+    byte[] data = auditorService.getVarianceReportFile(id);
+    Audit audit = svc.findById(id).orElse(null);
+    String rawUrl =
+        (audit != null && audit.getCompleted() != null)
+            ? audit.getCompleted().getVarianceReportUrl()
+            : null;
+    String contentType = determineDocumentContentType(rawUrl, data);
+    String filename = extractFilename(rawUrl, "variance-report.xlsx");
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+        .contentType(MediaType.parseMediaType(contentType))
+        .body(data);
+  }
+
+  @GetMapping({"/api/audits/{id}/sign-off-copy", "/api/auditor/audits/{id}/sign-off-copy"})
+  public ResponseEntity<?> getSignOffCopy(@PathVariable Long id) {
+    String presigned = auditorService.getSignOffCopyPresignedUrl(id);
+    if (presigned != null && !presigned.isBlank()) {
+      return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(presigned)).build();
+    }
+    byte[] data = auditorService.getSignOffCopyFile(id);
+    Audit audit = svc.findById(id).orElse(null);
+    String rawUrl =
+        (audit != null && audit.getCompleted() != null)
+            ? audit.getCompleted().getSignOffCopyUrl()
+            : null;
+    String contentType = determineDocumentContentType(rawUrl, data);
+    String filename = extractFilename(rawUrl, "sign-off-copy");
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+        .contentType(MediaType.parseMediaType(contentType))
+        .body(data);
+  }
+
+  @GetMapping("/api/audits/{id}/selfies")
+  public ResponseEntity<AuditSelfiesResponse> getAuditSelfies(
+      Authentication authentication, @PathVariable Long id) {
+    String email = authentication != null ? authentication.getName() : null;
+    return ResponseEntity.ok(auditorService.getSelfies(email, id));
+  }
+
+  @GetMapping("/api/audits/{id}/qc-media")
+  public ResponseEntity<AuditQcMediaResponse> getAuditQcMedia(
+      Authentication authentication, @PathVariable Long id) {
+    String email = authentication != null ? authentication.getName() : null;
+    return ResponseEntity.ok(auditorService.getQcMedia(email, id));
+  }
+
+  private String determineDocumentContentType(String url, byte[] data) {
+    if (url != null) {
+      String lower = url.toLowerCase();
+      if (lower.endsWith(".xlsx")) {
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      }
+      if (lower.endsWith(".xls")) {
+        return "application/vnd.ms-excel";
+      }
+      if (lower.endsWith(".pdf")) {
+        return "application/pdf";
+      }
+      if (lower.endsWith(".png")) {
+        return "image/png";
+      }
+      if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+        return "image/jpeg";
+      }
+      if (lower.endsWith(".webp")) {
+        return "image/webp";
+      }
+    }
+    if (data != null && data.length >= 4) {
+      if ((data[0] & 0xFF) == 0x50 && data[1] == 0x4B) {
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      }
+      if ((data[0] & 0xFF) == 0x25 && data[1] == 0x50 && data[2] == 0x44 && data[3] == 0x46) {
+        return "application/pdf";
+      }
+      if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8) {
+        return "image/jpeg";
+      }
+      if ((data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
+        return "image/png";
+      }
+    }
+    return "application/octet-stream";
+  }
+
+  private String extractFilename(String url, String fallbackBase) {
+    if (url != null && !url.isBlank()) {
+      int slashIdx = url.lastIndexOf('/');
+      if (slashIdx != -1 && slashIdx < url.length() - 1) {
+        String name = url.substring(slashIdx + 1);
+        int qIdx = name.indexOf('?');
+        if (qIdx != -1) {
+          name = name.substring(0, qIdx);
+        }
+        return name;
+      }
+    }
+    return fallbackBase;
   }
 
   @GetMapping("/api/audits/audits-template")

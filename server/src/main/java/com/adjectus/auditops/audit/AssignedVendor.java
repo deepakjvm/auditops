@@ -33,4 +33,11 @@ public class AssignedVendor {
   @ManyToOne
   @JoinColumn(name = "vendor_id")
   private Vendor vendor;
+
+  @jakarta.persistence.Column(name = "fee")
+  private Integer fee;
+
+  public AssignedVendor(Long id, Audit audit, Vendor vendor) {
+    this(id, audit, vendor, null);
+  }
 }

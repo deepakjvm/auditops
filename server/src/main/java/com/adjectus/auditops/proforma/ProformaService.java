@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -77,6 +78,19 @@ import com.adjectus.auditops.proforma.dto.ProformaSummaryResponse;
 import com.adjectus.auditops.storage.StorageService;
 import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.StockistType;
+import com.adjectus.auditops.audit.AssignedFreelancer;
+import com.adjectus.auditops.audit.AssignedFreelancerRepository;
+import com.adjectus.auditops.audit.AssignedVariable;
+import com.adjectus.auditops.audit.AssignedVarRepository;
+import com.adjectus.auditops.audit.AssignedVendor;
+import com.adjectus.auditops.audit.AssignedVendorRepository;
+import com.adjectus.auditops.freelancer.Freelancer;
+import com.adjectus.auditops.freelancer.FreelancerRepository;
+import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.vendor.Vendor;
+import com.adjectus.auditops.vendor.VendorRepository;
+import com.adjectus.auditops.vendor.Variable;
+import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.store.StoreRepository;
 import com.adjectus.auditops.store.StoreType;
@@ -99,6 +113,12 @@ public class ProformaService {
   private final ProjectMgrRepository projectMgrRepo;
   private final CityFuzzySearchService cityFuzzySearchService;
   private final InternalAuditorRepository internalAuditorRepo;
+  private final VendorRepository vendorRepo;
+  private final VariableRepository variableRepo;
+  private final FreelancerRepository freelancerRepo;
+  private final AssignedVendorRepository assignedVendorRepo;
+  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedFreelancerRepository assignedFreelancerRepo;
 
   public ProformaService(
       AuditRepository auditRepository,
@@ -113,7 +133,13 @@ public class ProformaService {
       AuditService auditService,
       ProjectMgrRepository projectMgrRepository,
       CityFuzzySearchService cityFuzzySearchService,
-      InternalAuditorRepository internalAuditorRepository) {
+      InternalAuditorRepository internalAuditorRepository,
+      VendorRepository vendorRepository,
+      VariableRepository variableRepository,
+      FreelancerRepository freelancerRepository,
+      AssignedVendorRepository assignedVendorRepository,
+      AssignedVarRepository assignedVarRepository,
+      AssignedFreelancerRepository assignedFreelancerRepository) {
     this.repo = proformaRepository;
     this.auditRepo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
@@ -127,6 +153,12 @@ public class ProformaService {
     this.projectMgrRepo = projectMgrRepository;
     this.cityFuzzySearchService = cityFuzzySearchService;
     this.internalAuditorRepo = internalAuditorRepository;
+    this.vendorRepo = vendorRepository;
+    this.variableRepo = variableRepository;
+    this.freelancerRepo = freelancerRepository;
+    this.assignedVendorRepo = assignedVendorRepository;
+    this.assignedVarRepo = assignedVarRepository;
+    this.assignedFreelancerRepo = assignedFreelancerRepository;
   }
 
   private static String normalizeAuditorName(String name) {
@@ -209,7 +241,15 @@ public class ProformaService {
         "Scheduled Date",
         "From Time",
         "To Time",
-        "Internal Team"
+        "Internal Team",
+        "Vendor",
+        "Vendor Phone No.s",
+        "Vendor Fee",
+        "Vendor Agents",
+        "Vendor Agent Phone No.s",
+        "Freelancers",
+        "Freelancers Phone No.s",
+        "Freelancers Fee"
       };
 
       for (int i = 0; i < headers.length; i++) {
@@ -329,7 +369,15 @@ public class ProformaService {
                     "scheduledDate",
                     "fromTime",
                     "toTime",
-                    "internalTeam")
+                    "internalTeam",
+                    "vendor",
+                    "vendorPhone",
+                    "vendorFee",
+                    "vendorAgents",
+                    "vendorAgentPhone",
+                    "freelancers",
+                    "freelancersPhone",
+                    "freelancersFee")
                 : List.of(
                     "storeType",
                     "brand",
@@ -346,7 +394,15 @@ public class ProformaService {
                     "scheduledDate",
                     "fromTime",
                     "toTime",
-                    "internalTeam");
+                    "internalTeam",
+                    "vendor",
+                    "vendorPhone",
+                    "vendorFee",
+                    "vendorAgents",
+                    "vendorAgentPhone",
+                    "freelancers",
+                    "freelancersPhone",
+                    "freelancersFee");
 
     List<City> allCities = cityRepo.findAll();
     Set<String> validCityNames =
@@ -385,6 +441,9 @@ public class ProformaService {
             .toList();
     Map<String, List<String>> auditorSuggestionsCache = new HashMap<>();
     Map<String, Optional<ProformaInvoice>> piCache = new HashMap<>();
+    List<Vendor> existingVendorsForValidation = new ArrayList<>(vendorRepo.findAll());
+    List<Variable> existingVariablesForValidation = new ArrayList<>(variableRepo.findAll());
+    List<Freelancer> existingFreelancersForValidation = new ArrayList<>(freelancerRepo.findAll());
 
     Map<String, Integer> storeCodeSeenRow = new HashMap<>();
     List<Map<String, Object>> rows = new ArrayList<>();
@@ -466,6 +525,14 @@ public class ProformaService {
         Cell fromTimeCell = mapping.fromTimeCol != -1 ? row.getCell(mapping.fromTimeCol) : null;
         Cell toTimeCell = mapping.toTimeCol != -1 ? row.getCell(mapping.toTimeCol) : null;
         Cell internalTeamCell = mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null;
+        Cell vendorCell = mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null;
+        Cell vendorPhoneCell = mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null;
+        Cell vendorFeeCell = mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null;
+        Cell agentCell = mapping.vendorAgentCol != -1 ? row.getCell(mapping.vendorAgentCol) : null;
+        Cell agentPhoneCell = mapping.vendorAgentPhoneCol != -1 ? row.getCell(mapping.vendorAgentPhoneCol) : null;
+        Cell flCell = mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null;
+        Cell flPhoneCell = mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null;
+        Cell flFeeCell = mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null;
 
         if (hasImportHeaders) {
           String clientVal = mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
@@ -574,6 +641,30 @@ public class ProformaService {
 
         String internalTeamRaw = internalTeamCell != null ? ssDataFormatter.formatCellValue(internalTeamCell).trim() : "";
         rowData.put("internalTeam", internalTeamRaw);
+
+        String vendorRaw = vendorCell != null ? ssDataFormatter.formatCellValue(vendorCell).trim() : "";
+        rowData.put("vendor", vendorRaw);
+
+        String vendorPhoneRaw = vendorPhoneCell != null ? ssDataFormatter.formatCellValue(vendorPhoneCell).trim() : "";
+        rowData.put("vendorPhone", vendorPhoneRaw);
+
+        String vendorFeeRaw = vendorFeeCell != null ? ssDataFormatter.formatCellValue(vendorFeeCell).trim() : "";
+        rowData.put("vendorFee", vendorFeeRaw);
+
+        String agentRaw = agentCell != null ? ssDataFormatter.formatCellValue(agentCell).trim() : "";
+        rowData.put("vendorAgents", agentRaw);
+
+        String agentPhoneRaw = agentPhoneCell != null ? ssDataFormatter.formatCellValue(agentPhoneCell).trim() : "";
+        rowData.put("vendorAgentPhone", agentPhoneRaw);
+
+        String flRaw = flCell != null ? ssDataFormatter.formatCellValue(flCell).trim() : "";
+        rowData.put("freelancers", flRaw);
+
+        String flPhoneRaw = flPhoneCell != null ? ssDataFormatter.formatCellValue(flPhoneCell).trim() : "";
+        rowData.put("freelancersPhone", flPhoneRaw);
+
+        String flFeeRaw = flFeeCell != null ? ssDataFormatter.formatCellValue(flFeeCell).trim() : "";
+        rowData.put("freelancersFee", flFeeRaw);
 
         // 1. Store Type
         if (storeTypeStr == null || storeTypeStr.isBlank()) {
@@ -930,6 +1021,186 @@ public class ProformaService {
                     "reason", "Expanded unique first name(s) to full name(s)"));
           }
         }
+
+        // 12. Vendors
+        List<String> vendorNames = splitCommaSeparated(vendorRaw);
+        List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
+        List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
+
+        boolean hasVendorInfo = !vendorNames.isEmpty() || !vendorPhones.isEmpty() || !vendorFees.isEmpty();
+        if (hasVendorInfo) {
+          if (vendorNames.size() != vendorPhones.size() || vendorNames.size() != vendorFees.size()) {
+            String msg = "Mismatch in vendor count: " + vendorNames.size() + " vendor(s), "
+                + vendorPhones.size() + " phone number(s), and " + vendorFees.size() + " fee(s). Counts must be equal.";
+            rowErrors.put("vendor", msg);
+            rowErrors.put("vendorPhone", msg);
+            rowErrors.put("vendorFee", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendor", "Vendor", msg, vendorRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorPhone", "Vendor Phone No.s", msg, vendorPhoneRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor Fee", msg, vendorFeeRaw));
+          } else {
+            for (int vi = 0; vi < vendorPhones.size(); vi++) {
+              String vp = vendorPhones.get(vi);
+              String cleanVp = vp.replaceAll("[^0-9]", "");
+              if (cleanVp.length() < 10) {
+                String msg = "Vendor phone number '" + vp + "' must be at least 10 digits";
+                rowErrors.put("vendorPhone", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorPhone", "Vendor Phone No.s", msg, vendorPhoneRaw));
+                break;
+              }
+            }
+            for (int vi = 0; vi < vendorFees.size(); vi++) {
+              String vf = vendorFees.get(vi).replace(",", "").trim();
+              try {
+                int parsedFee = Integer.parseInt(vf);
+                if (parsedFee < 0) {
+                  throw new NumberFormatException();
+                }
+              } catch (Exception e) {
+                String msg = "Vendor fee '" + vendorFees.get(vi) + "' must be a valid non-negative number";
+                rowErrors.put("vendorFee", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor Fee", msg, vendorFeeRaw));
+                break;
+              }
+            }
+            if (!rowErrors.containsKey("vendor") && !rowErrors.containsKey("vendorPhone") && !rowErrors.containsKey("vendorFee")) {
+              for (int vi = 0; vi < vendorNames.size(); vi++) {
+                String vn = vendorNames.get(vi);
+                String vp = vendorPhones.get(vi);
+                Vendor matched = findMatchingVendor(vn, vp, existingVendorsForValidation);
+                if (matched == null) {
+                  Vendor dummy = new Vendor();
+                  dummy.setName(vn);
+                  dummy.setPhoneNum(normalizePhone(vp));
+                  existingVendorsForValidation.add(dummy);
+                }
+              }
+            }
+          }
+        }
+
+        // 13. Vendor Agents
+        List<String> agentNames = splitCommaSeparated(agentRaw);
+        List<String> agentPhones = splitCommaSeparated(agentPhoneRaw);
+
+        boolean hasAgentInfo = !agentNames.isEmpty() || !agentPhones.isEmpty();
+        if (hasAgentInfo) {
+          if (agentNames.size() != agentPhones.size()) {
+            String msg = "Mismatch in vendor agent count: " + agentNames.size() + " agent(s) and "
+                + agentPhones.size() + " phone number(s). Counts must be equal.";
+            rowErrors.put("vendorAgents", msg);
+            rowErrors.put("vendorAgentPhone", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor Agents", msg, agentRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgentPhone", "Vendor Agent Phone No.s", msg, agentPhoneRaw));
+          } else {
+            for (int ai = 0; ai < agentPhones.size(); ai++) {
+              String ap = agentPhones.get(ai);
+              String cleanAp = ap.replaceAll("[^0-9]", "");
+              if (cleanAp.length() < 10) {
+                String msg = "Vendor agent phone number '" + ap + "' must be at least 10 digits";
+                rowErrors.put("vendorAgentPhone", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgentPhone", "Vendor Agent Phone No.s", msg, agentPhoneRaw));
+                break;
+              }
+            }
+            if (vendorNames.isEmpty()) {
+              for (int ai = 0; ai < agentNames.size(); ai++) {
+                String an = agentNames.get(ai);
+                String ap = agentPhones.get(ai);
+                Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+                if (matched == null) {
+                  String msg = "Vendor is required for new vendor agent '" + an + "'";
+                  rowErrors.put("vendorAgents", msg);
+                  cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor Agents", msg, agentRaw));
+                  break;
+                }
+              }
+            }
+            if (!rowErrors.containsKey("vendorAgents") && !rowErrors.containsKey("vendorAgentPhone")) {
+              for (int ai = 0; ai < agentNames.size(); ai++) {
+                String an = agentNames.get(ai);
+                String ap = agentPhones.get(ai);
+                Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+                if (matched == null) {
+                  Variable dummy = new Variable(null, an, normalizePhone(ap), null);
+                  existingVariablesForValidation.add(dummy);
+                }
+              }
+            }
+          }
+        }
+
+        // 14. Freelancers
+        List<String> flNames = splitCommaSeparated(flRaw);
+        List<String> flPhones = splitCommaSeparated(flPhoneRaw);
+        List<String> flFees = splitCommaSeparated(flFeeRaw);
+
+        boolean hasFlInfo = !flNames.isEmpty() || !flPhones.isEmpty() || !flFees.isEmpty();
+        if (hasFlInfo) {
+          if (flNames.size() != flPhones.size() || flNames.size() != flFees.size()) {
+            String msg = "Mismatch in freelancer count: " + flNames.size() + " freelancer(s), "
+                + flPhones.size() + " phone number(s), and " + flFees.size() + " fee(s). Counts must be equal.";
+            rowErrors.put("freelancers", msg);
+            rowErrors.put("freelancersPhone", msg);
+            rowErrors.put("freelancersFee", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancers", "Freelancers", msg, flRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersPhone", "Freelancers Phone No.s", msg, flPhoneRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersFee", "Freelancers Fee", msg, flFeeRaw));
+          } else {
+            for (int fi = 0; fi < flPhones.size(); fi++) {
+              String fp = flPhones.get(fi);
+              String cleanFp = fp.replaceAll("[^0-9]", "");
+              if (cleanFp.length() < 10) {
+                String msg = "Freelancer phone number '" + fp + "' must be at least 10 digits";
+                rowErrors.put("freelancersPhone", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersPhone", "Freelancers Phone No.s", msg, flPhoneRaw));
+                break;
+              }
+            }
+            for (int fi = 0; fi < flFees.size(); fi++) {
+              String ff = flFees.get(fi).replace(",", "").trim();
+              try {
+                int parsedFee = Integer.parseInt(ff);
+                if (parsedFee < 0) {
+                  throw new NumberFormatException();
+                }
+              } catch (Exception e) {
+                String msg = "Freelancer fee '" + flFees.get(fi) + "' must be a valid non-negative number";
+                rowErrors.put("freelancersFee", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersFee", "Freelancers Fee", msg, flFeeRaw));
+                break;
+              }
+            }
+            if (!rowErrors.containsKey("freelancers") && !rowErrors.containsKey("freelancersPhone") && !rowErrors.containsKey("freelancersFee")) {
+              for (int fi = 0; fi < flNames.size(); fi++) {
+                String fn = flNames.get(fi);
+                String fp = flPhones.get(fi);
+                Freelancer matched = findMatchingFreelancer(fn, fp, existingFreelancersForValidation);
+                if (matched == null) {
+                  Freelancer dummy = new Freelancer();
+                  dummy.setName(fn);
+                  dummy.setPhoneNum(normalizePhone(fp));
+                  existingFreelancersForValidation.add(dummy);
+                }
+              }
+            }
+          }
+        }
+
+        // 15. Check Scheduled Date requirement when any auditor/vendor/freelancer is assigned
+        boolean isScheduledDateMissing =
+            scheduledDateCell == null
+                || scheduledDateRaw.isBlank()
+                || scheduledDateRaw.equalsIgnoreCase("null")
+                || scheduledDateRaw.equalsIgnoreCase("n/a")
+                || scheduledDateRaw.equalsIgnoreCase("-");
+
+        boolean hasAnyAssignees = !vendorNames.isEmpty() || !agentNames.isEmpty() || !flNames.isEmpty();
+        if (hasAnyAssignees && isScheduledDateMissing && !rowErrors.containsKey("scheduledDate")) {
+          String msg = "Scheduled date is required when auditors (vendors, agents, or freelancers) are assigned.";
+          rowErrors.put("scheduledDate", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "scheduledDate", "Scheduled Date", msg, scheduledDateRaw));
+        }
       }
 
       rowData.put("_hasError", !rowErrors.isEmpty());
@@ -987,6 +1258,9 @@ public class ProformaService {
       }
     }
     List<City> allCities = cityRepo.findAll();
+    List<Vendor> existingVendors = new ArrayList<>(vendorRepo.findAll());
+    List<Variable> existingVariables = new ArrayList<>(variableRepo.findAll());
+    List<Freelancer> existingFreelancers = new ArrayList<>(freelancerRepo.findAll());
 
     Map<String, ProformaInvoice> proformaMap = new HashMap<>();
     Map<String, Client> clientMap = new HashMap<>();
@@ -994,6 +1268,9 @@ public class ProformaService {
     List<Store> storesToSave = new ArrayList<>();
     List<Audit> auditsToSave = new ArrayList<>();
     List<List<InternalAuditor>> auditorsPerRow = new ArrayList<>();
+    List<List<ResolvedVendorAssignment>> vendorsPerRow = new ArrayList<>();
+    List<List<Variable>> variablesPerRow = new ArrayList<>();
+    List<List<ResolvedFreelancerAssignment>> freelancersPerRow = new ArrayList<>();
 
     for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
       Row row = sheet.getRow(rowNum);
@@ -1100,7 +1377,15 @@ public class ProformaService {
 
       ParsedAuditRow parsedRow =
           processStandardRow(
-              row, mapping, client, auditorByName, auditorsByFirstName, allCities);
+              row,
+              mapping,
+              client,
+              auditorByName,
+              auditorsByFirstName,
+              allCities,
+              existingVendors,
+              existingVariables,
+              existingFreelancers);
       Store store = parsedRow.store();
       storesToSave.add(store);
 
@@ -1115,18 +1400,34 @@ public class ProformaService {
         audit.setScheduledDate(parsedRow.scheduledDate());
         audit.setScheduledAt(LocalDateTime.now());
       }
-      if (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty()) {
+      if (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty()) {
+        audit.setVendor(parsedRow.vendors().get(0).vendor());
+      }
+      boolean hasAnyAssigned =
+          (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
+              || (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty())
+              || (parsedRow.variables() != null && !parsedRow.variables().isEmpty())
+              || (parsedRow.freelancers() != null && !parsedRow.freelancers().isEmpty());
+      if (hasAnyAssigned) {
         audit.setAssignedAt(LocalDateTime.now());
       }
       auditsToSave.add(audit);
       auditorsPerRow.add(
           parsedRow.internalAuditors() != null ? parsedRow.internalAuditors() : List.of());
+      vendorsPerRow.add(parsedRow.vendors() != null ? parsedRow.vendors() : List.of());
+      variablesPerRow.add(parsedRow.variables() != null ? parsedRow.variables() : List.of());
+      freelancersPerRow.add(
+          parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
     }
 
     storeRepo.saveAll(storesToSave);
     List<Audit> savedAudits = auditRepo.saveAll(auditsToSave);
 
     List<AssignedEmployee> assignedEmployeesToSave = new ArrayList<>();
+    List<AssignedVendor> assignedVendorsToSave = new ArrayList<>();
+    List<AssignedVariable> assignedVariablesToSave = new ArrayList<>();
+    List<AssignedFreelancer> assignedFreelancersToSave = new ArrayList<>();
+
     for (int i = 0; i < savedAudits.size(); i++) {
       Audit audit = savedAudits.get(i);
       List<InternalAuditor> auditors = auditorsPerRow.get(i);
@@ -1136,9 +1437,38 @@ public class ProformaService {
         ae.setEmployee(auditor);
         assignedEmployeesToSave.add(ae);
       }
+      for (ResolvedVendorAssignment rva : vendorsPerRow.get(i)) {
+        AssignedVendor av = new AssignedVendor();
+        av.setAudit(audit);
+        av.setVendor(rva.vendor());
+        av.setFee(rva.fee());
+        assignedVendorsToSave.add(av);
+      }
+      for (Variable variable : variablesPerRow.get(i)) {
+        AssignedVariable av = new AssignedVariable();
+        av.setAudit(audit);
+        av.setVariable(variable);
+        assignedVariablesToSave.add(av);
+      }
+      for (ResolvedFreelancerAssignment rfa : freelancersPerRow.get(i)) {
+        AssignedFreelancer af = new AssignedFreelancer();
+        af.setAudit(audit);
+        af.setFreelancer(rfa.freelancer());
+        af.setFee(rfa.fee());
+        assignedFreelancersToSave.add(af);
+      }
     }
     if (!assignedEmployeesToSave.isEmpty()) {
       assignedEmpRepo.saveAll(assignedEmployeesToSave);
+    }
+    if (!assignedVendorsToSave.isEmpty()) {
+      assignedVendorRepo.saveAll(assignedVendorsToSave);
+    }
+    if (!assignedVariablesToSave.isEmpty()) {
+      assignedVarRepo.saveAll(assignedVariablesToSave);
+    }
+    if (!assignedFreelancersToSave.isEmpty()) {
+      assignedFreelancerRepo.saveAll(assignedFreelancersToSave);
     }
 
     log.info(
@@ -1278,10 +1608,16 @@ public class ProformaService {
         processLegacyRow(row, legacyStores, defaultStoreType, defaultBrand);
       }
       for (Store s : legacyStores) {
-        parsedRows.add(new ParsedAuditRow(s, null, null, null, null, null, List.of()));
+        parsedRows.add(
+            new ParsedAuditRow(
+                s, null, null, null, null, null, List.of(), List.of(), List.of(), List.of()));
       }
     } else {
       validateRequiredHeaders(mapping);
+
+      List<Vendor> existingVendors = new ArrayList<>(vendorRepo.findAll());
+      List<Variable> existingVariables = new ArrayList<>(variableRepo.findAll());
+      List<Freelancer> existingFreelancers = new ArrayList<>(freelancerRepo.findAll());
 
       for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
         Row row = sheet.getRow(rowNum);
@@ -1289,7 +1625,16 @@ public class ProformaService {
           continue;
         }
         ParsedAuditRow parsedRow =
-            processStandardRow(row, mapping, client, auditorByName, auditorsByFirstName, allCities);
+            processStandardRow(
+                row,
+                mapping,
+                client,
+                auditorByName,
+                auditorsByFirstName,
+                allCities,
+                existingVendors,
+                existingVariables,
+                existingFreelancers);
         parsedRows.add(parsedRow);
       }
     }
@@ -1302,6 +1647,9 @@ public class ProformaService {
 
     List<Audit> audits = new ArrayList<>();
     List<List<InternalAuditor>> auditorsPerRow = new ArrayList<>();
+    List<List<ResolvedVendorAssignment>> vendorsPerRow = new ArrayList<>();
+    List<List<Variable>> variablesPerRow = new ArrayList<>();
+    List<List<ResolvedFreelancerAssignment>> freelancersPerRow = new ArrayList<>();
 
     for (ParsedAuditRow p : parsedRows) {
       Audit audit = new Audit();
@@ -1315,16 +1663,31 @@ public class ProformaService {
         audit.setScheduledDate(p.scheduledDate());
         audit.setScheduledAt(LocalDateTime.now());
       }
-      if (p.internalAuditors() != null && !p.internalAuditors().isEmpty()) {
+      if (p.vendors() != null && !p.vendors().isEmpty()) {
+        audit.setVendor(p.vendors().get(0).vendor());
+      }
+      boolean hasAnyAssigned =
+          (p.internalAuditors() != null && !p.internalAuditors().isEmpty())
+              || (p.vendors() != null && !p.vendors().isEmpty())
+              || (p.variables() != null && !p.variables().isEmpty())
+              || (p.freelancers() != null && !p.freelancers().isEmpty());
+      if (hasAnyAssigned) {
         audit.setAssignedAt(LocalDateTime.now());
       }
       audits.add(audit);
       auditorsPerRow.add(p.internalAuditors() != null ? p.internalAuditors() : List.of());
+      vendorsPerRow.add(p.vendors() != null ? p.vendors() : List.of());
+      variablesPerRow.add(p.variables() != null ? p.variables() : List.of());
+      freelancersPerRow.add(p.freelancers() != null ? p.freelancers() : List.of());
     }
 
     List<Audit> savedAudits = auditRepo.saveAll(audits);
 
     List<AssignedEmployee> assignedEmployeesToSave = new ArrayList<>();
+    List<AssignedVendor> assignedVendorsToSave = new ArrayList<>();
+    List<AssignedVariable> assignedVariablesToSave = new ArrayList<>();
+    List<AssignedFreelancer> assignedFreelancersToSave = new ArrayList<>();
+
     for (int i = 0; i < savedAudits.size(); i++) {
       Audit audit = savedAudits.get(i);
       List<InternalAuditor> auditors = auditorsPerRow.get(i);
@@ -1334,6 +1697,26 @@ public class ProformaService {
         ae.setEmployee(auditor);
         assignedEmployeesToSave.add(ae);
       }
+      for (ResolvedVendorAssignment rva : vendorsPerRow.get(i)) {
+        AssignedVendor av = new AssignedVendor();
+        av.setAudit(audit);
+        av.setVendor(rva.vendor());
+        av.setFee(rva.fee());
+        assignedVendorsToSave.add(av);
+      }
+      for (Variable variable : variablesPerRow.get(i)) {
+        AssignedVariable av = new AssignedVariable();
+        av.setAudit(audit);
+        av.setVariable(variable);
+        assignedVariablesToSave.add(av);
+      }
+      for (ResolvedFreelancerAssignment rfa : freelancersPerRow.get(i)) {
+        AssignedFreelancer af = new AssignedFreelancer();
+        af.setAudit(audit);
+        af.setFreelancer(rfa.freelancer());
+        af.setFee(rfa.fee());
+        assignedFreelancersToSave.add(af);
+      }
     }
     if (!assignedEmployeesToSave.isEmpty()) {
       assignedEmpRepo.saveAll(assignedEmployeesToSave);
@@ -1342,6 +1725,15 @@ public class ProformaService {
           assignedEmployeesToSave.size(),
           savedAudits.size(),
           proforma.getNumber());
+    }
+    if (!assignedVendorsToSave.isEmpty()) {
+      assignedVendorRepo.saveAll(assignedVendorsToSave);
+    }
+    if (!assignedVariablesToSave.isEmpty()) {
+      assignedVarRepo.saveAll(assignedVariablesToSave);
+    }
+    if (!assignedFreelancersToSave.isEmpty()) {
+      assignedFreelancerRepo.saveAll(assignedFreelancersToSave);
     }
     log.info(
         "Proforma invoice '{}' created successfully (ID: {}) with {} audit(s) (Invoice doc: {}, PO doc: {})",
@@ -1382,7 +1774,10 @@ public class ProformaService {
       Client client,
       Map<String, InternalAuditor> auditorByName,
       Map<String, List<InternalAuditor>> auditorsByFirstName,
-      List<City> allCities) {
+      List<City> allCities,
+      List<Vendor> existingVendors,
+      List<Variable> existingVariables,
+      List<Freelancer> existingFreelancers) {
     int rowNum = row.getRowNum();
 
     String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : null;
@@ -1590,13 +1985,168 @@ public class ProformaService {
       }
     }
 
-    if (!internalAuditors.isEmpty() && scheduledDate == null) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Scheduled date is required when internal team auditors are assigned at row " + (rowNum + 1) + ".");
+    List<ResolvedVendorAssignment> resolvedVendors = new ArrayList<>();
+    if (mapping.vendorCol != -1) {
+      String vendorRaw = getString(row.getCell(mapping.vendorCol));
+      String vendorPhoneRaw = mapping.vendorPhoneCol != -1 ? getString(row.getCell(mapping.vendorPhoneCol)) : "";
+      String vendorFeeRaw = mapping.vendorFeeCol != -1 ? getString(row.getCell(mapping.vendorFeeCol)) : "";
+
+      List<String> vendorNames = splitCommaSeparated(vendorRaw);
+      List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
+      List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
+
+      if (!vendorNames.isEmpty()) {
+        if (vendorNames.size() != vendorPhones.size() || vendorNames.size() != vendorFees.size()) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Mismatch in vendor columns count at row " + (rowNum + 1) + ": " + vendorNames.size()
+                  + " vendor(s), " + vendorPhones.size() + " phone(s), " + vendorFees.size() + " fee(s). Counts must match.");
+        }
+        for (int i = 0; i < vendorNames.size(); i++) {
+          String vName = vendorNames.get(i);
+          String vPhone = vendorPhones.get(i);
+          int vFee;
+          try {
+            vFee = Integer.parseInt(vendorFees.get(i).replace(",", "").trim());
+            if (vFee < 0) throw new NumberFormatException();
+          } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid vendor fee '" + vendorFees.get(i) + "' at row " + (rowNum + 1));
+          }
+
+          Vendor matchedVendor = findMatchingVendor(vName, vPhone, existingVendors);
+          if (matchedVendor != null) {
+            if (matchedVendor.getFee() == null) {
+              matchedVendor.setFee(vFee);
+              vendorRepo.save(matchedVendor);
+            }
+            resolvedVendors.add(new ResolvedVendorAssignment(matchedVendor, vFee));
+          } else {
+            Vendor newVendor = new Vendor();
+            newVendor.setName(vName);
+            newVendor.setPhoneNum(normalizePhone(vPhone));
+            newVendor.setFee(vFee);
+            newVendor.setActive(true);
+            newVendor.setCreatedAt(LocalDateTime.now());
+            populateVendorCreator(newVendor);
+            Vendor savedVendor = vendorRepo.save(newVendor);
+            existingVendors.add(savedVendor);
+            resolvedVendors.add(new ResolvedVendorAssignment(savedVendor, vFee));
+          }
+        }
+      }
     }
 
-    return new ParsedAuditRow(store, soh, stockValue, scheduledDate, fromTime, toTime, internalAuditors);
+    List<Variable> resolvedVariables = new ArrayList<>();
+    if (mapping.vendorAgentCol != -1) {
+      String agentRaw = getString(row.getCell(mapping.vendorAgentCol));
+      String agentPhoneRaw = mapping.vendorAgentPhoneCol != -1 ? getString(row.getCell(mapping.vendorAgentPhoneCol)) : "";
+
+      List<String> agentNames = splitCommaSeparated(agentRaw);
+      List<String> agentPhones = splitCommaSeparated(agentPhoneRaw);
+
+      if (!agentNames.isEmpty()) {
+        if (agentNames.size() != agentPhones.size()) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Mismatch in vendor agent count at row " + (rowNum + 1) + ": " + agentNames.size()
+                  + " agent(s), " + agentPhones.size() + " phone(s). Counts must match.");
+        }
+        for (int i = 0; i < agentNames.size(); i++) {
+          String aName = agentNames.get(i);
+          String aPhone = agentPhones.get(i);
+
+          Variable matchedVar = findMatchingVariable(aName, aPhone, existingVariables);
+          if (matchedVar != null) {
+            resolvedVariables.add(matchedVar);
+          } else {
+            Vendor parentVendor = null;
+            if (!resolvedVendors.isEmpty()) {
+              parentVendor = i < resolvedVendors.size() ? resolvedVendors.get(i).vendor() : resolvedVendors.get(0).vendor();
+            }
+            if (parentVendor == null) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST, "Vendor is required for new vendor agent '" + aName + "' at row " + (rowNum + 1));
+            }
+            Variable newVar = new Variable(null, aName, normalizePhone(aPhone), parentVendor);
+            newVar.setRole("ROLE_AUDITOR");
+            Variable savedVar = variableRepo.save(newVar);
+            existingVariables.add(savedVar);
+            resolvedVariables.add(savedVar);
+          }
+        }
+      }
+    }
+
+    List<ResolvedFreelancerAssignment> resolvedFreelancers = new ArrayList<>();
+    if (mapping.freelancerCol != -1) {
+      String flRaw = getString(row.getCell(mapping.freelancerCol));
+      String flPhoneRaw = mapping.freelancerPhoneCol != -1 ? getString(row.getCell(mapping.freelancerPhoneCol)) : "";
+      String flFeeRaw = mapping.freelancerFeeCol != -1 ? getString(row.getCell(mapping.freelancerFeeCol)) : "";
+
+      List<String> flNames = splitCommaSeparated(flRaw);
+      List<String> flPhones = splitCommaSeparated(flPhoneRaw);
+      List<String> flFees = splitCommaSeparated(flFeeRaw);
+
+      if (!flNames.isEmpty()) {
+        if (flNames.size() != flPhones.size() || flNames.size() != flFees.size()) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Mismatch in freelancer count at row " + (rowNum + 1) + ": " + flNames.size()
+                  + " freelancer(s), " + flPhones.size() + " phone(s), " + flFees.size() + " fee(s). Counts must match.");
+        }
+        for (int i = 0; i < flNames.size(); i++) {
+          String fName = flNames.get(i);
+          String fPhone = flPhones.get(i);
+          int fFee;
+          try {
+            fFee = Integer.parseInt(flFees.get(i).replace(",", "").trim());
+            if (fFee < 0) throw new NumberFormatException();
+          } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid freelancer fee '" + flFees.get(i) + "' at row " + (rowNum + 1));
+          }
+
+          Freelancer matchedFl = findMatchingFreelancer(fName, fPhone, existingFreelancers);
+          if (matchedFl != null) {
+            resolvedFreelancers.add(new ResolvedFreelancerAssignment(matchedFl, fFee));
+          } else {
+            Freelancer newFl = new Freelancer();
+            newFl.setName(fName);
+            newFl.setPhoneNum(normalizePhone(fPhone));
+            newFl.setFee(fFee);
+            newFl.setRole("ROLE_AUDITOR");
+            newFl.setActive(true);
+            newFl.setCreatedAt(LocalDateTime.now());
+            populateFreelancerCreator(newFl);
+            Freelancer savedFl = freelancerRepo.save(newFl);
+            existingFreelancers.add(savedFl);
+            resolvedFreelancers.add(new ResolvedFreelancerAssignment(savedFl, fFee));
+          }
+        }
+      }
+    }
+
+    boolean hasAnyAuditorsAssigned =
+        !internalAuditors.isEmpty()
+            || !resolvedVendors.isEmpty()
+            || !resolvedVariables.isEmpty()
+            || !resolvedFreelancers.isEmpty();
+    if (hasAnyAuditorsAssigned && scheduledDate == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Scheduled date is required when auditors (vendors, agents, freelancers, or internal team) are assigned at row " + (rowNum + 1) + ".");
+    }
+
+    return new ParsedAuditRow(
+        store,
+        soh,
+        stockValue,
+        scheduledDate,
+        fromTime,
+        toTime,
+        internalAuditors,
+        resolvedVendors,
+        resolvedVariables,
+        resolvedFreelancers);
   }
 
   private static final List<DateTimeFormatter> DATE_FORMATTERS =
@@ -2096,6 +2646,9 @@ public class ProformaService {
     return val != null ? val.trim() : null;
   }
 
+  public record ResolvedVendorAssignment(Vendor vendor, Integer fee) {}
+  public record ResolvedFreelancerAssignment(Freelancer freelancer, Integer fee) {}
+
   private record ParsedAuditRow(
       Store store,
       Integer stockQty,
@@ -2103,7 +2656,165 @@ public class ProformaService {
       LocalDate scheduledDate,
       LocalTime timeFrom,
       LocalTime timeTo,
-      List<InternalAuditor> internalAuditors) {}
+      List<InternalAuditor> internalAuditors,
+      List<ResolvedVendorAssignment> vendors,
+      List<Variable> variables,
+      List<ResolvedFreelancerAssignment> freelancers) {}
+
+  private static List<String> splitCommaSeparated(String raw) {
+    if (raw == null || raw.isBlank() || "-".equals(raw.trim()) || "n/a".equalsIgnoreCase(raw.trim()) || "null".equalsIgnoreCase(raw.trim())) {
+      return List.of();
+    }
+    return Arrays.stream(raw.split(","))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .toList();
+  }
+
+  private static String normalizePhone(String raw) {
+    if (raw == null) return "";
+    String digits = raw.replaceAll("[^0-9]", "");
+    if (digits.length() >= 10) {
+      return digits.substring(digits.length() - 10);
+    }
+    return digits;
+  }
+
+  private static Set<String> extractWords(String s) {
+    if (s == null || s.isBlank()) {
+      return Collections.emptySet();
+    }
+    return Arrays.stream(s.toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
+        .map(String::trim)
+        .filter(w -> !w.isEmpty())
+        .collect(Collectors.toSet());
+  }
+
+  private static Vendor findMatchingVendor(String name, String phone, List<Vendor> existingVendors) {
+    String normPhone = normalizePhone(phone);
+    if (normPhone.length() < 10) {
+      return null;
+    }
+    Set<String> inputWords = extractWords(name);
+    if (inputWords.isEmpty()) {
+      return null;
+    }
+
+    Vendor bestMatch = null;
+    int bestScore = -1;
+
+    for (Vendor v : existingVendors) {
+      String candNormPhone = normalizePhone(v.getPhoneNum());
+      if (!normPhone.equals(candNormPhone)) {
+        continue;
+      }
+      Set<String> candWords = extractWords(v.getName());
+      int overlap = (int) inputWords.stream().filter(candWords::contains).count();
+      if (overlap > 0) {
+        int score = overlap;
+        if (name.trim().equalsIgnoreCase(v.getName() != null ? v.getName().trim() : "")) {
+          score += 1000;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = v;
+        }
+      }
+    }
+    return bestMatch;
+  }
+
+  private static Variable findMatchingVariable(String name, String phone, List<Variable> existingVariables) {
+    String normPhone = normalizePhone(phone);
+    if (normPhone.length() < 10) {
+      return null;
+    }
+    Set<String> inputWords = extractWords(name);
+    if (inputWords.isEmpty()) {
+      return null;
+    }
+
+    Variable bestMatch = null;
+    int bestScore = -1;
+
+    for (Variable v : existingVariables) {
+      String candNormPhone = normalizePhone(v.getPhoneNum());
+      if (!normPhone.equals(candNormPhone)) {
+        continue;
+      }
+      Set<String> candWords = extractWords(v.getName());
+      int overlap = (int) inputWords.stream().filter(candWords::contains).count();
+      if (overlap > 0) {
+        int score = overlap;
+        if (name.trim().equalsIgnoreCase(v.getName() != null ? v.getName().trim() : "")) {
+          score += 1000;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = v;
+        }
+      }
+    }
+    return bestMatch;
+  }
+
+  private static Freelancer findMatchingFreelancer(String name, String phone, List<Freelancer> existingFreelancers) {
+    String normPhone = normalizePhone(phone);
+    if (normPhone.length() < 10) {
+      return null;
+    }
+    Set<String> inputWords = extractWords(name);
+    if (inputWords.isEmpty()) {
+      return null;
+    }
+
+    Freelancer bestMatch = null;
+    int bestScore = -1;
+
+    for (Freelancer f : existingFreelancers) {
+      String candNormPhone = normalizePhone(f.getPhoneNum());
+      if (!normPhone.equals(candNormPhone)) {
+        continue;
+      }
+      Set<String> candWords = extractWords(f.getName());
+      int overlap = (int) inputWords.stream().filter(candWords::contains).count();
+      if (overlap > 0) {
+        int score = overlap;
+        if (name.trim().equalsIgnoreCase(f.getName() != null ? f.getName().trim() : "")) {
+          score += 1000;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestMatch = f;
+        }
+      }
+    }
+    return bestMatch;
+  }
+
+  private void populateVendorCreator(Vendor vendor) {
+    if (vendor.getCreatedAt() == null) {
+      vendor.setCreatedAt(LocalDateTime.now());
+    }
+    SecurityUtils.getCurrentUserEmail().ifPresent(email -> {
+      vendor.setCreatedByEmail(email);
+      if (projectMgrRepo != null) {
+        projectMgrRepo.findByEmailIgnoreCase(email).ifPresent(pm -> vendor.setCreatedByName(pm.getName()));
+      }
+    });
+  }
+
+  private void populateFreelancerCreator(Freelancer freelancer) {
+    if (freelancer.getCreatedAt() == null) {
+      freelancer.setCreatedAt(LocalDateTime.now());
+    }
+    SecurityUtils.getCurrentUserEmail().ifPresent(email -> {
+      freelancer.setCreatedByEmail(email);
+      if (projectMgrRepo != null) {
+        projectMgrRepo.findByEmailIgnoreCase(email).ifPresent(pm -> freelancer.setCreatedByName(pm.getName()));
+      }
+    });
+  }
 
   private static class ColumnMapping {
     boolean isLegacy = false;
@@ -2128,6 +2839,14 @@ public class ProformaService {
     int fromTimeCol = -1;
     int toTimeCol = -1;
     int internalTeamCol = -1;
+    int vendorCol = -1;
+    int vendorPhoneCol = -1;
+    int vendorFeeCol = -1;
+    int vendorAgentCol = -1;
+    int vendorAgentPhoneCol = -1;
+    int freelancerCol = -1;
+    int freelancerPhoneCol = -1;
+    int freelancerFeeCol = -1;
 
     static ColumnMapping fromHeaderRow(Row headerRow, DataFormatter formatter) {
       ColumnMapping mapping = new ColumnMapping();
@@ -2266,6 +2985,63 @@ public class ProformaService {
           case "internalauditor":
             if (mapping.internalTeamCol == -1) mapping.internalTeamCol = i;
             break;
+          case "vendor":
+          case "vendors":
+            if (mapping.vendorCol == -1) mapping.vendorCol = i;
+            break;
+          case "vendorphonenos":
+          case "vendorphoneno":
+          case "vendorphonenum":
+          case "vendorphonenumbers":
+          case "vendorphonenumber":
+          case "vendorphones":
+          case "vendorphone":
+            if (mapping.vendorPhoneCol == -1) mapping.vendorPhoneCol = i;
+            break;
+          case "vendorfee":
+          case "vendorfees":
+            if (mapping.vendorFeeCol == -1) mapping.vendorFeeCol = i;
+            break;
+          case "vendoragents":
+          case "vendoragent":
+          case "variables":
+          case "variable":
+            if (mapping.vendorAgentCol == -1) mapping.vendorAgentCol = i;
+            break;
+          case "vendoragentphonenos":
+          case "vendoragentphoneno":
+          case "vendoragentphonenum":
+          case "vendoragentphonenumbers":
+          case "vendoragentphonenumber":
+          case "vendoragentphones":
+          case "vendoragentphone":
+          case "variablephonenos":
+          case "variablephone":
+            if (mapping.vendorAgentPhoneCol == -1) mapping.vendorAgentPhoneCol = i;
+            break;
+          case "freelancers":
+          case "freelancer":
+            if (mapping.freelancerCol == -1) mapping.freelancerCol = i;
+            break;
+          case "freelancersphonenos":
+          case "freelancersphoneno":
+          case "freelancerphonenos":
+          case "freelancerphoneno":
+          case "freelancersphonenum":
+          case "freelancerphonenum":
+          case "freelancersphonenumbers":
+          case "freelancerphonenumber":
+          case "freelancersphones":
+          case "freelancersphone":
+          case "freelancerphone":
+            if (mapping.freelancerPhoneCol == -1) mapping.freelancerPhoneCol = i;
+            break;
+          case "freelancersfee":
+          case "freelancerfee":
+          case "freelancersfees":
+          case "freelancerfees":
+            if (mapping.freelancerFeeCol == -1) mapping.freelancerFeeCol = i;
+            break;
           default:
             if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousestore"))) {
               mapping.storeTypeCol = i;
@@ -2279,6 +3055,22 @@ public class ProformaService {
               mapping.rbmNumCol = i;
             } else if (mapping.clientCol == -1 && val.contains("client")) {
               mapping.clientCol = i;
+            } else if (mapping.vendorAgentPhoneCol == -1 && val.contains("vendor") && val.contains("agent") && (val.contains("phone") || val.contains("no") || val.contains("num"))) {
+              mapping.vendorAgentPhoneCol = i;
+            } else if (mapping.vendorAgentCol == -1 && val.contains("vendor") && val.contains("agent")) {
+              mapping.vendorAgentCol = i;
+            } else if (mapping.vendorPhoneCol == -1 && val.contains("vendor") && (val.contains("phone") || val.contains("no") || val.contains("num"))) {
+              mapping.vendorPhoneCol = i;
+            } else if (mapping.vendorFeeCol == -1 && val.contains("vendor") && val.contains("fee")) {
+              mapping.vendorFeeCol = i;
+            } else if (mapping.vendorCol == -1 && (val.equals("vendor") || val.equals("vendors"))) {
+              mapping.vendorCol = i;
+            } else if (mapping.freelancerPhoneCol == -1 && val.contains("freelancer") && (val.contains("phone") || val.contains("no") || val.contains("num"))) {
+              mapping.freelancerPhoneCol = i;
+            } else if (mapping.freelancerFeeCol == -1 && val.contains("freelancer") && val.contains("fee")) {
+              mapping.freelancerFeeCol = i;
+            } else if (mapping.freelancerCol == -1 && val.contains("freelancer")) {
+              mapping.freelancerCol = i;
             }
             break;
         }

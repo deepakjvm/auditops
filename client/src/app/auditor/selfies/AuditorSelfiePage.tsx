@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../../dataProvider";
 import {
   compressImageIfNeeded,
@@ -83,6 +84,8 @@ export const AuditorSelfiePage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const { permissions } = usePermissions();
+  const isAuditor = permissions === "ROLE_AUDITOR";
 
   const initialTab =
     searchParams.get("type") === "checkout" || searchParams.get("type") === "leaving"
@@ -115,8 +118,13 @@ export const AuditorSelfiePage = () => {
   const { data, isLoading, isError, refetch } = useQuery<AuditSelfiesResponse>({
     queryKey: ["auditSelfies", id],
     queryFn: async () => {
-      const { json } = await httpClient(`${apiUrl}/auditor/audits/${id}/selfies`);
-      return json;
+      try {
+        const { json } = await httpClient(`${apiUrl}/audits/${id}/selfies`);
+        return json;
+      } catch {
+        const { json } = await httpClient(`${apiUrl}/auditor/audits/${id}/selfies`);
+        return json;
+      }
     },
     enabled: !!id,
   });
@@ -433,7 +441,7 @@ export const AuditorSelfiePage = () => {
                       <Eye className="size-3.5" />
                     </Button>
 
-                    {selfie.isOwner && (
+                    {selfie.isOwner && isAuditor && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -539,27 +547,29 @@ export const AuditorSelfiePage = () => {
                 </div>
 
                 {/* Upload Button */}
-                <div>
-                  <input
-                    ref={checkInInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    disabled={uploading || compressing}
-                    className="hidden"
-                    onChange={(e) => handleFileSelected(e, "checkin")}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={uploading || compressing}
-                    onClick={() => handleUploadButtonClick("checkin")}
-                    className="bg-blue-600 hover:bg-blue-700 text-white cursor-pointer gap-1.5 text-xs h-8"
-                  >
-                    <Upload className="size-3.5" />
-                    Upload Check-in Selfie
-                  </Button>
-                </div>
+                {isAuditor && (
+                  <div>
+                    <input
+                      ref={checkInInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="user"
+                      disabled={uploading || compressing}
+                      className="hidden"
+                      onChange={(e) => handleFileSelected(e, "checkin")}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={uploading || compressing}
+                      onClick={() => handleUploadButtonClick("checkin")}
+                      className="bg-blue-600 hover:bg-blue-700 text-white cursor-pointer gap-1.5 text-xs h-8"
+                    >
+                      <Upload className="size-3.5" />
+                      Upload Check-in Selfie
+                    </Button>
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent>
@@ -584,27 +594,29 @@ export const AuditorSelfiePage = () => {
                 </div>
 
                 {/* Upload Button */}
-                <div>
-                  <input
-                    ref={checkOutInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    disabled={uploading || compressing}
-                    className="hidden"
-                    onChange={(e) => handleFileSelected(e, "checkout")}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={uploading || compressing}
-                    onClick={() => handleUploadButtonClick("checkout")}
-                    className="bg-purple-600 hover:bg-purple-700 text-white cursor-pointer gap-1.5 text-xs h-8"
-                  >
-                    <Upload className="size-3.5" />
-                    Upload Check-out Selfie
-                  </Button>
-                </div>
+                {isAuditor && (
+                  <div>
+                    <input
+                      ref={checkOutInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="user"
+                      disabled={uploading || compressing}
+                      className="hidden"
+                      onChange={(e) => handleFileSelected(e, "checkout")}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={uploading || compressing}
+                      onClick={() => handleUploadButtonClick("checkout")}
+                      className="bg-purple-600 hover:bg-purple-700 text-white cursor-pointer gap-1.5 text-xs h-8"
+                    >
+                      <Upload className="size-3.5" />
+                      Upload Check-out Selfie
+                    </Button>
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent>

@@ -434,6 +434,46 @@ export const ImportAuditsPage = () => {
         field: "internalTeam",
         minWidth: 160,
       },
+      {
+        headerName: "Vendor",
+        field: "vendor",
+        minWidth: 140,
+      },
+      {
+        headerName: "Vendor Phone No.s",
+        field: "vendorPhone",
+        minWidth: 150,
+      },
+      {
+        headerName: "Vendor Fee",
+        field: "vendorFee",
+        minWidth: 120,
+      },
+      {
+        headerName: "Vendor Agents",
+        field: "vendorAgents",
+        minWidth: 140,
+      },
+      {
+        headerName: "Vendor Agent Phone No.s",
+        field: "vendorAgentPhone",
+        minWidth: 170,
+      },
+      {
+        headerName: "Freelancers",
+        field: "freelancers",
+        minWidth: 140,
+      },
+      {
+        headerName: "Freelancers Phone No.s",
+        field: "freelancersPhone",
+        minWidth: 160,
+      },
+      {
+        headerName: "Freelancers Fee",
+        field: "freelancersFee",
+        minWidth: 130,
+      },
     ];
   }, [piFiles, handlePiFileSelect, handleRemovePiFile]);
 

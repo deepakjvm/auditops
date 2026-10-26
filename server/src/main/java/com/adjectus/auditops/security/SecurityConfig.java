@@ -194,6 +194,10 @@ public class SecurityConfig {
                         "/api/auth/**",
                         "/api/proformas/audits-template",
                         "/api/audits/audits-template",
+                        "/api/auditor/audits/*/variance-report",
+                        "/api/audits/*/variance-report",
+                        "/api/auditor/audits/*/sign-off-copy",
+                        "/api/audits/*/sign-off-copy",
                         "/api/auditor/audits/*/selfies/*/file",
                         "/api/auditor/audits/*/selfies/*/image",
                         "/api/audits/*/selfies/*/file",
@@ -215,6 +219,13 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/business-head", "/api/business-head/**")
                     .hasRole("BUSINESS_HEAD")
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/auditor/audits/*/selfies",
+                        "/api/auditor/audits/*/qc-media",
+                        "/api/audits/*/selfies",
+                        "/api/audits/*/qc-media")
+                    .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/auditor", "/api/auditor/**")
                     .hasRole("AUDITOR")
                     .requestMatchers(HttpMethod.GET, "/api/audits/{id}")

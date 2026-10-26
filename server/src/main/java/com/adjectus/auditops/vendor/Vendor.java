@@ -37,6 +37,9 @@ public class Vendor {
   private String agreementUrl;
   private String commercialUrl;
 
+  @jakarta.persistence.Column(name = "fee")
+  private Integer fee;
+
   @jakarta.persistence.Column(name = "active", nullable = false)
   private Boolean active = true;
 

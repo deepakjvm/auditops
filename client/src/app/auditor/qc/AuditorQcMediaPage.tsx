@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { toast } from "sonner";
+import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../../dataProvider";
 import {
   compressImageIfNeeded,
@@ -103,6 +104,8 @@ export const AuditorQcMediaPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { permissions } = usePermissions();
+  const isAuditor = permissions === "ROLE_AUDITOR";
 
   const [activeTab, setActiveTab] = useState<string>("photos");
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
@@ -138,10 +141,15 @@ export const AuditorQcMediaPage: React.FC = () => {
   } = useQuery<AuditQcMediaResponse>({
     queryKey: ["auditQcMedia", id],
     queryFn: async () => {
-      const { json } = await httpClient(
-        `${apiUrl}/auditor/audits/${id}/qc-media`,
-      );
-      return json;
+      try {
+        const { json } = await httpClient(`${apiUrl}/audits/${id}/qc-media`);
+        return json;
+      } catch {
+        const { json } = await httpClient(
+          `${apiUrl}/auditor/audits/${id}/qc-media`,
+        );
+        return json;
+      }
     },
     enabled: !!id,
   });
@@ -583,15 +591,17 @@ export const AuditorQcMediaPage: React.FC = () => {
             <div>
               <h3 className="text-sm font-semibold">Quality Check Photos</h3>
             </div>
-            <Button
-              size="sm"
-              onClick={() => imageInputRef.current?.click()}
-              disabled={uploadingImage || compressingImage}
-              className="gap-1.5 h-8 text-xs shrink-0"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Select Photos
-            </Button>
+            {isAuditor && (
+              <Button
+                size="sm"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={uploadingImage || compressingImage}
+                className="gap-1.5 h-8 text-xs shrink-0"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Select Photos
+              </Button>
+            )}
           </div>
 
           {/* Pending Photos Preview & Confirm Dialog */}
@@ -717,7 +727,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                       >
                         <Download className="h-3.5 w-3.5" />
                       </Button>
-                      {item.isOwner && (
+                      {item.isOwner && isAuditor && (
                         <Button
                           size="icon"
                           variant="destructive"
@@ -759,7 +769,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                 720p HD.
               </p>
             </div>
-            {!qcData.video && !pendingVideo && (
+            {!qcData.video && !pendingVideo && isAuditor && (
               <Button
                 size="sm"
                 onClick={() => videoInputRef.current?.click()}
@@ -898,7 +908,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                       <Download className="h-3 w-3" />
                       Download
                     </Button>
-                    {qcData.video.isOwner && (
+                    {qcData.video.isOwner && isAuditor && (
                       <Button
                         size="sm"
                         variant="destructive"
@@ -1028,7 +1038,7 @@ export const AuditorQcMediaPage: React.FC = () => {
           )}
 
           <DialogFooter className="pt-2 flex sm:justify-between items-center">
-            {selectedImage?.isOwner ? (
+            {selectedImage?.isOwner && isAuditor ? (
               <Button
                 variant="destructive"
                 size="sm"

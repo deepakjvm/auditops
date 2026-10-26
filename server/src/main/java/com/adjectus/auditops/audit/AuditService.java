@@ -44,6 +44,8 @@ public class AuditService {
   private final NotificationService notificationService;
 
   @PersistenceContext private EntityManager entityManager;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.adjectus.auditops.storage.StorageService storageService;
 
   public AuditService(
       AuditRepository auditRepository,
@@ -484,6 +486,43 @@ public class AuditService {
       }
     }
 
+    Completed completedDto = null;
+    if (audit.getCompleted() != null) {
+      Completed orig = audit.getCompleted();
+      String varUrl = orig.getVarianceReportUrl();
+      String signUrl = orig.getSignOffCopyUrl();
+      if (storageService != null) {
+        if (varUrl != null && !varUrl.isBlank()) {
+          String presignedVar =
+              storageService.generatePresignedUrl(varUrl, java.time.Duration.ofHours(24));
+          if (presignedVar != null) {
+            varUrl = presignedVar;
+          }
+        }
+        if (signUrl != null && !signUrl.isBlank()) {
+          String presignedSign =
+              storageService.generatePresignedUrl(signUrl, java.time.Duration.ofHours(24));
+          if (presignedSign != null) {
+            signUrl = presignedSign;
+          }
+        }
+      }
+      completedDto =
+          new Completed(
+              orig.getId(),
+              orig.getDate(),
+              orig.getNotes(),
+              signUrl,
+              varUrl,
+              orig.getStatus(),
+              orig.getSubmittedAt(),
+              orig.getApprovedAt(),
+              orig.getApprovedById(),
+              orig.getApprovedByEmail(),
+              orig.getApprovedByName(),
+              orig.getInternalAuditor());
+    }
+
     return Optional.of(
         new AuditDetailResponse(
             audit.getId(),
@@ -498,12 +537,16 @@ public class AuditService {
             audit.getStore(),
             audit.getProforma(),
             audit.getVendor(),
-            audit.getCompleted(),
+            completedDto,
             audit.getCancelled(),
             assignedEmps,
             assignedVars,
             assignedFreelancers,
             assignedVendors));
+  }
+
+  public Optional<Audit> findById(Long id) {
+    return repo.findById(id);
   }
 
   public Page<Audit> getAllAudits(Specification<Audit> spec, Pageable pageable) {

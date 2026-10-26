@@ -48,7 +48,10 @@ public class AssignedFreelancer {
   @Column(name = "leaving_at")
   private LocalDateTime leavingAt;
 
+  @Column(name = "fee")
+  private Integer fee;
+
   public AssignedFreelancer(Long id, Audit audit, Freelancer freelancer) {
-    this(id, audit, freelancer, null, null, null, null);
+    this(id, audit, freelancer, null, null, null, null, null);
   }
 }

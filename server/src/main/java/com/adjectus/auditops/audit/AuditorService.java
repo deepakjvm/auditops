@@ -1875,15 +1875,71 @@ public class AuditorService {
         (int) qcVideoCount);
   }
 
+  private boolean isManagerOrAdmin(String email) {
+    var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+    if (auth != null && auth.getAuthorities() != null) {
+      return auth.getAuthorities().stream()
+          .anyMatch(a -> "ROLE_PROJECT_MANAGER".equals(a.getAuthority())
+                      || "ROLE_BUSINESS_HEAD".equals(a.getAuthority())
+                      || "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+    return false;
+  }
+
+  public byte[] getVarianceReportFile(Long auditId) {
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+    if (audit.getCompleted() == null || audit.getCompleted().getVarianceReportUrl() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.NOT_FOUND, "Variance report not found for this audit");
+    }
+    return storageService.download(audit.getCompleted().getVarianceReportUrl());
+  }
+
+  public byte[] getSignOffCopyFile(Long auditId) {
+    Audit audit =
+        auditRepository
+            .findById(auditId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+    if (audit.getCompleted() == null || audit.getCompleted().getSignOffCopyUrl() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.NOT_FOUND, "Sign-off copy not found for this audit");
+    }
+    return storageService.download(audit.getCompleted().getSignOffCopyUrl());
+  }
+
+  public String getVarianceReportPresignedUrl(Long auditId) {
+    Audit audit = auditRepository.findById(auditId).orElse(null);
+    if (audit == null || audit.getCompleted() == null || audit.getCompleted().getVarianceReportUrl() == null) {
+      return null;
+    }
+    return storageService.generatePresignedUrl(audit.getCompleted().getVarianceReportUrl(), Duration.ofHours(2));
+  }
+
+  public String getSignOffCopyPresignedUrl(Long auditId) {
+    Audit audit = auditRepository.findById(auditId).orElse(null);
+    if (audit == null || audit.getCompleted() == null || audit.getCompleted().getSignOffCopyUrl() == null) {
+      return null;
+    }
+    return storageService.generatePresignedUrl(audit.getCompleted().getSignOffCopyUrl(), Duration.ofHours(2));
+  }
+
   @Transactional(readOnly = true)
   public AuditSelfiesResponse getSelfies(String email, Long auditId) {
-    AuditorIdentity identity = getAuditorIdentity(email);
     Audit audit =
         auditRepository
             .findById(auditId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
-    verifyAuditorAssigned(identity, audit);
+    if (!isManagerOrAdmin(email)) {
+      if (email == null || email.isBlank()) {
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+      }
+      AuditorIdentity identity = getAuditorIdentity(email);
+      verifyAuditorAssigned(identity, audit);
+    }
 
     List<AuditSelfie> allSelfies = auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit);
 
@@ -2259,13 +2315,18 @@ public class AuditorService {
 
   @Transactional(readOnly = true)
   public AuditQcMediaResponse getQcMedia(String email, Long auditId) {
-    AuditorIdentity identity = getAuditorIdentity(email);
     Audit audit =
         auditRepository
             .findById(auditId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
-    verifyAuditorAssigned(identity, audit);
+    if (!isManagerOrAdmin(email)) {
+      if (email == null || email.isBlank()) {
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+      }
+      AuditorIdentity identity = getAuditorIdentity(email);
+      verifyAuditorAssigned(identity, audit);
+    }
 
     List<AuditQcMedia> allMedia = auditQcMediaRepository.findByAuditOrderByCreatedAtAsc(audit);
 

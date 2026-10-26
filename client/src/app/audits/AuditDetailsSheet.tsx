@@ -26,6 +26,8 @@ import {
   AlertCircle,
   RotateCcw,
   Loader2,
+  Camera,
+  Video,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -65,65 +67,33 @@ interface AuditDetailsSheetProps {
   canReschedule?: boolean;
 }
 
-const StorePresenceInfo: React.FC<{
-  reachedAt?: string | null;
-  reachedSelfieUrl?: string | null;
-  leavingAt?: string | null;
-  leavingSelfieUrl?: string | null;
-}> = ({ reachedAt, reachedSelfieUrl, leavingAt, leavingSelfieUrl }) => {
-  const formatTime = (dt?: string | null) => {
-    if (!dt) return null;
-    try {
-      return format(parseISO(dt), "hh:mm a, dd MMM");
-    } catch {
-      return dt;
-    }
-  };
-
+const AuditorPresenceLinks: React.FC<{
+  auditId?: number | string | null;
+  onNavigate?: () => void;
+}> = ({ auditId, onNavigate }) => {
+  if (!auditId) return null;
   return (
-    <div className="mt-2 pt-2 border-t border-muted/60 grid grid-cols-2 gap-2 text-[11px]">
-      <div>
-        <span className="text-muted-foreground block text-[10px] font-medium">Reached Store</span>
-        {reachedAt ? (
-          <div className="flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
-            <span>{formatTime(reachedAt)}</span>
-            {reachedSelfieUrl && (
-              <a
-                href={reachedSelfieUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary hover:underline inline-flex items-center"
-                title="View Reached Selfie"
-              >
-                <ExternalLink className="h-3 w-3 ml-0.5 text-blue-600" />
-              </a>
-            )}
-          </div>
-        ) : (
-          <span className="text-muted-foreground italic text-[10px]">Not reached yet</span>
-        )}
-      </div>
-      <div>
-        <span className="text-muted-foreground block text-[10px] font-medium">Left Store</span>
-        {leavingAt ? (
-          <div className="flex items-center gap-1 font-medium text-purple-700 dark:text-purple-400">
-            <span>{formatTime(leavingAt)}</span>
-            {leavingSelfieUrl && (
-              <a
-                href={leavingSelfieUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-primary hover:underline inline-flex items-center"
-                title="View Leaving Selfie"
-              >
-                <ExternalLink className="h-3 w-3 ml-0.5 text-purple-600" />
-              </a>
-            )}
-          </div>
-        ) : (
-          <span className="text-muted-foreground italic text-[10px]">Not left yet</span>
-        )}
-      </div>
+    <div className="mt-2 pt-2 border-t border-muted/60 flex items-center justify-between text-[11px] gap-2">
+      <Link
+        to={`/audits/${auditId}/selfies?type=checkin`}
+        onClick={onNavigate}
+        className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
+        title="View Check-in Selfies"
+      >
+        <Camera className="h-3 w-3" />
+        <span>Check-in Selfies</span>
+        <ExternalLink className="h-2.5 w-2.5 opacity-60" />
+      </Link>
+      <Link
+        to={`/audits/${auditId}/selfies?type=checkout`}
+        onClick={onNavigate}
+        className="inline-flex items-center gap-1 text-purple-700 dark:text-purple-400 hover:underline font-medium"
+        title="View Check-out Selfies"
+      >
+        <Camera className="h-3 w-3" />
+        <span>Check-out Selfies</span>
+        <ExternalLink className="h-2.5 w-2.5 opacity-60" />
+      </Link>
     </div>
   );
 };
@@ -729,11 +699,9 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <StorePresenceInfo
-                                reachedAt={ae.reachedAt}
-                                reachedSelfieUrl={ae.reachedSelfieUrl}
-                                leavingAt={ae.leavingAt}
-                                leavingSelfieUrl={ae.leavingSelfieUrl}
+                              <AuditorPresenceLinks
+                                auditId={audit.id}
+                                onNavigate={onClose}
                               />
                             </div>
                           ))}
@@ -774,11 +742,9 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <StorePresenceInfo
-                                reachedAt={af.reachedAt}
-                                reachedSelfieUrl={af.reachedSelfieUrl}
-                                leavingAt={af.leavingAt}
-                                leavingSelfieUrl={af.leavingSelfieUrl}
+                              <AuditorPresenceLinks
+                                auditId={audit.id}
+                                onNavigate={onClose}
                               />
                             </div>
                           ))}
@@ -819,11 +785,9 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <StorePresenceInfo
-                                reachedAt={av.reachedAt}
-                                reachedSelfieUrl={av.reachedSelfieUrl}
-                                leavingAt={av.leavingAt}
-                                leavingSelfieUrl={av.leavingSelfieUrl}
+                              <AuditorPresenceLinks
+                                auditId={audit.id}
+                                onNavigate={onClose}
                               />
                             </div>
                           ))}
@@ -834,6 +798,63 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                         </span>
                       )}
                     </div>
+                  </div>
+                </div>
+
+                {/* Section: Field Selfies & QC Verification */}
+                <div className="rounded-lg border bg-card p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                      <Camera className="h-4 w-4" />
+                      <span>Field Verification & QC Media</span>
+                    </div>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 justify-between text-xs font-medium text-emerald-700 dark:text-emerald-400 border-emerald-200/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                      asChild
+                    >
+                      <Link to={`/audits/${audit.id}/selfies?type=checkin`} onClick={onClose}>
+                        <span className="flex items-center gap-1.5 truncate">
+                          <Camera className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">Check-in Selfies</span>
+                        </span>
+                        <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+                      </Link>
+                    </Button>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 justify-between text-xs font-medium text-purple-700 dark:text-purple-400 border-purple-200/80 hover:bg-purple-50 dark:hover:bg-purple-950/30"
+                      asChild
+                    >
+                      <Link to={`/audits/${audit.id}/selfies?type=checkout`} onClick={onClose}>
+                        <span className="flex items-center gap-1.5 truncate">
+                          <Camera className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">Check-out Selfies</span>
+                        </span>
+                        <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+                      </Link>
+                    </Button>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 justify-between text-xs font-medium text-blue-700 dark:text-blue-400 border-blue-200/80 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                      asChild
+                    >
+                      <Link to={`/audits/${audit.id}/qc-media`} onClick={onClose}>
+                        <span className="flex items-center gap-1.5 truncate">
+                          <Video className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">QC Media Page</span>
+                        </span>
+                        <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+                      </Link>
+                    </Button>
                   </div>
                 </div>
 
@@ -871,7 +892,13 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             Variance Report:
                           </span>
                           <a
-                            href={audit.completed.varianceReportUrl}
+                            href={
+                              audit.completed.varianceReportUrl.startsWith("http") &&
+                              (audit.completed.varianceReportUrl.includes("X-Amz-Signature") ||
+                               audit.completed.varianceReportUrl.includes("X-Amz-Credential"))
+                                ? audit.completed.varianceReportUrl
+                                : `${apiUrl}/audits/${audit.id}/variance-report`
+                            }
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
@@ -888,7 +915,13 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             Store Manager Sign-off Copy:
                           </span>
                           <a
-                            href={audit.completed.signOffCopyUrl}
+                            href={
+                              audit.completed.signOffCopyUrl.startsWith("http") &&
+                              (audit.completed.signOffCopyUrl.includes("X-Amz-Signature") ||
+                               audit.completed.signOffCopyUrl.includes("X-Amz-Credential"))
+                                ? audit.completed.signOffCopyUrl
+                                : `${apiUrl}/audits/${audit.id}/sign-off-copy`
+                            }
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
