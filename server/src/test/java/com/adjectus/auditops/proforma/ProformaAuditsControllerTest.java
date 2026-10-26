@@ -263,7 +263,15 @@ public class ProformaAuditsControllerTest {
         "Scheduled Date",
         "From Time",
         "To Time",
-        "Internal Team"
+        "Internal Team",
+        "Vendor",
+        "Vendor Phone No.s",
+        "Vendor Fee",
+        "Vendor Agents",
+        "Vendor Agent Phone No.s",
+        "Freelancers",
+        "Freelancers Phone No.s",
+        "Freelancers Fee"
       };
 
       assertThat(headerRow.getLastCellNum()).isEqualTo((short) expectedHeaders.length);

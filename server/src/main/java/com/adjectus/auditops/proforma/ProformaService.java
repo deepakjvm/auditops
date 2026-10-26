@@ -2125,15 +2125,16 @@ public class ProformaService {
       }
     }
 
-    boolean hasAnyAuditorsAssigned =
-        !internalAuditors.isEmpty()
-            || !resolvedVendors.isEmpty()
-            || !resolvedVariables.isEmpty()
-            || !resolvedFreelancers.isEmpty();
-    if (hasAnyAuditorsAssigned && scheduledDate == null) {
+    if (!internalAuditors.isEmpty() && scheduledDate == null) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "Scheduled date is required when auditors (vendors, agents, freelancers, or internal team) are assigned at row " + (rowNum + 1) + ".");
+          "Scheduled date is required when internal team auditors are assigned at row " + (rowNum + 1) + ".");
+    }
+    if ((!resolvedVendors.isEmpty() || !resolvedVariables.isEmpty() || !resolvedFreelancers.isEmpty())
+        && scheduledDate == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Scheduled date is required when auditors (vendors, agents, or freelancers) are assigned at row " + (rowNum + 1) + ".");
     }
 
     return new ParsedAuditRow(
