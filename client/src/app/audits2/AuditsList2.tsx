@@ -26,11 +26,13 @@ import {
   Search,
   UserCheck,
   UserPlus,
+  Users,
   Upload,
   X,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -61,6 +63,13 @@ import {
 } from "@/components/ui/sheet";
 
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import {
+  InternalAuditorCell,
+  FreelancerCell,
+  isAuditEditable,
+  stopCellEvent,
+} from "../audits/AuditorAndFreelancerCells";
+import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
 import { RescheduleDialog } from "../assigned/RescheduleDialog";
 import { CancelDialog } from "../audits/CancelDialog";
@@ -264,6 +273,60 @@ export const AuditsList2 = () => {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "id", order: "DESC" },
   });
+
+  const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
+  const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
+
+  const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
+  const { data: freelancersData = [] } = useGetList("freelancers", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
+  const { data: vendorsData = [] } = useGetList("vendors", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
+  const { data: variablesData = [] } = useGetList("variables", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
+  const handleAssignAudit = useCallback(
+    async (auditId: number, payload: any) => {
+      setUpdatingAuditId(auditId);
+      try {
+        await httpClient(`${apiUrl}/audits/${auditId}/assign`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        });
+        toast.success("Audit assignment updated successfully");
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["audits"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
+          queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
+          queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
+        ]);
+        refetch();
+      } catch (error: any) {
+        const msg =
+          error?.body?.message ||
+          error?.message ||
+          "Failed to update audit assignment";
+        toast.error(msg);
+      } finally {
+        setUpdatingAuditId(null);
+      }
+    },
+    [queryClient, refetch]
+  );
 
   const onGridReady = useCallback((params: GridReadyEvent<Audit>) => {
     setGridApi(params.api);
@@ -768,20 +831,140 @@ export const AuditsList2 = () => {
         },
       },
       {
-        headerName: "Auditor / Vendor",
-        minWidth: 170,
-        flex: 1.2,
+        headerName: "Auditor",
+        colId: "auditor",
+        minWidth: 150,
+        flex: 1.0,
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
-          if (params.data?.vendor?.name) {
-            return `Vendor: ${params.data.vendor.name}`;
-          }
           if (params.data?.assignedEmps && params.data.assignedEmps.length > 0) {
             return params.data.assignedEmps
               .map((e) => e.employee?.name)
               .filter(Boolean)
               .join(", ");
           }
+          return "-";
+        },
+        cellRenderer: (params: ICellRendererParams<Audit>) => (
+          <InternalAuditorCell
+            record={params.data}
+            auditors={internalAuditorsData}
+            onAssign={handleAssignAudit}
+            isUpdating={updatingAuditId === params.data?.id}
+          />
+        ),
+      },
+      {
+        headerName: "Vendor",
+        colId: "vendor",
+        minWidth: 130,
+        flex: 0.9,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => {
+          if (params.data?.vendor?.name) return params.data.vendor.name;
+          if (params.data?.assignedVendors && params.data.assignedVendors.length > 0) {
+            return params.data.assignedVendors
+              .map((av) => av.vendor?.name)
+              .filter(Boolean)
+              .join(", ");
+          }
+          return "-";
+        },
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const v =
+            params.data?.vendor?.name ||
+            params.data?.assignedVendors
+              ?.map((av) => av.vendor?.name)
+              .filter(Boolean)
+              .join(", ");
+          if (!v) return <span className="text-muted-foreground">-</span>;
+          return <span className="truncate" title={v}>{v}</span>;
+        },
+      },
+      {
+        headerName: "Agent",
+        colId: "agent",
+        minWidth: 130,
+        flex: 0.9,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => {
+          if (params.data?.assignedVars && params.data.assignedVars.length > 0) {
+            return params.data.assignedVars
+              .map((av) => av.variable?.name)
+              .filter(Boolean)
+              .join(", ");
+          }
+          return "-";
+        },
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const agents = params.data?.assignedVars
+            ?.map((av) => av.variable?.name)
+            .filter(Boolean)
+            .join(", ");
+          if (!agents) return <span className="text-muted-foreground">-</span>;
+          return <span className="truncate" title={agents}>{agents}</span>;
+        },
+      },
+      {
+        headerName: "Vendor Agents",
+        colId: "vendorAgents",
+        minWidth: 175,
+        flex: 1.1,
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const record = params.data;
+          const editable = isAuditEditable(record);
+          const hasVendorsOrAgents = Boolean(
+            record?.vendor ||
+            (record?.assignedVendors && record.assignedVendors.length > 0) ||
+            (record?.assignedVars && record.assignedVars.length > 0)
+          );
+          return (
+            <div
+              className="flex items-center h-full"
+              onClick={stopCellEvent}
+              onDoubleClick={stopCellEvent}
+              onMouseDown={stopCellEvent}
+              onPointerDown={stopCellEvent}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!editable}
+                onClick={(e) => {
+                  stopCellEvent(e);
+                  if (record) {
+                    setAssigningVendorAudit(record);
+                  }
+                }}
+                className={cn(
+                  "h-7 px-2.5 text-xs font-normal transition-colors cursor-pointer",
+                  hasVendorsOrAgents
+                    ? "bg-primary/5 hover:bg-primary/15 border-primary/40 text-primary font-medium"
+                    : "hover:bg-muted text-muted-foreground"
+                )}
+                title={
+                  !editable
+                    ? "Completed, cancelled, or past audits cannot be assigned"
+                    : "Update vendors and vendor agents"
+                }
+              >
+                <Users className="size-3 mr-1.5" />
+                {hasVendorsOrAgents ? "Update vendor agents" : "Select vendor agents"}
+              </Button>
+            </div>
+          );
+        },
+      },
+      {
+        headerName: "Freelancers",
+        colId: "freelancer",
+        minWidth: 150,
+        flex: 1.0,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => {
           if (params.data?.assignedFreelancers && params.data.assignedFreelancers.length > 0) {
             return params.data.assignedFreelancers
               .map((f) => f.freelancer?.name)
@@ -790,6 +973,14 @@ export const AuditsList2 = () => {
           }
           return "-";
         },
+        cellRenderer: (params: ICellRendererParams<Audit>) => (
+          <FreelancerCell
+            record={params.data}
+            freelancers={freelancersData}
+            onAssign={handleAssignAudit}
+            isUpdating={updatingAuditId === params.data?.id}
+          />
+        ),
       },
       {
         headerName: "Stock Qty",
@@ -956,7 +1147,14 @@ export const AuditsList2 = () => {
         },
       },
     ],
-    []
+    [
+      internalAuditorsData,
+      freelancersData,
+      vendorsData,
+      variablesData,
+      handleAssignAudit,
+      updatingAuditId,
+    ]
   );
 
   return (
@@ -1548,6 +1746,19 @@ export const AuditsList2 = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Assign / Update Vendor Agents Dialog */}
+      <AssignVendorAgentsDialog
+        audit={assigningVendorAudit}
+        open={assigningVendorAudit !== null}
+        onClose={() => setAssigningVendorAudit(null)}
+        vendors={vendorsData}
+        variables={variablesData}
+        internalAuditors={internalAuditorsData}
+        freelancers={freelancersData}
+        onAssign={handleAssignAudit}
+        isSaving={updatingAuditId === assigningVendorAudit?.id}
+      />
     </div>
   );
 };

@@ -10,6 +10,7 @@ public record Upcoming(
     String city,
     String client,
     List<String> internalEmployees,
+    List<Long> employeeIds,
     String vendor,
     String status,
     Long vendorId,
@@ -21,6 +22,45 @@ public record Upcoming(
     String freelancer,
     List<String> freelancers,
     List<Long> freelancerIds) {
+
+  public Upcoming(
+      Long id,
+      LocalDate scheduledDate,
+      String store,
+      String city,
+      String client,
+      List<String> internalEmployees,
+      String vendor,
+      String status,
+      Long vendorId,
+      List<Long> vendorIds,
+      List<String> vendors,
+      String agent,
+      Long agentId,
+      List<Long> agentIds,
+      String freelancer,
+      List<String> freelancers,
+      List<Long> freelancerIds) {
+    this(
+        id,
+        scheduledDate,
+        store,
+        city,
+        client,
+        internalEmployees,
+        List.of(),
+        vendor,
+        status,
+        vendorId,
+        vendorIds,
+        vendors,
+        agent,
+        agentId,
+        agentIds,
+        freelancer,
+        freelancers,
+        freelancerIds);
+  }
 
   public Upcoming(
       Long id,

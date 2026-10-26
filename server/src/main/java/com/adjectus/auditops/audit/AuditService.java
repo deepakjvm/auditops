@@ -183,13 +183,17 @@ public class AuditService {
             .map(
                 (aud) -> {
                   List<String> auditors = new ArrayList<>();
+                  List<Long> employeeIds = new ArrayList<>();
                   if (aud.getCompleted() != null && aud.getCompleted().getEmployee() != null) {
                     auditors.add(aud.getCompleted().getEmployee().getName());
+                    employeeIds.add(aud.getCompleted().getEmployee().getId());
                   } else {
                     assignedEmps.stream()
-                        .filter((ae) -> ae.getAudit().getId().equals(aud.getId()))
-                        .map((ae) -> ae.getEmployee().getName())
-                        .forEach(auditors::add);
+                        .filter((ae) -> ae.getAudit().getId().equals(aud.getId()) && ae.getEmployee() != null)
+                        .forEach(ae -> {
+                          auditors.add(ae.getEmployee().getName());
+                          employeeIds.add(ae.getEmployee().getId());
+                        });
                   }
 
                   List<com.adjectus.auditops.vendor.Variable> vars =
@@ -254,6 +258,7 @@ public class AuditService {
                       aud.getStore().getCity().getName(),
                       aud.getStore().getBrand().getClient().getName(),
                       auditors,
+                      employeeIds,
                       vendorName,
                       status,
                       vendorId,
