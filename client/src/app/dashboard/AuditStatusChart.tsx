@@ -6,8 +6,10 @@ import * as echarts from "echarts";
 const statusColorGradients: Record<string, [string, string]> = {
   "Next 7 days": ["#99f6e4", "#0d9488"],
   "Next 7 Days": ["#99f6e4", "#0d9488"],
+  Unscheduled: ["#fde68a", "#f59e0b"],
   Pending: ["#fde68a", "#f59e0b"],
   Unassigned: ["#7dd3fc", "#0284c7"],
+  Scheduled: ["#7dd3fc", "#0284c7"],
   Assigned: ["#a5b4fc", "#6366f1"],
   Completed: ["#6ee7b7", "#059669"],
 };

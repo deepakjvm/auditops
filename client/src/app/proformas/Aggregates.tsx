@@ -39,7 +39,7 @@ export const Aggregates = () => {
         subtitle={data.clientsCount}
       />
       <CardWithIcon
-        to="/proformas?tab=overview"
+        to="/proformas"
         icon={FileText}
         title="Proformas"
         subtitle={data.proformasCount}

@@ -61,4 +61,28 @@ public class Audit {
 
   @OneToOne(mappedBy = "audit", fetch = jakarta.persistence.FetchType.LAZY)
   private BillingRequest billingRequest;
+
+  @com.fasterxml.jackson.annotation.JsonProperty("status")
+  public String getStatus() {
+    if (this.cancelled != null) {
+      return "cancelled";
+    }
+    if (this.completed != null) {
+      if ("IN_REVIEW".equalsIgnoreCase(this.completed.getStatus())
+          || this.completed.getApprovedAt() == null) {
+        return "in_review";
+      }
+      return "completed";
+    }
+    if (this.vendor != null || this.assignedAt != null) {
+      return "assigned";
+    }
+    if (this.scheduledDate != null) {
+      if (!this.scheduledDate.isAfter(LocalDate.now())) {
+        return "missed";
+      }
+      return "scheduled";
+    }
+    return "pending";
+  }
 }

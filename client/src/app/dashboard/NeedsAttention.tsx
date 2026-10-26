@@ -30,7 +30,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
     enabled: isAllowed,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/scheduled/within2Days${pmParam}`,
+        `${apiUrl}/audits/unassigned/within2Days${pmParam}`,
       );
       return json;
     },
@@ -40,7 +40,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
     enabled: isAllowed,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/pending/for7Days${pmParam}`,
+        `${apiUrl}/audits/unscheduled/for7Days${pmParam}`,
       );
       return json;
     },
@@ -87,7 +87,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
         <div className="flex flex-col gap-2.5">
           {!scheduled2Qry.isPending && scheduledCount > 0 && (
             <Link
-              to={`/audits/scheduled?tab=overview&filter=${scheduledFilter}`}
+              to={`/audits?status=scheduled&filter=${scheduledFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/60 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 text-amber-950 dark:text-amber-200 transition-colors group"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -105,7 +105,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
 
           {!pending7Qry.isPending && pendingCount > 0 && (
             <Link
-              to={`/audits/pending?tab=overview&filter=${pendingFilter}`}
+              to={`/audits?status=pending&filter=${pendingFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/60 dark:border-rose-900/50 dark:bg-rose-950/20 dark:hover:bg-rose-950/40 text-rose-950 dark:text-rose-200 transition-colors group"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -114,7 +114,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
                 </div>
                 <div className="text-sm font-medium">
                   {pendingCount}{" "}
-                  {pendingCount === 1 ? "audit has" : "audits have"} been pending for over a week
+                  {pendingCount === 1 ? "audit has" : "audits have"} been unscheduled for over a week
                 </div>
               </div>
               <ChevronRight className="size-4 text-rose-600 group-hover:translate-x-0.5 transition-transform shrink-0" />

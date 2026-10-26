@@ -80,7 +80,7 @@ export const PmDashboard = () => {
     queryKey: ["pendingCnt", selectedPmId],
     enabled: !dateRange,
     queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(`${apiUrl}/audits/pending/count${pmOnlyQuery}`);
+      const { json } = await httpClient(`${apiUrl}/audits/unscheduled/count${pmOnlyQuery}`);
       return json;
     },
   });
@@ -88,7 +88,7 @@ export const PmDashboard = () => {
     queryKey: ["unassignedCnt", fromStr, toStr, selectedPmId],
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/scheduled/count${filterQuery}`,
+        `${apiUrl}/audits/unassigned/count${filterQuery}`,
       );
       return json;
     },
@@ -152,7 +152,7 @@ export const PmDashboard = () => {
     enabled: !dateRange,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/scheduled/next7DaysCnt${pmOnlyQuery}`,
+        `${apiUrl}/audits/unassigned/next7DaysCnt${pmOnlyQuery}`,
       );
       return json;
     },

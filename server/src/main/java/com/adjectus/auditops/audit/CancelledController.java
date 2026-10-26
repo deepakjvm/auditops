@@ -150,7 +150,9 @@ public class CancelledController {
 
   @PutMapping({
     "/api/audits/cancelled/{id}/reset-to-pending",
-    "/api/audits/cancelled/{id}/reset-pending"
+    "/api/audits/cancelled/{id}/reset-pending",
+    "/api/audits/cancelled/{id}/reset-to-unscheduled",
+    "/api/audits/cancelled/{id}/reset-unscheduled"
   })
   public ResponseEntity<Audit> resetToPending(@PathVariable Long id) {
     return ResponseEntity.ok(auditService.resetToPending(id));
@@ -158,7 +160,9 @@ public class CancelledController {
 
   @PutMapping({
     "/api/audits/cancelled/bulk-reset-to-pending",
-    "/api/audits/cancelled/reset-to-pending"
+    "/api/audits/cancelled/reset-to-pending",
+    "/api/audits/cancelled/bulk-reset-to-unscheduled",
+    "/api/audits/cancelled/reset-to-unscheduled"
   })
   public ResponseEntity<List<Audit>> resetToPendingBulk(@RequestBody Map<String, Object> reqBody) {
     List<Long> auditIds = new ArrayList<>();

@@ -11,7 +11,7 @@ interface AssignedAuditsProps {
 }
 
 const AssignedAudits = ({ assignedCnt, dateRange, pmId }: AssignedAuditsProps) => {
-  let to = "/audits/assigned";
+  let to = "/audits?status=assigned";
   const filterObj: Record<string, any> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -25,7 +25,7 @@ const AssignedAudits = ({ assignedCnt, dateRange, pmId }: AssignedAuditsProps) =
     filterObj.pmId = pmId;
   }
   if (Object.keys(filterObj).length > 0) {
-    to = `/audits/assigned?tab=overview&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+    to = `/audits?status=assigned&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
   }
 
   return (

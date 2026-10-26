@@ -239,7 +239,7 @@ export const AuditorDueShow = () => {
 
             <DataTable.Col
               source="scheduledDate"
-              label="Scheduled date"
+              label="Audit date"
               render={(record: any) => {
                 const overdueDays = getOverdueDays(
                   record?.scheduledDate,

@@ -10,7 +10,7 @@ export interface BulkResetToPendingButtonProps {
 }
 
 export const BulkResetToPendingButton: React.FC<BulkResetToPendingButtonProps> = ({
-  label = "Reset to pending",
+  label = "Reset to unscheduled",
   className,
 }) => {
   const resource = useResourceContext();

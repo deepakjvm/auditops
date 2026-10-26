@@ -12,7 +12,7 @@ import {
   TextInput,
 } from "@/components/admin";
 import { Link, useNavigate } from "react-router";
-import { required, useDataProvider, useGetOne, useNotify } from "ra-core";
+import { required, useDataProvider, useGetOne, useNotify, usePermissions } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { apiUrl } from "../dataProvider";
@@ -20,6 +20,8 @@ import { piNumberFormat, positiveNumber, phoneNumber } from "@/lib/validators";
 import { AuditsFilePreview } from "./AuditsFilePreview";
 
 const ClientSection = () => {
+  const { permissions } = usePermissions();
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
   const [isNewClient, setIsNewClient] = useState(false);
   const clientId = useWatch({ name: "clientId" });
   const { data: client } = useGetOne(
@@ -47,6 +49,7 @@ const ClientSection = () => {
   }, [client, clientId, isNewClient, setValue]);
 
   const handleToggleMode = () => {
+    if (!isBusinessHead) return;
     const nextMode = !isNewClient;
     setIsNewClient(nextMode);
     setValue("isNewClient", nextMode);
@@ -63,16 +66,18 @@ const ClientSection = () => {
         <div className="text-sm font-semibold text-foreground">
           Client Details
         </div>
-        <button
-          type="button"
-          className="text-xs font-medium text-primary hover:underline cursor-pointer"
-          onClick={handleToggleMode}
-        >
-          {isNewClient ? "Select existing client" : "+ Add new client"}
-        </button>
+        {isBusinessHead && (
+          <button
+            type="button"
+            className="text-xs font-medium text-primary hover:underline cursor-pointer"
+            onClick={handleToggleMode}
+          >
+            {isNewClient ? "Select existing client" : "+ Add new client"}
+          </button>
+        )}
       </div>
 
-      {isNewClient ? (
+      {isNewClient && isBusinessHead ? (
         <TextInput
           source="client"
           label="Client"
@@ -84,16 +89,20 @@ const ClientSection = () => {
           <AutocompleteInput
             label="Client"
             validate={required()}
-            onCreate={(filter) => {
-              setIsNewClient(true);
-              setValue("isNewClient", true);
-              setValue("client", filter);
-              setValue("clientId", null);
-              setValue("regionalBizMgr", "");
-              setValue("rbmNum", "");
-              prevClientIdRef.current = null;
-              return { id: "new", name: filter };
-            }}
+            onCreate={
+              isBusinessHead
+                ? (filter) => {
+                    setIsNewClient(true);
+                    setValue("isNewClient", true);
+                    setValue("client", filter);
+                    setValue("clientId", null);
+                    setValue("regionalBizMgr", "");
+                    setValue("rbmNum", "");
+                    prevClientIdRef.current = null;
+                    return { id: "new", name: filter };
+                  }
+                : undefined
+            }
           />
         </ReferenceInput>
       )}
@@ -285,6 +294,11 @@ export const ProformaCreate = () => {
         mutationOptions={{
           onSuccess: (data: any) => {
             notify("Proforma invoice created successfully", { type: "info" });
+            queryClient.invalidateQueries({ queryKey: ["audits"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/unscheduled/groupedByClient"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] });
+            queryClient.invalidateQueries({ queryKey: ["audits/unassigned/groupedByClient"] });
             queryClient.invalidateQueries({ queryKey: ["audits/pending"] });
             queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] });
             queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] });

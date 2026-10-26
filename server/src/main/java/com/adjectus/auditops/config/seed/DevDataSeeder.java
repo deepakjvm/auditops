@@ -192,7 +192,7 @@ public class DevDataSeeder implements CommandLineRunner {
     pmNotif.setTitle("Upcoming Audits Alert");
     pmNotif.setMessage("Audits are scheduled within the next 48 hours. Please verify auditor assignments.");
     pmNotif.setType("WARNING");
-    pmNotif.setLink("/audits/scheduled");
+    pmNotif.setLink("/audits/unassigned");
     pmNotif.setIsRead(false);
     pmNotif.setCreatedAt(LocalDateTime.now().minusHours(1));
     notificationRepo.save(pmNotif);

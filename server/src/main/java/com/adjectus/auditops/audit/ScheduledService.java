@@ -970,6 +970,29 @@ public class ScheduledService {
   }
 
   @Transactional(rollbackFor = Exception.class)
+  public Audit unassignAudit(Long id) {
+    Audit audit =
+        repo.findById(id)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit not found"));
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot modify a cancelled audit.");
+    }
+    if (audit.getCompleted() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot modify a completed audit.");
+    }
+    assignedEmpRepo.deleteByAudit(audit);
+    assignedFreelancerRepo.deleteByAudit(audit);
+    assignedVarRepo.deleteByAudit(audit);
+    assignedVendorRepo.deleteByAudit(audit);
+    audit.setVendor(null);
+    audit.setAssignedAt(null);
+    return repo.save(audit);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
   public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
     Audit audit =
         repo.findById(id)

@@ -23,16 +23,16 @@ export const GroupByClient = () => (
       filters={filters}
       pagination={false}
       perPage={25}
-      resource="audits/scheduled/groupedByClient"
+      resource="audits/unassigned/groupedByClient"
       sort={{ field: "id", order: "ASC" }}
-      title="Clients with scheduled audits"
+      title="Clients with unassigned audits"
     >
       <Aggregates />
     
       <div className="w-full min-w-0 max-w-full mb-4">
         <DataTable
           hasBulkActions={false}
-          rowClick={(id) => `/audits/scheduled/forClient/${id}`}
+          rowClick={(id) => `/audits/unassigned/forClient/${id}`}
           rowClassName={(record) =>
             isRecentlyScheduled(record?.latestScheduledAt)
               ? "bg-emerald-50/80 hover:bg-emerald-100/80 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 border-l-4 border-l-emerald-500 font-medium"
@@ -61,7 +61,7 @@ export const GroupByClient = () => (
               );
             }}
           />
-          <DataTable.Col label="Scheduled audits" source="auditsCnt" />
+          <DataTable.Col label="Unassigned audits" source="auditsCnt" />
           <DataTable.Col label="Regional Biz. Manager" source="clientRbm" />
           <DataTable.Col label="RBM number" source="clientRbmNum" />
         </DataTable>

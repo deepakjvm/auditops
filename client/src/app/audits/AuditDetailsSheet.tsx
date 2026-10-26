@@ -227,7 +227,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 gap-1.5 font-medium"
           >
             <Clock className="h-3.5 w-3.5" />
-            Pending Schedule
+            Unscheduled
           </Badge>
         );
       case "scheduled":
@@ -237,7 +237,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-400 gap-1.5 font-medium"
           >
             <Calendar className="h-3.5 w-3.5" />
-            Scheduled
+            Unassigned
           </Badge>
         );
       case "missed":
@@ -376,7 +376,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                 </div>
                 <div>
                   <span className="text-[11px] font-medium text-muted-foreground uppercase block">
-                    Scheduled Date
+                    Audit Date
                   </span>
                   <span className="text-base font-semibold">
                     {formatDate(audit.scheduledDate)}
@@ -640,7 +640,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <span className="text-xs text-muted-foreground block">
-                        Scheduled Date & Time
+                        Audit Date & Time
                       </span>
                       <span className="font-medium flex items-center gap-1 text-sm">
                         <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
@@ -1007,6 +1007,36 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
         {/* Footer */}
         <SheetFooter className="p-4 border-t bg-muted/10 flex flex-row items-center justify-end gap-2">
+          {canReschedule && audit && !audit.completed && !audit.cancelled && !audit.scheduledDate && (
+            <Button
+              variant="default"
+              onClick={() => setRescheduleOpen(true)}
+              className="cursor-pointer gap-1.5 bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              <CalendarClock className="h-4 w-4" />
+              Set audit date
+            </Button>
+          )}
+          {canReschedule &&
+            audit &&
+            !audit.completed &&
+            !audit.cancelled &&
+            audit.scheduledDate &&
+            differenceInCalendarDays(parseISO(audit.scheduledDate), new Date()) > 0 &&
+            !((audit.assignedEmps?.length ?? 0) > 0 ||
+              (audit.assignedVars?.length ?? 0) > 0 ||
+              audit.vendor ||
+              (audit.assignedFreelancers?.length ?? 0) > 0 ||
+              audit.status?.toLowerCase() === "assigned") && (
+              <Button
+                variant="default"
+                onClick={() => setReassignOpen(true)}
+                className="cursor-pointer gap-1.5 bg-sky-600 hover:bg-sky-700 text-white"
+              >
+                <UserCheck className="h-4 w-4" />
+                Assign auditors
+              </Button>
+            )}
           {canReschedule &&
             audit &&
             !audit.completed &&
@@ -1016,6 +1046,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             ((audit.assignedEmps?.length ?? 0) > 0 ||
               (audit.assignedVars?.length ?? 0) > 0 ||
               audit.vendor ||
+              (audit.assignedFreelancers?.length ?? 0) > 0 ||
               audit.status?.toLowerCase() === "assigned") && (
               <Button
                 variant="outline"
@@ -1053,7 +1084,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               className="cursor-pointer gap-1.5 text-primary hover:bg-primary/10"
             >
               <RotateCcw className="h-4 w-4" />
-              Reset to pending
+              Reset to unscheduled
             </Button>
           )}
           {canReschedule &&

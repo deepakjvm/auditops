@@ -55,8 +55,8 @@ export const PendingShow = () => {
   return (
     <div>
       <ClientAuditBreadcrumb
-        parentPath="/audits/pending"
-        parentTitle="Pending audits"
+        parentPath="/audits/unscheduled"
+        parentTitle="Unscheduled audits"
         clientId={clientId}
       />
 
@@ -79,7 +79,7 @@ export const PendingShow = () => {
         pagination={false}
         perPage={25}
         sort={{ field: "id", order: "ASC" }}
-        title="Pending audits for client"
+        title="Unscheduled audits for client"
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable

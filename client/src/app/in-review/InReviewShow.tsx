@@ -154,7 +154,7 @@ export const InReviewShow = () => {
             <DataTable.Col source="store.city.name" label="City" />
             <DataTable.Col
               source="scheduledDate"
-              label="Scheduled date"
+              label="Audit date"
               render={(record: Audit) => formatDateDisplay(record.scheduledDate)}
             />
             <DataTable.Col

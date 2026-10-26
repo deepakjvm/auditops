@@ -71,20 +71,25 @@ export const ScheduledShow = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
-  const match = matchPath(
-    "/audits/scheduled/forClient/:clientId/assignAuditors",
-    location.pathname,
-  );
+  const match =
+    matchPath(
+      "/audits/unassigned/forClient/:clientId/assignAuditors",
+      location.pathname,
+    ) ||
+    matchPath(
+      "/audits/scheduled/forClient/:clientId/assignAuditors",
+      location.pathname,
+    );
 
   const handleClose = useCallback(() => {
-    navigate(`/audits/scheduled/forClient/${clientId}`);
+    navigate(`/audits/unassigned/forClient/${clientId}`);
   }, [navigate, clientId]);
 
   return (
     <div>
       <ClientAuditBreadcrumb
-        parentPath="/audits/scheduled"
-        parentTitle="Scheduled audits"
+        parentPath="/audits/unassigned"
+        parentTitle="Unassigned audits"
         clientId={clientId}
       />
 
@@ -100,7 +105,7 @@ export const ScheduledShow = () => {
       </Show>
 
       <List
-        resource="audits/scheduled"
+        resource="audits/unassigned"
         disableBreadcrumb
         disableSyncWithLocation
         filter={{ clientId }}
@@ -108,7 +113,7 @@ export const ScheduledShow = () => {
         pagination={false}
         perPage={25}
         sort={{ field: "scheduledDate", order: "ASC" }}
-        title="Scheduled audits for client"
+        title="Unassigned audits for client"
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
@@ -117,7 +122,7 @@ export const ScheduledShow = () => {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      navigate(`/audits/scheduled/forClient/${clientId}/assignAuditors`);
+                      navigate(`/audits/unassigned/forClient/${clientId}/assignAuditors`);
                     }}
                     className="cursor-pointer"
                   >
@@ -151,7 +156,7 @@ export const ScheduledShow = () => {
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col label="Zone" source="store.city.zone" />
               <DataTable.Col
-                label="Scheduled date"
+                label="Audit date"
                 source="scheduledDate"
                 render={(record: any) => {
                   const diff = getScheduledDaysDiff(record?.scheduledDate);

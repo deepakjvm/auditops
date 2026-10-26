@@ -86,7 +86,7 @@ export const AuditorInReviewOverview = () => {
             <DataTable.Col label="Brand" source="store.brand.name" />
             <DataTable.Col label="City" source="store.city.name" />
             <DataTable.Col
-              label="Scheduled date"
+              label="Audit date"
               source="scheduledDate"
               render={(record: any) => formatDateDisplay(record.scheduledDate)}
             />

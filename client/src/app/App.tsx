@@ -1,6 +1,6 @@
 import { Resource, CustomRoutes } from "ra-core";
 import { Admin } from "@/components/admin";
-import { Route } from "react-router";
+import { Navigate, Route } from "react-router";
 
 import { dataProvider } from "./dataProvider";
 import { authProvider } from "./authProvider";
@@ -8,11 +8,8 @@ import { SetPasswordPage } from "./auth/SetPasswordPage";
 import { ResetPasswordPage } from "./auth/ResetPasswordPage";
 import { ForgotPasswordPage } from "./auth/ForgotPasswordPage";
 
-import { pending } from "./pending";
-import { scheduled } from "./scheduled";
-import { assigned } from "./assigned";
-import { completed } from "./completed";
-import { proformas } from "./proformas";
+import { proformas } from "./proformas2";
+import { audits } from "./audits2";
 import { projectManagers } from "./project-managers";
 import { internalAuditors } from "./internal-auditors";
 import { vendors } from "./vendors";
@@ -22,12 +19,7 @@ import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
 import { ProformaShow } from "./proformas/ProformaShow";
 import { ProformaAudits } from "./proformas/ProformaAudits";
-import { PendingShow } from "./pending/PendingShow";
-import { ScheduledShow } from "./scheduled/ScheduledShow";
-import { ScheduledList } from "./scheduled/ScheduledList";
-import { AssignedShow } from "./assigned/AssignedShow";
-import { InReviewShow, inReview } from "./in-review";
-import { CompletedShow } from "./completed/CompletedShow";
+import { ImportAuditsPage } from "./audits/ImportAuditsPage";
 import {
   auditorDue,
   AuditorDueShow,
@@ -44,12 +36,10 @@ import {
   AuditorQcMediaPage,
 } from "./auditor";
 import {
-  pmBilling,
-  AuditorBillingShow as PmAuditorBillingShow,
+  billing,
+  BillingShow,
   PmBillingReviewPage,
-} from "./pm-billing";
-import { completedBilling, CompletedBillingShow } from "./completed-billing";
-import { cancelledAudits, CancelledShow } from "./cancelled";
+} from "./billing";
 
 function App() {
   return (
@@ -64,8 +54,44 @@ function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </CustomRoutes>
       <CustomRoutes>
+        <Route path="/audits/import" element={<ImportAuditsPage />} />
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
         <Route path="/audits/:id/qc-media" element={<AuditorQcMediaPage />} />
+
+        {/* Backward compatibility redirects for proformas2 and audits2 */}
+        <Route path="/proformas2" element={<Navigate to="/proformas" replace />} />
+        <Route path="/proformas2/create" element={<Navigate to="/audits/import" replace />} />
+        <Route path="/proformas/create" element={<Navigate to="/audits/import" replace />} />
+        <Route path="/proformas2/:proformaId/audits" element={<Navigate to="/proformas/:proformaId/audits" replace />} />
+        <Route path="/proformas2/forClient/:clientId" element={<Navigate to="/proformas/forClient/:clientId" replace />} />
+        <Route path="/audits2" element={<Navigate to="/audits" replace />} />
+        <Route path="/audits2/*" element={<Navigate to="/audits" replace />} />
+
+        {/* Legacy Audit Status Route Redirects */}
+        <Route path="/audits/pending" element={<Navigate to="/audits?status=pending" replace />} />
+        <Route path="/audits/pending/*" element={<Navigate to="/audits?status=pending" replace />} />
+        <Route path="/audits/unscheduled" element={<Navigate to="/audits?status=pending" replace />} />
+        <Route path="/audits/unscheduled/*" element={<Navigate to="/audits?status=pending" replace />} />
+        <Route path="/audits/scheduled" element={<Navigate to="/audits?status=scheduled" replace />} />
+        <Route path="/audits/scheduled/*" element={<Navigate to="/audits?status=scheduled" replace />} />
+        <Route path="/audits/unassigned" element={<Navigate to="/audits?status=scheduled" replace />} />
+        <Route path="/audits/unassigned/*" element={<Navigate to="/audits?status=scheduled" replace />} />
+        <Route path="/audits/assigned" element={<Navigate to="/audits?status=assigned" replace />} />
+        <Route path="/audits/assigned/*" element={<Navigate to="/audits?status=assigned" replace />} />
+        <Route path="/audits/in-review" element={<Navigate to="/audits?status=in-review" replace />} />
+        <Route path="/audits/in-review/*" element={<Navigate to="/audits?status=in-review" replace />} />
+        <Route path="/audits/completed" element={<Navigate to="/audits?status=completed" replace />} />
+        <Route path="/audits/completed/*" element={<Navigate to="/audits?status=completed" replace />} />
+        <Route path="/audits/cancelled" element={<Navigate to="/audits?status=cancelled" replace />} />
+        <Route path="/audits/cancelled/*" element={<Navigate to="/audits?status=cancelled" replace />} />
+
+        {/* Backward compatibility redirects for billing */}
+        <Route path="/audits/billing" element={<Navigate to="/billing" replace />} />
+        <Route path="/audits/billing/:id" element={<PmBillingReviewPage />} />
+        <Route path="/audits/billing/forClient/:clientId" element={<BillingShow />} />
+        <Route path="/audits/completed-billing" element={<Navigate to="/billing?tab=approved" replace />} />
+        <Route path="/audits/completed-billing/:id" element={<PmBillingReviewPage />} />
+        <Route path="/audits/completed-billing/forClient/:clientId" element={<BillingShow />} />
       </CustomRoutes>
       {(permissions) => {
         if (permissions === "ROLE_BUSINESS_HEAD") {
@@ -75,40 +101,13 @@ function App() {
                 <Route path="forClient/:clientId" element={<ProformaShow />} />
                 <Route path=":proformaId/audits" element={<ProformaAudits />} />
               </Resource>
-              <Resource {...pending}>
-                <Route path="forClient/:clientId" element={<PendingShow />} />
+              <Resource {...audits}>
+                <Route path="import" element={<ImportAuditsPage />} />
               </Resource>
-              <Resource {...scheduled}>
-                <Route path="assignAuditors" element={<ScheduledList />} />
-                <Route path="forClient/:clientId" element={<ScheduledShow />} />
-                <Route
-                  path="forClient/:clientId/assignAuditors"
-                  element={<ScheduledShow />}
-                />
-              </Resource>
-              <Resource {...assigned}>
-                <Route path="forClient/:clientId" element={<AssignedShow />} />
-              </Resource>
-              <Resource {...inReview}>
-                <Route path="forClient/:clientId" element={<InReviewShow />} />
-              </Resource>
-              <Resource {...completed}>
-                <Route path="forClient/:clientId" element={<CompletedShow />} />
-              </Resource>
-              <Resource {...cancelledAudits}>
-                <Route path="forClient/:clientId" element={<CancelledShow />} />
-              </Resource>
-              <Resource {...pmBilling}>
+              <Resource {...billing}>
                 <Route
                   path="forClient/:clientId"
-                  element={<PmAuditorBillingShow />}
-                />
-                <Route path=":id" element={<PmBillingReviewPage />} />
-              </Resource>
-              <Resource {...completedBilling}>
-                <Route
-                  path="forClient/:clientId"
-                  element={<CompletedBillingShow />}
+                  element={<BillingShow />}
                 />
                 <Route path=":id" element={<PmBillingReviewPage />} />
               </Resource>
@@ -174,49 +173,22 @@ function App() {
               <Route path="forClient/:clientId" element={<ProformaShow />} />
               <Route path=":proformaId/audits" element={<ProformaAudits />} />
             </Resource>
-            <Resource {...pending}>
-              <Route path="forClient/:clientId" element={<PendingShow />} />
+            <Resource {...audits}>
+              <Route path="import" element={<ImportAuditsPage />} />
             </Resource>
-            <Resource {...scheduled}>
-              <Route path="assignAuditors" element={<ScheduledList />} />
-              <Route path="forClient/:clientId" element={<ScheduledShow />} />
-              <Route
-                path="forClient/:clientId/assignAuditors"
-                element={<ScheduledShow />}
-              />
-            </Resource>
-            <Resource {...assigned}>
-              <Route path="forClient/:clientId" element={<AssignedShow />} />
-            </Resource>
-            <Resource {...inReview}>
-              <Route path="forClient/:clientId" element={<InReviewShow />} />
-            </Resource>
-            <Resource {...completed}>
-              <Route path="forClient/:clientId" element={<CompletedShow />} />
-            </Resource>
-            <Resource {...cancelledAudits}>
-              <Route path="forClient/:clientId" element={<CancelledShow />} />
-            </Resource>
-            <Resource {...pmBilling}>
+            <Resource {...billing}>
               <Route
                 path="forClient/:clientId"
-                element={<PmAuditorBillingShow />}
-              />
-              <Route path=":id" element={<PmBillingReviewPage />} />
-            </Resource>
-            <Resource {...completedBilling}>
-              <Route
-                path="forClient/:clientId"
-                element={<CompletedBillingShow />}
+                element={<BillingShow />}
               />
               <Route path=":id" element={<PmBillingReviewPage />} />
             </Resource>
             <Resource {...vendors} />
             <Resource {...freelancers} />
-            <Resource {...cities} />
-            <Resource {...clients} />
-            <Resource name="internal-auditors" recordRepresentation="name" />
-            <Resource name="project-managers" recordRepresentation="name" />
+            <Resource name="cities" recordRepresentation="name" />
+            <Resource name="clients" recordRepresentation="name" />
+            <Resource {...internalAuditors} />
+            <Resource {...projectManagers} />
             <Resource name="brands" recordRepresentation="name" />
             <Resource name="variables" recordRepresentation="name" />
           </>

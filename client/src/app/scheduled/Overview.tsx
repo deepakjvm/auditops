@@ -85,18 +85,21 @@ export const Overview = () => {
   }, [filterParam]);
 
   const match =
+    matchPath("/audits/unassigned/assignAuditors", location.pathname) ||
+    matchPath("/audits/unassigned/:id", location.pathname) ||
     matchPath("/audits/scheduled/assignAuditors", location.pathname) ||
+    matchPath("/audits/scheduled/:id", location.pathname) ||
     matchPath("audits/scheduled/:id", location.pathname);
 
   const handleClose = useCallback(() => {
-    navigate(`/audits/scheduled?tab=overview`);
+    navigate(`/audits/unassigned?tab=overview`);
   }, [navigate]);
 
   return (
     <div>
       <List
         key={filterParam || "default"}
-        resource="audits/scheduled"
+        resource="audits/unassigned"
         disableBreadcrumb
         disableSyncWithLocation
         filters={overviewFilters}
@@ -104,7 +107,7 @@ export const Overview = () => {
         pagination={false}
         perPage={25}
         sort={{ field: "store.name", order: "ASC" }}
-        title="Scheduled audits"
+        title="Unassigned audits"
       >
         <Aggregates />
 
@@ -124,7 +127,7 @@ export const Overview = () => {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      navigate("/audits/scheduled/assignAuditors?tab=overview");
+                      navigate("/audits/unassigned/assignAuditors?tab=overview");
                     }}
                     className="cursor-pointer"
                   >
@@ -141,7 +144,7 @@ export const Overview = () => {
               <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col
-                label="Scheduled date"
+                label="Audit date"
                 source="scheduledDate"
                 render={(record: Audit) => {
                   const diff = getScheduledDaysDiff(record?.scheduledDate);

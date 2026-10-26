@@ -22,8 +22,8 @@ import { BulkCancelButton } from "../audits/BulkCancelButton";
 import type { ProformaInvoice } from "../types";
 
 const statusChoices = [
-  { id: "pending", name: "Pending" },
-  { id: "scheduled", name: "Scheduled" },
+  { id: "pending", name: "Unscheduled" },
+  { id: "scheduled", name: "Unassigned" },
   { id: "assigned", name: "Assigned" },
   { id: "completed", name: "Completed" },
 ];
@@ -177,7 +177,7 @@ export const ProformaAudits = () => {
                           variant="outline"
                           className="bg-amber-100/80 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 capitalize"
                         >
-                          Pending
+                          Unscheduled
                         </Badge>
                       );
                     case "scheduled":
@@ -186,7 +186,7 @@ export const ProformaAudits = () => {
                           variant="outline"
                           className="bg-sky-100/80 text-sky-800 border-sky-300 dark:bg-sky-950/60 dark:text-sky-300 capitalize"
                         >
-                          Scheduled
+                          Unassigned
                         </Badge>
                       );
                     case "assigned":
@@ -227,7 +227,7 @@ export const ProformaAudits = () => {
               />
               <DataTable.Col
                 source="scheduledDate"
-                label="Scheduled date"
+                label="Audit date"
                 render={(record: any) => {
                   if (!record?.scheduledDate) return null;
                   const dateStr = record.scheduledDate;

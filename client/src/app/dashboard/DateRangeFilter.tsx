@@ -19,7 +19,7 @@ interface DateRangeFilterProps {
 const DateRangeFilter = ({
   dateRange,
   setDateRange,
-  label = "Scheduled dates:",
+  label = "Audit dates:",
 }: DateRangeFilterProps) => {
   const [isOpen, setIsOpen] = React.useState(false);
   const [selectedRange, setSelectedRange] = React.useState<DateRange | undefined>(
@@ -100,7 +100,7 @@ const DateRangeFilter = ({
               </span>
             </>
           ) : (
-            <span>All scheduled dates</span>
+            <span>All audit dates</span>
           )}
         </Button>
       </PopoverTrigger>

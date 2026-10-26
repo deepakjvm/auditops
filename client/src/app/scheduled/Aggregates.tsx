@@ -17,17 +17,17 @@ export const Aggregates = () => {
           ? `?filter=${encodeURIComponent(JSON.stringify(filterValues))}`
           : "";
       const { json } = await httpClient(
-        `${apiUrl}/audits/scheduled/aggregates${filterParam}`
+        `${apiUrl}/audits/unassigned/aggregates${filterParam}`
       );
       return json as { clientsCount: number; auditsCount: number };
     },
   });
 
   const { data: missedCount } = useQuery({
-    queryKey: ["audits/scheduled", "missedCount"],
+    queryKey: ["audits/unassigned", "missedCount"],
     queryFn: async () => {
       try {
-        const { json } = await httpClient(`${apiUrl}/audits/scheduled/missedCount`);
+        const { json } = await httpClient(`${apiUrl}/audits/unassigned/missedCount`);
         return typeof json === "number" ? json : 0;
       } catch {
         return 0;
@@ -41,20 +41,20 @@ export const Aggregates = () => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
       <CardWithIcon
-        to="/audits/scheduled?tab=clients"
+        to="/audits/unassigned?tab=clients"
         icon={BriefcaseBusiness}
         title="Clients"
         subtitle={data.clientsCount}
       />
       <CardWithIcon
-        to="/audits/scheduled?tab=overview"
+        to="/audits/unassigned?tab=overview"
         icon={CalendarCheck}
-        title="Scheduled audits"
+        title="Unassigned audits"
         subtitle={data.auditsCount}
       />
       {typeof missedCount === "number" && missedCount > 0 && (
         <CardWithIcon
-          to="/audits/scheduled?tab=missed"
+          to="/audits/unassigned?tab=missed"
           icon={AlertTriangle}
           title="Missed audits"
           subtitle={missedCount}

@@ -17,7 +17,7 @@ export const Aggregates = () => {
           ? `?filter=${encodeURIComponent(JSON.stringify(filterValues))}`
           : "";
       const { json } = await httpClient(
-        `${apiUrl}/audits/pending/aggregates${filterParam}`
+        `${apiUrl}/audits/unscheduled/aggregates${filterParam}`
       );
       return json as { clientsCount: number; auditsCount: number };
     },
@@ -28,15 +28,15 @@ export const Aggregates = () => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
       <CardWithIcon
-        to="/audits/pending?tab=clients"
+        to="/audits/unscheduled?tab=clients"
         icon={BriefcaseBusiness}
         title="Clients"
         subtitle={data.clientsCount}
       />
       <CardWithIcon
-        to="/audits/pending?tab=overview"
+        to="/audits/unscheduled?tab=overview"
         icon={Clock3}
-        title="Pending audits"
+        title="Unscheduled audits"
         subtitle={data.auditsCount}
       />
     </div>

@@ -35,7 +35,7 @@ public class PendingController {
     this.auditService = auditService;
   }
 
-  @GetMapping("/api/audits/pending")
+  @GetMapping({"/api/audits/pending", "/api/audits/unscheduled"})
   public ResponseEntity<List<Audit>> getAll(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
@@ -63,7 +63,7 @@ public class PendingController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/api/audits/pending/groupedByClient")
+  @GetMapping({"/api/audits/pending/groupedByClient", "/api/audits/unscheduled/groupedByClient"})
   public ResponseEntity<List<ClientListItem>> getAllGroupedByClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
@@ -110,14 +110,19 @@ public class PendingController {
         : Sort.by(fieldMap.get(parsedSort[0])).descending();
   }
 
-  @GetMapping({"/api/audits/pending/forClient", "/api/audits/pending/forClient/{clientId}"})
+  @GetMapping({
+    "/api/audits/pending/forClient",
+    "/api/audits/pending/forClient/{clientId}",
+    "/api/audits/unscheduled/forClient",
+    "/api/audits/unscheduled/forClient/{clientId}"
+  })
   public ResponseEntity<List<Audit>> getForClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
     return getAll(range, sort, filter);
   }
 
-  @GetMapping("/api/audits/pending/{id}")
+  @GetMapping({"/api/audits/pending/{id}", "/api/audits/unscheduled/{id}"})
   public ResponseEntity<AuditDetailResponse> getOne(@PathVariable long id) {
     return auditService
         .getAuditDetails(id)
@@ -125,13 +130,13 @@ public class PendingController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
-  @PutMapping("/api/audits/pending/{id}")
+  @PutMapping({"/api/audits/pending/{id}", "/api/audits/unscheduled/{id}"})
   public Audit setScheduledDate(
       @PathVariable long id, @Valid @RequestBody PendingRequest reqBody) {
     return svc.setScheduledDate(id, reqBody.scheduledDate());
   }
 
-  @GetMapping("/api/audits/pending/count")
+  @GetMapping({"/api/audits/pending/count", "/api/audits/unscheduled/count"})
   public Long getPendingCount(
       @RequestParam(required = false) String filter,
       @RequestParam(required = false) Long pmId) {
@@ -156,7 +161,12 @@ public class PendingController {
     return svc.getPendingCount(pmId);
   }
 
-  @GetMapping({"/api/audits/pending/aggregates", "/api/audits/pending/summary"})
+  @GetMapping({
+    "/api/audits/pending/aggregates",
+    "/api/audits/pending/summary",
+    "/api/audits/unscheduled/aggregates",
+    "/api/audits/unscheduled/summary"
+  })
   public ResponseEntity<AuditSummaryResponse> getAggregates(
       @RequestParam(required = false) String filter) {
     PendingFilters filters = null;
@@ -169,7 +179,7 @@ public class PendingController {
     return ResponseEntity.ok(svc.getAggregates(filters));
   }
 
-  @GetMapping("/api/audits/pending/for7Days")
+  @GetMapping({"/api/audits/pending/for7Days", "/api/audits/unscheduled/for7Days"})
   public Long getPendingFor7Days(
       @RequestParam(required = false) Long pmId,
       @RequestParam(required = false) String filter) {

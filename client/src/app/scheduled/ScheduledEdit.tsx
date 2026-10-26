@@ -10,7 +10,7 @@ import { futureDate } from "@/lib/validators";
 export const ScheduledEdit = () => (
   <Edit>
     <SimpleForm>
-      <DateInput source="scheduledDate" validate={[required(), futureDate("Scheduled date must be in the future")]}/>
+      <DateInput source="scheduledDate" label="Audit date" validate={[required(), futureDate("Audit date must be in the future")]}/>
     </SimpleForm>
   </Edit>
 );

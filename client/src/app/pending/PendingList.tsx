@@ -28,7 +28,7 @@ export const PendingList = () => {
           <Link to="/">Home</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
-          <Breadcrumb.PageItem>Pending audits</Breadcrumb.PageItem>
+          <Breadcrumb.PageItem>Unscheduled audits</Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>
       <Tabs value={activeTab} onValueChange={handleTabChange}>

@@ -1,19 +1,124 @@
 import { useMemo } from "react";
-import { ListBase } from "ra-core";
-import { DataTable } from "@/components/admin";
+import { ListBase, useListContext } from "ra-core";
+import type { RaRecord } from "ra-core";
+import { AgGridReact } from "ag-grid-react";
+import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
+import { useTheme } from "@/components/admin/use-theme";
 import { Card, CardContent } from "@/components/ui/card";
 import { Building2 } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { format } from "date-fns";
+
+ModuleRegistry.registerModules([AllCommunityModule]);
+
+interface ClientRow extends RaRecord {
+  client?: string;
+  pending?: number;
+  scheduled?: number;
+  assigned?: number;
+  completed?: number;
+}
 
 interface AuditsByClientProps {
   dateRange?: DateRange;
   pmId?: number;
 }
 
-const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
+const AuditsByClientGrid = ({ showPending }: { showPending: boolean }) => {
+  const { data, isPending } = useListContext<ClientRow>();
+  const { theme } = useTheme();
+  const isDark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: true,
+      filter: true,
+      resizable: true,
+    }),
+    []
+  );
+
+  const columnDefs = useMemo<ColDef<ClientRow>[]>(() => {
+    const cols: ColDef<ClientRow>[] = [
+      {
+        headerName: "Client",
+        field: "client",
+        minWidth: 130,
+        flex: 1.4,
+        cellClass: "font-medium",
+      },
+    ];
+
+    if (showPending) {
+      cols.push({
+        headerName: "Unscheduled",
+        field: "pending",
+        minWidth: 105,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      });
+    }
+
+    cols.push(
+      {
+        headerName: "Unassigned",
+        field: "scheduled",
+        minWidth: 105,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      },
+      {
+        headerName: "Assigned",
+        field: "assigned",
+        minWidth: 95,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      },
+      {
+        headerName: "Completed",
+        field: "completed",
+        minWidth: 95,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      }
+    );
+
+    return cols;
+  }, [showPending]);
+
+  return (
+    <div className={`w-full h-[305px] rounded-md border shadow-xs ${gridThemeClass}`}>
+      <AgGridReact<ClientRow>
+        rowData={data || []}
+        columnDefs={columnDefs}
+        defaultColDef={defaultColDef}
+        loading={isPending}
+        pagination={true}
+        paginationPageSize={10}
+        paginationPageSizeSelector={[5, 10, 20]}
+        enableCellTextSelection={true}
+        animateRows={true}
+      />
+    </div>
+  );
+};
+
+export const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
   const filter = useMemo(() => {
-    const filterObj: Record<string, any> = {};
+    const filterObj: Record<string, unknown> = {};
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -44,13 +149,7 @@ const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
             </div>
             <h2 className="text-xl font-semibold">Audits by Client</h2>
           </div>
-          <DataTable hasBulkActions={false} rowClick={false} striped className="max-h-[305px] overflow-y-auto">
-            <DataTable.Col source="client" className="font-medium" />
-            {!dateRange && <DataTable.Col source="pending" />}
-            <DataTable.Col source="scheduled" />
-            <DataTable.Col source="assigned" />
-            <DataTable.Col source="completed" />
-          </DataTable>
+          <AuditsByClientGrid showPending={!dateRange} />
         </ListBase>
       </CardContent>
     </Card>
@@ -58,5 +157,3 @@ const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
 };
 
 export default AuditsByClient;
-
-

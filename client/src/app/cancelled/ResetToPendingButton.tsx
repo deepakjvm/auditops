@@ -25,10 +25,10 @@ export const ResetToPendingButton: React.FC<ResetToPendingButtonProps> = ({
           e.stopPropagation();
           setOpen(true);
         }}
-        title="Reset to pending"
+        title="Reset to unscheduled"
       >
         <RotateCcw className="h-3.5 w-3.5 mr-1 text-primary" />
-        Reset to pending
+        Reset to unscheduled
       </Button>
 
       <ResetToPendingDialog

@@ -98,6 +98,13 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
         queryClient.invalidateQueries({
           queryKey: ["audits/assigned/groupedByClient"],
         }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["audits/unassigned/groupedByClient"],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["audits/unassigned", "missedCount"],
+        }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] }),
         queryClient.invalidateQueries({
           queryKey: ["audits/scheduled/groupedByClient"],
@@ -144,8 +151,8 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
           </DialogTitle>
           <DialogDescription>
             {isBulk
-              ? `Pick a new scheduled date for the ${effectiveIds.length} selected audits.`
-              : `Pick a new scheduled date for ${targetAudit?.store?.name ?? "this audit"}.`}
+              ? `Pick a new audit date for the ${effectiveIds.length} selected audits.`
+              : `Pick a new audit date for ${targetAudit?.store?.name ?? "this audit"}.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -162,8 +169,8 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
               </AlertTitle>
               <AlertDescription className="text-xs text-amber-850 dark:text-amber-200/90 leading-relaxed mt-1">
                 {isBulk
-                  ? 'The audits will be moved to Scheduled Audits.'
-                  : 'The audit will be moved to Scheduled Audits.'}
+                  ? 'The audits will be moved to Unassigned Audits.'
+                  : 'The audit will be moved to Unassigned Audits.'}
               </AlertDescription>
             </Alert>
           }
@@ -225,7 +232,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
           {/* Calendar picker */}
           <div className="space-y-2">
             <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block text-center">
-              Select new scheduled date
+              Select new audit date
             </label>
             <div className="flex justify-center border rounded-md p-1 bg-card">
               <Calendar

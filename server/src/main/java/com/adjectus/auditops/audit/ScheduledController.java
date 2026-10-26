@@ -43,7 +43,7 @@ public class ScheduledController {
     this.auditService = auditService;
   }
 
-  @GetMapping("/api/audits/scheduled")
+  @GetMapping({"/api/audits/scheduled", "/api/audits/unassigned"})
   public ResponseEntity<List<Audit>> getAll(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
@@ -71,7 +71,7 @@ public class ScheduledController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/api/audits/scheduled/groupedByClient")
+  @GetMapping({"/api/audits/scheduled/groupedByClient", "/api/audits/unassigned/groupedByClient"})
   public ResponseEntity<List<ClientListItem>> getAllGroupedByClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
@@ -115,7 +115,12 @@ public class ScheduledController {
     return PageRequest.of((int) pageNumber, (int) pageSize, sorting);
   }
 
-  @GetMapping("/api/audits/scheduled/forClient")
+  @GetMapping({
+    "/api/audits/scheduled/forClient",
+    "/api/audits/scheduled/forClient/{clientId}",
+    "/api/audits/unassigned/forClient",
+    "/api/audits/unassigned/forClient/{clientId}"
+  })
   public ResponseEntity<List<Audit>> getForClient(
       @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
       throws Exception {
@@ -174,7 +179,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableEmployees",
-    "/api/audits/assigned/getAvailableEmployees"
+    "/api/audits/assigned/getAvailableEmployees",
+    "/api/audits/unassigned/getAvailableEmployees"
   })
   public ResponseEntity<List<InternalAuditor>> getFreeEmployees(
       @RequestParam(required = false) String filter,
@@ -235,7 +241,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableEmployees/{id}",
-    "/api/audits/assigned/getAvailableEmployees/{id}"
+    "/api/audits/assigned/getAvailableEmployees/{id}",
+    "/api/audits/unassigned/getAvailableEmployees/{id}"
   })
   public ResponseEntity<InternalAuditor> getOneAvailableEmployee(@PathVariable Long id) {
     return svc.getEmployee(id)
@@ -245,7 +252,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableFreelancers",
-    "/api/audits/assigned/getAvailableFreelancers"
+    "/api/audits/assigned/getAvailableFreelancers",
+    "/api/audits/unassigned/getAvailableFreelancers"
   })
   public ResponseEntity<List<Freelancer>> getFreeFreelancers(
       @RequestParam(required = false) String filter,
@@ -306,7 +314,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableFreelancers/{id}",
-    "/api/audits/assigned/getAvailableFreelancers/{id}"
+    "/api/audits/assigned/getAvailableFreelancers/{id}",
+    "/api/audits/unassigned/getAvailableFreelancers/{id}"
   })
   public ResponseEntity<Freelancer> getOneAvailableFreelancer(@PathVariable Long id) {
     return svc.getFreelancer(id)
@@ -316,7 +325,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableVendors",
-    "/api/audits/assigned/getAvailableVendors"
+    "/api/audits/assigned/getAvailableVendors",
+    "/api/audits/unassigned/getAvailableVendors"
   })
   public ResponseEntity<List<AvailableVendorDto>> getFreeVendors(
       @RequestParam(required = false) String filter,
@@ -378,7 +388,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableVendors/{id}",
-    "/api/audits/assigned/getAvailableVendors/{id}"
+    "/api/audits/assigned/getAvailableVendors/{id}",
+    "/api/audits/unassigned/getAvailableVendors/{id}"
   })
   public ResponseEntity<AvailableVendorDto> getOneAvailableVendor(@PathVariable Long id) {
     return svc.getAvailableVendor(id)
@@ -388,7 +399,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableVariables",
-    "/api/audits/assigned/getAvailableVariables"
+    "/api/audits/assigned/getAvailableVariables",
+    "/api/audits/unassigned/getAvailableVariables"
   })
   public ResponseEntity<List<Variable>> getFreeVariables(
       @RequestParam(required = false) String filter,
@@ -476,7 +488,8 @@ public class ScheduledController {
 
   @GetMapping({
     "/api/audits/scheduled/getAvailableVariables/{id}",
-    "/api/audits/assigned/getAvailableVariables/{id}"
+    "/api/audits/assigned/getAvailableVariables/{id}",
+    "/api/audits/unassigned/getAvailableVariables/{id}"
   })
   public ResponseEntity<Variable> getOneAvailableVariable(@PathVariable Long id) {
     return svc.getVariable(id)
@@ -484,7 +497,7 @@ public class ScheduledController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
-  @GetMapping("/api/audits/scheduled/{id}")
+  @GetMapping({"/api/audits/scheduled/{id}", "/api/audits/unassigned/{id}"})
   public ResponseEntity<AuditDetailResponse> getOne(@PathVariable long id) {
     return auditService
         .getAuditDetails(id)
@@ -492,7 +505,7 @@ public class ScheduledController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
-  @PutMapping("/api/audits/scheduled/{id}")
+  @PutMapping({"/api/audits/scheduled/{id}", "/api/audits/unassigned/{id}"})
   public Audit assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (reqBody.containsKey("scheduledDate")
         && !reqBody.containsKey("employeeIds")
@@ -517,7 +530,10 @@ public class ScheduledController {
   @PutMapping({
     "/api/audits/scheduled/bulk-assign",
     "/api/audits/scheduled/bulk",
-    "/api/audits/scheduled"
+    "/api/audits/scheduled",
+    "/api/audits/unassigned/bulk-assign",
+    "/api/audits/unassigned/bulk",
+    "/api/audits/unassigned"
   })
   public List<Audit> assignAuditorsBulk(@RequestBody Map<String, Object> reqBody) {
     List<Long> auditIds = new ArrayList<>();
@@ -551,7 +567,12 @@ public class ScheduledController {
         assignReq.getParsedTimeTo());
   }
 
-  @GetMapping({"/api/audits/scheduled/next7DaysCnt", "/api/audits/scheduled/thisWeekCnt"})
+  @GetMapping({
+    "/api/audits/scheduled/next7DaysCnt",
+    "/api/audits/scheduled/thisWeekCnt",
+    "/api/audits/unassigned/next7DaysCnt",
+    "/api/audits/unassigned/thisWeekCnt"
+  })
   public Long getNext7DaysCount(
       @RequestParam(required = false) Long pmId,
       @RequestParam(required = false) String filter) {
@@ -566,12 +587,12 @@ public class ScheduledController {
     return svc.getNext7DaysCount(targetPmId);
   }
 
-  @GetMapping("/api/audits/scheduled/missedCount")
+  @GetMapping({"/api/audits/scheduled/missedCount", "/api/audits/unassigned/missedCount"})
   public Long getMissedCount() {
     return svc.getMissedCount();
   }
 
-  @GetMapping("/api/audits/scheduled/count")
+  @GetMapping({"/api/audits/scheduled/count", "/api/audits/unassigned/count"})
   public Long getScheduledCount(
       @RequestParam(required = false) String filter,
       @RequestParam(required = false) Long pmId) {
@@ -597,7 +618,12 @@ public class ScheduledController {
     return svc.getScheduledCount(pmId);
   }
 
-  @GetMapping({"/api/audits/scheduled/aggregates", "/api/audits/scheduled/summary"})
+  @GetMapping({
+    "/api/audits/scheduled/aggregates",
+    "/api/audits/scheduled/summary",
+    "/api/audits/unassigned/aggregates",
+    "/api/audits/unassigned/summary"
+  })
   public ResponseEntity<AuditSummaryResponse> getAggregates(
       @RequestParam(required = false) String filter) {
     ScheduledFilters filters = null;
@@ -610,7 +636,7 @@ public class ScheduledController {
     return ResponseEntity.ok(svc.getAggregates(filters));
   }
 
-  @GetMapping("/api/audits/scheduled/within2Days")
+  @GetMapping({"/api/audits/scheduled/within2Days", "/api/audits/unassigned/within2Days"})
   public Long getScheduledWithin2Days(
       @RequestParam(required = false) Long pmId,
       @RequestParam(required = false) String filter) {

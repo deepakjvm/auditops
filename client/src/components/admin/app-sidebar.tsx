@@ -4,6 +4,7 @@ import {
   useCreatePath,
   useGetResourceLabel,
   useHasDashboard,
+  usePermissions,
   useResourceDefinitions,
   useTranslate,
   LinkBase,
@@ -19,10 +20,26 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { House, List, Shell } from "lucide-react";
+import { House, List, Shell, Upload } from "lucide-react";
+
+const HIDDEN_PM_SIDEBAR_LABELS = new Set([
+  "Pending audits",
+  "Scheduled audits",
+  "Unscheduled audits",
+  "Unassigned audits",
+  "Assigned audits",
+  "In-Review audits",
+  "Completed audits",
+  "Cancelled audits",
+  "Auditor billing",
+  "Completed billing",
+]);
 
 /**
  * Navigation sidebar displaying menu items, allowing users to navigate between different sections of the application.
@@ -39,7 +56,14 @@ import { House, List, Shell } from "lucide-react";
 export function AppSidebar() {
   const hasDashboard = useHasDashboard();
   const resources = useResourceDefinitions();
+  const getResourceLabel = useGetResourceLabel();
+  const { permissions } = usePermissions();
   const { isMobile, setOpenMobile } = useSidebar();
+
+  const isPM =
+    permissions === "ROLE_PROJECT_MANAGER" ||
+    (!permissions?.includes("ROLE_BUSINESS_HEAD") &&
+      !permissions?.includes("ROLE_AUDITOR"));
 
   const handleClick = () => {
     if (isMobile) {
@@ -72,7 +96,18 @@ export function AppSidebar() {
                 <DashboardMenuItem onClick={handleClick} />
               ) : null}
               {Object.keys(resources)
-                .filter((name) => resources[name].hasList)
+                .filter((name) => {
+                  const res = resources[name];
+                  if (!res?.hasList) return false;
+                  if (res?.options?.hideFromSidebar) return false;
+                  if (
+                    isPM &&
+                    HIDDEN_PM_SIDEBAR_LABELS.has(getResourceLabel(name, 2))
+                  ) {
+                    return false;
+                  }
+                  return true;
+                })
                 .map((name) => (
                   <ResourceMenuItem
                     key={name}
@@ -145,12 +180,47 @@ export const ResourceMenuItem = ({
     type: "list",
   });
   const match = useMatch({ path: to, end: false });
+  const importMatch = useMatch({ path: "/audits/import", end: true });
 
   if (isPending) {
     return <Skeleton className="h-8 w-full" />;
   }
 
-  if (!resources || !resources[name] || !canAccess) return null;
+  if (
+    !resources ||
+    !resources[name] ||
+    !canAccess ||
+    resources[name].options?.hideFromSidebar
+  )
+    return null;
+
+  if (name === "audits") {
+    const isAuditsActive = !!match && !importMatch;
+    return (
+      <SidebarMenuItem>
+        <SidebarMenuButton asChild isActive={isAuditsActive}>
+          <LinkBase to={to} state={{ _scrollToTop: true }} onClick={onClick}>
+            {resources[name].icon ? (
+              createElement(resources[name].icon)
+            ) : (
+              <List />
+            )}
+            {getResourceLabel(name, 2)}
+          </LinkBase>
+        </SidebarMenuButton>
+        <SidebarMenuSub>
+          <SidebarMenuSubItem>
+            <SidebarMenuSubButton asChild isActive={!!importMatch}>
+              <LinkBase to="/audits/import" onClick={onClick}>
+                <Upload className="!size-3.5" />
+                <span>Import audits</span>
+              </LinkBase>
+            </SidebarMenuSubButton>
+          </SidebarMenuSubItem>
+        </SidebarMenuSub>
+      </SidebarMenuItem>
+    );
+  }
 
   return (
     <SidebarMenuItem>

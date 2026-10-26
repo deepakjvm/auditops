@@ -92,16 +92,16 @@ export const Missed = () => {
           Missed Audits — Action Required
         </AlertTitle>
         <AlertDescription className="text-xs text-rose-800 dark:text-rose-200/90 leading-relaxed mt-1">
-          These audits arrived at or passed their scheduled date without auditor
+          These audits arrived at or passed their audit date without auditor
           assignment. Auditors cannot be assigned to missed audits directly.
           Please reschedule them to a future date first to move them back to
-          active Scheduled Audits.
+          active Unassigned Audits.
         </AlertDescription>
       </Alert>
 
       <List
         key={filterParam || "default"}
-        resource="audits/scheduled"
+        resource="audits/unassigned"
         disableBreadcrumb
         filter={{ missed: true }}
         disableSyncWithLocation
@@ -135,7 +135,7 @@ export const Missed = () => {
               <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col label="City" source="store.city.name" />
               <DataTable.Col
-                label="Scheduled date"
+                label="Audit date"
                 source="scheduledDate"
                 render={(record) => {
                   if (!record?.scheduledDate) return "-";
@@ -187,7 +187,7 @@ export const Missed = () => {
         audit={rescheduleTarget?.audit}
         auditIds={rescheduleTarget?.ids}
         audits={rescheduleTarget?.records}
-        resource="audits/scheduled"
+        resource="audits/unassigned"
         onSuccess={() => setRescheduleTarget(null)}
       />
 

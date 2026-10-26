@@ -19,17 +19,17 @@ export const GroupByClient = () => (
       filters={filters}
       pagination={false}
       perPage={25}
-      resource="audits/pending/groupedByClient"
+      resource="audits/unscheduled/groupedByClient"
       sort={{ field: "id", order: "ASC" }}
-      title="Clients with pending audits"
+      title="Clients with unscheduled audits"
     >
       <Aggregates />
     
       <div className="w-full min-w-0 max-w-full mb-4">
-        <DataTable hasBulkActions={false} rowClick={(id) => `/audits/pending/forClient/${id}`}>
+        <DataTable hasBulkActions={false} rowClick={(id) => `/audits/unscheduled/forClient/${id}`}>
           <DataTable.Col source="id" />
           <DataTable.Col label="Client" source="clientName" />
-          <DataTable.Col label="Pending audits" source="auditsCnt" />
+          <DataTable.Col label="Unscheduled audits" source="auditsCnt" />
           <DataTable.Col label="Regional Biz. Manager" source="clientRbm" />
           <DataTable.Col label="RBM number" source="clientRbmNum" />
         </DataTable>

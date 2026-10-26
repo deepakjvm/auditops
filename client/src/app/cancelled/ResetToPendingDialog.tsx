@@ -62,6 +62,9 @@ export const ResetToPendingDialog: React.FC<ResetToPendingDialogProps> = ({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["audits/cancelled"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/cancelled/groupedByClient"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unscheduled/groupedByClient"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/pending"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] }),
@@ -72,7 +75,7 @@ export const ResetToPendingDialog: React.FC<ResetToPendingDialogProps> = ({
       ]);
 
       notify(
-        `${isMultiple ? `${count} audits` : "Audit"} reset to pending successfully.`,
+        `${isMultiple ? `${count} audits` : "Audit"} reset to unscheduled successfully.`,
         { type: "info" }
       );
       refresh();
@@ -80,7 +83,7 @@ export const ResetToPendingDialog: React.FC<ResetToPendingDialogProps> = ({
       onClose();
     } catch (err: any) {
       const msg =
-        err?.message || err?.body?.message || "Failed to reset audit to pending.";
+        err?.message || err?.body?.message || "Failed to reset audit to unscheduled.";
       notify(msg, { type: "error" });
     } finally {
       setIsSubmitting(false);
@@ -93,13 +96,13 @@ export const ResetToPendingDialog: React.FC<ResetToPendingDialogProps> = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <RotateCcw className="h-5 w-5 text-primary" />
-            Reset to Pending
+            Reset to Unscheduled
           </DialogTitle>
           <DialogDescription>
             Are you sure you want to reset{" "}
             {isMultiple ? `these ${count} cancelled audits` : "this cancelled audit"}{" "}
-            to pending? This will remove the cancellation record, clear any scheduled
-            dates and assigned auditors, and return the audit to the pending list.
+            to unscheduled? This will remove the cancellation record, clear any scheduled
+            dates and assigned auditors, and return the audit to the unscheduled list.
           </DialogDescription>
         </DialogHeader>
 

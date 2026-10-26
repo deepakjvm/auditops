@@ -573,4 +573,63 @@ public class PendingAndScheduledValidityTest {
       }
     }
   }
+
+  @Test
+  void testUnscheduledAndUnassignedUrlAliases() throws Exception {
+    String token = getPmToken();
+
+    // Verify /api/audits/unscheduled
+    mockMvc
+        .perform(
+            get("/api/audits/unscheduled")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{}"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"));
+
+    mockMvc
+        .perform(
+            get("/api/audits/unscheduled/aggregates")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", "{}"))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/unscheduled/count")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+
+    // Verify /api/audits/unassigned
+    mockMvc
+        .perform(
+            get("/api/audits/unassigned")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{}"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"));
+
+    mockMvc
+        .perform(
+            get("/api/audits/unassigned/aggregates")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", "{}"))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/unassigned/missedCount")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/audits/unassigned/count")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+  }
 }

@@ -1,19 +1,32 @@
 package com.adjectus.auditops.audit;
 
+import java.io.IOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
 import com.adjectus.auditops.audit.dto.Upcoming;
 import com.adjectus.auditops.audit.dto.UpcomingFilters;
@@ -22,6 +35,8 @@ import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
+import com.adjectus.auditops.proforma.ProformaService;
+import com.adjectus.auditops.proforma.dto.AuditsValidationResponse;
 import com.adjectus.auditops.security.SecurityUtils;
 
 @RestController
@@ -29,15 +44,21 @@ public class AuditController {
   private final AuditService svc;
   private final ProjectMgrRepository projectMgrRepo;
   private final AuditorService auditorService;
+  private final ProformaService proformaService;
+  private final ScheduledService scheduledService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   public AuditController(
       AuditService auditService,
       ProjectMgrRepository projectMgrRepo,
-      AuditorService auditorService) {
+      AuditorService auditorService,
+      ProformaService proformaService,
+      ScheduledService scheduledService) {
     this.svc = auditService;
     this.projectMgrRepo = projectMgrRepo;
     this.auditorService = auditorService;
+    this.proformaService = proformaService;
+    this.scheduledService = scheduledService;
   }
 
   private Long parsePmIdFilter(String filter, Long pmId) {
@@ -69,6 +90,94 @@ public class AuditController {
           .orElse(null);
     }
     return null;
+  }
+
+  @GetMapping("/api/audits")
+  public ResponseEntity<List<Audit>> getAllAudits(
+      @RequestParam(required = false, defaultValue = "[0,49]") String range,
+      @RequestParam(required = false, defaultValue = "[\"id\",\"DESC\"]") String sort,
+      @RequestParam(required = false, defaultValue = "{}") String filter)
+      throws Exception {
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
+    Sort sorting =
+        (sort != null && !sort.isBlank())
+            ? RaQueryParser.parseSort(sort)
+            : Sort.by(Sort.Order.desc("id"));
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) {
+      limit = 50;
+    }
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    Specification<Audit> spec = Specification.where(AuditSpecifications.scopeToCurrentUser());
+
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      JsonNode node = mapper.readTree(filter);
+
+      if (node.has("id") && !node.get("id").isNull()) {
+        if (node.get("id").isArray()) {
+          List<Long> ids = mapper.convertValue(node.get("id"), new TypeReference<List<Long>>() {});
+          spec = spec.and((root, query, cb) -> root.get("id").in(ids));
+        } else {
+          Long id = node.get("id").asLong();
+          spec = spec.and((root, query, cb) -> cb.equal(root.get("id"), id));
+        }
+      }
+
+      if (node.has("status") && !node.get("status").isNull() && !node.get("status").asText().isBlank()) {
+        spec = spec.and(AuditSpecifications.hasStatus(node.get("status").asText()));
+      }
+
+      if (node.has("clientId") && !node.get("clientId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasClientId(node.get("clientId").asLong()));
+      }
+
+      if (node.has("cityId") && !node.get("cityId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasCityId(node.get("cityId").asLong()));
+      }
+
+      if (node.has("brandId") && !node.get("brandId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasBrandId(node.get("brandId").asLong()));
+      }
+
+      if (node.has("vendorId") && !node.get("vendorId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasVendorId(node.get("vendorId").asLong()));
+      }
+
+      if (node.has("employeeId") && !node.get("employeeId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasEmployeeId(node.get("employeeId").asLong()));
+      }
+
+      if (node.has("proformaId") && !node.get("proformaId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasProformaId(node.get("proformaId").asLong()));
+      }
+
+      if (node.has("q") && !node.get("q").isNull() && !node.get("q").asText().isBlank()) {
+        String q = node.get("q").asText().trim();
+        spec =
+            spec.and(
+                Specification.where(AuditSpecifications.hasStoreNameLike(q))
+                    .or(AuditSpecifications.hasClientNameLike(q)));
+      }
+
+      DateRange dateRange = parseDateRangeFilter(filter);
+      if (dateRange != null) {
+        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+      }
+    }
+
+    Page<Audit> page = svc.getAllAudits(spec, pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add("Content-Range", "audits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
   @GetMapping({"/api/audits/upcoming", "/api/audits/next7Days"})
@@ -309,12 +418,22 @@ public class AuditController {
     return ResponseEntity.ok(svc.cancelAuditsBulk(auditIds, reason));
   }
 
-  @PutMapping({"/api/audits/{id}/reset-to-pending", "/api/audits/{id}/reset-pending"})
+  @PutMapping({
+    "/api/audits/{id}/reset-to-pending",
+    "/api/audits/{id}/reset-pending",
+    "/api/audits/{id}/reset-to-unscheduled",
+    "/api/audits/{id}/reset-unscheduled"
+  })
   public ResponseEntity<Audit> resetToPending(@PathVariable Long id) {
     return ResponseEntity.ok(svc.resetToPending(id));
   }
 
-  @PutMapping({"/api/audits/bulk-reset-to-pending", "/api/audits/bulk-reset-pending"})
+  @PutMapping({
+    "/api/audits/bulk-reset-to-pending",
+    "/api/audits/bulk-reset-pending",
+    "/api/audits/bulk-reset-to-unscheduled",
+    "/api/audits/bulk-reset-unscheduled"
+  })
   public ResponseEntity<List<Audit>> resetToPendingBulk(@RequestBody Map<String, Object> reqBody) {
     List<Long> auditIds = new java.util.ArrayList<>();
     if (reqBody.containsKey("auditIds")) {
@@ -325,6 +444,98 @@ public class AuditController {
     }
     auditIds = auditIds.stream().distinct().toList();
     return ResponseEntity.ok(svc.resetToPendingBulk(auditIds));
+  }
+
+  @PutMapping({"/api/audits/{id}/assign", "/api/audits/{id}"})
+  public ResponseEntity<Audit> assignAuditors(
+      @PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
+    if (Boolean.TRUE.equals(reqBody.get("unassign"))) {
+      return ResponseEntity.ok(scheduledService.unassignAudit(id));
+    }
+
+    if (reqBody.containsKey("scheduledDate")
+        && !reqBody.containsKey("employeeIds")
+        && !reqBody.containsKey("vendorId")
+        && !reqBody.containsKey("vendorIds")
+        && !reqBody.containsKey("variableIds")
+        && !reqBody.containsKey("freelancerIds")) {
+      Object dateVal = reqBody.get("scheduledDate");
+      LocalDate date =
+          (dateVal != null && !dateVal.toString().isBlank())
+              ? LocalDate.parse(dateVal.toString())
+              : null;
+      return ResponseEntity.ok(scheduledService.setScheduledDate(id, date));
+    }
+
+    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
+    List<Long> empIds = assignReq.employeeIds();
+    List<Long> vendorIds = assignReq.getEffectiveVendorIds();
+    List<Long> varIds = assignReq.variableIds();
+    List<Long> freelancerIds = assignReq.freelancerIds();
+
+    boolean hasAnyAssignee =
+        (empIds != null && !empIds.isEmpty())
+            || (vendorIds != null && !vendorIds.isEmpty())
+            || (varIds != null && !varIds.isEmpty())
+            || (freelancerIds != null && !freelancerIds.isEmpty());
+
+    if (!hasAnyAssignee) {
+      return ResponseEntity.ok(scheduledService.unassignAudit(id));
+    }
+
+    Audit updated =
+        scheduledService.assignAuditors(
+            id,
+            empIds,
+            vendorIds,
+            varIds,
+            freelancerIds,
+            assignReq.getParsedTimeFrom(),
+            assignReq.getParsedTimeTo());
+    return ResponseEntity.ok(updated);
+  }
+
+  @PutMapping({"/api/audits/bulk-assign", "/api/audits/assign"})
+  public ResponseEntity<List<Audit>> assignAuditorsBulk(@RequestBody Map<String, Object> reqBody) {
+    List<Long> auditIds = new ArrayList<>();
+    if (reqBody.containsKey("auditIds")) {
+      auditIds.addAll(RaQueryParser.parseLongList(mapper.valueToTree(reqBody.get("auditIds"))));
+    }
+    if (reqBody.containsKey("ids")) {
+      auditIds.addAll(RaQueryParser.parseLongList(mapper.valueToTree(reqBody.get("ids"))));
+    }
+    auditIds = auditIds.stream().distinct().toList();
+
+    if (Boolean.TRUE.equals(reqBody.get("unassign"))) {
+      List<Audit> unassigned = auditIds.stream().map(scheduledService::unassignAudit).toList();
+      return ResponseEntity.ok(unassigned);
+    }
+
+    if (reqBody.containsKey("scheduledDate")
+        && !reqBody.containsKey("employeeIds")
+        && !reqBody.containsKey("vendorId")
+        && !reqBody.containsKey("vendorIds")
+        && !reqBody.containsKey("variableIds")
+        && !reqBody.containsKey("freelancerIds")) {
+      Object dateVal = reqBody.get("scheduledDate");
+      LocalDate date =
+          (dateVal != null && !dateVal.toString().isBlank())
+              ? LocalDate.parse(dateVal.toString())
+              : null;
+      return ResponseEntity.ok(scheduledService.rescheduleAuditsBulk(auditIds, date));
+    }
+
+    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
+    List<Audit> updated =
+        scheduledService.assignAuditorsBulk(
+            auditIds,
+            assignReq.employeeIds(),
+            assignReq.getEffectiveVendorIds(),
+            assignReq.variableIds(),
+            assignReq.freelancerIds(),
+            assignReq.getParsedTimeFrom(),
+            assignReq.getParsedTimeTo());
+    return ResponseEntity.ok(updated);
   }
 
   @GetMapping(value = {"/api/audits/{id}/selfies/{selfieId}/file", "/api/audits/{id}/selfies/{selfieId}/image"})
@@ -351,5 +562,46 @@ public class AuditController {
         .header(HttpHeaders.CACHE_CONTROL, "public, max-age=86400")
         .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
         .body(data);
+  }
+
+  @GetMapping("/api/audits/audits-template")
+  public ResponseEntity<byte[]> getAuditsTemplate() throws IOException {
+    byte[] templateBytes = proformaService.generateAuditsTemplate();
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audits_template.xlsx\"")
+        .contentType(
+            MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        .body(templateBytes);
+  }
+
+  @PostMapping(value = "/api/audits/validate-import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public AuditsValidationResponse validateImport(
+      @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
+      @RequestParam(value = "file", required = false) MultipartFile fileFallback) {
+    MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
+    return proformaService.validateAuditsFile(file, null, null, null, null);
+  }
+
+  @PostMapping(value = "/api/audits/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<?> importAudits(
+      @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
+      @RequestParam(value = "file", required = false) MultipartFile fileFallback,
+      MultipartHttpServletRequest request)
+      throws IOException {
+    MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
+    Map<String, MultipartFile> piDocFiles = new HashMap<>();
+    for (Map.Entry<String, MultipartFile> entry : request.getFileMap().entrySet()) {
+      String key = entry.getKey();
+      if (key.startsWith("piDoc_") || key.startsWith("piDocument_") || key.startsWith("piFile_")) {
+        String rawPiNum = key.replaceFirst("^pi(Doc|Document|File)_", "");
+        String normalized = ProformaService.normalizeInvoiceNumber(rawPiNum);
+        if (!normalized.isEmpty()) {
+          piDocFiles.put(normalized, entry.getValue());
+        }
+      }
+    }
+    Map<String, Object> result = proformaService.importAudits(file, piDocFiles);
+    return ResponseEntity.ok(result);
   }
 }

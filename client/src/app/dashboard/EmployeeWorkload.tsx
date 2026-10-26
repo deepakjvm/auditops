@@ -1,19 +1,107 @@
 import { useMemo } from "react";
-import { ListBase } from "ra-core";
-import { DataTable } from "@/components/admin";
+import { ListBase, useListContext } from "ra-core";
+import type { RaRecord } from "ra-core";
+import { AgGridReact } from "ag-grid-react";
+import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
+import { useTheme } from "@/components/admin/use-theme";
 import { Card, CardContent } from "@/components/ui/card";
 import { Users } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { format } from "date-fns";
+
+ModuleRegistry.registerModules([AllCommunityModule]);
+
+interface EmployeeWorkloadRow extends RaRecord {
+  name?: string;
+  today?: number;
+  assigned?: number;
+  completed?: number;
+}
 
 interface EmployeeWorkloadProps {
   dateRange?: DateRange;
   pmId?: number;
 }
 
-const EmployeeWorkload = ({ dateRange, pmId }: EmployeeWorkloadProps) => {
+const EmployeeWorkloadGrid = () => {
+  const { data, isPending } = useListContext<EmployeeWorkloadRow>();
+  const { theme } = useTheme();
+  const isDark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: true,
+      filter: true,
+      resizable: true,
+    }),
+    []
+  );
+
+  const columnDefs = useMemo<ColDef<EmployeeWorkloadRow>[]>(
+    () => [
+      {
+        headerName: "Auditor",
+        field: "name",
+        minWidth: 140,
+        flex: 1.5,
+        cellClass: "font-medium",
+      },
+      {
+        headerName: "Today",
+        field: "today",
+        minWidth: 90,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      },
+      {
+        headerName: "Assigned",
+        field: "assigned",
+        minWidth: 95,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      },
+      {
+        headerName: "Completed",
+        field: "completed",
+        minWidth: 95,
+        flex: 1,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? String(params.value) : "0",
+      },
+    ],
+    []
+  );
+
+  return (
+    <div className={`w-full h-[305px] rounded-md border shadow-xs ${gridThemeClass}`}>
+      <AgGridReact<EmployeeWorkloadRow>
+        rowData={data || []}
+        columnDefs={columnDefs}
+        defaultColDef={defaultColDef}
+        loading={isPending}
+        pagination={true}
+        paginationPageSize={10}
+        paginationPageSizeSelector={[5, 10, 20]}
+        enableCellTextSelection={true}
+        animateRows={true}
+      />
+    </div>
+  );
+};
+
+export const EmployeeWorkload = ({ dateRange, pmId }: EmployeeWorkloadProps) => {
   const filter = useMemo(() => {
-    const filterObj: Record<string, any> = {};
+    const filterObj: Record<string, unknown> = {};
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -44,12 +132,7 @@ const EmployeeWorkload = ({ dateRange, pmId }: EmployeeWorkloadProps) => {
             </div>
             <h2 className="text-xl font-semibold">Auditor work summary</h2>
           </div>
-          <DataTable hasBulkActions={false} rowClick={false} striped className="max-h-[305px] overflow-y-auto">
-            <DataTable.Col source="name" className="font-medium" />
-            <DataTable.Col source="today" />
-            <DataTable.Col source="assigned" />
-            <DataTable.Col source="completed" />
-          </DataTable>
+          <EmployeeWorkloadGrid />
         </ListBase>
       </CardContent>
     </Card>
@@ -57,5 +140,3 @@ const EmployeeWorkload = ({ dateRange, pmId }: EmployeeWorkloadProps) => {
 };
 
 export default EmployeeWorkload;
-
-

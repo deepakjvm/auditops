@@ -42,7 +42,7 @@ export const ScheduleButton = ({ id }: ScheduleButtonProps) => {
     setOpen(false);
 
     update(
-      "audits/pending",
+      "audits/unscheduled",
       {
         id,
         data: { scheduledDate: localDate },
@@ -51,6 +51,10 @@ export const ScheduleButton = ({ id }: ScheduleButtonProps) => {
       {
         mutationMode: "pessimistic",
         onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/unscheduled/groupedByClient"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/unassigned/groupedByClient"] });
           queryClient.invalidateQueries({ queryKey: ["audits/pending"] });
           queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] });
           queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] });

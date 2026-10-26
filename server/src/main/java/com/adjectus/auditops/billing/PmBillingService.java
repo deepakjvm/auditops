@@ -141,8 +141,8 @@ public class PmBillingService {
     Specification<Audit> notApprovedSpec =
         baseSpec.and(AuditSpecifications.hasBillingStatus("NOT_APPROVED"));
 
-    long auditsCount = auditRepository.count(notApprovedSpec);
-    long clientsCount = auditService.countDistinctClients(notApprovedSpec);
+    long auditsCount = auditRepository.count(baseSpec);
+    long clientsCount = auditService.countDistinctClients(baseSpec);
 
     long pendingApprovalCount =
         auditRepository.count(baseSpec.and(AuditSpecifications.hasBillingStatus("PENDING_APPROVAL")));
@@ -154,6 +154,8 @@ public class PmBillingService {
         auditRepository.count(baseSpec.and(AuditSpecifications.hasBillingStatus("DISPUTED_RESPONDED")));
     long notSubmittedCount =
         auditRepository.count(baseSpec.and(AuditSpecifications.hasBillingStatus("NOT_SUBMITTED")));
+    long approvedCount =
+        auditRepository.count(baseSpec.and(AuditSpecifications.hasBillingStatus("APPROVED")));
 
     List<Audit> matchingAudits = auditRepository.findAll(notApprovedSpec);
     List<Long> auditIds = matchingAudits.stream().map(Audit::getId).toList();
@@ -161,6 +163,19 @@ public class PmBillingService {
     if (!auditIds.isEmpty()) {
       totalClaimAmount =
           billingRequestRepository.findByAuditIdIn(auditIds).stream()
+              .filter(b -> b.getTotalAmount() != null)
+              .mapToLong(BillingRequest::getTotalAmount)
+              .sum();
+    }
+
+    Specification<Audit> approvedSpec =
+        baseSpec.and(AuditSpecifications.hasBillingStatus("APPROVED"));
+    List<Audit> approvedAudits = auditRepository.findAll(approvedSpec);
+    List<Long> approvedAuditIds = approvedAudits.stream().map(Audit::getId).toList();
+    long totalApprovedAmount = 0L;
+    if (!approvedAuditIds.isEmpty()) {
+      totalApprovedAmount =
+          billingRequestRepository.findByAuditIdIn(approvedAuditIds).stream()
               .filter(b -> b.getTotalAmount() != null)
               .mapToLong(BillingRequest::getTotalAmount)
               .sum();
@@ -174,7 +189,9 @@ public class PmBillingService {
         disputedSentCount,
         disputedRespondedCount,
         notSubmittedCount,
-        totalClaimAmount);
+        approvedCount,
+        totalClaimAmount,
+        totalApprovedAmount);
   }
 
   @Transactional(readOnly = true)
@@ -219,10 +236,11 @@ public class PmBillingService {
   @Transactional(readOnly = true)
   public Page<ClientListItem> getBillingGroupedByClient(
       String billingStatus, String q, Pageable pageable) {
-    String status = (billingStatus != null && !billingStatus.isBlank()) ? billingStatus : "NOT_APPROVED";
-    Specification<Audit> spec =
-        Specification.where(AuditSpecifications.isCompleted())
-            .and(AuditSpecifications.hasBillingStatus(status));
+    String status = (billingStatus != null && !billingStatus.isBlank()) ? billingStatus : "ALL";
+    Specification<Audit> spec = Specification.where(AuditSpecifications.isCompleted());
+    if (!"ALL".equalsIgnoreCase(status)) {
+      spec = spec.and(AuditSpecifications.hasBillingStatus(status));
+    }
 
     List<Audit> audits = auditRepository.findAll(spec);
     return groupAuditsByClient(audits, q, pageable);

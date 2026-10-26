@@ -515,7 +515,7 @@ public class AuditSpecifications {
 
   public static Specification<Audit> hasBillingStatus(String billingStatus) {
     return (root, query, cb) -> {
-      if (billingStatus == null || billingStatus.isBlank()) {
+      if (billingStatus == null || billingStatus.isBlank() || "ALL".equalsIgnoreCase(billingStatus)) {
         return null;
       }
       if ("APPROVED".equalsIgnoreCase(billingStatus)) {

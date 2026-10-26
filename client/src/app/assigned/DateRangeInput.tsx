@@ -22,7 +22,7 @@ export interface DateRangeInputProps {
 
 export const DateRangeInput = ({
   source = "scheduledDateRange",
-  placeholder = "Scheduled date range",
+  placeholder = "Audit date range",
   dateRestriction,
   allowedDates,
   ...props

@@ -92,7 +92,7 @@ export const Overview = () => {
               <DataTable.Col label="Client" source="store.brand.client.name" />
               <DataTable.Col label="Brand" source="store.brand.name" />
               <DataTable.Col source="store.city.name" label="City" />
-              <DataTable.Col source="scheduledDate" label="Scheduled date" />
+              <DataTable.Col source="scheduledDate" label="Audit date" />
               <DataTable.Col label="Completed date" source="completed.date" />
 
               <DataTable.Col

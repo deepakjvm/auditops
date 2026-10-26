@@ -28,10 +28,10 @@ export const ScheduledList = () => {
     : defaultTab;
 
   const { data: missedCount } = useQuery({
-    queryKey: ["audits/scheduled", "missedCount"],
+    queryKey: ["audits/unassigned", "missedCount"],
     queryFn: async () => {
       try {
-        const { json } = await httpClient(`${apiUrl}/audits/scheduled/missedCount`);
+        const { json } = await httpClient(`${apiUrl}/audits/unassigned/missedCount`);
         return typeof json === "number" ? json : 0;
       } catch {
         return 0;
@@ -72,7 +72,7 @@ export const ScheduledList = () => {
           <Link to="/">Home</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
-          <Breadcrumb.PageItem>Scheduled audits</Breadcrumb.PageItem>
+          <Breadcrumb.PageItem>Unassigned audits</Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>
       <Tabs value={activeTab} onValueChange={handleTabChange}>

@@ -146,7 +146,7 @@ export const AuditorBillingShow = () => {
             />
 
             <DataTable.Col source="completed.date" label="Completed date" />
-            <DataTable.Col source="scheduledDate" label="Scheduled date" />
+            <DataTable.Col source="scheduledDate" label="Audit date" />
             <DataTable.Col source="store.name" label="Party name" className="font-medium" />
             <DataTable.Col source="store.code" label="Store code" />
             <DataTable.Col label="Brand" source="store.brand.name" />

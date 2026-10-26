@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -47,6 +48,7 @@ public class ProformaAuditsControllerTest {
   @Autowired private ClientRepository clientRepository;
   @Autowired private CityRepository cityRepository;
   @Autowired private AuditRepository auditRepository;
+  @Autowired private ProformaRepository proformaRepository;
   @Autowired private com.adjectus.auditops.internalauditor.InternalAuditorRepository internalAuditorRepository;
   @Autowired private com.adjectus.auditops.audit.AssignedEmpRepository assignedEmpRepository;
 
@@ -241,6 +243,11 @@ public class ProformaAuditsControllerTest {
       assertThat(headerRow).isNotNull();
 
       String[] expectedHeaders = {
+        "Client*",
+        "RBM",
+        "RMB No.",
+        "Proforma No.*",
+        "Proforma Amount*",
         "Type (Warehouse, Store, ...)*",
         "Brand*",
         "City*",
@@ -264,6 +271,156 @@ public class ProformaAuditsControllerTest {
         assertThat(headerRow.getCell(i).getStringCellValue()).isEqualTo(expectedHeaders[i]);
       }
     }
+  }
+
+  @Test
+  void testDownloadAuditsTemplateFromAuditsEndpoint() throws Exception {
+    MvcResult result =
+        mockMvc
+            .perform(get("/api/audits/audits-template"))
+            .andExpect(status().isOk())
+            .andExpect(
+                header()
+                    .string("Content-Disposition", "attachment; filename=\"audits_template.xlsx\""))
+            .andExpect(
+                header()
+                    .string(
+                        "Content-Type",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .andReturn();
+
+    byte[] content = result.getResponse().getContentAsByteArray();
+    assertThat(content).isNotEmpty();
+
+    try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
+      Sheet sheet = wb.getSheet("Audits");
+      assertThat(sheet).isNotNull();
+      Row headerRow = sheet.getRow(0);
+      assertThat(headerRow).isNotNull();
+      assertThat(headerRow.getCell(0).getStringCellValue()).isEqualTo("Client*");
+      assertThat(headerRow.getCell(1).getStringCellValue()).isEqualTo("RBM");
+      assertThat(headerRow.getCell(2).getStringCellValue()).isEqualTo("RMB No.");
+      assertThat(headerRow.getCell(3).getStringCellValue()).isEqualTo("Proforma No.*");
+      assertThat(headerRow.getCell(4).getStringCellValue()).isEqualTo("Proforma Amount*");
+    }
+  }
+
+  @Test
+  void testValidateAndImportAuditsWithPiDocument() throws Exception {
+    String pmToken = getPmToken();
+    City city = cityRepository.findAll().get(0);
+
+    String piNum = "PI-IMP-" + System.currentTimeMillis();
+    String storeCode = "STORE-IMP-" + System.currentTimeMillis();
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Client*",
+        "RBM",
+        "RMB No.",
+        "Proforma No.*",
+        "Proforma Amount*",
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Party name",
+        "Store Code",
+        "Phone",
+        "Email",
+        "Super/Sub-stockist (Warehouse)",
+        "Address",
+        "SOH",
+        "Stock Value",
+        "Scheduled Date",
+        "From Time",
+        "To Time",
+        "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("New Import Client");
+      row.createCell(1).setCellValue("Import RBM");
+      row.createCell(2).setCellValue("9876543210");
+      row.createCell(3).setCellValue(piNum);
+      row.createCell(4).setCellValue(250000);
+      row.createCell(5).setCellValue("Retail Store");
+      row.createCell(6).setCellValue("Import Brand");
+      row.createCell(7).setCellValue(city.getName());
+      row.createCell(8).setCellValue("Day shift");
+      row.createCell(9).setCellValue("Import Store Party");
+      row.createCell(10).setCellValue(storeCode);
+      row.createCell(11).setCellValue("9123456780");
+      row.createCell(12).setCellValue("import@store.com");
+      row.createCell(13).setCellValue("Super stockist");
+      row.createCell(14).setCellValue("456 Import Street");
+      row.createCell(15).setCellValue(80);
+      row.createCell(16).setCellValue(120000);
+      row.createCell(17).setCellValue("2026-11-20");
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "import_audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    // 1. Validate file (before PI document exists)
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.totalRows").value(1))
+        .andExpect(jsonPath("$.rows[0].hasPiDocument").value(false))
+        .andExpect(jsonPath("$.rows[0].client").value("New Import Client"))
+        .andExpect(jsonPath("$.rows[0].proformaNum").value(piNum));
+
+    // 2. Import file with PI document attached
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(piNum);
+    MockMultipartFile piDocFile =
+        new MockMultipartFile(
+            "piDoc_" + normalizedPi,
+            "invoice_" + normalizedPi + ".pdf",
+            "application/pdf",
+            "Dummy PDF Content for Proforma Invoice".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(auditsFile)
+                .file(piDocFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(1))
+        .andExpect(jsonPath("$.proformasCount").value(1));
+
+    // Verify proforma was created and invoice document was saved
+    Optional<ProformaInvoice> createdPi = proformaRepository.findByNumber(normalizedPi);
+    assertThat(createdPi).isPresent();
+    assertThat(createdPi.get().getInvoiceDocumentUrl()).isNotNull();
+
+    // 3. Re-validate the same file -> hasPiDocument should now be TRUE!
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.rows[0].hasPiDocument").value(true))
+        .andExpect(jsonPath("$.rows[0].piDocumentUrl").isNotEmpty());
   }
 
   @Test

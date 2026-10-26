@@ -89,7 +89,7 @@ export const AuditorUpcomingShow = () => {
 
             <DataTable.Col
               source="scheduledDate"
-              label="Scheduled date"
+              label="Audit date"
               render={(record: Audit) => (
                 <div className="flex flex-col">
                   <span>{record.scheduledDate}</span>

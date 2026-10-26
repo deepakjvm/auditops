@@ -15,7 +15,7 @@ const CompletedAudits = ({
   dateRange,
   pmId,
 }: CompletedAuditsProps) => {
-  let to = "/audits/completed";
+  let to = "/audits?status=completed";
   const filterObj: Record<string, any> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -29,7 +29,7 @@ const CompletedAudits = ({
     filterObj.pmId = pmId;
   }
   if (Object.keys(filterObj).length > 0) {
-    to = `/audits/completed?tab=overview&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+    to = `/audits?status=completed&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
   }
 
   return (

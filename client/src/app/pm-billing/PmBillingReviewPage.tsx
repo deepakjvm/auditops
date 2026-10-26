@@ -140,7 +140,8 @@ export const PmBillingReviewPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["pmBillingRequest", id] });
       queryClient.invalidateQueries({ queryKey: ["pmAuditDetails", id] });
       queryClient.invalidateQueries({ queryKey: ["pm", "billing"] });
-      navigate("/audits/completed-billing");
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      navigate("/billing?tab=approved");
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to approve billing request.");
@@ -191,7 +192,8 @@ export const PmBillingReviewPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["pmBillingRequest", id] });
       queryClient.invalidateQueries({ queryKey: ["pmAuditDetails", id] });
       queryClient.invalidateQueries({ queryKey: ["pm", "billing"] });
-      navigate("/audits/billing?tab=disputed");
+      queryClient.invalidateQueries({ queryKey: ["billing"] });
+      navigate("/billing?tab=disputed");
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to raise dispute.");
@@ -311,9 +313,7 @@ export const PmBillingReviewPage: React.FC = () => {
             <Link to="/">Home</Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
-            <Link to={isApproved ? "/audits/completed-billing" : "/audits/billing"}>
-              {isApproved ? "Completed Billing" : "Auditor Billing"}
-            </Link>
+            <Link to="/billing">Billing</Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
             <Breadcrumb.PageItem>
@@ -329,7 +329,7 @@ export const PmBillingReviewPage: React.FC = () => {
               size="sm"
               className="gap-1.5"
               onClick={() =>
-                navigate(isApproved ? "/audits/completed-billing" : isDisputed ? "/audits/billing?tab=disputed" : "/audits/billing")
+                navigate(isApproved ? "/billing?tab=approved" : isDisputed ? "/billing?tab=disputed" : "/billing")
               }
             >
               <ArrowLeft className="size-4" />
@@ -1051,7 +1051,7 @@ export const PmBillingReviewPage: React.FC = () => {
               type="button"
               variant="outline"
               onClick={() =>
-                navigate(isApproved ? "/audits/completed-billing" : isDisputed ? "/audits/billing?tab=disputed" : "/audits/billing")
+                navigate(isApproved ? "/billing?tab=approved" : isDisputed ? "/billing?tab=disputed" : "/billing")
               }
               className="flex-1 sm:flex-initial gap-1.5"
             >

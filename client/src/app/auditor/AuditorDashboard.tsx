@@ -337,7 +337,7 @@ export const AuditorDashboard = () => {
                     <div className="flex items-center justify-between text-muted-foreground pt-1 border-t border-muted">
                       <span className="flex items-center gap-1">
                         <Calendar className="h-3.5 w-3.5" />
-                        Scheduled:
+                        Audit Date:
                       </span>
                       <span className="font-semibold text-foreground">
                         {audit.scheduledDate || "Unscheduled"}

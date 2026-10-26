@@ -189,6 +189,11 @@ public class ProformaService {
       headerStyle.setFont(font);
 
       String[] headers = {
+        "Client*",
+        "RBM",
+        "RMB No.",
+        "Proforma No.*",
+        "Proforma Amount*",
         "Type (Warehouse, Store, ...)*",
         "Brand*",
         "City*",
@@ -269,9 +274,15 @@ public class ProformaService {
 
     ColumnMapping mapping = ColumnMapping.fromHeaderRow(headerRow, ssDataFormatter);
     List<String> fileErrors = new ArrayList<>();
+    boolean hasImportHeaders = mapping.clientCol != -1 || mapping.proformaNumCol != -1;
 
     if (!mapping.isLegacy) {
       List<String> missingCols = new ArrayList<>();
+      if (hasImportHeaders) {
+        if (mapping.clientCol == -1) missingCols.add("Client*");
+        if (mapping.proformaNumCol == -1) missingCols.add("Proforma No.*");
+        if (mapping.proformaAmountCol == -1) missingCols.add("Proforma Amount*");
+      }
       if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
       if (mapping.brandCol == -1) missingCols.add("Brand*");
       if (mapping.cityCol == -1) missingCols.add("City*");
@@ -295,23 +306,47 @@ public class ProformaService {
                 "clientRbmNum",
                 "clientName",
                 "address")
-            : List.of(
-                "storeType",
-                "brand",
-                "city",
-                "shift",
-                "store",
-                "storeCode",
-                "phone",
-                "email",
-                "stockistType",
-                "address",
-                "soh",
-                "stockValue",
-                "scheduledDate",
-                "fromTime",
-                "toTime",
-                "internalTeam");
+            : hasImportHeaders
+                ? List.of(
+                    "client",
+                    "rbm",
+                    "rbmNum",
+                    "proformaNum",
+                    "proformaAmount",
+                    "piDocument",
+                    "storeType",
+                    "brand",
+                    "city",
+                    "shift",
+                    "store",
+                    "storeCode",
+                    "phone",
+                    "email",
+                    "stockistType",
+                    "address",
+                    "soh",
+                    "stockValue",
+                    "scheduledDate",
+                    "fromTime",
+                    "toTime",
+                    "internalTeam")
+                : List.of(
+                    "storeType",
+                    "brand",
+                    "city",
+                    "shift",
+                    "store",
+                    "storeCode",
+                    "phone",
+                    "email",
+                    "stockistType",
+                    "address",
+                    "soh",
+                    "stockValue",
+                    "scheduledDate",
+                    "fromTime",
+                    "toTime",
+                    "internalTeam");
 
     List<City> allCities = cityRepo.findAll();
     Set<String> validCityNames =
@@ -349,6 +384,7 @@ public class ProformaService {
             .distinct()
             .toList();
     Map<String, List<String>> auditorSuggestionsCache = new HashMap<>();
+    Map<String, Optional<ProformaInvoice>> piCache = new HashMap<>();
 
     Map<String, Integer> storeCodeSeenRow = new HashMap<>();
     List<Map<String, Object>> rows = new ArrayList<>();
@@ -430,6 +466,85 @@ public class ProformaService {
         Cell fromTimeCell = mapping.fromTimeCol != -1 ? row.getCell(mapping.fromTimeCol) : null;
         Cell toTimeCell = mapping.toTimeCol != -1 ? row.getCell(mapping.toTimeCol) : null;
         Cell internalTeamCell = mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null;
+
+        if (hasImportHeaders) {
+          String clientVal = mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+          if (clientVal == null || clientVal.isBlank()) {
+            clientVal = clientName;
+          }
+          String rbmVal = mapping.rbmCol != -1 ? getString(row.getCell(mapping.rbmCol)) : null;
+          if (rbmVal == null || rbmVal.isBlank()) {
+            rbmVal = regionalBizMgr;
+          }
+          String rbmNumVal = mapping.rbmNumCol != -1 ? getString(row.getCell(mapping.rbmNumCol)) : null;
+          if (rbmNumVal == null || rbmNumVal.isBlank()) {
+            rbmNumVal = rbmNum;
+          }
+          String proformaNumVal = mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
+          Cell proformaAmountCell = mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
+          String proformaAmountRaw = proformaAmountCell != null ? ssDataFormatter.formatCellValue(proformaAmountCell).trim() : "";
+
+          rowData.put("client", clientVal != null ? clientVal : "");
+          rowData.put("rbm", rbmVal != null ? rbmVal : "");
+          rowData.put("rbmNum", rbmNumVal != null ? rbmNumVal : "");
+          rowData.put("proformaNum", proformaNumVal != null ? proformaNumVal : "");
+          rowData.put("proformaAmount", proformaAmountRaw);
+
+          if (clientVal == null || clientVal.isBlank()) {
+            String msg = "Client is required";
+            rowErrors.put("client", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, ""));
+          }
+
+          if (rbmNumVal != null && !rbmNumVal.isBlank()) {
+            String cleanPhone = rbmNumVal.replaceAll("[^0-9]", "");
+            if (cleanPhone.length() != 10) {
+              String msg = "RMB phone number must be 10 digits";
+              rowErrors.put("rbmNum", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbmNum", "RMB No.", msg, rbmNumVal));
+            }
+          }
+
+          if (proformaNumVal == null || proformaNumVal.isBlank()) {
+            String msg = "Proforma number is required";
+            rowErrors.put("proformaNum", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaNum", "Proforma No.*", msg, ""));
+          }
+
+          if (proformaAmountRaw.isBlank()) {
+            String msg = "Proforma amount is required";
+            rowErrors.put("proformaAmount", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "Proforma Amount*", msg, ""));
+          } else {
+            try {
+              double parsedAmt = Double.parseDouble(proformaAmountRaw.replaceAll("[^0-9.]", ""));
+              if (parsedAmt <= 0) {
+                String msg = "Proforma amount must be greater than 0";
+                rowErrors.put("proformaAmount", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "Proforma Amount*", msg, proformaAmountRaw));
+              }
+            } catch (Exception e) {
+              String msg = "Proforma amount must be a valid number";
+              rowErrors.put("proformaAmount", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "Proforma Amount*", msg, proformaAmountRaw));
+            }
+          }
+
+          boolean hasPiDoc = false;
+          String piDocUrl = null;
+          if (proformaNumVal != null && !proformaNumVal.isBlank()) {
+            String normalizedPi = normalizeInvoiceNumber(proformaNumVal);
+            if (!normalizedPi.isEmpty()) {
+              Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(normalizedPi, repo::findByNumber);
+              if (optPi.isPresent() && optPi.get().getInvoiceDocumentUrl() != null && !optPi.get().getInvoiceDocumentUrl().isBlank()) {
+                hasPiDoc = true;
+                piDocUrl = "/api/proformas/" + optPi.get().getId() + "/invoice-document";
+              }
+            }
+          }
+          rowData.put("hasPiDocument", hasPiDoc);
+          rowData.put("piDocumentUrl", piDocUrl);
+        }
 
         rowData.put("storeType", storeTypeStr != null ? storeTypeStr : "");
         rowData.put("brand", brandName != null ? brandName : "");
@@ -836,6 +951,210 @@ public class ProformaService {
         modifications,
         rows,
         columns);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> importAudits(
+      MultipartFile auditsFile, Map<String, MultipartFile> piDocFiles) throws IOException {
+    if (auditsFile == null || auditsFile.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audits file is required");
+    }
+
+    AuditsValidationResponse validation = validateAuditsFile(auditsFile, null, null, null, null);
+    if (!validation.valid()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Cannot import audits file because it contains "
+              + validation.errorCount()
+              + " error(s). Please review and correct the file.");
+    }
+
+    Workbook workbook = WorkbookFactory.create(auditsFile.getInputStream());
+    Sheet sheet = workbook.getSheetAt(0);
+    Row headerRow = sheet.getRow(0);
+    ColumnMapping mapping = ColumnMapping.fromHeaderRow(headerRow, ssDataFormatter);
+
+    List<InternalAuditor> allAuditors = internalAuditorRepo.findAll();
+    Map<String, InternalAuditor> auditorByName = new HashMap<>();
+    Map<String, List<InternalAuditor>> auditorsByFirstName = new HashMap<>();
+    for (InternalAuditor auditor : allAuditors) {
+      if (auditor.getName() != null && !auditor.getName().isBlank()) {
+        auditorByName.putIfAbsent(normalizeAuditorName(auditor.getName()), auditor);
+        String fName = extractFirstName(auditor.getName());
+        if (!fName.isEmpty()) {
+          auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>()).add(auditor);
+        }
+      }
+    }
+    List<City> allCities = cityRepo.findAll();
+
+    Map<String, ProformaInvoice> proformaMap = new HashMap<>();
+    Map<String, Client> clientMap = new HashMap<>();
+
+    List<Store> storesToSave = new ArrayList<>();
+    List<Audit> auditsToSave = new ArrayList<>();
+    List<List<InternalAuditor>> auditorsPerRow = new ArrayList<>();
+
+    for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
+      Row row = sheet.getRow(rowNum);
+      if (row == null || isRowEmpty(row)) {
+        continue;
+      }
+
+      String clientName =
+          mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+      if (clientName == null || clientName.isBlank()) {
+        clientName = "Default Client";
+      }
+      String rbm = mapping.rbmCol != -1 ? getString(row.getCell(mapping.rbmCol)) : null;
+      String rbmNum = mapping.rbmNumCol != -1 ? getString(row.getCell(mapping.rbmNumCol)) : null;
+
+      String proformaNum =
+          mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
+      if (proformaNum == null || proformaNum.isBlank()) {
+        proformaNum = "PI-" + System.currentTimeMillis();
+      }
+      String normalizedPiNum = normalizeInvoiceNumber(proformaNum);
+
+      Cell amtCell =
+          mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
+      Integer proformaAmount = null;
+      if (amtCell != null) {
+        try {
+          String amtStr =
+              ssDataFormatter.formatCellValue(amtCell).trim().replaceAll("[^0-9]", "");
+          if (!amtStr.isEmpty()) {
+            proformaAmount = Integer.parseInt(amtStr);
+          }
+        } catch (Exception ignored) {
+        }
+      }
+
+      final String trimmedClient = clientName.trim();
+      final String finalRbm = rbm != null && !rbm.isBlank() ? rbm.trim() : null;
+      final String finalRbmNum = rbmNum != null && !rbmNum.isBlank() ? rbmNum.trim() : null;
+
+      Client client =
+          clientMap.computeIfAbsent(
+              trimmedClient.toLowerCase(Locale.ROOT),
+              k -> {
+                return clientRepo
+                    .findByNameIgnoreCase(trimmedClient)
+                    .orElseGet(
+                        () -> {
+                          Client newC = new Client();
+                          newC.setName(trimmedClient);
+                          newC.setRegionalBizMgr(finalRbm);
+                          newC.setRbmNum(finalRbmNum);
+                          return clientRepo.save(newC);
+                        });
+              });
+
+      if (finalRbm != null && client.getRegionalBizMgr() == null) {
+        client.setRegionalBizMgr(finalRbm);
+        client = clientRepo.save(client);
+      }
+      if (finalRbmNum != null && client.getRbmNum() == null) {
+        client.setRbmNum(finalRbmNum);
+        client = clientRepo.save(client);
+      }
+
+      ProformaInvoice proforma = proformaMap.get(normalizedPiNum);
+      if (proforma == null) {
+        Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
+        if (existing.isPresent()) {
+          proforma = existing.get();
+          if ((proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank())
+              && piDocFiles != null
+              && piDocFiles.containsKey(normalizedPiNum)) {
+            MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
+            if (piDoc != null && !piDoc.isEmpty()) {
+              String url = storageService.upload(piDoc, "invoices");
+              proforma.setInvoiceDocumentUrl(url);
+              proforma = repo.save(proforma);
+            }
+          }
+        } else {
+          ProformaInvoice newPi = new ProformaInvoice();
+          newPi.setNumber(normalizedPiNum);
+          newPi.setAmount(proformaAmount != null ? proformaAmount : 0);
+          newPi.setGst(
+              proformaAmount != null ? (int) Math.round(proformaAmount * 0.18) : 0);
+          newPi.setCreationDate(LocalDate.now());
+          if (SecurityUtils.isCurrentUserPm()) {
+            SecurityUtils.getCurrentUserEmail()
+                .flatMap(projectMgrRepo::findByEmailIgnoreCase)
+                .ifPresent(newPi::setProjectManager);
+          }
+          if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum)) {
+            MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
+            if (piDoc != null && !piDoc.isEmpty()) {
+              String url = storageService.upload(piDoc, "invoices");
+              newPi.setInvoiceDocumentUrl(url);
+            }
+          }
+          proforma = repo.save(newPi);
+        }
+        proformaMap.put(normalizedPiNum, proforma);
+      }
+
+      ParsedAuditRow parsedRow =
+          processStandardRow(
+              row, mapping, client, auditorByName, auditorsByFirstName, allCities);
+      Store store = parsedRow.store();
+      storesToSave.add(store);
+
+      Audit audit = new Audit();
+      audit.setStore(store);
+      audit.setProforma(proforma);
+      audit.setStockQty(parsedRow.stockQty());
+      audit.setStockValue(parsedRow.stockValue());
+      audit.setTimeFrom(parsedRow.timeFrom());
+      audit.setTimeTo(parsedRow.timeTo());
+      if (parsedRow.scheduledDate() != null) {
+        audit.setScheduledDate(parsedRow.scheduledDate());
+        audit.setScheduledAt(LocalDateTime.now());
+      }
+      if (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty()) {
+        audit.setAssignedAt(LocalDateTime.now());
+      }
+      auditsToSave.add(audit);
+      auditorsPerRow.add(
+          parsedRow.internalAuditors() != null ? parsedRow.internalAuditors() : List.of());
+    }
+
+    storeRepo.saveAll(storesToSave);
+    List<Audit> savedAudits = auditRepo.saveAll(auditsToSave);
+
+    List<AssignedEmployee> assignedEmployeesToSave = new ArrayList<>();
+    for (int i = 0; i < savedAudits.size(); i++) {
+      Audit audit = savedAudits.get(i);
+      List<InternalAuditor> auditors = auditorsPerRow.get(i);
+      for (InternalAuditor auditor : auditors) {
+        AssignedEmployee ae = new AssignedEmployee();
+        ae.setAudit(audit);
+        ae.setEmployee(auditor);
+        assignedEmployeesToSave.add(ae);
+      }
+    }
+    if (!assignedEmployeesToSave.isEmpty()) {
+      assignedEmpRepo.saveAll(assignedEmployeesToSave);
+    }
+
+    log.info(
+        "Imported {} audits across {} proforma invoice(s)",
+        savedAudits.size(),
+        proformaMap.size());
+
+    return Map.of(
+        "importedAuditsCount", savedAudits.size(),
+        "proformasCount", proformaMap.size(),
+        "message",
+        "Successfully imported "
+            + savedAudits.size()
+            + " audit(s) across "
+            + proformaMap.size()
+            + " proforma invoice(s)");
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -1788,6 +2107,11 @@ public class ProformaService {
 
   private static class ColumnMapping {
     boolean isLegacy = false;
+    int clientCol = -1;
+    int rbmCol = -1;
+    int rbmNumCol = -1;
+    int proformaNumCol = -1;
+    int proformaAmountCol = -1;
     int storeCol = -1;
     int storeCodeCol = -1;
     int phoneCol = -1;
@@ -1824,6 +2148,42 @@ public class ProformaService {
                 .replaceAll("[^a-z0-9]", "");
 
         switch (val) {
+          case "client":
+          case "clientname":
+            if (mapping.clientCol == -1) mapping.clientCol = i;
+            break;
+          case "rbm":
+          case "regionalbizmgr":
+          case "regionalbusinessmanager":
+            if (mapping.rbmCol == -1) mapping.rbmCol = i;
+            break;
+          case "rmbno":
+          case "rbmno":
+          case "rmbnum":
+          case "rbmnum":
+          case "rbmphoneno":
+          case "rbmphonenum":
+          case "rmbphoneno":
+          case "rmbphonenum":
+          case "rmbnumber":
+          case "rbmnumber":
+            if (mapping.rbmNumCol == -1) mapping.rbmNumCol = i;
+            break;
+          case "proformano":
+          case "proformanum":
+          case "proformanumber":
+          case "pino":
+          case "pinum":
+          case "pinumber":
+          case "proforma":
+            if (mapping.proformaNumCol == -1) mapping.proformaNumCol = i;
+            break;
+          case "proformaamount":
+          case "piamount":
+          case "proformaamt":
+          case "amount":
+            if (mapping.proformaAmountCol == -1) mapping.proformaAmountCol = i;
+            break;
           case "partyname":
           case "party":
           case "store":
@@ -1911,6 +2271,14 @@ public class ProformaService {
               mapping.storeTypeCol = i;
             } else if (mapping.stockistTypeCol == -1 && (val.contains("stockist") || val.contains("substockist") || val.contains("superstockist"))) {
               mapping.stockistTypeCol = i;
+            } else if (mapping.proformaNumCol == -1 && (val.contains("proforma") && (val.contains("no") || val.contains("num")))) {
+              mapping.proformaNumCol = i;
+            } else if (mapping.proformaAmountCol == -1 && (val.contains("proforma") && (val.contains("amt") || val.contains("amount")))) {
+              mapping.proformaAmountCol = i;
+            } else if (mapping.rbmNumCol == -1 && ((val.contains("rbm") || val.contains("rmb")) && (val.contains("no") || val.contains("num") || val.contains("phone")))) {
+              mapping.rbmNumCol = i;
+            } else if (mapping.clientCol == -1 && val.contains("client")) {
+              mapping.clientCol = i;
             }
             break;
         }

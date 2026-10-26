@@ -183,7 +183,7 @@ export const getReassignInitialValues = (selectedRecords: (Audit | any)[]) => {
 };
 
 export const AssignAuditors = ({
-  resource = "audits/scheduled",
+  resource = "audits/unassigned",
   auditIds,
   initialValues,
   submitLabel,
@@ -203,7 +203,7 @@ export const AssignAuditors = ({
 
   const cachedAudits = React.useMemo(() => {
     if (!effectiveIds || effectiveIds.length === 0) return [];
-    const queryKeys = [resource, "audits", "auditDetails", "audits/scheduled", "audits/assigned"];
+    const queryKeys = [resource, "audits", "auditDetails", "audits/unassigned", "audits/scheduled", "audits/assigned"];
     const cachedItems: any[] = [];
     for (const qk of queryKeys) {
       const queries = queryClient.getQueriesData<any>({ queryKey: [qk] });
@@ -329,8 +329,8 @@ export const AssignAuditors = ({
     try {
       await dataProvider.updateMany(resource, { ids: effectiveIds, data });
 
-      // 1. Immediately remove the assigned audits from the scheduled getList cache if scheduled
-      if (resource === "audits/scheduled") {
+      // 1. Immediately remove the assigned audits from the scheduled/unassigned getList cache if scheduled/unassigned
+      if (resource === "audits/unassigned" || resource === "audits/scheduled") {
         const assignedIds = new Set(effectiveIds);
         queryClient.setQueriesData(
           { queryKey: [resource, "getList"] },
@@ -351,6 +351,12 @@ export const AssignAuditors = ({
 
       // 3. Invalidate queries so that server state is refreshed and in sync
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned/groupedByClient"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned/getAvailableEmployees"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned/getAvailableFreelancers"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned/getAvailableVariables"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/unassigned/getAvailableVendors"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/scheduled/groupedByClient"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
@@ -377,11 +383,11 @@ export const AssignAuditors = ({
         onCancel();
       } else if (redirectLocation === "forClient") {
         const parts = location.pathname.split("/");
-        redirect(`/audits/scheduled/forClient/${parts[4]}`);
+        redirect(`/audits/unassigned/forClient/${parts[4]}`);
       } else if (redirectLocation === "overview") {
-        redirect("/audits/scheduled?tab=overview");
+        redirect("/audits/unassigned?tab=overview");
       } else {
-        redirect("/audits/scheduled?tab=overview");
+        redirect("/audits/unassigned?tab=overview");
       }
     } catch (error: any) {
       notify(
@@ -455,7 +461,7 @@ export const AssignAuditors = ({
       {/* Internal Employees */}
       <ReferenceArrayInput
         source="employeeIds"
-        reference="audits/scheduled/getAvailableEmployees"
+        reference="audits/unassigned/getAvailableEmployees"
         filter={{
           auditIds: effectiveIds,
           ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
@@ -479,7 +485,7 @@ export const AssignAuditors = ({
       {/* Multiple Vendors */}
       <ReferenceArrayInput
         source="vendorIds"
-        reference="audits/scheduled/getAvailableVendors"
+        reference="audits/unassigned/getAvailableVendors"
         filter={{
           auditIds: effectiveIds,
           ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
@@ -517,7 +523,7 @@ const FreelancersInput = ({
   initialValues?: any;
 }) => {
   const freelancerIds = useWatch({ name: "freelancerIds" }) || [];
-  const reference = "audits/scheduled/getAvailableFreelancers";
+  const reference = "audits/unassigned/getAvailableFreelancers";
   const { data: freelancers } = useGetList(
     reference,
     {
@@ -612,7 +618,7 @@ const VariablesInput = ({
     return [];
   }, [vendorIds]);
 
-  const reference = "audits/scheduled/getAvailableVariables";
+  const reference = "audits/unassigned/getAvailableVariables";
   const { data: variables } = useGetList(
     reference,
     {

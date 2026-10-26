@@ -23,7 +23,7 @@ const TodaysAudits = ({
 
   return (
     <CardWithIcon
-      to={`/audits/assigned?tab=due&filter=${filterParam}`}
+      to={`/audits?status=due&filter=${filterParam}`}
       icon={CalendarCheck}
       title="Today"
       subtitle={todayCnt ?? 0}

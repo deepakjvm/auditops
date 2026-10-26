@@ -131,7 +131,7 @@ export const CompletedBillingOverview = () => {
             <DataTable.Col label="Client" source="store.brand.client.name" />
             <DataTable.Col label="Brand" source="store.brand.name" />
             <DataTable.Col label="City" source="store.city.name" />
-            <DataTable.Col source="scheduledDate" label="Scheduled Date" />
+            <DataTable.Col source="scheduledDate" label="Audit Date" />
             <DataTable.Col label="Completed Date" source="completed.date" />
 
             <DataTable.Col

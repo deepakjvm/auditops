@@ -229,7 +229,7 @@ export const AuditsFilePreview = ({
         minWidth: 120,
       },
       {
-        headerName: "Scheduled Date",
+        headerName: "Audit Date",
         field: "scheduledDate",
         minWidth: 140,
       },

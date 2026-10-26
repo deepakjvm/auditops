@@ -23,7 +23,7 @@ const TomorrowsAudits = ({
 
   return (
     <CardWithIcon
-      to={`/audits/assigned?tab=overview&filter=${filterParam}`}
+      to={`/audits?status=assigned&filter=${filterParam}`}
       icon={CalendarDays}
       title="Tomorrow"
       subtitle={tomorrowCnt ?? 0}

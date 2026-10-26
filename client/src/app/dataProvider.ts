@@ -89,38 +89,62 @@ const createFormData = async (data: Record<string, any>): Promise<FormData> => {
   return formData;
 };
 
+const normalizeResource = (resource: string): string => {
+  if (resource === "proformas2") return "proformas";
+  if (resource === "audits2") return "audits";
+  if (resource === "billing") return "audits/billing";
+  return resource;
+};
+
 export const dataProvider: DataProvider = {
   ...baseDataProvider,
+  getList: (resource, params) =>
+    baseDataProvider.getList(normalizeResource(resource), params),
+  getOne: (resource, params) =>
+    baseDataProvider.getOne(normalizeResource(resource), params),
+  getMany: (resource, params) =>
+    baseDataProvider.getMany(normalizeResource(resource), params),
+  getManyReference: (resource, params) =>
+    baseDataProvider.getManyReference(normalizeResource(resource), params),
+  delete: (resource, params) =>
+    baseDataProvider.delete(normalizeResource(resource), params),
+  deleteMany: (resource, params) =>
+    baseDataProvider.deleteMany(normalizeResource(resource), params),
   create: async (resource, params) => {
+    const res = normalizeResource(resource);
     if (hasFile(params.data)) {
       const formData = await createFormData(params.data);
-      return httpClient(`${apiUrl}/${resource}`, {
+      return httpClient(`${apiUrl}/${res}`, {
         method: "POST",
         body: formData,
       }).then(({ json }) => ({ data: json }));
     }
-    return baseDataProvider.create(resource, params);
+    return baseDataProvider.create(res, params);
   },
   update: async (resource, params) => {
+    const res = normalizeResource(resource);
     if (hasFile(params.data)) {
       const formData = await createFormData(params.data);
-      return httpClient(`${apiUrl}/${resource}/${encodeURIComponent(params.id)}`, {
+      return httpClient(`${apiUrl}/${res}/${encodeURIComponent(params.id)}`, {
         method: "PUT",
         body: formData,
       }).then(({ json }) => ({ data: json }));
     }
-    return baseDataProvider.update(resource, params);
+    return baseDataProvider.update(res, params);
   },
   updateMany: (resource, params) => {
+    const res = normalizeResource(resource);
     if (
-      (resource === "audits/scheduled" || resource === "audits/assigned") &&
+      (res === "audits/scheduled" ||
+        res === "audits/unassigned" ||
+        res === "audits/assigned") &&
       !hasFile(params.data)
     ) {
-      return httpClient(`${apiUrl}/${resource}/bulk-assign`, {
+      return httpClient(`${apiUrl}/${res}/bulk-assign`, {
         method: "PUT",
         body: JSON.stringify({ auditIds: params.ids, ids: params.ids, ...params.data }),
       }).then(() => ({ data: params.ids }));
     }
-    return baseDataProvider.updateMany(resource, params);
+    return baseDataProvider.updateMany(res, params);
   },
 };

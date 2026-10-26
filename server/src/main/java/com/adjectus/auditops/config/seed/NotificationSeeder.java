@@ -50,7 +50,7 @@ public class NotificationSeeder {
     pm3.setTitle("Upcoming Audits Alert");
     pm3.setMessage("5 audits are scheduled within the next 48 hours. Please verify auditor assignments.");
     pm3.setType("WARNING");
-    pm3.setLink("/audits/scheduled");
+    pm3.setLink("/audits/unassigned");
     pm3.setIsRead(false);
     pm3.setCreatedAt(now.minusHours(5));
     list.add(pm3);

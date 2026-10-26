@@ -127,9 +127,7 @@ export const authProvider: AuthProvider = {
         ) {
           return (
             action === "read" ||
-            action === "list" ||
             action === "show" ||
-            action === "export" ||
             !action
           );
         }
@@ -146,9 +144,7 @@ export const authProvider: AuthProvider = {
         ) {
           return (
             action === "read" ||
-            action === "list" ||
             action === "show" ||
-            action === "export" ||
             !action
           );
         }

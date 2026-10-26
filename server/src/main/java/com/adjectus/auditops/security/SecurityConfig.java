@@ -193,6 +193,7 @@ public class SecurityConfig {
                         "/workbox-*.js",
                         "/api/auth/**",
                         "/api/proformas/audits-template",
+                        "/api/audits/audits-template",
                         "/api/auditor/audits/*/selfies/*/file",
                         "/api/auditor/audits/*/selfies/*/image",
                         "/api/audits/*/selfies/*/file",

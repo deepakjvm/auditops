@@ -66,7 +66,7 @@ export const Overview = () => {
     <>
       <List
         key={filterParam || "default"}
-        resource="audits/pending"
+        resource="audits/unscheduled"
         disableBreadcrumb
         disableSyncWithLocation
         filters={overviewFilters}
@@ -74,7 +74,7 @@ export const Overview = () => {
         perPage={25}
         pagination={false}
         sort={{ field: "store.name", order: "ASC" }}
-        title="Pending audits"
+        title="Unscheduled audits"
       >
         <Aggregates />
 

@@ -35,9 +35,9 @@ public class PmBillingController {
     this.svc = svc;
   }
 
-  // --- AUDITOR BILLING RESOURCE (ACTIVE / NOT APPROVED) ---
+  // --- BILLING RESOURCE (ALL STATUSES: PENDING, DISPUTED, NOT SUBMITTED, APPROVED) ---
 
-  @GetMapping("/api/audits/billing")
+  @GetMapping({"/api/billing", "/api/audits/billing"})
   public ResponseEntity<List<AuditBillingListItem>> getAuditorBilling(
       @RequestParam(required = false, defaultValue = "[0, 24]") String range,
       @RequestParam(required = false) String sort,
@@ -47,7 +47,7 @@ public class PmBillingController {
     CompletedFilters filters = parseFilters(filter);
     String status = (filters != null && filters.billingStatus() != null)
         ? filters.billingStatus()
-        : "NOT_APPROVED";
+        : "ALL";
 
     Sort sorting;
     if (sort != null && !sort.isBlank() && !sort.equals("[\"scheduledDate\", \"DESC\"]")) {
@@ -58,8 +58,14 @@ public class PmBillingController {
       sorting = RaQueryParser.parseSort("[\"billingRequest.lastInteractionAt\", \"DESC\"]");
     } else if ("NOT_SUBMITTED".equalsIgnoreCase(status)) {
       sorting = RaQueryParser.parseSort("[\"scheduledDate\", \"DESC\"]");
-    } else {
+    } else if ("APPROVED".equalsIgnoreCase(status)) {
+      sorting = RaQueryParser.parseSort("[\"billingRequest.approvedAt\", \"DESC\"]");
+    } else if ("PENDING_APPROVAL".equalsIgnoreCase(status)
+        || "PENDING_PM_REVIEW".equalsIgnoreCase(status)
+        || "NOT_APPROVED".equalsIgnoreCase(status)) {
       sorting = RaQueryParser.parseSort("[\"billingRequest.submittedAt\", \"DESC\"]");
+    } else {
+      sorting = RaQueryParser.parseSort("[\"id\", \"DESC\"]");
     }
 
     long offset = rangeValues[0];
@@ -79,7 +85,7 @@ public class PmBillingController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/api/audits/billing/disputed")
+  @GetMapping({"/api/billing/disputed", "/api/audits/billing/disputed"})
   public ResponseEntity<List<AuditBillingListItem>> getDisputedBilling(
       @RequestParam(required = false, defaultValue = "[0, 24]") String range,
       @RequestParam(required = false, defaultValue = "[\"billingRequest.lastInteractionAt\", \"DESC\"]") String sort,
@@ -106,14 +112,14 @@ public class PmBillingController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/api/audits/billing/aggregates")
+  @GetMapping({"/api/billing/aggregates", "/api/audits/billing/aggregates"})
   public ResponseEntity<PmBillingAggregates> getAuditorBillingAggregates(
       @RequestParam(required = false) String filter) {
     CompletedFilters filters = parseFilters(filter);
     return ResponseEntity.ok(svc.getAuditorBillingAggregates(filters));
   }
 
-  @GetMapping("/api/audits/billing/groupedByClient")
+  @GetMapping({"/api/billing/groupedByClient", "/api/audits/billing/groupedByClient"})
   public ResponseEntity<List<ClientListItem>> getBillingGroupedByClient(
       @RequestParam(required = false, defaultValue = "[0, 24]") String range,
       @RequestParam(required = false, defaultValue = "[\"auditsCnt\", \"DESC\"]") String sort,
@@ -133,7 +139,7 @@ public class PmBillingController {
     }
 
     String q = filterMap.get("q");
-    String billingStatus = filterMap.getOrDefault("billingStatus", "NOT_APPROVED");
+    String billingStatus = filterMap.getOrDefault("billingStatus", "ALL");
 
     Page<ClientListItem> page = svc.getBillingGroupedByClient(billingStatus, q, pageable);
 
@@ -148,7 +154,12 @@ public class PmBillingController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping({"/api/audits/billing/forClient", "/api/audits/billing/forClient/{clientId}"})
+  @GetMapping({
+    "/api/billing/forClient",
+    "/api/billing/forClient/{clientId}",
+    "/api/audits/billing/forClient",
+    "/api/audits/billing/forClient/{clientId}"
+  })
   public ResponseEntity<List<AuditBillingListItem>> getBillingForClient(
       @PathVariable(required = false) Long clientId,
       @RequestParam(required = false, defaultValue = "[0, 24]") String range,
@@ -162,7 +173,7 @@ public class PmBillingController {
 
     String status = (filters != null && filters.billingStatus() != null)
         ? filters.billingStatus()
-        : "NOT_APPROVED";
+        : "ALL";
 
     Sort sorting;
     if (sort != null && !sort.isBlank() && !sort.equals("[\"scheduledDate\", \"DESC\"]")) {
@@ -173,8 +184,14 @@ public class PmBillingController {
       sorting = RaQueryParser.parseSort("[\"billingRequest.lastInteractionAt\", \"DESC\"]");
     } else if ("NOT_SUBMITTED".equalsIgnoreCase(status)) {
       sorting = RaQueryParser.parseSort("[\"scheduledDate\", \"DESC\"]");
-    } else {
+    } else if ("APPROVED".equalsIgnoreCase(status)) {
+      sorting = RaQueryParser.parseSort("[\"billingRequest.approvedAt\", \"DESC\"]");
+    } else if ("PENDING_APPROVAL".equalsIgnoreCase(status)
+        || "PENDING_PM_REVIEW".equalsIgnoreCase(status)
+        || "NOT_APPROVED".equalsIgnoreCase(status)) {
       sorting = RaQueryParser.parseSort("[\"billingRequest.submittedAt\", \"DESC\"]");
+    } else {
+      sorting = RaQueryParser.parseSort("[\"id\", \"DESC\"]");
     }
 
     long offset = rangeValues[0];
@@ -199,19 +216,19 @@ public class PmBillingController {
 
   // --- BILLING REQUEST DETAILS & ACTIONS (REVIEW / APPROVE / DISPUTE) ---
 
-  @GetMapping("/api/audits/billing/{auditId}/request")
+  @GetMapping({"/api/billing/{auditId}/request", "/api/audits/billing/{auditId}/request"})
   public ResponseEntity<BillingRequestDto> getBillingRequest(@PathVariable Long auditId) {
     return ResponseEntity.ok(svc.getBillingRequestForAudit(auditId));
   }
 
-  @PostMapping("/api/audits/billing/{auditId}/approve")
+  @PostMapping({"/api/billing/{auditId}/approve", "/api/audits/billing/{auditId}/approve"})
   public ResponseEntity<BillingRequestDto> approveBilling(
       @PathVariable Long auditId,
       @RequestBody(required = false) ApproveBillingRequest request) {
     return ResponseEntity.ok(svc.approveBilling(auditId, request));
   }
 
-  @PostMapping("/api/audits/billing/{auditId}/dispute")
+  @PostMapping({"/api/billing/{auditId}/dispute", "/api/audits/billing/{auditId}/dispute"})
   public ResponseEntity<BillingRequestDto> disputeBilling(
       @PathVariable Long auditId,
       @RequestBody DisputeBillingRequest request) {

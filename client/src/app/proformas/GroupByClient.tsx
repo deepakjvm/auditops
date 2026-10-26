@@ -1,5 +1,4 @@
 import {
-  CreateButton,
   DataTable,
   ExportButton,
   List,
@@ -20,7 +19,6 @@ export const GroupByClient = () => {
         disableBreadcrumb
         actions={
           <div className="flex items-center gap-2">
-            <CreateButton resource="proformas" label="Create PI" />
             <ExportButton />
           </div>
         }

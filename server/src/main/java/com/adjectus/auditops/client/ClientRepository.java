@@ -11,6 +11,8 @@ public interface ClientRepository
     extends JpaRepository<Client, Long>, JpaSpecificationExecutor<Client> {
   Optional<Client> findByName(String name);
 
+  Optional<Client> findByNameIgnoreCase(String name);
+
   List<Client> findByIdIn(List<Long> ids);
 
   Page<Client> findByNameContainingIgnoreCaseOrRegionalBizMgrContainingIgnoreCase(

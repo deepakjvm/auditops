@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -172,6 +173,8 @@ public class AuditService {
 
     List<AssignedEmployee> assignedEmps = assignedEmpRepo.findByAuditIn(audits);
     List<AssignedFreelancer> assignedFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
+    List<AssignedVariable> assignedVars = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedVendor> assignedVendors = assignedVendorRepo.findByAuditIn(audits);
 
     List<Upcoming> result =
         audits.stream()
@@ -185,11 +188,46 @@ public class AuditService {
                         .filter((ae) -> ae.getAudit().getId().equals(aud.getId()))
                         .map((ae) -> ae.getEmployee().getName())
                         .forEach(auditors::add);
-                    assignedFreelancers.stream()
-                        .filter((af) -> af.getAudit().getId().equals(aud.getId()))
-                        .map((af) -> af.getFreelancer().getName() + " (Freelancer)")
-                        .forEach(auditors::add);
                   }
+
+                  List<com.adjectus.auditops.vendor.Variable> vars =
+                      assignedVars.stream()
+                          .filter((av) -> av.getAudit().getId().equals(aud.getId()) && av.getVariable() != null)
+                          .map(AssignedVariable::getVariable)
+                          .toList();
+                  String agentName = vars.isEmpty() ? null : vars.stream().map(com.adjectus.auditops.vendor.Variable::getName).collect(java.util.stream.Collectors.joining(", "));
+                  Long agentId = vars.isEmpty() ? null : vars.get(0).getId();
+                  List<Long> agentIds = vars.stream().map(com.adjectus.auditops.vendor.Variable::getId).toList();
+
+                  List<com.adjectus.auditops.freelancer.Freelancer> fls =
+                      assignedFreelancers.stream()
+                          .filter((af) -> af.getAudit().getId().equals(aud.getId()) && af.getFreelancer() != null)
+                          .map(AssignedFreelancer::getFreelancer)
+                          .toList();
+                  String freelancerName = fls.isEmpty() ? null : fls.stream().map(com.adjectus.auditops.freelancer.Freelancer::getName).collect(java.util.stream.Collectors.joining(", "));
+                  List<String> freelancerNames = fls.stream().map(com.adjectus.auditops.freelancer.Freelancer::getName).toList();
+                  List<Long> freelancerIds = fls.stream().map(com.adjectus.auditops.freelancer.Freelancer::getId).toList();
+
+                  List<com.adjectus.auditops.vendor.Vendor> vends =
+                      assignedVendors.stream()
+                          .filter((av) -> av.getAudit().getId().equals(aud.getId()) && av.getVendor() != null)
+                          .map(AssignedVendor::getVendor)
+                          .distinct()
+                          .toList();
+                  List<Long> vendorIds = new ArrayList<>(vends.stream().map(com.adjectus.auditops.vendor.Vendor::getId).toList());
+                  List<String> vendorNames = new ArrayList<>(vends.stream().map(com.adjectus.auditops.vendor.Vendor::getName).toList());
+                  if (aud.getVendor() != null && !vendorIds.contains(aud.getVendor().getId())) {
+                    vendorIds.add(0, aud.getVendor().getId());
+                    vendorNames.add(0, aud.getVendor().getName());
+                  }
+                  for (com.adjectus.auditops.vendor.Variable var : vars) {
+                    if (var.getVendor() != null && !vendorIds.contains(var.getVendor().getId())) {
+                      vendorIds.add(var.getVendor().getId());
+                      vendorNames.add(var.getVendor().getName());
+                    }
+                  }
+                  Long vendorId = vendorIds.isEmpty() ? null : vendorIds.get(0);
+                  String vendorName = vendorNames.isEmpty() ? null : String.join(", ", vendorNames);
 
                   String status;
                   if (aud.getCancelled() != null) {
@@ -201,13 +239,11 @@ public class AuditService {
                     } else {
                       status = "completed";
                     }
-                  } else if (aud.getVendor() != null || !auditors.isEmpty()) {
+                  } else if (aud.getVendor() != null || !vendorIds.isEmpty() || !auditors.isEmpty() || !vars.isEmpty() || !fls.isEmpty()) {
                     status = "assigned";
                   } else {
                     status = "scheduled";
                   }
-
-                  String vendorName = aud.getVendor() != null ? aud.getVendor().getName() : null;
 
                   return new Upcoming(
                       aud.getId(),
@@ -217,7 +253,16 @@ public class AuditService {
                       aud.getStore().getBrand().getClient().getName(),
                       auditors,
                       vendorName,
-                      status);
+                      status,
+                      vendorId,
+                      vendorIds,
+                      vendorNames,
+                      agentName,
+                      agentId,
+                      agentIds,
+                      freelancerName,
+                      freelancerNames,
+                      freelancerIds);
                 })
             .toList();
 
@@ -459,6 +504,10 @@ public class AuditService {
             assignedVars,
             assignedFreelancers,
             assignedVendors));
+  }
+
+  public Page<Audit> getAllAudits(Specification<Audit> spec, Pageable pageable) {
+    return repo.findAll(spec, pageable);
   }
 
   @Transactional(rollbackFor = Exception.class)

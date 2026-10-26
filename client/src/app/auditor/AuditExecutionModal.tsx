@@ -157,7 +157,7 @@ export const AuditExecutionModal = ({
             </div>
             {audit.scheduledDate && (
               <div>
-                <span>Scheduled Date: </span>
+                <span>Audit Date: </span>
                 <span className="font-medium text-foreground">
                   {audit.scheduledDate}
                 </span>
