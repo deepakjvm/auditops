@@ -92,7 +92,10 @@ export const ImportAuditsPage = () => {
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
-      const res = await fetch(`${apiUrl}/audits/audits-template`, { headers });
+      let res = await fetch(`${apiUrl}/audits/audits-template`, { headers });
+      if (!res.ok) {
+        res = await fetch(`${apiUrl}/proformas/audits-template`, { headers });
+      }
       if (!res.ok) throw new Error("Failed to download template");
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);

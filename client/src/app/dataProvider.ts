@@ -8,10 +8,8 @@ import {
 import { toast } from "sonner";
 
 export const getContextPath = (): string => {
-  if (typeof window !== "undefined" && window.location?.pathname) {
-    return window.location.pathname.replace(/\/+$/, "");
-  }
-  return "";
+  const base = (import.meta.env.BASE_URL as string | undefined) || "/";
+  return base === "/" ? "" : base.replace(/\/+$/, "");
 };
 
 export const apiUrl =
