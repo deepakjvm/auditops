@@ -41,7 +41,7 @@ export const Aggregates = () => {
       <CardWithIcon
         to="/proformas"
         icon={FileText}
-        title="Proformas"
+        title="PIs"
         subtitle={data.proformasCount}
       />
     </div>

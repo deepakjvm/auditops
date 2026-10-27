@@ -20,7 +20,6 @@ import AssignedAudits from "./AssignedAudits";
 import CompletedAudits from "./CompletedAudits";
 import TodaysAudits from "./TodaysAudits";
 import TomorrowsAudits from "./TomorrowsAudits";
-import AuditsNext7Days from "./AuditsNext7Days";
 import AuditsOverview from "./AuditsOverview";
 import AuditsByCity from "./AuditsByCity";
 import AuditsByClient from "./AuditsByClient";
@@ -104,7 +103,6 @@ export const PmDashboard = () => {
   });
   const completedQry = useQuery({
     queryKey: ["completedCnt", fromStr, toStr, selectedPmId],
-    enabled: !!dateRange,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/completed/count${filterQuery}`,
@@ -145,16 +143,6 @@ export const PmDashboard = () => {
         );
         return json;
       }
-    },
-  });
-  const next7DaysQry = useQuery({
-    queryKey: ["auditsNext7Days", selectedPmId],
-    enabled: !dateRange,
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(
-        `${apiUrl}/audits/unassigned/next7DaysCnt${pmOnlyQuery}`,
-      );
-      return json;
     },
   });
 
@@ -228,22 +216,17 @@ export const PmDashboard = () => {
           dateRange={dateRange}
           pmId={selectedPmId}
         />
-        {dateRange && (
-          <CompletedAudits
-            completedCnt={completedQry.data ?? 0}
-            dateRange={dateRange}
-            pmId={selectedPmId}
-          />
-        )}
         {!dateRange && (
           <TodaysAudits todayCnt={todayQry.data ?? 0} pmId={selectedPmId} />
         )}
         {!dateRange && (
           <TomorrowsAudits tomorrowCnt={tomorrowQry.data ?? 0} pmId={selectedPmId} />
         )}
-        {!dateRange && (
-          <AuditsNext7Days next7DaysCnt={next7DaysQry.data ?? 0} pmId={selectedPmId} />
-        )}
+        <CompletedAudits
+          completedCnt={completedQry.data ?? 0}
+          dateRange={dateRange}
+          pmId={selectedPmId}
+        />
       </div>
 
       <div className="w-full mb-4">

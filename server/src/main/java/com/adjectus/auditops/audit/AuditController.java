@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -421,6 +422,39 @@ public class AuditController {
             ? reqBody.get("reason").toString()
             : null;
     return ResponseEntity.ok(svc.cancelAuditsBulk(auditIds, reason));
+  }
+
+  @DeleteMapping("/api/audits/{id}")
+  public ResponseEntity<Map<String, Object>> deleteAudit(@PathVariable Long id) {
+    svc.deleteAudit(id);
+    return ResponseEntity.ok(Map.of("id", id));
+  }
+
+  @DeleteMapping({"/api/audits/bulk-delete", "/api/audits"})
+  public ResponseEntity<List<Long>> deleteAuditsBulk(
+      @RequestParam(required = false) String filter,
+      @RequestBody(required = false) Map<String, Object> reqBody) {
+    List<Long> ids = new java.util.ArrayList<>();
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode node = mapper.readTree(filter);
+        if (node.has("id")) {
+          ids.addAll(RaQueryParser.parseLongList(node.get("id")));
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    if (reqBody != null) {
+      if (reqBody.containsKey("ids")) {
+        ids.addAll(RaQueryParser.parseLongList(mapper.valueToTree(reqBody.get("ids"))));
+      }
+      if (reqBody.containsKey("auditIds")) {
+        ids.addAll(RaQueryParser.parseLongList(mapper.valueToTree(reqBody.get("auditIds"))));
+      }
+    }
+    ids = ids.stream().distinct().toList();
+    svc.deleteAudits(ids);
+    return ResponseEntity.ok(ids);
   }
 
   @PutMapping({

@@ -46,6 +46,16 @@ public class AuditService {
   @PersistenceContext private EntityManager entityManager;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private com.adjectus.auditops.storage.StorageService storageService;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private AuditSelfieRepository auditSelfieRepo;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private AuditQcMediaRepository auditQcMediaRepo;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.adjectus.auditops.billing.BillingRequestRepository billingRequestRepo;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.adjectus.auditops.billing.BillingItemRepository billingItemRepo;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private CompletedRepository completedRepo;
 
   public AuditService(
       AuditRepository auditRepository,
@@ -722,5 +732,58 @@ public class AuditService {
       result.add(resetToPending(id));
     }
     return result;
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public void deleteAudit(Long id) {
+    if (id == null) {
+      return;
+    }
+    Audit audit = repo.findById(id).orElse(null);
+    if (audit == null) {
+      return;
+    }
+
+    if (assignedEmpRepo != null) assignedEmpRepo.deleteByAudit(audit);
+    if (assignedVarRepo != null) assignedVarRepo.deleteByAudit(audit);
+    if (assignedFreelancerRepo != null) assignedFreelancerRepo.deleteByAudit(audit);
+    if (assignedVendorRepo != null) assignedVendorRepo.deleteByAudit(audit);
+    if (auditSelfieRepo != null) auditSelfieRepo.deleteByAudit(audit);
+    if (auditQcMediaRepo != null) auditQcMediaRepo.deleteByAudit(audit);
+
+    if (billingRequestRepo != null) {
+      billingRequestRepo.findByAuditIdWithItems(id).ifPresent(br -> {
+        if (billingItemRepo != null && br.getItems() != null && !br.getItems().isEmpty()) {
+          billingItemRepo.deleteAll(br.getItems());
+        }
+        billingRequestRepo.delete(br);
+      });
+    }
+
+    Cancelled oldCancelled = audit.getCancelled();
+    Completed oldCompleted = audit.getCompleted();
+    audit.setCancelled(null);
+    audit.setCompleted(null);
+    repo.saveAndFlush(audit);
+
+    if (oldCancelled != null && cancelledRepo != null) {
+      cancelledRepo.delete(oldCancelled);
+    }
+    if (oldCompleted != null && completedRepo != null) {
+      completedRepo.delete(oldCompleted);
+    }
+
+    repo.delete(audit);
+    repo.flush();
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public void deleteAudits(List<Long> ids) {
+    if (ids == null || ids.isEmpty()) {
+      return;
+    }
+    for (Long id : ids) {
+      deleteAudit(id);
+    }
   }
 }

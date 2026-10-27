@@ -146,4 +146,42 @@ class CityFuzzySearchServiceTest {
     assertThat(msgWithoutSuggestions)
         .isEqualTo("City 'NonExistentCityXYZ' does not exist in the database");
   }
+
+  @Test
+  void testResolveHistoricalNames() {
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Ahmedabad")).isEqualTo("Ahmadabad");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Bangalore")).isEqualTo("Bengaluru");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Calicut")).isEqualTo("Kozhikode");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Gurgaon")).isEqualTo("Gurugram");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Mysore")).isEqualTo("Mysuru");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Ooty")).isEqualTo("Udhagamandalam");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Trivandrum")).isEqualTo("Thiruvananthapuram");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Mohali")).isEqualTo("S.A.S Nagar");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("SAS Nagar")).isEqualTo("S.A.S Nagar");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("S.A.S. Nagar")).isEqualTo("S.A.S Nagar");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Murwara")).isEqualTo("Katni");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Barahat")).isEqualTo("Uttarkashi");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Bechar")).isEqualTo("Becharaji");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Bombay")).isEqualTo("Mumbai");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Calcutta")).isEqualTo("Kolkata");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Madras")).isEqualTo("Chennai");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Baroda")).isEqualTo("Vadodara");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Cochin")).isEqualTo("Kochi");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Poona")).isEqualTo("Pune");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("UnknownCity")).isNull();
+  }
+
+  @Test
+  void testFindCloseCityMatchForHistoricalNames() {
+    City sasNagar = new City(1L, "S.A.S Nagar", "Punjab", "North", false);
+    City bengaluru = new City(2L, "Bengaluru", "Karnataka", "South", true);
+    City kozhikode = new City(3L, "Kozhikode", "Kerala", "South", false);
+    City udhagamandalam = new City(4L, "Udhagamandalam", "Tamil Nadu", "South", false);
+    List<City> cities = List.of(sasNagar, bengaluru, kozhikode, udhagamandalam);
+
+    assertThat(fuzzySearchService.findCloseCityMatch("Mohali", cities)).contains(sasNagar);
+    assertThat(fuzzySearchService.findCloseCityMatch("Bangalore", cities)).contains(bengaluru);
+    assertThat(fuzzySearchService.findCloseCityMatch("Calicut", cities)).contains(kozhikode);
+    assertThat(fuzzySearchService.findCloseCityMatch("Ooty", cities)).contains(udhagamandalam);
+  }
 }

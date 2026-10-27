@@ -276,7 +276,7 @@ export const AuditorDashboard = () => {
                         <span className="truncate">{audit.store?.name}</span>
                       </CardTitle>
                       <CardDescription className="text-xs font-mono">
-                        Code: {audit.store?.code}
+                        Party Code: {audit.store?.code}
                       </CardDescription>
                     </div>
 

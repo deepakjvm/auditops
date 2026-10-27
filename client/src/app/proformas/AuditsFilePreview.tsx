@@ -194,7 +194,7 @@ export const AuditsFilePreview = ({
         minWidth: 140,
       },
       {
-        headerName: "Store Code",
+        headerName: "Party Code",
         field: "storeCode",
         minWidth: 140,
       },
@@ -295,7 +295,7 @@ export const AuditsFilePreview = ({
       return [
         baseCols[0], // # row number
         { headerName: "Party name", field: "store", minWidth: 140 },
-        { headerName: "Store Code*", field: "storeCode", minWidth: 140 },
+        { headerName: "Party Code*", field: "storeCode", minWidth: 140 },
         { headerName: "Phone", field: "phone", minWidth: 130 },
         { headerName: "Email", field: "email", minWidth: 160 },
         { headerName: "Stockist Type", field: "stockistType", minWidth: 140 },

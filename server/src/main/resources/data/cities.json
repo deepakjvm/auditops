@@ -4248,7 +4248,13 @@
     "isMetro": false
   },
   {
-    "name": "Sahaspur-Lohara",
+    "name": "Sahaspur",
+    "state": "Chhattisgarh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Lohara",
     "state": "Chhattisgarh",
     "zone": "Central",
     "isMetro": false
@@ -4426,6 +4432,12 @@
     "state": "Delhi",
     "zone": "North",
     "isMetro": true
+  },
+  {
+    "name": "Goa",
+    "state": "Goa",
+    "zone": "West",
+    "isMetro": false
   },
   {
     "name": "Bicholim",
@@ -4608,7 +4620,7 @@
     "isMetro": false
   },
   {
-    "name": "Bechar-Becharaji",
+    "name": "Becharaji",
     "state": "Gujarat",
     "zone": "West",
     "isMetro": false
@@ -4704,7 +4716,7 @@
     "isMetro": false
   },
   {
-    "name": "Chhota-Udepur",
+    "name": "Chhota Udepur",
     "state": "Gujarat",
     "zone": "West",
     "isMetro": false
@@ -5130,7 +5142,13 @@
     "isMetro": false
   },
   {
-    "name": "Mundra-Baroi",
+    "name": "Mundra",
+    "state": "Gujarat",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Baroi",
     "state": "Gujarat",
     "zone": "West",
     "isMetro": false
@@ -5148,7 +5166,13 @@
     "isMetro": false
   },
   {
-    "name": "Navsari-Vijalpor",
+    "name": "Navsari",
+    "state": "Gujarat",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Vijalpor",
     "state": "Gujarat",
     "zone": "West",
     "isMetro": false
@@ -6078,7 +6102,13 @@
     "isMetro": false
   },
   {
-    "name": "Baijnath-Paprola",
+    "name": "Baijnath",
+    "state": "Himachal Pradesh",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Paprola",
     "state": "Himachal Pradesh",
     "zone": "North",
     "isMetro": false
@@ -6636,7 +6666,7 @@
     "isMetro": false
   },
   {
-    "name": "Ghou-Manhasan",
+    "name": "Ghou Manhasan",
     "state": "Jammu And Kashmir",
     "zone": "North",
     "isMetro": false
@@ -7338,7 +7368,13 @@
     "isMetro": false
   },
   {
-    "name": "Ankalagi-Akkathangerahal",
+    "name": "Ankalagi",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Akkathangerahal",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -7806,7 +7842,13 @@
     "isMetro": false
   },
   {
-    "name": "Gadag-Betigeri",
+    "name": "Gadag",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Betigeri",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -8070,7 +8112,13 @@
     "isMetro": false
   },
   {
-    "name": "Hubballi-Dharwad",
+    "name": "Hubballi",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Dharwad",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -8148,7 +8196,13 @@
     "isMetro": false
   },
   {
-    "name": "Jog-Kargal",
+    "name": "Jog",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Kargal",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -8796,7 +8850,13 @@
     "isMetro": false
   },
   {
-    "name": "Rabkavi-Banhatti",
+    "name": "Rabkavi",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Banhatti",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -8904,7 +8964,13 @@
     "isMetro": false
   },
   {
-    "name": "Saundatti-Yellamma",
+    "name": "Saundatti",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Yellamma",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -9138,7 +9204,7 @@
     "isMetro": false
   },
   {
-    "name": "Tirumakudal - Narsipur",
+    "name": "Tirumakudal Narsipur",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -9180,7 +9246,13 @@
     "isMetro": false
   },
   {
-    "name": "Vemgal-Kurugol",
+    "name": "Vemgal",
+    "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Kurugol",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -9248,6 +9320,18 @@
   {
     "name": "Yellapur",
     "state": "Karnataka",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Kovalam",
+    "state": "Kerala",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Munnar",
+    "state": "Kerala",
     "zone": "South",
     "isMetro": false
   },
@@ -9324,7 +9408,13 @@
     "isMetro": false
   },
   {
-    "name": "Chittur-Thathamangalam",
+    "name": "Chittur",
+    "state": "Kerala",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Thathamangalam",
     "state": "Kerala",
     "zone": "South",
     "isMetro": false
@@ -9966,7 +10056,7 @@
     "isMetro": false
   },
   {
-    "name": "Bada -Malhera",
+    "name": "Bada Malhera",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -10344,7 +10434,13 @@
     "isMetro": false
   },
   {
-    "name": "Chachaura -Binaganj",
+    "name": "Chachaura",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Binaganj",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -10362,7 +10458,13 @@
     "isMetro": false
   },
   {
-    "name": "Chandameta -Butaria",
+    "name": "Chandameta",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Butaria",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -10518,7 +10620,7 @@
     "isMetro": false
   },
   {
-    "name": "Dhamnod- Dhar",
+    "name": "Dhamnod",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -10602,7 +10704,7 @@
     "isMetro": false
   },
   {
-    "name": "Garhi -Malhara",
+    "name": "Garhi Malhara",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -10956,7 +11058,13 @@
     "isMetro": false
   },
   {
-    "name": "Khand - Bansagar",
+    "name": "Khand",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Bansagar",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -11364,7 +11472,7 @@
     "isMetro": false
   },
   {
-    "name": "Murwara - Katni",
+    "name": "Katni",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -11394,7 +11502,7 @@
     "isMetro": false
   },
   {
-    "name": "Nai-Garhi",
+    "name": "Nai Garhi",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -11508,7 +11616,13 @@
     "isMetro": false
   },
   {
-    "name": "Nowrozabad - Khodargama",
+    "name": "Nowrozabad",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Khodargama",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -11718,7 +11832,13 @@
     "isMetro": false
   },
   {
-    "name": "Raghogarh-Vijaypur",
+    "name": "Raghogarh",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Vijaypur",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -11838,7 +11958,13 @@
     "isMetro": false
   },
   {
-    "name": "Runji -Gautampura",
+    "name": "Runji",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Gautampura",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -11982,7 +12108,7 @@
     "isMetro": false
   },
   {
-    "name": "Seoni-Malwa",
+    "name": "Seoni Malwa",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -12198,13 +12324,13 @@
     "isMetro": false
   },
   {
-    "name": "Tendukheda- Damoh",
+    "name": "Tendukheda",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
   },
   {
-    "name": "Tendukheda- Narsimhapur",
+    "name": "Tendukheda",
     "state": "Madhya Pradesh",
     "zone": "Central",
     "isMetro": false
@@ -12852,7 +12978,13 @@
     "isMetro": false
   },
   {
-    "name": "Devgad-Jamsande",
+    "name": "Devgad",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Jamsande",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -12924,7 +13056,13 @@
     "isMetro": false
   },
   {
-    "name": "Dondaicha-Warwade",
+    "name": "Dondaicha",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Warwade",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -13128,7 +13266,7 @@
     "isMetro": false
   },
   {
-    "name": "Jalgaon - Jamod",
+    "name": "Jalgaon Jamod",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -13248,7 +13386,13 @@
     "isMetro": false
   },
   {
-    "name": "Kalyan-Dombivli",
+    "name": "Kalyan",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Dombivli",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -13272,7 +13416,13 @@
     "isMetro": false
   },
   {
-    "name": "Kanhan - Pipri",
+    "name": "Kanhan",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Pipri",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -13614,7 +13764,7 @@
     "isMetro": false
   },
   {
-    "name": "Malkapur-Kolhapur",
+    "name": "Malkapur",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -13722,7 +13872,13 @@
     "isMetro": false
   },
   {
-    "name": "Mira-Bhayandar",
+    "name": "Mira",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Bhayandar",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -13878,7 +14034,13 @@
     "isMetro": false
   },
   {
-    "name": "Nanded-Waghala",
+    "name": "Nanded",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Waghala",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -14274,7 +14436,7 @@
     "isMetro": false
   },
   {
-    "name": "Sadak-Arjuni",
+    "name": "Sadak Arjuni",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -14316,7 +14478,19 @@
     "isMetro": false
   },
   {
-    "name": "Sangli-Miraj Kupwad",
+    "name": "Sangli",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Miraj",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Kupwad",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -14442,7 +14616,13 @@
     "isMetro": false
   },
   {
-    "name": "Shirpur-Warwade",
+    "name": "Shirpur",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Warwade",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -14454,7 +14634,7 @@
     "isMetro": false
   },
   {
-    "name": "Shirur-Anantpal",
+    "name": "Shirur Anantpal",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -14706,7 +14886,13 @@
     "isMetro": false
   },
   {
-    "name": "Vasai-Virar",
+    "name": "Vasai",
+    "state": "Maharashtra",
+    "zone": "West",
+    "isMetro": false
+  },
+  {
+    "name": "Virar",
     "state": "Maharashtra",
     "zone": "West",
     "isMetro": false
@@ -17226,7 +17412,7 @@
     "isMetro": false
   },
   {
-    "name": "S.A.S.Nagar - Mohali",
+    "name": "S.A.S Nagar",
     "state": "Punjab",
     "zone": "North",
     "isMetro": false
@@ -17298,7 +17484,7 @@
     "isMetro": false
   },
   {
-    "name": "Tarn-Taran",
+    "name": "Tarn Taran",
     "state": "Punjab",
     "zone": "North",
     "isMetro": false
@@ -18108,7 +18294,13 @@
     "isMetro": false
   },
   {
-    "name": "Khairthal-Tijara",
+    "name": "Khairthal",
+    "state": "Rajasthan",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Tijara",
     "state": "Rajasthan",
     "zone": "North",
     "isMetro": false
@@ -18516,7 +18708,7 @@
     "isMetro": false
   },
   {
-    "name": "Neem-Ka-Thana",
+    "name": "Neem Ka Thana",
     "state": "Rajasthan",
     "zone": "North",
     "isMetro": false
@@ -18576,7 +18768,13 @@
     "isMetro": false
   },
   {
-    "name": "Paota-Pragpura",
+    "name": "Paota",
+    "state": "Rajasthan",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Pragpura",
     "state": "Rajasthan",
     "zone": "North",
     "isMetro": false
@@ -18588,7 +18786,13 @@
     "isMetro": false
   },
   {
-    "name": "Partapur -Garhi",
+    "name": "Partapur",
+    "state": "Rajasthan",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Garhi",
     "state": "Rajasthan",
     "zone": "North",
     "isMetro": false
@@ -20058,7 +20262,7 @@
     "isMetro": false
   },
   {
-    "name": "Gudalur-Cbe",
+    "name": "Gudalur",
     "state": "Tamil Nadu",
     "zone": "South",
     "isMetro": false
@@ -21186,7 +21390,13 @@
     "isMetro": false
   },
   {
-    "name": "Nandivaram - Guduvancheri",
+    "name": "Nandivaram",
+    "state": "Tamil Nadu",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Guduvancheri",
     "state": "Tamil Nadu",
     "zone": "South",
     "isMetro": false
@@ -22338,7 +22548,13 @@
     "isMetro": false
   },
   {
-    "name": "Theni-Allinagaram",
+    "name": "Theni",
+    "state": "Tamil Nadu",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Allinagaram",
     "state": "Tamil Nadu",
     "zone": "South",
     "isMetro": false
@@ -24270,6 +24486,12 @@
     "isMetro": false
   },
   {
+    "name": "Nainital",
+    "state": "Uttarakhand",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
     "name": "Almora",
     "state": "Uttarakhand",
     "zone": "North",
@@ -24306,7 +24528,7 @@
     "isMetro": false
   },
   {
-    "name": "Barahat-Uttarkashi",
+    "name": "Uttarkashi",
     "state": "Uttarakhand",
     "zone": "North",
     "isMetro": false
@@ -24504,7 +24726,13 @@
     "isMetro": false
   },
   {
-    "name": "Haldwani-Cumkathgodam",
+    "name": "Haldwani",
+    "state": "Uttarakhand",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Kathgodam",
     "state": "Uttarakhand",
     "zone": "North",
     "isMetro": false
@@ -24660,7 +24888,13 @@
     "isMetro": false
   },
   {
-    "name": "Munikireti-Dhalwala",
+    "name": "Muni Ki Reti",
+    "state": "Uttarakhand",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Dhalwala",
     "state": "Uttarakhand",
     "zone": "North",
     "isMetro": false
@@ -24852,7 +25086,13 @@
     "isMetro": false
   },
   {
-    "name": "Sultanpur-Adampur",
+    "name": "Sultanpur",
+    "state": "Uttarakhand",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Adampur",
     "state": "Uttarakhand",
     "zone": "North",
     "isMetro": false
@@ -25932,7 +26172,13 @@
     "isMetro": false
   },
   {
-    "name": "Chitrakoot Dham - Karwi",
+    "name": "Chitrakoot Dham",
+    "state": "Uttar Pradesh",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Karwi",
     "state": "Uttar Pradesh",
     "zone": "North",
     "isMetro": false
@@ -27792,7 +28038,13 @@
     "isMetro": false
   },
   {
-    "name": "Mathura-Vrindavan",
+    "name": "Mathura",
+    "state": "Uttar Pradesh",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Vrindavan",
     "state": "Uttar Pradesh",
     "zone": "North",
     "isMetro": false
@@ -27894,7 +28146,13 @@
     "isMetro": false
   },
   {
-    "name": "Mirzapur-Cum-Vindhyachal",
+    "name": "Mirzapur",
+    "state": "Uttar Pradesh",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Vindhyachal",
     "state": "Uttar Pradesh",
     "zone": "North",
     "isMetro": false

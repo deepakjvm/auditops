@@ -2618,7 +2618,7 @@ public class AuditorService {
             .count();
 
     if (allFinished && completedCount > 0) {
-      String link = "/proformas/" + proforma.getId() + "/audits";
+      String link = "/audits?proformaId=" + proforma.getId();
       boolean alreadySent =
           notificationService.existsNotificationForRoleAndLink("ROLE_PROJECT_MANAGER", "SUCCESS", link)
           || notificationService.existsNotificationForRoleAndLink("ROLE_PM", "SUCCESS", link);

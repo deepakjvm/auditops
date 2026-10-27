@@ -182,4 +182,44 @@ public class CityControllerTest {
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isForbidden());
   }
+
+  @Test
+  void testCreateCitySubstitutesHistoricalName() throws Exception {
+    String token = getBusinessHeadToken();
+
+    // Create city with historical name "Bangalore" -> should be saved as "Bengaluru"
+    Map<String, Object> reqBangalore =
+        Map.of("name", "Bangalore", "state", "Karnataka", "zone", "South", "isMetro", true);
+
+    MvcResult res =
+        mockMvc
+            .perform(
+                post("/api/cities")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(reqBangalore))
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("Bengaluru"))
+            .andReturn();
+
+    long cityId = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+
+    // Update with historical name "Mohali" -> should be updated to "S.A.S Nagar"
+    Map<String, Object> reqMohali =
+        Map.of("name", "Mohali", "state", "Punjab", "zone", "North", "isMetro", false);
+
+    mockMvc
+        .perform(
+            put("/api/cities/" + cityId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reqMohali))
+                .header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("S.A.S Nagar"));
+
+    // Cleanup
+    mockMvc
+        .perform(delete("/api/cities/" + cityId).header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+  }
 }

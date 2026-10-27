@@ -19,7 +19,16 @@ export const stopCellEvent = (e: React.SyntheticEvent) => {
 
 export const isAuditEditable = (record?: any | null) => {
   if (!record || !record.scheduledDate) return false;
-  if (record.status === "completed" || record.status === "cancelled") return false;
+  const s = record.status?.toLowerCase();
+  if (
+    s === "completed" ||
+    s === "cancelled" ||
+    s === "in_review" ||
+    s === "in-review" ||
+    s === "inreview"
+  ) {
+    return false;
+  }
   try {
     const parts = String(record.scheduledDate).split("-");
     if (parts.length === 3) {

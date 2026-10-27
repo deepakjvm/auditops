@@ -18,6 +18,7 @@ import {
   FileSpreadsheet,
   FileText,
   Filter,
+  HelpCircle,
   Loader2,
   Paperclip,
   RefreshCw,
@@ -30,6 +31,13 @@ import { useTheme } from "@/components/admin/use-theme";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
 
 // Register AG Grid Community Modules
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -54,6 +62,200 @@ export interface AuditsValidationResponse {
   columns: string[];
 }
 
+export interface HeaderDoc {
+  header: string;
+  requirement: "required" | "conditional" | "optional";
+  format: string;
+  description: string;
+  notes?: string;
+}
+
+export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
+  {
+    header: "Client*",
+    requirement: "required",
+    format: "Text",
+    description: "Name of the client enterprise in the system.",
+    notes: "Must match an existing registered Client.",
+  },
+  {
+    header: "RBM",
+    requirement: "optional",
+    format: "Text",
+    description: "Regional Business Manager name responsible for this region / account.",
+  },
+  {
+    header: "RBM No.",
+    requirement: "optional",
+    format: "10-digit number",
+    description: "Contact mobile number of the Regional Business Manager.",
+    notes: "Must be a valid 10-digit number if provided.",
+  },
+  {
+    header: "PI No.*",
+    requirement: "required",
+    format: "Alphanumeric text",
+    description: "Unique Proforma Invoice identifier (e.g. PI-2026-001).",
+    notes: "Case-insensitive unique invoice code.",
+  },
+  {
+    header: "PI Amount",
+    requirement: "conditional",
+    format: "Number (INR)",
+    description: "Total invoice base amount before taxes.",
+    notes: "Required only for new PIs. Optional if this PI was already uploaded.",
+  },
+  {
+    header: "Party Code",
+    requirement: "optional",
+    format: "Alphanumeric code",
+    description: "Unique store / party code (e.g. STR-1049).",
+    notes: "Recommended for exact party matching across re-audits.",
+  },
+  {
+    header: "Party Name",
+    requirement: "optional",
+    format: "Text",
+    description: "Store, warehouse, or destination party name.",
+  },
+  {
+    header: "Audit Date",
+    requirement: "optional",
+    format: "YYYY-MM-DD or DD/MM/YYYY",
+    description: "Scheduled audit target date.",
+    notes: "If left blank, audit is created in Unscheduled status.",
+  },
+  {
+    header: "From Time",
+    requirement: "optional",
+    format: "HH:MM or HH:MM AM/PM",
+    description: "Scheduled start or arrival time.",
+  },
+  {
+    header: "To Time",
+    requirement: "optional",
+    format: "HH:MM or HH:MM AM/PM",
+    description: "Scheduled end or departure time.",
+  },
+  {
+    header: "Brand*",
+    requirement: "required",
+    format: "Text",
+    description: "Brand associated with the audit location.",
+    notes: "Must belong to the specified Client.",
+  },
+  {
+    header: "City*",
+    requirement: "required",
+    format: "Text",
+    description: "City where the audit will take place.",
+    notes: "Historical city names (e.g. Mohali, Bangalore, Gurgaon) are automatically mapped.",
+  },
+  {
+    header: "Phone",
+    requirement: "optional",
+    format: "Phone number",
+    description: "Contact phone number for the store / party.",
+  },
+  {
+    header: "Email",
+    requirement: "optional",
+    format: "Email address",
+    description: "Contact email for the store / party.",
+  },
+  {
+    header: "Address",
+    requirement: "optional",
+    format: "Text",
+    description: "Physical street address of the audit location.",
+  },
+  {
+    header: "SOH",
+    requirement: "optional",
+    format: "Integer number",
+    description: "Stock On Hand count of items.",
+  },
+  {
+    header: "Stock Value",
+    requirement: "optional",
+    format: "Number (INR)",
+    description: "Total monetary stock value at the store.",
+  },
+  {
+    header: "Super/Sub-stockist (Warehouse)",
+    requirement: "optional",
+    format: "Text",
+    description: "Warehouse classification (Warehouse, Super-stockist, Sub-stockist).",
+  },
+  {
+    header: "Internal Team",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names or email addresses of internal auditors.",
+    notes: "Requires an Audit Date to be specified if assigned.",
+  },
+  {
+    header: "Shift*",
+    requirement: "required",
+    format: "Text",
+    description: "Audit shift (Morning, Day, Night, Shift 1, etc.).",
+  },
+  {
+    header: "Type (Warehouse, Store, ...)*",
+    requirement: "required",
+    format: "Text",
+    description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
+  },
+  {
+    header: "Vendor",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Vendor agency name(s) assigned to the audit.",
+  },
+  {
+    header: "Vendor Phone No.s",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Contact phone number(s) corresponding to each vendor.",
+  },
+  {
+    header: "Vendor Fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s).",
+  },
+  {
+    header: "Vendor Agents",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of vendor agents / variable staff.",
+  },
+  {
+    header: "Vendor Agent Phone No.s",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Phone numbers for each assigned vendor agent.",
+  },
+  {
+    header: "Freelancers",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of freelance auditors assigned to the audit.",
+  },
+  {
+    header: "Freelancers Phone No.s",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Phone numbers for each assigned freelance auditor.",
+  },
+  {
+    header: "Freelancers Fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed fee for each freelancer.",
+  },
+];
+
 const normalizeInvoiceNumber = (num?: string) => {
   return (num || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 };
@@ -65,6 +267,7 @@ export const ImportAuditsPage = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] =
     useState<AuditsValidationResponse | null>(null);
@@ -240,12 +443,12 @@ export const ImportAuditsPage = () => {
         minWidth: 130,
       },
       {
-        headerName: "RMB No.",
+        headerName: "RBM No.",
         field: "rbmNum",
         minWidth: 120,
       },
       {
-        headerName: "Proforma No.*",
+        headerName: "PI No.*",
         field: "proformaNum",
         minWidth: 140,
         cellRenderer: (params: ICellRendererParams) => {
@@ -257,7 +460,7 @@ export const ImportAuditsPage = () => {
         },
       },
       {
-        headerName: "Proforma Amount*",
+        headerName: "PI Amount",
         field: "proformaAmount",
         minWidth: 140,
         cellRenderer: (params: ICellRendererParams) => {
@@ -334,7 +537,7 @@ export const ImportAuditsPage = () => {
             <div className="flex items-center h-full">
               <label
                 className="cursor-pointer inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 border border-dashed border-primary/40 rounded px-2 py-0.5 bg-primary/5 hover:bg-primary/10 transition-colors"
-                title={`Upload PI document for ${proformaNum || "this proforma"}`}
+                title={`Upload PI document for ${proformaNum || "this PI"}`}
               >
                 <Upload className="w-3 h-3 shrink-0" />
                 <span>Upload PI</span>
@@ -355,64 +558,14 @@ export const ImportAuditsPage = () => {
         },
       },
       {
-        headerName: "Type (Warehouse, Store, ...)*",
-        field: "storeType",
-        minWidth: 130,
-      },
-      {
-        headerName: "Brand*",
-        field: "brand",
-        minWidth: 130,
-      },
-      {
-        headerName: "City*",
-        field: "city",
-        minWidth: 130,
-      },
-      {
-        headerName: "Shift*",
-        field: "shift",
-        minWidth: 110,
-      },
-      {
-        headerName: "Party name",
-        field: "store",
-        minWidth: 140,
-      },
-      {
-        headerName: "Store Code",
+        headerName: "Party Code",
         field: "storeCode",
         minWidth: 140,
       },
       {
-        headerName: "Phone",
-        field: "phone",
-        minWidth: 130,
-      },
-      {
-        headerName: "Email",
-        field: "email",
-        minWidth: 160,
-      },
-      {
-        headerName: "Super/Sub-stockist (Warehouse)",
-        field: "stockistType",
+        headerName: "Party Name",
+        field: "store",
         minWidth: 140,
-      },
-      {
-        headerName: "Address",
-        field: "address",
-        minWidth: 180,
-      },
-      {
-        headerName: "SOH",
-        field: "soh",
-        minWidth: 100,
-      },
-      {
-        headerName: "Stock Value",
-        field: "stockValue",
-        minWidth: 120,
       },
       {
         headerName: "Audit Date",
@@ -430,9 +583,59 @@ export const ImportAuditsPage = () => {
         minWidth: 120,
       },
       {
+        headerName: "Brand*",
+        field: "brand",
+        minWidth: 130,
+      },
+      {
+        headerName: "City*",
+        field: "city",
+        minWidth: 130,
+      },
+      {
+        headerName: "Phone",
+        field: "phone",
+        minWidth: 130,
+      },
+      {
+        headerName: "Email",
+        field: "email",
+        minWidth: 160,
+      },
+      {
+        headerName: "Address",
+        field: "address",
+        minWidth: 180,
+      },
+      {
+        headerName: "SOH",
+        field: "soh",
+        minWidth: 100,
+      },
+      {
+        headerName: "Stock Value",
+        field: "stockValue",
+        minWidth: 120,
+      },
+      {
+        headerName: "Super/Sub-stockist (Warehouse)",
+        field: "stockistType",
+        minWidth: 140,
+      },
+      {
         headerName: "Internal Team",
         field: "internalTeam",
         minWidth: 160,
+      },
+      {
+        headerName: "Shift*",
+        field: "shift",
+        minWidth: 110,
+      },
+      {
+        headerName: "Type (Warehouse, Store, ...)*",
+        field: "storeType",
+        minWidth: 130,
       },
       {
         headerName: "Vendor",
@@ -606,20 +809,112 @@ export const ImportAuditsPage = () => {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          onClick={handleDownloadTemplate}
-          disabled={downloadingTemplate}
-          className="shrink-0 gap-2 text-xs"
-        >
-          {downloadingTemplate ? (
-            <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          ) : (
-            <Download className="h-4 w-4 text-primary" />
-          )}
-          Download audits format excel file
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowGuide(!showGuide)}
+            className="shrink-0 gap-1.5 text-xs font-medium"
+          >
+            <HelpCircle className="h-4 w-4 text-primary" />
+            {showGuide ? "Hide Column Guide" : "Template Column Guide"}
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadTemplate}
+            disabled={downloadingTemplate}
+            className="shrink-0 gap-2 text-xs"
+          >
+            {downloadingTemplate ? (
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            ) : (
+              <Download className="h-4 w-4 text-primary" />
+            )}
+            Download audits format excel file
+          </Button>
+        </div>
       </div>
+
+      {/* Template Headers Description Section */}
+      {showGuide && (
+        <Card className="border shadow-xs overflow-hidden">
+          <CardHeader className="p-4 pb-3 bg-muted/30 border-b">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-primary" />
+                  Audits Template Column Reference
+                </CardTitle>
+                <CardDescription className="text-xs mt-0.5">
+                  Complete guide for all 29 template headers, expected formats, and validation rules.
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Badge variant="destructive" className="text-[10px] font-normal">
+                  * 6 Required Columns
+                </Badge>
+                <Badge variant="secondary" className="text-[10px] font-normal border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20">
+                  1 Conditional (PI Amount)
+                </Badge>
+                <Badge variant="outline" className="text-[10px] font-normal">
+                  22 Optional Columns
+                </Badge>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="max-h-[420px] overflow-y-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-muted/50 sticky top-0 border-b text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-4 w-[200px]">Header Name</th>
+                    <th className="py-2.5 px-3 w-[110px]">Requirement</th>
+                    <th className="py-2.5 px-3 w-[170px]">Expected Format</th>
+                    <th className="py-2.5 px-4">Description & Rules</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {TEMPLATE_HEADERS_DOCS.map((doc, idx) => (
+                    <tr key={idx} className="hover:bg-muted/20 transition-colors">
+                      <td className="py-2 px-4 font-mono font-semibold text-foreground">
+                        {doc.header}
+                      </td>
+                      <td className="py-2 px-3">
+                        {doc.requirement === "required" ? (
+                          <Badge variant="destructive" className="text-[10px] py-0 px-1.5">
+                            Required *
+                          </Badge>
+                        ) : doc.requirement === "conditional" ? (
+                          <Badge variant="secondary" className="text-[10px] py-0 px-1.5 border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20">
+                            Conditional
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-muted-foreground">
+                            Optional
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[11px] text-muted-foreground">
+                        {doc.format}
+                      </td>
+                      <td className="py-2 px-4 text-muted-foreground">
+                        <span className="text-foreground">{doc.description}</span>
+                        {doc.notes && (
+                          <span className="block text-[11px] text-primary/80 font-medium mt-0.5">
+                            Note: {doc.notes}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* File Upload Box */}
       <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center hover:border-primary/50 transition-colors">
@@ -644,7 +939,7 @@ export const ImportAuditsPage = () => {
               Click to select or drag and drop your audits Excel file
             </div>
             <div className="text-xs text-muted-foreground">
-              Supports .xlsx and .xls formats with client, proforma, and audit
+              Supports .xlsx and .xls formats with client, PI, and audit
               details
             </div>
             <Button

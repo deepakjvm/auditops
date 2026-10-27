@@ -116,7 +116,7 @@ export const AuditorUpcomingShow = () => {
             />
 
             <DataTable.Col source="store.name" label="Party name" className="font-medium" />
-            <DataTable.Col source="store.code" label="Store code" />
+            <DataTable.Col source="store.code" label="Party code" />
             <DataTable.Col label="Brand" source="store.brand.name" />
             <DataTable.Col source="store.city.name" label="City" />
 

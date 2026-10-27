@@ -28,6 +28,7 @@ import {
   Loader2,
   Camera,
   Video,
+  Trash2,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -56,6 +57,7 @@ import { apiUrl, httpClient } from "../dataProvider";
 import { RescheduleDialog } from "../assigned/RescheduleDialog";
 import { CancelDialog } from "./CancelDialog";
 import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
+import { DeleteAuditDialog } from "./DeleteAuditDialog";
 import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
 import { formatStockistType } from "@/lib/formatters";
 import { AuditDetailResponse } from "../types";
@@ -113,6 +115,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
   const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [resetOpen, setResetOpen] = React.useState(false);
   const [reassignOpen, setReassignOpen] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
@@ -298,7 +301,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               <Skeleton className="h-4 w-64" />
             ) : (
               <>
-                <span>Code: {audit?.store?.code || "-"}</span>
+                <span>Party Code: {audit?.store?.code || "-"}</span>
                 <span>•</span>
                 <span>
                   {audit?.store?.city?.name || "-"} (
@@ -394,7 +397,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground block">
-                      Store Code
+                      Party Code
                     </span>
                     <span className="font-medium">{audit.store?.code || "-"}</span>
                   </div>
@@ -511,7 +514,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                     <div>
                       <span className="text-xs text-muted-foreground block">
-                        Proforma Number
+                        PI Number
                       </span>
                       <span className="font-medium">
                         {audit.proforma?.number || "-"}
@@ -1120,6 +1123,16 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               Reset to unscheduled
             </Button>
           )}
+          {canReschedule && audit && (
+            <Button
+              variant="outline"
+              onClick={() => setDeleteOpen(true)}
+              className="cursor-pointer gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete audit
+            </Button>
+          )}
           {canReschedule &&
             audit &&
             (audit.status?.toLowerCase() === "in_review" ||
@@ -1249,6 +1262,17 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    )}
+    {deleteOpen && audit && (
+      <DeleteAuditDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        ids={[audit.id]}
+        onSuccess={() => {
+          setDeleteOpen(false);
+          onClose();
+        }}
+      />
     )}
   </>
   );

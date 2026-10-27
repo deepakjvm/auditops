@@ -28,7 +28,7 @@ export const GroupByClient = () => {
         pagination={false}
         resource="proformas/groupedByClient"
         sort={{ field: "clientName", order: "ASC" }}
-        title="Proformas by client"
+        title="PIs by client"
       >
         <Aggregates />
 

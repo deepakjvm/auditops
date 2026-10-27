@@ -18,4 +18,8 @@ public interface AuditQcMediaRepository extends JpaRepository<AuditQcMedia, Long
   long countByAuditIdAndMediaType(Long auditId, String mediaType);
 
   Optional<AuditQcMedia> findFirstByAuditIdAndMediaType(Long auditId, String mediaType);
+
+  void deleteByAudit(Audit audit);
+
+  void deleteByAuditId(Long auditId);
 }

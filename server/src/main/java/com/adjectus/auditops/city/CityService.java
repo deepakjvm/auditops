@@ -1,7 +1,10 @@
 package com.adjectus.auditops.city;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -20,7 +23,28 @@ public class CityService {
   }
 
   public List<City> getAllWithFilters(String query) {
-    return repo.findByNameContainingIgnoreCase(query != null ? query : "");
+    if (query == null || query.isBlank()) {
+      return repo.findAll();
+    }
+    String canonical = CityFuzzySearchService.resolveHistoricalName(query);
+    if (canonical != null && !canonical.equalsIgnoreCase(query.trim())) {
+      List<City> byCanonical = repo.findByNameContainingIgnoreCase(canonical);
+      List<City> direct = repo.findByNameContainingIgnoreCase(query.trim());
+      Set<Long> seenIds = new HashSet<>();
+      List<City> combined = new ArrayList<>();
+      for (City c : byCanonical) {
+        if (c.getId() != null && seenIds.add(c.getId())) {
+          combined.add(c);
+        }
+      }
+      for (City c : direct) {
+        if (c.getId() != null && seenIds.add(c.getId())) {
+          combined.add(c);
+        }
+      }
+      return combined;
+    }
+    return repo.findByNameContainingIgnoreCase(query);
   }
 
   public Page<City> getAll(Pageable pageable) {
@@ -46,11 +70,22 @@ public class CityService {
   }
 
   public City create(City city) {
+    normalizeCityName(city);
     return repo.save(city);
   }
 
   public City update(City city) {
+    normalizeCityName(city);
     return repo.save(city);
+  }
+
+  private void normalizeCityName(City city) {
+    if (city != null && city.getName() != null) {
+      String canonical = CityFuzzySearchService.resolveHistoricalName(city.getName());
+      if (canonical != null) {
+        city.setName(canonical);
+      }
+    }
   }
 
   public void delete(City city) {

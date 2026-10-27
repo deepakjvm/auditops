@@ -483,7 +483,7 @@ export const PmBillingReviewPage: React.FC = () => {
               <p className="font-semibold text-sm text-foreground">
                 {audit?.store?.name || billing?.storeName || "—"}
               </p>
-              <p className="text-muted-foreground">Code: {audit?.store?.code || billing?.storeCode || "—"}</p>
+              <p className="text-muted-foreground">Party Code: {audit?.store?.code || billing?.storeCode || "—"}</p>
               <p className="text-primary font-medium">
                 {audit?.store?.brand?.client?.name || billing?.clientName} (
                 {audit?.store?.brand?.name || billing?.brandName})

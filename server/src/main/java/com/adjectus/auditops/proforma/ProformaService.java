@@ -223,25 +223,25 @@ public class ProformaService {
       String[] headers = {
         "Client*",
         "RBM",
-        "RMB No.",
-        "Proforma No.*",
-        "Proforma Amount*",
-        "Type (Warehouse, Store, ...)*",
+        "RBM No.",
+        "PI No.*",
+        "PI Amount",
+        "Party Code",
+        "Party Name",
+        "Audit Date",
+        "From Time",
+        "To Time",
         "Brand*",
         "City*",
-        "Shift*",
-        "Party name",
-        "Store Code",
         "Phone",
         "Email",
-        "Super/Sub-stockist (Warehouse)",
         "Address",
         "SOH",
         "Stock Value",
-        "Scheduled Date",
-        "From Time",
-        "To Time",
+        "Super/Sub-stockist (Warehouse)",
         "Internal Team",
+        "Shift*",
+        "Type (Warehouse, Store, ...)*",
         "Vendor",
         "Vendor Phone No.s",
         "Vendor Fee",
@@ -320,8 +320,7 @@ public class ProformaService {
       List<String> missingCols = new ArrayList<>();
       if (hasImportHeaders) {
         if (mapping.clientCol == -1) missingCols.add("Client*");
-        if (mapping.proformaNumCol == -1) missingCols.add("Proforma No.*");
-        if (mapping.proformaAmountCol == -1) missingCols.add("Proforma Amount*");
+        if (mapping.proformaNumCol == -1) missingCols.add("PI No.*");
       }
       if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
       if (mapping.brandCol == -1) missingCols.add("Brand*");
@@ -441,6 +440,7 @@ public class ProformaService {
             .toList();
     Map<String, List<String>> auditorSuggestionsCache = new HashMap<>();
     Map<String, Optional<ProformaInvoice>> piCache = new HashMap<>();
+    Set<String> seenPiWithAmountInFile = new HashSet<>();
     List<Vendor> existingVendorsForValidation = new ArrayList<>(vendorRepo.findAll());
     List<Variable> existingVariablesForValidation = new ArrayList<>(variableRepo.findAll());
     List<Freelancer> existingFreelancersForValidation = new ArrayList<>(freelancerRepo.findAll());
@@ -496,17 +496,65 @@ public class ProformaService {
           String msg = "City is required";
           rowErrors.put("city", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "city", "City", msg, ""));
-        } else if (!validCityNames.contains(cityName.trim().toLowerCase(Locale.ROOT))) {
+        } else {
           String trimmedCity = cityName.trim();
-          List<String> suggestions =
-              citySuggestionsCache.computeIfAbsent(
-                  trimmedCity.toLowerCase(Locale.ROOT),
-                  k -> cityFuzzySearchService.suggestCities(trimmedCity, distinctCityNames));
-          String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
-          rowErrors.put("city", msg);
-          cellErrors.add(
-              new AuditCellError(
-                  dataRowIndex, displayRowNum, "city", "City", msg, trimmedCity, suggestions));
+          String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
+          if (historicalSub != null && validCityNames.contains(historicalSub.toLowerCase(Locale.ROOT))) {
+            rowData.put("city", historicalSub);
+            AuditModification mod =
+                new AuditModification(
+                    dataRowIndex,
+                    displayRowNum,
+                    "city",
+                    "City",
+                    trimmedCity,
+                    historicalSub,
+                    "Substituted historical name with current name (" + historicalSub + ")");
+            modifications.add(mod);
+            rowModifications.put(
+                "city",
+                Map.of(
+                    "originalValue", trimmedCity,
+                    "modifiedValue", historicalSub,
+                    "reason", "Substituted historical name with current name (" + historicalSub + ")"));
+          } else if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
+            Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
+            if (closeMatch.isPresent()) {
+              String canonicalName = closeMatch.get().getName().trim();
+              boolean isHistorical = CityFuzzySearchService.isHistoricalName(trimmedCity);
+              String reason =
+                  isHistorical
+                      ? "Substituted historical name with current name (" + canonicalName + ")"
+                      : "Auto-corrected close typo (Levenshtein match)";
+              rowData.put("city", canonicalName);
+              AuditModification mod =
+                  new AuditModification(
+                      dataRowIndex,
+                      displayRowNum,
+                      "city",
+                      "City",
+                      trimmedCity,
+                      canonicalName,
+                      reason);
+              modifications.add(mod);
+              rowModifications.put(
+                  "city",
+                  Map.of(
+                      "originalValue", trimmedCity,
+                      "modifiedValue", canonicalName,
+                      "reason", reason));
+            } else {
+              List<String> suggestions =
+                  citySuggestionsCache.computeIfAbsent(
+                      trimmedCity.toLowerCase(Locale.ROOT),
+                      k -> cityFuzzySearchService.suggestCities(trimmedCity, distinctCityNames));
+              String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
+              rowErrors.put("city", msg);
+              cellErrors.add(
+                  new AuditCellError(
+                      dataRowIndex, displayRowNum, "city", "City", msg, trimmedCity, suggestions));
+            }
+          }
         }
       } else {
         String storeTypeStr = mapping.storeTypeCol != -1 ? getString(row.getCell(mapping.storeTypeCol)) : null;
@@ -566,34 +614,47 @@ public class ProformaService {
           if (rbmNumVal != null && !rbmNumVal.isBlank()) {
             String cleanPhone = rbmNumVal.replaceAll("[^0-9]", "");
             if (cleanPhone.length() != 10) {
-              String msg = "RMB phone number must be 10 digits";
+              String msg = "RBM phone number must be 10 digits";
               rowErrors.put("rbmNum", msg);
-              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbmNum", "RMB No.", msg, rbmNumVal));
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbmNum", "RBM No.", msg, rbmNumVal));
             }
           }
 
           if (proformaNumVal == null || proformaNumVal.isBlank()) {
-            String msg = "Proforma number is required";
+            String msg = "PI number is required";
             rowErrors.put("proformaNum", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaNum", "Proforma No.*", msg, ""));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, ""));
+          }
+
+          boolean isExistingPi = false;
+          if (proformaNumVal != null && !proformaNumVal.isBlank()) {
+            String norm = normalizeInvoiceNumber(proformaNumVal);
+            if (!norm.isEmpty()) {
+              Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(norm, repo::findByNumber);
+              isExistingPi = optPi.isPresent() || seenPiWithAmountInFile.contains(norm);
+            }
           }
 
           if (proformaAmountRaw.isBlank()) {
-            String msg = "Proforma amount is required";
-            rowErrors.put("proformaAmount", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "Proforma Amount*", msg, ""));
+            if (!isExistingPi) {
+              String msg = "PI amount is required for new PI";
+              rowErrors.put("proformaAmount", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "PI Amount", msg, ""));
+            }
           } else {
             try {
               double parsedAmt = Double.parseDouble(proformaAmountRaw.replaceAll("[^0-9.]", ""));
               if (parsedAmt <= 0) {
-                String msg = "Proforma amount must be greater than 0";
+                String msg = "PI amount must be greater than 0";
                 rowErrors.put("proformaAmount", msg);
-                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "Proforma Amount*", msg, proformaAmountRaw));
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "PI Amount", msg, proformaAmountRaw));
+              } else if (proformaNumVal != null && !proformaNumVal.isBlank()) {
+                seenPiWithAmountInFile.add(normalizeInvoiceNumber(proformaNumVal));
               }
             } catch (Exception e) {
-              String msg = "Proforma amount must be a valid number";
+              String msg = "PI amount must be a valid number";
               rowErrors.put("proformaAmount", msg);
-              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "Proforma Amount*", msg, proformaAmountRaw));
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "PI Amount", msg, proformaAmountRaw));
             }
           }
 
@@ -687,10 +748,34 @@ public class ProformaService {
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "city", "City*", msg, ""));
         } else {
           String trimmedCity = cityName.trim();
-          if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
+          String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
+          if (historicalSub != null && validCityNames.contains(historicalSub.toLowerCase(Locale.ROOT))) {
+            rowData.put("city", historicalSub);
+            AuditModification mod =
+                new AuditModification(
+                    dataRowIndex,
+                    displayRowNum,
+                    "city",
+                    "City*",
+                    trimmedCity,
+                    historicalSub,
+                    "Substituted historical name with current name (" + historicalSub + ")");
+            modifications.add(mod);
+            rowModifications.put(
+                "city",
+                Map.of(
+                    "originalValue", trimmedCity,
+                    "modifiedValue", historicalSub,
+                    "reason", "Substituted historical name with current name (" + historicalSub + ")"));
+          } else if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
             Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
             if (closeMatch.isPresent()) {
               String canonicalName = closeMatch.get().getName().trim();
+              boolean isHistorical = CityFuzzySearchService.isHistoricalName(trimmedCity);
+              String reason =
+                  isHistorical
+                      ? "Substituted historical name with current name (" + canonicalName + ")"
+                      : "Auto-corrected close typo (Levenshtein match)";
               rowData.put("city", canonicalName);
               AuditModification mod =
                   new AuditModification(
@@ -700,14 +785,14 @@ public class ProformaService {
                       "City*",
                       trimmedCity,
                       canonicalName,
-                      "Auto-corrected close typo (Levenshtein match)");
+                      reason);
               modifications.add(mod);
               rowModifications.put(
                   "city",
                   Map.of(
                       "originalValue", trimmedCity,
                       "modifiedValue", canonicalName,
-                      "reason", "Auto-corrected close typo (Levenshtein match)"));
+                      "reason", reason));
             } else {
               // Far off levenshtein distance: keep invalid value and show suggestions
               rowData.put("city", trimmedCity);
@@ -1858,19 +1943,22 @@ public class ProformaService {
           HttpStatus.BAD_REQUEST, "City is required at row " + (rowNum + 1));
     }
     String trimmedCity = cityName.trim();
+    String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
+    String lookupCity = historicalSub != null ? historicalSub : trimmedCity;
+
     City city =
         cityRepo
-            .findByName(trimmedCity)
+            .findByName(lookupCity)
             .or(
                 () ->
                     allCities.stream()
-                        .filter(c -> c.getName().equalsIgnoreCase(trimmedCity))
+                        .filter(c -> c.getName().equalsIgnoreCase(lookupCity))
                         .findFirst())
-            .or(() -> cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities))
+            .or(() -> cityFuzzySearchService.findCloseCityMatch(lookupCity, allCities))
             .orElseThrow(
                 () -> {
-                  List<String> suggestions = cityFuzzySearchService.suggestCities(trimmedCity);
-                  String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
+                  List<String> suggestions = cityFuzzySearchService.suggestCities(lookupCity);
+                  String msg = cityFuzzySearchService.formatInvalidCityMessage(lookupCity, suggestions);
                   return new ResponseStatusException(
                       HttpStatus.BAD_REQUEST,
                       msg + " at row " + (rowNum + 1) + ".");
@@ -2488,17 +2576,21 @@ public class ProformaService {
 
     String city = ssDataFormatter.formatCellValue(row.getCell(5));
     String trimmedCity = city != null ? city.trim() : "";
+    String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
+    String lookupCity = historicalSub != null ? historicalSub : trimmedCity;
+
     Optional<City> optCity =
         cityRepo
-            .findByName(trimmedCity)
+            .findByName(lookupCity)
             .or(
                 () ->
                     cityRepo.findAll().stream()
-                        .filter(c -> c.getName().equalsIgnoreCase(trimmedCity))
-                        .findFirst());
+                        .filter(c -> c.getName().equalsIgnoreCase(lookupCity))
+                        .findFirst())
+            .or(() -> cityFuzzySearchService.findCloseCityMatch(lookupCity, cityRepo.findAll()));
     if (optCity.isEmpty()) {
-      List<String> suggestions = cityFuzzySearchService.suggestCities(trimmedCity);
-      String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
+      List<String> suggestions = cityFuzzySearchService.suggestCities(lookupCity);
+      String msg = cityFuzzySearchService.formatInvalidCityMessage(lookupCity, suggestions);
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           msg + " at row " + (row.getRowNum() + 1) + " column 6.");
@@ -2911,6 +3003,7 @@ public class ProformaService {
             if (mapping.storeCol == -1) mapping.storeCol = i;
             break;
           case "storecode":
+          case "partycode":
           case "code":
             if (mapping.storeCodeCol == -1) mapping.storeCodeCol = i;
             break;
@@ -3056,6 +3149,8 @@ public class ProformaService {
               mapping.rbmNumCol = i;
             } else if (mapping.clientCol == -1 && val.contains("client")) {
               mapping.clientCol = i;
+            } else if (mapping.storeCodeCol == -1 && (val.contains("partycode") || val.contains("storecode"))) {
+              mapping.storeCodeCol = i;
             } else if (mapping.vendorAgentPhoneCol == -1 && val.contains("vendor") && val.contains("agent") && (val.contains("phone") || val.contains("no") || val.contains("num"))) {
               mapping.vendorAgentPhoneCol = i;
             } else if (mapping.vendorAgentCol == -1 && val.contains("vendor") && val.contains("agent")) {

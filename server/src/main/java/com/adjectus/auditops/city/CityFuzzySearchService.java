@@ -23,51 +23,140 @@ public class CityFuzzySearchService {
   private final LevenshteinDistance levenshteinDistance;
   private final JaroWinklerSimilarity jaroWinklerSimilarity;
   private static final Map<String, List<String>> KNOWN_ALIASES = new HashMap<>();
+  private static final Map<String, String> HISTORICAL_NAME_TO_CURRENT = new HashMap<>();
 
   static {
-    addAlias("bangalore", "Bengaluru", "Bangalore");
-    addAlias("bengaluru", "Bangalore", "Bengaluru");
+    // Explicit user requested examples
+    addHistoricalName("ahmedabad", "Ahmadabad");
+    addHistoricalName("bangalore", "Bengaluru");
+    addHistoricalName("bengalooru", "Bengaluru");
+    addHistoricalName("calicut", "Kozhikode");
+    addHistoricalName("gurgaon", "Gurugram");
+    addHistoricalName("mysore", "Mysuru");
+    addHistoricalName("ooty", "Udhagamandalam");
+    addHistoricalName("ootacamund", "Udhagamandalam");
+    addHistoricalName("trivandrum", "Thiruvananthapuram");
+    addHistoricalName("mohali", "S.A.S Nagar");
+    addHistoricalName("sas nagar", "S.A.S Nagar");
+    addHistoricalName("s.a.s. nagar", "S.A.S Nagar");
+    addHistoricalName("s.a.s nagar", "S.A.S Nagar");
+    addHistoricalName("sahibzada ajit singh nagar", "S.A.S Nagar");
+
+    // Hyphenated pairs where one side was old name
+    addHistoricalName("murwara", "Katni");
+    addHistoricalName("barahat", "Uttarkashi");
+    addHistoricalName("bechar", "Becharaji");
+
+    // Additional historical Indian city names mapping to current names
+    addHistoricalName("bombay", "Mumbai");
+    addHistoricalName("calcutta", "Kolkata");
+    addHistoricalName("madras", "Chennai");
+    addHistoricalName("baroda", "Vadodara");
+    addHistoricalName("cochin", "Kochi");
+    addHistoricalName("poona", "Pune");
+    addHistoricalName("puna", "Pune");
+    addHistoricalName("puducherry", "Pondicherry");
+    addHistoricalName("allahabad", "Prayagraj");
+    addHistoricalName("prayag", "Prayagraj");
+    addHistoricalName("benares", "Varanasi");
+    addHistoricalName("banaras", "Varanasi");
+    addHistoricalName("kashi", "Varanasi");
+    addHistoricalName("faizabad", "Ayodhya");
+    addHistoricalName("saket", "Ayodhya");
+    addHistoricalName("vizag", "Visakhapatnam");
+    addHistoricalName("waltair", "Visakhapatnam");
+    addHistoricalName("vizagapatam", "Visakhapatnam");
+    addHistoricalName("belgaum", "Belagavi");
+    addHistoricalName("mangalore", "Mangaluru");
+    addHistoricalName("hubli", "Hubballi");
+    addHistoricalName("bellary", "Ballari");
+    addHistoricalName("simla", "Shimla");
+    addHistoricalName("cannanore", "Kannur");
+    addHistoricalName("cannanor", "Kannur");
+    addHistoricalName("palghat", "Palakkad");
+    addHistoricalName("alleppey", "Alappuzha");
+    addHistoricalName("quilon", "Kollam");
+    addHistoricalName("trichur", "Thrissur");
+    addHistoricalName("trichy", "Tiruchirappalli");
+    addHistoricalName("tiruchirapalli", "Tiruchirappalli");
+    addHistoricalName("tanjore", "Thanjavur");
+    addHistoricalName("tuticorin", "Thoothukudi");
+    addHistoricalName("gauhati", "Guwahati");
+    addHistoricalName("pragjyotishpur", "Guwahati");
+    addHistoricalName("panjim", "Panaji");
+    addHistoricalName("bezwada", "Vijayawada");
+    addHistoricalName("cawnpore", "Kanpur");
+    addHistoricalName("jubbulpore", "Jabalpur");
+    addHistoricalName("gulbarga", "Kalaburagi");
+    addHistoricalName("bijapur", "Vijayapura");
+    addHistoricalName("chikmagalur", "Chikkamagaluru");
+    addHistoricalName("shimoga", "Shivamogga");
+    addHistoricalName("tumkur", "Tumakuru");
+    addHistoricalName("hospet", "Hosapete");
+    addHistoricalName("sholapur", "Solapur");
+    addHistoricalName("nasik", "Nashik");
+    addHistoricalName("bulsar", "Valsad");
+    addHistoricalName("cambay", "Khambhat");
+    addHistoricalName("broach", "Bharuch");
+    addHistoricalName("nowgong", "Nagaon");
+    addHistoricalName("sivasagar", "Sibsagar");
+    addHistoricalName("bardhaman", "Burdwan");
+    addHistoricalName("medinipur", "Midnapore");
+    addHistoricalName("tinnevelly", "Tirunelveli");
+    addHistoricalName("conjeeveram", "Kancheepuram");
+    addHistoricalName("kanchipuram", "Kancheepuram");
+    addHistoricalName("cape comorin", "Kanniyakumari");
+    addHistoricalName("kanyakumari", "Kanniyakumari");
+    addHistoricalName("tellicherry", "Thalassery");
+    addHistoricalName("badagara", "Vatakara");
+    addHistoricalName("alwaye", "Aluva");
+    addHistoricalName("hoshangabad", "Narmadapuram");
+    addHistoricalName("dharashiv", "Osmanabad");
+    addHistoricalName("ahmednagar", "Ahmadnagar");
+    addHistoricalName("pataliputra", "Patna");
+    addHistoricalName("avanti", "Ujjain");
+    addHistoricalName("ujjaini", "Ujjain");
+
+    // Aliases that provide suggestions for both directions or state names
     addAlias("bombay", "Mumbai", "Greater Mumbai", "Navi Mumbai");
-    addAlias("calcutta", "Kolkata");
-    addAlias("madras", "Chennai");
-    addAlias("baroda", "Vadodara");
-    addAlias("trivandrum", "Thiruvananthapuram");
-    addAlias("cochin", "Kochi");
-    addAlias("poona", "Pune");
-    addAlias("puna", "Pune");
-    addAlias("pondicherry", "Puducherry");
-    addAlias("gurgaon", "Gurugram", "Gurgaon");
     addAlias("gurugram", "Gurgaon", "Gurugram");
-    addAlias("allahabad", "Prayagraj");
     addAlias("prayagraj", "Allahabad");
-    addAlias("benares", "Varanasi");
-    addAlias("banaras", "Varanasi");
-    addAlias("vizag", "Visakhapatnam");
-    addAlias("waltair", "Visakhapatnam");
-    addAlias("belgaum", "Belagavi");
-    addAlias("mysore", "Mysuru");
-    addAlias("mangalore", "Mangaluru");
-    addAlias("hubli", "Hubballi");
-    addAlias("bellary", "Ballari");
-    addAlias("simla", "Shimla");
-    addAlias("calicut", "Kozhikode");
-    addAlias("cannanore", "Kannur");
-    addAlias("cannanor", "Kannur");
-    addAlias("palghat", "Palakkad");
-    addAlias("alleppey", "Alappuzha");
-    addAlias("quilon", "Kollam");
-    addAlias("trichur", "Thrissur");
-    addAlias("trichy", "Tiruchirappalli");
-    addAlias("tanjore", "Thanjavur");
-    addAlias("tuticorin", "Thoothukudi");
-    addAlias("gauhati", "Guwahati");
-    addAlias("panjim", "Panaji");
     addAlias("orissa", "Odisha");
     addAlias("odisha", "Orissa");
   }
 
+  private static void addHistoricalName(String from, String to) {
+    String normalized = from.toLowerCase(Locale.ROOT).trim();
+    HISTORICAL_NAME_TO_CURRENT.put(normalized, to);
+    addAlias(normalized, to);
+  }
+
   private static void addAlias(String from, String... to) {
     KNOWN_ALIASES.put(from.toLowerCase(Locale.ROOT).trim(), Arrays.asList(to));
+  }
+
+  public static String resolveHistoricalName(String cityName) {
+    if (cityName == null || cityName.isBlank()) {
+      return null;
+    }
+    String normalized = cityName.trim().toLowerCase(Locale.ROOT);
+    String direct = HISTORICAL_NAME_TO_CURRENT.get(normalized);
+    if (direct != null) {
+      return direct;
+    }
+    // Try stripping periods (e.g. "s.a.s. nagar" -> "sas nagar")
+    String noDots = normalized.replace(".", "").replaceAll("\\s+", " ").trim();
+    String matchNoDots = HISTORICAL_NAME_TO_CURRENT.get(noDots);
+    if (matchNoDots != null) {
+      return matchNoDots;
+    }
+    // Try collapsed whitespace
+    String collapsed = normalized.replaceAll("\\s+", " ").trim();
+    return HISTORICAL_NAME_TO_CURRENT.get(collapsed);
+  }
+
+  public static boolean isHistoricalName(String cityName) {
+    return resolveHistoricalName(cityName) != null;
   }
 
   public CityFuzzySearchService(CityRepository cityRepository) {
@@ -105,6 +194,19 @@ public class CityFuzzySearchService {
     Set<String> suggestions = new LinkedHashSet<>();
 
     // 1. Check known historical / colloquial aliases
+    String historicalCanonical = resolveHistoricalName(qTrim);
+    if (historicalCanonical != null) {
+      for (String c : candidateCities) {
+        if (c.equalsIgnoreCase(historicalCanonical)) {
+          suggestions.add(c.trim());
+          if (suggestions.size() >= maxSuggestions) {
+            return new ArrayList<>(suggestions);
+          }
+          break;
+        }
+      }
+    }
+
     List<String> aliasTargets = KNOWN_ALIASES.get(qLower);
     if (aliasTargets != null) {
       for (String target : aliasTargets) {
@@ -222,7 +324,17 @@ public class CityFuzzySearchService {
       }
     }
 
-    // 2. Known historical / colloquial aliases (e.g. Bangalore -> Bengaluru, Bombay -> Mumbai)
+    // 2. Direct historical substitution
+    String historicalCanonical = resolveHistoricalName(qTrim);
+    if (historicalCanonical != null) {
+      for (City c : candidateCities) {
+        if (c != null && c.getName() != null && c.getName().trim().equalsIgnoreCase(historicalCanonical)) {
+          return Optional.of(c);
+        }
+      }
+    }
+
+    // 3. Known historical / colloquial aliases (e.g. Bangalore -> Bengaluru, Bombay -> Mumbai)
     List<String> aliasTargets = KNOWN_ALIASES.get(qLower);
     if (aliasTargets != null) {
       for (String target : aliasTargets) {

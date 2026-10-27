@@ -1,6 +1,6 @@
 import { Resource, CustomRoutes } from "ra-core";
 import { Admin } from "@/components/admin";
-import { Navigate, Route } from "react-router";
+import { Navigate, Route, useParams } from "react-router";
 
 import { dataProvider } from "./dataProvider";
 import { authProvider } from "./authProvider";
@@ -18,7 +18,6 @@ import { cities } from "./cities";
 import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
 import { ProformaShow } from "./proformas/ProformaShow";
-import { ProformaAudits } from "./proformas/ProformaAudits";
 import { ImportAuditsPage } from "./audits/ImportAuditsPage";
 import {
   auditorDue,
@@ -41,6 +40,11 @@ import {
   PmBillingReviewPage,
 } from "./billing";
 
+const ProformaAuditsRedirect = () => {
+  const { proformaId } = useParams();
+  return <Navigate to={`/audits?proformaId=${proformaId}`} replace />;
+};
+
 function App() {
   return (
     <Admin
@@ -62,7 +66,7 @@ function App() {
         <Route path="/proformas2" element={<Navigate to="/proformas" replace />} />
         <Route path="/proformas2/create" element={<Navigate to="/audits/import" replace />} />
         <Route path="/proformas/create" element={<Navigate to="/audits/import" replace />} />
-        <Route path="/proformas2/:proformaId/audits" element={<Navigate to="/proformas/:proformaId/audits" replace />} />
+        <Route path="/proformas2/:proformaId/audits" element={<ProformaAuditsRedirect />} />
         <Route path="/proformas2/forClient/:clientId" element={<Navigate to="/proformas/forClient/:clientId" replace />} />
         <Route path="/audits2" element={<Navigate to="/audits" replace />} />
         <Route path="/audits2/*" element={<Navigate to="/audits" replace />} />
@@ -99,7 +103,7 @@ function App() {
             <>
               <Resource {...proformas}>
                 <Route path="forClient/:clientId" element={<ProformaShow />} />
-                <Route path=":proformaId/audits" element={<ProformaAudits />} />
+                <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
               </Resource>
               <Resource {...audits}>
                 <Route path="import" element={<ImportAuditsPage />} />
@@ -171,7 +175,7 @@ function App() {
           <>
             <Resource {...proformas}>
               <Route path="forClient/:clientId" element={<ProformaShow />} />
-              <Route path=":proformaId/audits" element={<ProformaAudits />} />
+              <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
             </Resource>
             <Resource {...audits}>
               <Route path="import" element={<ImportAuditsPage />} />

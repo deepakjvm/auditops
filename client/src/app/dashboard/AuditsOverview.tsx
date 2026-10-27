@@ -14,7 +14,7 @@ import {
 import { useTheme } from "@/components/admin/use-theme";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar, Users } from "lucide-react";
+import { Calendar, Info, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { DateRange } from "react-day-picker";
 import { format } from "date-fns";
@@ -256,7 +256,7 @@ const AuditsOverviewGrid = ({
         },
       },
       {
-        headerName: "Agent",
+        headerName: "Vendor agents",
         field: "agent",
         colId: "agent",
         minWidth: 140,
@@ -343,9 +343,8 @@ const AuditsOverviewGrid = ({
         },
       },
       {
-        headerName: "Vendor Agents",
-        field: "actions" as any,
-        colId: "actions",
+        headerName: "Select vendor agents",
+        colId: "selectVendorAgents",
         minWidth: 175,
         flex: 1.1,
         sortable: false,
@@ -397,12 +396,50 @@ const AuditsOverviewGrid = ({
           );
         },
       },
+      {
+        headerName: "Actions",
+        colId: "actions",
+        minWidth: 135,
+        width: 140,
+        sortable: false,
+        filter: false,
+        pinned: "right",
+        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => {
+          if (!params.data?.id) return null;
+          const auditId = Number(params.data.id);
+          return (
+            <div
+              className="flex items-center h-full"
+              onClick={stopCellEvent}
+              onDoubleClick={stopCellEvent}
+              onMouseDown={stopCellEvent}
+              onPointerDown={stopCellEvent}
+            >
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={(e) => {
+                  stopCellEvent(e);
+                  onSelectAudit(auditId);
+                }}
+                className="h-7 px-2.5 text-xs font-normal gap-1.5 text-primary hover:text-primary cursor-pointer"
+                title="View audit details"
+              >
+                <Info className="size-3.5" />
+                Audit details
+              </Button>
+            </div>
+          );
+        },
+      },
     ],
     [
       freelancersData,
       internalAuditorsData,
       handleAssign,
       updatingAuditId,
+      onSelectAudit,
     ]
   );
 
@@ -424,6 +461,7 @@ const AuditsOverviewGrid = ({
       const colId = event.column?.getColId() || event.colDef?.field;
       if (
         colId === "actions" ||
+        colId === "selectVendorAgents" ||
         colId === "freelancer" ||
         colId === "auditor" ||
         colId === "internalEmployees"
@@ -455,7 +493,7 @@ const AuditsOverviewGrid = ({
           rowClassRules={rowClassRules}
           loading={isPending}
           pagination={true}
-          paginationPageSize={10}
+          paginationPageSize={20}
           paginationPageSizeSelector={[10, 20, 50, 100]}
           enableCellTextSelection={true}
           animateRows={true}

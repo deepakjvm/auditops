@@ -582,6 +582,6 @@ public class NotificationControllerTest {
     assertThat(completionNotif.path("title").asText()).contains("100% Completed");
     assertThat(completionNotif.path("message").asText()).contains("Ready for final billing");
     assertThat(completionNotif.path("link").asText())
-        .isEqualTo("/proformas/" + proforma.getId() + "/audits");
+        .isEqualTo("/audits?proformaId=" + proforma.getId());
   }
 }

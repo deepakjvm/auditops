@@ -115,7 +115,7 @@ public class AuditsTemplateVendorImportTest {
       Sheet sheet = workbook.createSheet("Audits");
       Row headerRow = sheet.createRow(0);
       String[] headers = {
-        "Client*", "RBM", "RMB No.", "Proforma No.*", "Proforma Amount*",
+        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
         "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
         "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
         "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",
@@ -181,7 +181,7 @@ public class AuditsTemplateVendorImportTest {
       Sheet sheet = workbook.createSheet("Audits");
       Row headerRow = sheet.createRow(0);
       String[] headers = {
-        "Client*", "RBM", "RMB No.", "Proforma No.*", "Proforma Amount*",
+        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
         "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
         "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
         "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",
@@ -292,7 +292,7 @@ public class AuditsTemplateVendorImportTest {
       Sheet sheet = workbook.createSheet("Audits");
       Row headerRow = sheet.createRow(0);
       String[] headers = {
-        "Client*", "RBM", "RMB No.", "Proforma No.*", "Proforma Amount*",
+        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
         "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
         "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
         "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",

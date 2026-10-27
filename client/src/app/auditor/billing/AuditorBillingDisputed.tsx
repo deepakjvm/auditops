@@ -162,7 +162,7 @@ export const AuditorBillingDisputed: React.FC = () => {
               source="store.name"
               className="font-medium"
             />
-            <DataTable.Col label="Store Code" source="store.code" />
+            <DataTable.Col label="Party Code" source="store.code" />
             <DataTable.Col label="City" source="store.city.name" />
             <DataTable.Col label="Client" source="store.brand.client.name" />
             <DataTable.Col label="Brand" source="store.brand.name" />

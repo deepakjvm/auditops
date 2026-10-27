@@ -84,12 +84,12 @@ export const ProformaShow = () => {
         perPage={25}
         resource={`proformas/forClient/${clientId}`}
         sort={{ field: "proformaNum", order: "ASC" }}
-        title="Proformas for client"
+        title="PIs for client"
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
             bulkActionButtons={<BulkCancelButton type="proforma" />}
-            rowClick={(id) => `/proformas/${id}/audits`}
+            rowClick={(id) => `/audits?proformaId=${id}`}
           >
             <DataTable.Col label="PI no." source="proformaNum" />
             <DataTable.Col

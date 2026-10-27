@@ -30,7 +30,6 @@ public class InternalAuditorSeeder {
         createInternalAuditor("Demo Auditor 8", "EMP0028", "9000000028", "auditor8@example.com", null, "Delhi NCR"),
         createInternalAuditor("Demo Auditor 9", "EMP0029", "9000000029", "auditor9@example.com", null, "Delhi NCR"),
         createInternalAuditor("Demo Auditor 10", "EMP0030", "9000000030", "auditor10@example.com", null, "Bihar"),
-        createInternalAuditor("Demo Auditor 8", "EMP0036", "9000000028", "auditor8b@example.com", null, "Delhi NCR"),
         createInternalAuditor("Demo Auditor 11", "EMP0031", "9000000031", "auditor11@example.com", null, "Delhi NCR"),
         createInternalAuditor("Demo Auditor 12", "EMP0032", "9000000032", "auditor12@example.com", null, "Gurugram"),
         createInternalAuditor("Demo Auditor 13", "EMP0033", "9000000033", "auditor13@example.com", null, "Kolkata"),

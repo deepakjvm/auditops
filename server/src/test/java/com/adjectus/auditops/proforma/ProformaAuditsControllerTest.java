@@ -245,25 +245,25 @@ public class ProformaAuditsControllerTest {
       String[] expectedHeaders = {
         "Client*",
         "RBM",
-        "RMB No.",
-        "Proforma No.*",
-        "Proforma Amount*",
-        "Type (Warehouse, Store, ...)*",
+        "RBM No.",
+        "PI No.*",
+        "PI Amount",
+        "Party Code",
+        "Party Name",
+        "Audit Date",
+        "From Time",
+        "To Time",
         "Brand*",
         "City*",
-        "Shift*",
-        "Party name",
-        "Store Code",
         "Phone",
         "Email",
-        "Super/Sub-stockist (Warehouse)",
         "Address",
         "SOH",
         "Stock Value",
-        "Scheduled Date",
-        "From Time",
-        "To Time",
+        "Super/Sub-stockist (Warehouse)",
         "Internal Team",
+        "Shift*",
+        "Type (Warehouse, Store, ...)*",
         "Vendor",
         "Vendor Phone No.s",
         "Vendor Fee",
@@ -307,9 +307,9 @@ public class ProformaAuditsControllerTest {
       assertThat(headerRow).isNotNull();
       assertThat(headerRow.getCell(0).getStringCellValue()).isEqualTo("Client*");
       assertThat(headerRow.getCell(1).getStringCellValue()).isEqualTo("RBM");
-      assertThat(headerRow.getCell(2).getStringCellValue()).isEqualTo("RMB No.");
-      assertThat(headerRow.getCell(3).getStringCellValue()).isEqualTo("Proforma No.*");
-      assertThat(headerRow.getCell(4).getStringCellValue()).isEqualTo("Proforma Amount*");
+      assertThat(headerRow.getCell(2).getStringCellValue()).isEqualTo("RBM No.");
+      assertThat(headerRow.getCell(3).getStringCellValue()).isEqualTo("PI No.*");
+      assertThat(headerRow.getCell(4).getStringCellValue()).isEqualTo("PI Amount");
     }
   }
 
@@ -328,9 +328,9 @@ public class ProformaAuditsControllerTest {
       String[] headers = {
         "Client*",
         "RBM",
-        "RMB No.",
-        "Proforma No.*",
-        "Proforma Amount*",
+        "RBM No.",
+        "PI No.*",
+        "PI Amount",
         "Type (Warehouse, Store, ...)*",
         "Brand*",
         "City*",

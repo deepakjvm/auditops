@@ -9,6 +9,14 @@ public class CitySpecifications {
         return null;
       }
       String pattern = "%" + q.toLowerCase().trim() + "%";
+      String canonical = CityFuzzySearchService.resolveHistoricalName(q);
+      if (canonical != null && !canonical.equalsIgnoreCase(q.trim())) {
+        String canonicalPattern = "%" + canonical.toLowerCase().trim() + "%";
+        return cb.or(
+            cb.like(cb.lower(root.get("name")), pattern),
+            cb.like(cb.lower(root.get("name")), canonicalPattern),
+            cb.like(cb.lower(root.get("state")), pattern));
+      }
       return cb.or(
           cb.like(cb.lower(root.get("name")), pattern),
           cb.like(cb.lower(root.get("state")), pattern));

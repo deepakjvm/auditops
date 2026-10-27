@@ -98,11 +98,16 @@ public class CityController {
 
   @PostMapping("/api/cities")
   public ResponseEntity<City> create(@RequestBody CityRequest req) throws URISyntaxException {
+    String name = req.name() != null ? req.name().trim() : null;
+    String canonical = CityFuzzySearchService.resolveHistoricalName(name);
+    if (canonical != null) {
+      name = canonical;
+    }
     City created =
         svc.create(
             new City(
                 null,
-                req.name(),
+                name,
                 req.state(),
                 req.zone(),
                 req.isMetro() != null ? req.isMetro() : false));
@@ -116,7 +121,12 @@ public class CityController {
       return ResponseEntity.notFound().build();
     }
     City city = optional.get();
-    city.setName(req.name());
+    String name = req.name() != null ? req.name().trim() : null;
+    String canonical = CityFuzzySearchService.resolveHistoricalName(name);
+    if (canonical != null) {
+      name = canonical;
+    }
+    city.setName(name);
     city.setState(req.state());
     city.setZone(req.zone());
     if (req.isMetro() != null) {

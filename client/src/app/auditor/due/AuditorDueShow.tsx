@@ -266,7 +266,7 @@ export const AuditorDueShow = () => {
               source="store.name"
               className="font-medium"
             />
-            <DataTable.Col label="Store Code" source="store.code" />
+            <DataTable.Col label="Party Code" source="store.code" />
             <DataTable.Col label="City" source="store.city.name" />
             <DataTable.Col label="Brand" source="store.brand.name" />
 

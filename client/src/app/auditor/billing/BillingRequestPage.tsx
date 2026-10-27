@@ -737,7 +737,7 @@ export const BillingRequestPage: React.FC = () => {
             <div className="space-y-1">
               <span className="text-muted-foreground block">Store & Client</span>
               <p className="font-semibold text-sm text-foreground">{audit?.store?.name || "—"}</p>
-              <p className="text-muted-foreground">Code: {audit?.store?.code || "—"}</p>
+              <p className="text-muted-foreground">Party Code: {audit?.store?.code || "—"}</p>
               <p className="text-primary font-medium">
                 {audit?.store?.brand?.client?.name} ({audit?.store?.brand?.name})
               </p>
