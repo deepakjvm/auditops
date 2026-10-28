@@ -8,13 +8,19 @@ public record ProjectManagerRequest(
     String employeeCode,
     String phoneNum,
     String email,
-    Boolean active) {
+    Boolean active,
+    Boolean isOyo) {
 
   public ProjectManagerRequest(String name, String email) {
-    this(name, null, null, email, null);
+    this(name, null, null, email, null, false);
   }
 
   public ProjectManagerRequest(String name, String employeeCode, String phoneNum, String email) {
-    this(name, employeeCode, phoneNum, email, null);
+    this(name, employeeCode, phoneNum, email, null, false);
+  }
+
+  public ProjectManagerRequest(
+      String name, String employeeCode, String phoneNum, String email, Boolean active) {
+    this(name, employeeCode, phoneNum, email, active, false);
   }
 }

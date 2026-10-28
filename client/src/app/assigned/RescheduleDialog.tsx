@@ -49,6 +49,8 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(
     undefined,
   );
+  const [reason, setReason] = React.useState("");
+  const [reasonTouched, setReasonTouched] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const effectiveIds = React.useMemo(() => {
@@ -67,15 +69,24 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
   const isBulk = effectiveIds.length > 1;
   const targetAudit = effectiveAudits[0] || audit;
 
+  const trimmedReason = reason.trim();
+  const reasonError =
+    reasonTouched && !trimmedReason ? "Reason for rescheduling is required" : "";
+
   React.useEffect(() => {
     if (open) {
       setSelectedDate(undefined);
+      setReason("");
+      setReasonTouched(false);
       setIsSubmitting(false);
     }
   }, [open]);
 
   const handleConfirm = async () => {
-    if (!selectedDate || effectiveIds.length === 0) return;
+    if (!selectedDate || !trimmedReason || effectiveIds.length === 0) {
+      setReasonTouched(true);
+      return;
+    }
     setIsSubmitting(true);
     const dateStr = format(selectedDate, "yyyy-MM-dd");
 
@@ -83,13 +94,13 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
       if (effectiveIds.length === 1) {
         await dataProvider.update(resource, {
           id: effectiveIds[0],
-          data: { scheduledDate: dateStr },
+          data: { scheduledDate: dateStr, reason: trimmedReason },
           previousData: targetAudit,
         });
       } else {
         await dataProvider.updateMany(resource, {
           ids: effectiveIds,
-          data: { scheduledDate: dateStr },
+          data: { scheduledDate: dateStr, reason: trimmedReason },
         });
       }
 
@@ -114,6 +125,8 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
         }),
         queryClient.invalidateQueries({ queryKey: ["audits"] }),
         queryClient.invalidateQueries({ queryKey: ["auditDetails"] }),
+        queryClient.invalidateQueries({ queryKey: ["audits/reschedulings"] }),
+        queryClient.invalidateQueries({ queryKey: ["reschedulings"] }),
       ]);
 
       notify(
@@ -250,6 +263,28 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
               </div>
             )}
           </div>
+
+          {/* Reason for rescheduling */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+              <span>
+                Reason for rescheduling <span className="text-destructive">*</span>
+              </span>
+            </label>
+            <textarea
+              className="w-full text-xs rounded-md border border-input bg-background p-2.5 focus:outline-none focus:ring-1 focus:ring-primary min-h-[65px] resize-none"
+              placeholder="Provide a reason for rescheduling..."
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (!reasonTouched) setReasonTouched(true);
+              }}
+              onBlur={() => setReasonTouched(true)}
+            />
+            {reasonError && (
+              <p className="text-[11px] text-destructive font-medium">{reasonError}</p>
+            )}
+          </div>
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
@@ -259,7 +294,7 @@ export const RescheduleDialog: React.FC<RescheduleDialogProps> = ({
           <Button
             variant="destructive"
             onClick={handleConfirm}
-            disabled={!selectedDate || isSubmitting}
+            disabled={!selectedDate || !trimmedReason || isSubmitting}
             className="cursor-pointer font-medium"
           >
             {isSubmitting ? "Rescheduling..." : "Confirm & Reschedule"}

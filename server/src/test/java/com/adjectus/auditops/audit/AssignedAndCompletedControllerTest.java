@@ -305,7 +305,12 @@ public class AssignedAndCompletedControllerTest {
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    objectMapper.writeValueAsString(Map.of("scheduledDate", newDate.toString()))))
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "scheduledDate",
+                            newDate.toString(),
+                            "reason",
+                            "Store requested different date"))))
         .andExpect(status().isOk());
 
     Audit updatedAudit = auditRepo.findById(auditId).orElseThrow();

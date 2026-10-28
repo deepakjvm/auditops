@@ -22,6 +22,7 @@ public class ProdDataSeeder implements CommandLineRunner {
   @Override
   public void run(String... args) {
     if (projectMgrRepo.count() != 0) {
+      projectMgrSeeder.seed();
       return;
     }
 

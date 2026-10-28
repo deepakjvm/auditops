@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { useNotify } from "ra-core";
+import { useGetIdentity, useNotify } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -210,7 +210,7 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Vendor",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Vendor agency name(s) assigned to the audit.",
+    description: "Vendor agency name(s) assigned to the audit. New vendors will be added to the database directly.",
   },
   {
     header: "Vendor Phone No.s",
@@ -228,7 +228,7 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Vendor Agents",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Names of vendor agents / variable staff.",
+    description: "Names of vendor agents / variable staff. New vendor agents can be added directly if only one vendor is specified for the audit.",
   },
   {
     header: "Vendor Agent Phone No.s",
@@ -240,7 +240,7 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Freelancers",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Names of freelance auditors assigned to the audit.",
+    description: "Names of freelance auditors assigned to the audit. New freelancers will be added to the database directly.",
   },
   {
     header: "Freelancers Phone No.s",
@@ -256,14 +256,176 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
   },
 ];
 
+export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
+  {
+    header: "PI No.*",
+    requirement: "required",
+    format: "Alphanumeric text",
+    description: "Unique Proforma Invoice identifier (e.g. PI-2026-001).",
+    notes: "Case-insensitive unique invoice code.",
+  },
+  {
+    header: "PI Amount",
+    requirement: "conditional",
+    format: "Number (INR)",
+    description: "Total invoice base amount before taxes.",
+    notes: "Required only for new PIs. Optional if this PI was already uploaded.",
+  },
+  {
+    header: "Code*",
+    requirement: "required",
+    format: "Alphanumeric code",
+    description: "Unique Oyo property code (e.g. DL1049).",
+    notes: "Must be unique within the file.",
+  },
+  {
+    header: "Oyo Name*",
+    requirement: "required",
+    format: "Text",
+    description: "Standard Oyo property name identifier.",
+  },
+  {
+    header: "Hotel Name",
+    requirement: "optional",
+    format: "Text",
+    description: "Commercial / physical hotel display name.",
+  },
+  {
+    header: "Operator",
+    requirement: "optional",
+    format: "Text",
+    description: "Property operator or franchised partner name.",
+  },
+  {
+    header: "Total Rooms",
+    requirement: "optional",
+    format: "Integer number",
+    description: "Total room inventory at the hotel.",
+  },
+  {
+    header: "City*",
+    requirement: "required",
+    format: "Text",
+    description: "City where the Oyo hotel is located.",
+    notes: "Historical city names are automatically mapped.",
+  },
+  {
+    header: "Cluster",
+    requirement: "optional",
+    format: "Text",
+    description: "Oyo geographical cluster name.",
+  },
+  {
+    header: "Hub*",
+    requirement: "required",
+    format: "Text",
+    description: "Oyo operational hub responsible for this property.",
+  },
+  {
+    header: "Landmark",
+    requirement: "optional",
+    format: "Text",
+    description: "Nearest landmark or navigation reference.",
+  },
+  {
+    header: "Address*",
+    requirement: "required",
+    format: "Text",
+    description: "Complete physical street address of the hotel.",
+  },
+  {
+    header: "PIN*",
+    requirement: "required",
+    format: "6-digit postal code",
+    description: "6-digit postal code of the property location.",
+  },
+  {
+    header: "Map Link",
+    requirement: "optional",
+    format: "URL / Link",
+    description: "Google Maps URL link to property location.",
+  },
+  {
+    header: "Phone",
+    requirement: "optional",
+    format: "Phone number",
+    description: "Property contact telephone or mobile number.",
+  },
+  {
+    header: "Internal Auditor(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of internal auditors assigned to the audit.",
+  },
+  {
+    header: "Vendor(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Vendor agency name(s) assigned to the audit.",
+  },
+  {
+    header: "Vendor Phone(s)",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Contact phone number(s) corresponding to each vendor.",
+  },
+  {
+    header: "Vendor fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s).",
+  },
+  {
+    header: "Vendor agent(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of vendor agents / variable staff. Added directly if only one vendor is specified.",
+  },
+  {
+    header: "Vendor agent phones",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Phone numbers for each assigned vendor agent.",
+  },
+  {
+    header: "Freelancer(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of freelance auditors assigned to the audit.",
+  },
+  {
+    header: "Freelancer phones",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Phone numbers for each assigned freelance auditor.",
+  },
+  {
+    header: "Freelancers fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed fee for each freelancer.",
+  },
+];
+
 const normalizeInvoiceNumber = (num?: string) => {
   return (num || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+};
+
+const formatCurrency = (val: number | null | undefined) => {
+  if (val == null) return "-";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(val);
 };
 
 export const ImportAuditsPage = () => {
   const navigate = useNavigate();
   const notify = useNotify();
   const queryClient = useQueryClient();
+  const { data: identity } = useGetIdentity();
+  const isOyoUser = Boolean(identity?.isOyo);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -272,6 +434,14 @@ export const ImportAuditsPage = () => {
   const [validationResult, setValidationResult] =
     useState<AuditsValidationResponse | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  const isOyo =
+    isOyoUser ||
+    Boolean(
+      validationResult?.columns?.includes("oyoName") ||
+      validationResult?.columns?.includes("totalRooms") ||
+      validationResult?.columns?.includes("hub")
+    );
 
   const [piFiles, setPiFiles] = useState<Record<string, File>>({});
   const [isImporting, setIsImporting] = useState(false);
@@ -295,16 +465,17 @@ export const ImportAuditsPage = () => {
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
-      let res = await fetch(`${apiUrl}/audits/audits-template`, { headers });
+      const queryParam = isOyo ? "?isOyo=true" : "";
+      let res = await fetch(`${apiUrl}/audits/audits-template${queryParam}`, { headers });
       if (!res.ok) {
-        res = await fetch(`${apiUrl}/proformas/audits-template`, { headers });
+        res = await fetch(`${apiUrl}/proformas/audits-template${queryParam}`, { headers });
       }
       if (!res.ok) throw new Error("Failed to download template");
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", "audits_template.xlsx");
+      link.setAttribute("download", isOyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx");
       document.body.appendChild(link);
       link.click();
       link.parentNode?.removeChild(link);
@@ -411,6 +582,238 @@ export const ImportAuditsPage = () => {
   }, [validationResult, filterErrorsOnly]);
 
   const columnDefs = useMemo<ColDef[]>(() => {
+    if (isOyo) {
+      return [
+        {
+          headerName: "#",
+          field: "_rowNumber",
+          width: 75,
+          pinned: "left",
+          sortable: true,
+          cellRenderer: (params: ICellRendererParams) => {
+            const hasError = params.data?._hasError;
+            return (
+              <div className="flex items-center gap-1.5 font-mono text-xs font-semibold">
+                {hasError ? (
+                  <AlertCircle className="w-3.5 h-3.5 text-destructive shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                )}
+                <span>{params.value}</span>
+              </div>
+            );
+          },
+        },
+        {
+          headerName: "PI No.*",
+          field: "proformaNum",
+          minWidth: 130,
+        },
+        {
+          headerName: "PI Amount",
+          field: "proformaAmount",
+          minWidth: 120,
+          valueFormatter: (params) => {
+            if (params.value == null || params.value === "") return "-";
+            const num = Number(params.value);
+            return isNaN(num) ? String(params.value) : formatCurrency(num);
+          },
+        },
+        {
+          headerName: "PI Document",
+          field: "piDocument",
+          minWidth: 165,
+          sortable: false,
+          filter: false,
+          cellRenderer: (params: ICellRendererParams) => {
+            const proformaNum = params.data?.proformaNum;
+            const norm = normalizeInvoiceNumber(proformaNum);
+            const hasExisting = Boolean(params.data?.hasPiDocument);
+            const piDocUrl = params.data?.piDocumentUrl;
+            const selectedFile = norm ? piFiles[norm] : undefined;
+
+            if (hasExisting && piDocUrl) {
+              return (
+                <div className="flex items-center gap-1.5 h-full">
+                  <a
+                    href={piDocUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    title="View uploaded PI Document"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>View Doc</span>
+                  </a>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] py-0 px-1 border-emerald-500/40 text-emerald-600 bg-emerald-50/50 dark:bg-emerald-950/20"
+                  >
+                    Uploaded
+                  </Badge>
+                </div>
+              );
+            }
+
+            if (selectedFile) {
+              return (
+                <div className="flex items-center gap-1.5 h-full max-w-full">
+                  <Badge
+                    variant="outline"
+                    className="max-w-[110px] truncate text-[11px] font-mono py-0 px-1.5 border-emerald-500/50 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
+                    title={selectedFile.name}
+                  >
+                    {selectedFile.name}
+                  </Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (norm) handleRemovePiFile(norm);
+                    }}
+                    title="Remove selected document"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex items-center h-full">
+                <label className="inline-flex items-center gap-1 cursor-pointer text-xs font-medium text-muted-foreground hover:text-primary transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Attach PDF</span>
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file && norm) {
+                        handlePiFileSelect(norm, file);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            );
+          },
+        },
+        {
+          headerName: "Code*",
+          field: "code",
+          minWidth: 120,
+        },
+        {
+          headerName: "Oyo Name*",
+          field: "oyoName",
+          minWidth: 160,
+        },
+        {
+          headerName: "Hotel Name",
+          field: "hotelName",
+          minWidth: 150,
+        },
+        {
+          headerName: "Operator",
+          field: "operator",
+          minWidth: 130,
+        },
+        {
+          headerName: "Total Rooms",
+          field: "totalRooms",
+          minWidth: 110,
+        },
+        {
+          headerName: "City*",
+          field: "city",
+          minWidth: 120,
+        },
+        {
+          headerName: "Cluster",
+          field: "cluster",
+          minWidth: 120,
+        },
+        {
+          headerName: "Hub*",
+          field: "hub",
+          minWidth: 120,
+        },
+        {
+          headerName: "Landmark",
+          field: "landmark",
+          minWidth: 130,
+        },
+        {
+          headerName: "Address*",
+          field: "address",
+          minWidth: 180,
+        },
+        {
+          headerName: "PIN*",
+          field: "pin",
+          minWidth: 100,
+        },
+        {
+          headerName: "Map Link",
+          field: "mapLink",
+          minWidth: 140,
+        },
+        {
+          headerName: "Phone",
+          field: "phone",
+          minWidth: 120,
+        },
+        {
+          headerName: "Internal Auditor(s)",
+          field: "internalTeam",
+          minWidth: 160,
+        },
+        {
+          headerName: "Vendor(s)",
+          field: "vendor",
+          minWidth: 140,
+        },
+        {
+          headerName: "Vendor Phone(s)",
+          field: "vendorPhone",
+          minWidth: 150,
+        },
+        {
+          headerName: "Vendor fee",
+          field: "vendorFee",
+          minWidth: 120,
+        },
+        {
+          headerName: "Vendor agent(s)",
+          field: "vendorAgents",
+          minWidth: 140,
+        },
+        {
+          headerName: "Vendor agent phones",
+          field: "vendorAgentPhone",
+          minWidth: 160,
+        },
+        {
+          headerName: "Freelancer(s)",
+          field: "freelancers",
+          minWidth: 140,
+        },
+        {
+          headerName: "Freelancer phones",
+          field: "freelancersPhone",
+          minWidth: 160,
+        },
+        {
+          headerName: "Freelancers fee",
+          field: "freelancersFee",
+          minWidth: 130,
+        },
+      ];
+    }
     return [
       {
         headerName: "#",
@@ -678,7 +1081,7 @@ export const ImportAuditsPage = () => {
         minWidth: 130,
       },
     ];
-  }, [piFiles, handlePiFileSelect, handleRemovePiFile]);
+  }, [isOyo, piFiles, handlePiFileSelect, handleRemovePiFile]);
 
   const defaultColDef = useMemo<ColDef>(() => {
     return {
@@ -804,8 +1207,9 @@ export const ImportAuditsPage = () => {
             Import audits
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Download the audit format Excel file, fill in the audit schedules and
-            proforma invoice details, and upload below.
+            {isOyo
+              ? "Download the Oyo audit format Excel file, fill in the hotel details and auditor assignments, and upload below."
+              : "Download the audit format Excel file, fill in the audit schedules and proforma invoice details, and upload below."}
           </p>
         </div>
 
@@ -832,7 +1236,7 @@ export const ImportAuditsPage = () => {
             ) : (
               <Download className="h-4 w-4 text-primary" />
             )}
-            Download audits format excel file
+            {isOyo ? "Download Oyo audits format excel file" : "Download audits format excel file"}
           </Button>
         </div>
       </div>
@@ -845,21 +1249,23 @@ export const ImportAuditsPage = () => {
               <div>
                 <CardTitle className="text-base font-semibold flex items-center gap-2">
                   <FileSpreadsheet className="w-4 h-4 text-primary" />
-                  Audits Template Column Reference
+                  {isOyo ? "Oyo Audits Template Column Reference" : "Audits Template Column Reference"}
                 </CardTitle>
                 <CardDescription className="text-xs mt-0.5">
-                  Complete guide for all 29 template headers, expected formats, and validation rules.
+                  {isOyo
+                    ? "Complete guide for all 24 Oyo template headers, expected formats, and validation rules."
+                    : "Complete guide for all 29 template headers, expected formats, and validation rules."}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <Badge variant="destructive" className="text-[10px] font-normal">
-                  * 6 Required Columns
+                  {isOyo ? "* 7 Required Columns" : "* 6 Required Columns"}
                 </Badge>
                 <Badge variant="secondary" className="text-[10px] font-normal border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20">
                   1 Conditional (PI Amount)
                 </Badge>
                 <Badge variant="outline" className="text-[10px] font-normal">
-                  22 Optional Columns
+                  {isOyo ? "16 Optional Columns" : "22 Optional Columns"}
                 </Badge>
               </div>
             </div>
@@ -876,7 +1282,7 @@ export const ImportAuditsPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {TEMPLATE_HEADERS_DOCS.map((doc, idx) => (
+                  {(isOyo ? OYO_TEMPLATE_HEADERS_DOCS : TEMPLATE_HEADERS_DOCS).map((doc, idx) => (
                     <tr key={idx} className="hover:bg-muted/20 transition-colors">
                       <td className="py-2 px-4 font-mono font-semibold text-foreground">
                         {doc.header}

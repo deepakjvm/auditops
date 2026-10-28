@@ -1,4 +1,5 @@
 import {
+  BooleanInput,
   Edit,
   FormToolbar,
   SelectInput,
@@ -77,8 +78,13 @@ export const ProjectManagerEdit = () => (
               className="[&>input]:bg-white flex-1"
             />
           </div>
-          <div className="flex flex-col md:flex-row gap-4">
+          <div className="flex flex-col md:flex-row gap-4 items-center">
             <StatusField />
+            <BooleanInput
+              source="isOyo"
+              label="Oyo PM"
+              helperText="Enable if this PM handles Oyo department audits"
+            />
           </div>
         </div>
       </div>

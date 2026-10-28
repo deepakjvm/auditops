@@ -360,5 +360,284 @@ public class AuditsTemplateVendorImportTest {
       assertThat(freelancerRepository.findAll().stream().anyMatch(f -> "Bob New".equals(f.getName()))).isTrue();
     }
   }
+
+  @Test
+  void testMultipleVendorsWithNewVendorAgentFailsValidation() throws Exception {
+    String pmToken = getPmToken();
+
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row headerRow = sheet.createRow(0);
+      String[] headers = {
+        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
+        "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",
+        "Internal Team", "Vendor", "Vendor Phone No.s", "Vendor Fee",
+        "Vendor Agents", "Vendor Agent Phone No.s", "Freelancers", "Freelancers Phone No.s", "Freelancers Fee"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        headerRow.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Test Client");
+      row.createCell(3).setCellValue("PI-MULTI-01");
+      row.createCell(4).setCellValue("5000");
+      row.createCell(5).setCellValue("Retail");
+      row.createCell(6).setCellValue("Test Brand");
+      row.createCell(7).setCellValue("New Delhi");
+      row.createCell(8).setCellValue("Day shift");
+      row.createCell(9).setCellValue("Store Multi");
+      row.createCell(10).setCellValue("SC-MULTI-01");
+      row.createCell(17).setCellValue(LocalDate.now().plusDays(2).toString());
+
+      // Multiple vendors provided
+      row.createCell(21).setCellValue("Vendor Alpha, Vendor Beta");
+      row.createCell(22).setCellValue("9111111110, 9222222220");
+      row.createCell(23).setCellValue("1000, 1200");
+
+      // New vendor agent (not in DB)
+      row.createCell(24).setCellValue("BrandNewAgent");
+      row.createCell(25).setCellValue("9333333330");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+      byte[] bytes = baos.toByteArray();
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":false");
+      assertThat(json).contains("Cannot add new vendor agent 'BrandNewAgent' because multiple vendors are provided");
+
+      // Attempting to import should fail with 400 Bad Request
+      mockMvc
+          .perform(
+              multipart("/api/audits/import")
+                  .file(file)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isBadRequest());
+    }
+  }
+
+  @Test
+  void testMultipleVendorsWithExistingVendorAgentSucceeds() throws Exception {
+    String pmToken = getPmToken();
+
+    Vendor vendorA = new Vendor();
+    vendorA.setName("Existing Vendor Alpha");
+    vendorA.setPhoneNum("9111111115");
+    vendorA.setFee(1100);
+    vendorA.setActive(true);
+    vendorA = vendorRepository.save(vendorA);
+
+    Variable existingVar = new Variable();
+    existingVar.setName("Known Agent");
+    existingVar.setPhoneNum("9222222225");
+    existingVar.setVendor(vendorA);
+    existingVar = variableRepository.save(existingVar);
+
+    long varCountBefore = variableRepository.count();
+
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row headerRow = sheet.createRow(0);
+      String[] headers = {
+        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
+        "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",
+        "Internal Team", "Vendor", "Vendor Phone No.s", "Vendor Fee",
+        "Vendor Agents", "Vendor Agent Phone No.s", "Freelancers", "Freelancers Phone No.s", "Freelancers Fee"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        headerRow.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Test Client");
+      row.createCell(3).setCellValue("PI-MULTI-EXIST-01");
+      row.createCell(4).setCellValue("5000");
+      row.createCell(5).setCellValue("Retail");
+      row.createCell(6).setCellValue("Test Brand");
+      row.createCell(7).setCellValue("New Delhi");
+      row.createCell(8).setCellValue("Day shift");
+      row.createCell(9).setCellValue("Store Multi Exist");
+      row.createCell(10).setCellValue("SC-MULTI-EX-01");
+      row.createCell(17).setCellValue(LocalDate.now().plusDays(2).toString());
+
+      // Multiple vendors provided
+      row.createCell(21).setCellValue("Existing Vendor Alpha, Vendor Beta Secondary");
+      row.createCell(22).setCellValue("9111111115, 9333333335");
+      row.createCell(23).setCellValue("1100, 1300");
+
+      // Existing vendor agent already in DB belonging to Vendor Alpha
+      row.createCell(24).setCellValue("Known Agent");
+      row.createCell(25).setCellValue("9222222225");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+      byte[] bytes = baos.toByteArray();
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":true");
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/import")
+                  .file(file)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk());
+
+      // No new variable should have been created (existing one reused)
+      long varCountAfter = variableRepository.count();
+      assertThat(varCountAfter).isEqualTo(varCountBefore);
+    }
+  }
+
+  @Test
+  void testDirectCreationOfNewVendorFreelancerAndSingleVendorAgent() throws Exception {
+    String pmToken = getPmToken();
+
+    long vendorCountBefore = vendorRepository.count();
+    long varCountBefore = variableRepository.count();
+    long flCountBefore = freelancerRepository.count();
+
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row headerRow = sheet.createRow(0);
+      String[] headers = {
+        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
+        "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",
+        "Internal Team", "Vendor", "Vendor Phone No.s", "Vendor Fee",
+        "Vendor Agents", "Vendor Agent Phone No.s", "Freelancers", "Freelancers Phone No.s", "Freelancers Fee"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        headerRow.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Test Client");
+      row.createCell(3).setCellValue("PI-DIRECT-NEW-01");
+      row.createCell(4).setCellValue("6000");
+      row.createCell(5).setCellValue("Retail");
+      row.createCell(6).setCellValue("Test Brand");
+      row.createCell(7).setCellValue("New Delhi");
+      row.createCell(8).setCellValue("Day shift");
+      row.createCell(9).setCellValue("Store Direct New");
+      row.createCell(10).setCellValue("SC-DIR-NEW-01");
+      row.createCell(17).setCellValue(LocalDate.now().plusDays(3).toString());
+
+      // Single new vendor
+      row.createCell(21).setCellValue("Brand New Prime Vendor");
+      row.createCell(22).setCellValue("9888812345");
+      row.createCell(23).setCellValue("1800");
+
+      // New vendor agent (associated with the single new vendor)
+      row.createCell(24).setCellValue("Agent Of Prime Vendor");
+      row.createCell(25).setCellValue("9888867890");
+
+      // New freelancer
+      row.createCell(26).setCellValue("Brand New Independent Freelancer");
+      row.createCell(27).setCellValue("9777712345");
+      row.createCell(28).setCellValue("950");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+      byte[] bytes = baos.toByteArray();
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":true");
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/import")
+                  .file(file)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk());
+
+      // Verify new vendor created in DB
+      long vendorCountAfter = vendorRepository.count();
+      assertThat(vendorCountAfter).isEqualTo(vendorCountBefore + 1);
+      Vendor createdVendor =
+          vendorRepository.findAll().stream()
+              .filter(v -> "Brand New Prime Vendor".equals(v.getName()))
+              .findFirst()
+              .orElse(null);
+      assertThat(createdVendor).isNotNull();
+      assertThat(createdVendor.getPhoneNum()).isEqualTo("9888812345");
+      assertThat(createdVendor.getFee()).isEqualTo(1800);
+      assertThat(createdVendor.getActive()).isTrue();
+      assertThat(createdVendor.getCreatedByName()).isEqualTo("Deepak Chauhan");
+
+      // Verify new agent created and linked to the new vendor
+      long varCountAfter = variableRepository.count();
+      assertThat(varCountAfter).isEqualTo(varCountBefore + 1);
+      Variable createdVar =
+          variableRepository.findAll().stream()
+              .filter(v -> "Agent Of Prime Vendor".equals(v.getName()))
+              .findFirst()
+              .orElse(null);
+      assertThat(createdVar).isNotNull();
+      assertThat(createdVar.getPhoneNum()).isEqualTo("9888867890");
+      assertThat(createdVar.getVendor()).isNotNull();
+      assertThat(createdVar.getVendor().getId()).isEqualTo(createdVendor.getId());
+
+      // Verify new freelancer created in DB
+      long flCountAfter = freelancerRepository.count();
+      assertThat(flCountAfter).isEqualTo(flCountBefore + 1);
+      Freelancer createdFl =
+          freelancerRepository.findAll().stream()
+              .filter(f -> "Brand New Independent Freelancer".equals(f.getName()))
+              .findFirst()
+              .orElse(null);
+      assertThat(createdFl).isNotNull();
+      assertThat(createdFl.getPhoneNum()).isEqualTo("9777712345");
+      assertThat(createdFl.getFee()).isEqualTo(950);
+      assertThat(createdFl.getActive()).isTrue();
+      assertThat(createdFl.getLocation()).isEqualTo("New Delhi");
+      assertThat(createdFl.getCreatedByName()).isEqualTo("Deepak Chauhan");
+    }
+  }
 }
 

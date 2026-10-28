@@ -133,6 +133,27 @@ export const ProjectManagerList = () => {
           <DataTable.Col source="phoneNum" label="Phone no." />
           <DataTable.Col source="email" label="Email" />
           <DataTable.Col
+            source="isOyo"
+            label="Department"
+            render={(record: ProjectManager) =>
+              record?.isOyo ? (
+                <Badge
+                  variant="outline"
+                  className="text-red-700 bg-red-50 border-red-200 dark:bg-red-950/40 dark:text-red-400 dark:border-red-800 text-[11px] font-semibold"
+                >
+                  Oyo
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
+                >
+                  Standard
+                </Badge>
+              )
+            }
+          />
+          <DataTable.Col
             source="active"
             label="Status"
             render={(record: ProjectManager) =>

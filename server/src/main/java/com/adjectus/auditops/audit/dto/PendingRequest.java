@@ -16,8 +16,35 @@ public record PendingRequest(
     Integer stockQty,
     Integer stockValue,
     @NotNull(message = "Scheduled date must not be null.") LocalDate scheduledDate,
+    String reason,
     LocalDateTime scheduledAt,
     Store store,
     Client client,
     City city,
-    Vendor vendor) {}
+    Vendor vendor) {
+
+  public PendingRequest(
+      Long id,
+      LocalDate requestDate,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalDateTime scheduledAt,
+      Store store,
+      Client client,
+      City city,
+      Vendor vendor) {
+    this(
+        id,
+        requestDate,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        null,
+        scheduledAt,
+        store,
+        client,
+        city,
+        vendor);
+  }
+}

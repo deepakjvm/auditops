@@ -213,7 +213,9 @@ public class AllocatedController {
           (dateVal != null && !dateVal.toString().isBlank())
               ? LocalDate.parse(dateVal.toString())
               : null;
-      return scheduledService.setScheduledDate(id, date);
+      String reason =
+          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
+      return scheduledService.setScheduledDate(id, date, reason);
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
     return scheduledService.assignAuditors(
@@ -250,7 +252,9 @@ public class AllocatedController {
           (dateVal != null && !dateVal.toString().isBlank())
               ? LocalDate.parse(dateVal.toString())
               : null;
-      return scheduledService.rescheduleAuditsBulk(auditIds, date);
+      String reason =
+          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
+      return scheduledService.rescheduleAuditsBulk(auditIds, date, reason);
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
     return scheduledService.assignAuditorsBulk(

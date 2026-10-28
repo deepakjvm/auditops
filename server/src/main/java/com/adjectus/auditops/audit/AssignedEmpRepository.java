@@ -29,7 +29,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
         ae.internalAuditor.id,
         ae.internalAuditor.name,
         Count(*) Filter (Where a.scheduledDate = Current_date),
-        Count(*) Filter (Where a.scheduledDate > Current_date),
+        Count(*) Filter (Where a.completed Is Null),
         Count(*) Filter (Where a.completed Is Not Null),
         Count(*)
       )
@@ -38,7 +38,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       Left Join a.proforma pi
       Left Join pi.projectManager pm
       Where a.cancelled Is Null
-        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
+        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail Or Lower(ae.internalAuditor.email) = :pmEmail)
       Group By ae.internalAuditor.id, ae.internalAuditor.name
       Order By Count(*) Desc
         """)
@@ -55,7 +55,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
         ae.internalAuditor.id,
         ae.internalAuditor.name,
         Count(*) Filter (Where a.scheduledDate = Current_date),
-        Count(*) Filter (Where a.scheduledDate Between :from And :to),
+        Count(*) Filter (Where a.completed Is Null And a.scheduledDate Between :from And :to),
         Count(*) Filter (Where a.completed Is Not Null And a.scheduledDate Between :from And :to),
         Count(*) Filter (Where a.scheduledDate Between :from And :to)
       )
@@ -64,7 +64,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       Left Join a.proforma pi
       Left Join pi.projectManager pm
       Where a.cancelled Is Null
-        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
+        And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail Or Lower(ae.internalAuditor.email) = :pmEmail)
       Group By ae.internalAuditor.id, ae.internalAuditor.name
       Order By Count(*) Filter (Where a.scheduledDate Between :from And :to) Desc
         """)

@@ -37,6 +37,10 @@ import java.time.LocalTime;
 import java.util.Comparator;
 import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
+import com.adjectus.auditops.auth.BusinessHeadRepository;
+import com.adjectus.auditops.auth.ProjectManager;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditorService;
 import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.store.Shift;
 
@@ -54,6 +58,48 @@ public class ScheduledService {
   private final AssignedVendorRepository assignedVendorRepo;
   private final AuditService auditService;
   private final NotificationService notificationService;
+  private final InternalAuditorService internalAuditorService;
+  private final ProjectMgrRepository projectMgrRepo;
+  private final BusinessHeadRepository businessHeadRepo;
+  private final AuditReschedulingRepository auditReschedulingRepo;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public ScheduledService(
+      AuditRepository auditRepository,
+      InternalAuditorRepository employeeRepository,
+      AssignedEmpRepository assignedEmpRepository,
+      FreelancerRepository freelancerRepository,
+      AssignedFreelancerRepository assignedFreelancerRepository,
+      VendorRepository vendorRepository,
+      VariableRepository variableRepository,
+      AssignedVarRepository assignedVarRepository,
+      AssignedVendorRepository assignedVendorRepository,
+      AuditService auditService,
+      NotificationService notificationService,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          InternalAuditorService internalAuditorService,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          ProjectMgrRepository projectMgrRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          BusinessHeadRepository businessHeadRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          AuditReschedulingRepository auditReschedulingRepo) {
+    this.repo = auditRepository;
+    this.employeeRepo = employeeRepository;
+    this.assignedEmpRepo = assignedEmpRepository;
+    this.freelancerRepo = freelancerRepository;
+    this.assignedFreelancerRepo = assignedFreelancerRepository;
+    this.vendorRepo = vendorRepository;
+    this.variableRepo = variableRepository;
+    this.assignedVarRepo = assignedVarRepository;
+    this.assignedVendorRepo = assignedVendorRepository;
+    this.auditService = auditService;
+    this.notificationService = notificationService;
+    this.internalAuditorService = internalAuditorService;
+    this.projectMgrRepo = projectMgrRepo;
+    this.businessHeadRepo = businessHeadRepo;
+    this.auditReschedulingRepo = auditReschedulingRepo;
+  }
 
   public ScheduledService(
       AuditRepository auditRepository,
@@ -67,17 +113,22 @@ public class ScheduledService {
       AssignedVendorRepository assignedVendorRepository,
       AuditService auditService,
       NotificationService notificationService) {
-    this.repo = auditRepository;
-    this.employeeRepo = employeeRepository;
-    this.assignedEmpRepo = assignedEmpRepository;
-    this.freelancerRepo = freelancerRepository;
-    this.assignedFreelancerRepo = assignedFreelancerRepository;
-    this.vendorRepo = vendorRepository;
-    this.variableRepo = variableRepository;
-    this.assignedVarRepo = assignedVarRepository;
-    this.assignedVendorRepo = assignedVendorRepository;
-    this.auditService = auditService;
-    this.notificationService = notificationService;
+    this(
+        auditRepository,
+        employeeRepository,
+        assignedEmpRepository,
+        freelancerRepository,
+        assignedFreelancerRepository,
+        vendorRepository,
+        variableRepository,
+        assignedVarRepository,
+        assignedVendorRepository,
+        auditService,
+        notificationService,
+        null,
+        null,
+        null,
+        null);
   }
 
   public AuditSummaryResponse getAggregates(ScheduledFilters filters) {
@@ -208,6 +259,9 @@ public class ScheduledService {
   }
 
   public List<InternalAuditor> getFreeEmployees(List<Long> targetAuditIds, LocalDate targetDate) {
+    if (internalAuditorService != null) {
+      internalAuditorService.syncProjectManagers();
+    }
     Set<LocalDate> targetDates = resolveTargetDates(targetAuditIds, targetDate);
     Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
@@ -437,7 +491,19 @@ public class ScheduledService {
 
   public List<InternalAuditor> getEmployeesByIds(
       List<Long> ids, List<Long> targetAuditIds, LocalDate targetDate) {
-    List<InternalAuditor> emps = employeeRepo.findByIdIn(ids);
+    List<InternalAuditor> emps = new ArrayList<>(employeeRepo.findByIdIn(ids));
+    if (emps.size() < ids.size() && projectMgrRepo != null && internalAuditorService != null) {
+      Set<Long> foundIds = emps.stream().map(InternalAuditor::getId).collect(Collectors.toSet());
+      List<Long> missingIds = ids.stream().filter(id -> !foundIds.contains(id)).toList();
+      List<ProjectManager> pms = projectMgrRepo.findByIdIn(missingIds);
+      for (ProjectManager pm : pms) {
+        InternalAuditor ia = internalAuditorService.ensureInternalAuditorForPm(pm);
+        if (ia != null && !foundIds.contains(ia.getId())) {
+          emps.add(ia);
+          foundIds.add(ia.getId());
+        }
+      }
+    }
     Set<LocalDate> targetDates = resolveTargetDates(targetAuditIds, targetDate);
     if (!targetDates.isEmpty()) {
       Set<Long> targetAuditIdSet =
@@ -590,7 +656,21 @@ public class ScheduledService {
 
     List<InternalAuditor> employees = List.of();
     if (!distinctEmployeeIds.isEmpty()) {
-      employees = employeeRepo.findByIdIn(distinctEmployeeIds);
+      employees = new ArrayList<>(employeeRepo.findByIdIn(distinctEmployeeIds));
+      if (employees.size() < distinctEmployeeIds.size()
+          && projectMgrRepo != null
+          && internalAuditorService != null) {
+        Set<Long> foundIds = employees.stream().map(InternalAuditor::getId).collect(Collectors.toSet());
+        List<Long> missingIds = distinctEmployeeIds.stream().filter(id -> !foundIds.contains(id)).toList();
+        List<ProjectManager> pms = projectMgrRepo.findByIdIn(missingIds);
+        for (ProjectManager pm : pms) {
+          InternalAuditor ia = internalAuditorService.ensureInternalAuditorForPm(pm);
+          if (ia != null && !foundIds.contains(ia.getId())) {
+            employees.add(ia);
+            foundIds.add(ia.getId());
+          }
+        }
+      }
       if (employees.size() < distinctEmployeeIds.size()) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Some of these employees do not exist");
@@ -994,6 +1074,11 @@ public class ScheduledService {
 
   @Transactional(rollbackFor = Exception.class)
   public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
+    return setScheduledDate(id, scheduledDate, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Audit setScheduledDate(Long id, LocalDate scheduledDate, String reason) {
     Audit audit =
         repo.findById(id)
             .orElseThrow(
@@ -1015,6 +1100,14 @@ public class ScheduledService {
           HttpStatus.BAD_REQUEST, "Scheduled date must be after the current date.");
     }
     LocalDate prevDate = audit.getScheduledDate();
+    boolean isReschedule = (prevDate != null && !prevDate.equals(scheduledDate));
+    if (isReschedule) {
+      if (reason == null || reason.trim().isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Reason for rescheduling is required.");
+      }
+    }
+
     List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
     List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
     List<AssignedFreelancer> freelancers =
@@ -1033,6 +1126,17 @@ public class ScheduledService {
     Audit saved = repo.save(audit);
     log.info("Audit ID {} rescheduled to {} (previous date: {})", id, scheduledDate, prevDate);
 
+    if (isReschedule && auditReschedulingRepo != null) {
+      AuditRescheduling history = new AuditRescheduling();
+      history.setAudit(saved);
+      history.setPreviousDate(prevDate);
+      history.setNewDate(scheduledDate);
+      history.setReason(reason.trim());
+      history.setRescheduledAt(LocalDateTime.now());
+      populateRescheduledBy(history);
+      auditReschedulingRepo.save(history);
+    }
+
     if (prevDate != null
         && !prevDate.equals(scheduledDate)
         && (!emps.isEmpty() || !vars.isEmpty() || !freelancers.isEmpty())) {
@@ -1044,6 +1148,12 @@ public class ScheduledService {
 
   @Transactional(rollbackFor = Exception.class)
   public List<Audit> rescheduleAuditsBulk(List<Long> auditIds, LocalDate scheduledDate) {
+    return rescheduleAuditsBulk(auditIds, scheduledDate, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public List<Audit> rescheduleAuditsBulk(
+      List<Long> auditIds, LocalDate scheduledDate, String reason) {
     if (auditIds == null || auditIds.isEmpty()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Please provide at least one audit to reschedule.");
@@ -1055,6 +1165,10 @@ public class ScheduledService {
     if (!scheduledDate.isAfter(LocalDate.now())) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Scheduled date must be after the current date.");
+    }
+    if (reason == null || reason.trim().isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Reason for rescheduling is required.");
     }
 
     List<Long> distinctIds = auditIds.stream().filter(Objects::nonNull).distinct().toList();
@@ -1081,7 +1195,11 @@ public class ScheduledService {
     List<AssignedVariable> allVars = assignedVarRepo.findByAuditIn(audits);
     List<AssignedFreelancer> allFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
 
+    List<AuditRescheduling> reschedulingsToSave = new ArrayList<>();
+    LocalDateTime now = LocalDateTime.now();
+
     for (Audit audit : audits) {
+      LocalDate prevDate = audit.getScheduledDate();
       assignedEmpRepo.deleteByAudit(audit);
       assignedFreelancerRepo.deleteByAudit(audit);
       assignedVarRepo.deleteByAudit(audit);
@@ -1091,10 +1209,24 @@ public class ScheduledService {
       audit.setTimeTo(null);
       audit.setAssignedAt(null);
       audit.setScheduledDate(scheduledDate);
-      audit.setScheduledAt(LocalDateTime.now());
+      audit.setScheduledAt(now);
+
+      if (auditReschedulingRepo != null) {
+        AuditRescheduling history = new AuditRescheduling();
+        history.setAudit(audit);
+        history.setPreviousDate(prevDate);
+        history.setNewDate(scheduledDate);
+        history.setReason(reason.trim());
+        history.setRescheduledAt(now);
+        populateRescheduledBy(history);
+        reschedulingsToSave.add(history);
+      }
     }
 
     List<Audit> savedAudits = repo.saveAll(audits);
+    if (!reschedulingsToSave.isEmpty() && auditReschedulingRepo != null) {
+      auditReschedulingRepo.saveAll(reschedulingsToSave);
+    }
     log.info("Rescheduled {} audit(s) to {}", savedAudits.size(), scheduledDate);
 
     if (!allEmps.isEmpty() || !allVars.isEmpty() || !allFreelancers.isEmpty()) {
@@ -1103,6 +1235,50 @@ public class ScheduledService {
     }
 
     return savedAudits;
+  }
+
+  public Page<AuditRescheduling> getAuditReschedulings(
+      org.springframework.data.jpa.domain.Specification<AuditRescheduling> spec,
+      org.springframework.data.domain.Pageable pageable) {
+    if (auditReschedulingRepo == null) {
+      return Page.empty();
+    }
+    return auditReschedulingRepo.findAll(spec, pageable);
+  }
+
+  public List<AuditRescheduling> getAuditReschedulingsByAuditId(Long auditId) {
+    if (auditReschedulingRepo == null || auditId == null) {
+      return List.of();
+    }
+    return auditReschedulingRepo.findByAuditIdOrderByRescheduledAtDesc(auditId);
+  }
+
+  public java.util.Optional<AuditRescheduling> getAuditReschedulingById(Long id) {
+    if (auditReschedulingRepo == null || id == null) {
+      return java.util.Optional.empty();
+    }
+    return auditReschedulingRepo.findById(id);
+  }
+
+  private void populateRescheduledBy(AuditRescheduling rescheduling) {
+    SecurityUtils.getCurrentUserEmail()
+        .ifPresent(
+            email -> {
+              rescheduling.setRescheduledByEmail(email);
+              if (projectMgrRepo != null) {
+                projectMgrRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(pm -> rescheduling.setRescheduledByName(pm.getName()));
+              }
+              if (rescheduling.getRescheduledByName() == null && businessHeadRepo != null) {
+                businessHeadRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(bh -> rescheduling.setRescheduledByName(bh.getName()));
+              }
+            });
+    if (rescheduling.getRescheduledByName() == null) {
+      rescheduling.setRescheduledByName("System");
+    }
   }
 
   private void sendAuditRescheduledNotificationsBulk(

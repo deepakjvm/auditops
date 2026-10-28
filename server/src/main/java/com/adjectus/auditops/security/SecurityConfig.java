@@ -227,7 +227,7 @@ public class SecurityConfig {
                         "/api/audits/*/qc-media")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/auditor", "/api/auditor/**")
-                    .hasRole("AUDITOR")
+                    .hasAnyRole("AUDITOR", "PROJECT_MANAGER")
                     .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/internal-auditors/workload")

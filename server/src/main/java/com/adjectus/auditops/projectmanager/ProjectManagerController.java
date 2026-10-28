@@ -123,6 +123,7 @@ public class ProjectManagerController {
     pm.setRole("ROLE_PROJECT_MANAGER");
     pm.setPassword(null);
     pm.setActive(reqBody.active() != null ? reqBody.active() : true);
+    pm.setIsOyo(reqBody.isOyo() != null ? reqBody.isOyo() : false);
 
     ProjectManager savedPm = svc.create(pm);
     return ResponseEntity.created(new URI("/api/project-managers/" + savedPm.getId())).body(savedPm);
@@ -150,6 +151,9 @@ public class ProjectManagerController {
     }
     if (reqBody.email() != null) {
       existingPm.setEmail(reqBody.email().trim().toLowerCase());
+    }
+    if (reqBody.isOyo() != null) {
+      existingPm.setIsOyo(reqBody.isOyo());
     }
     if (reqBody.active() != null && !reqBody.active()) {
       if (auditRepo.hasOngoingAuditsForProjectManager(id)) {

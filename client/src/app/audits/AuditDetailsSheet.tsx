@@ -136,6 +136,17 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     enabled: !!auditId && open,
   });
 
+  const isOyoAudit = Boolean(
+    audit?.store?.totalRooms != null ||
+    audit?.store?.hotelName ||
+    audit?.store?.cluster ||
+    audit?.store?.hub ||
+    audit?.store?.pin ||
+    audit?.store?.mapLink ||
+    audit?.store?.brand?.name === "OYO" ||
+    audit?.store?.brand?.client?.name === "OYO"
+  );
+
   const handleApprove = async () => {
     if (!audit) return;
     setApproving(true);
@@ -331,22 +342,45 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             <>
               {/* Quick Summary Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-muted/40 p-3.5 rounded-lg border">
-                <div>
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
-                    Stock Qty (SOH)
-                  </span>
-                  <span className="text-base font-semibold">
-                    {audit.stockQty != null ? audit.stockQty.toLocaleString() : "-"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
-                    Stock Value
-                  </span>
-                  <span className="text-base font-semibold">
-                    {formatCurrency(audit.stockValue)}
-                  </span>
-                </div>
+                {isOyoAudit ? (
+                  <>
+                    <div>
+                      <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                        Total Rooms
+                      </span>
+                      <span className="text-base font-semibold">
+                        {audit.store?.totalRooms != null ? audit.store.totalRooms.toLocaleString() : "-"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                        Hub
+                      </span>
+                      <span className="text-base font-semibold">
+                        {audit.store?.hub || "-"}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                        Stock Qty (SOH)
+                      </span>
+                      <span className="text-base font-semibold">
+                        {audit.stockQty != null ? audit.stockQty.toLocaleString() : "-"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                        Stock Value
+                      </span>
+                      <span className="text-base font-semibold">
+                        {formatCurrency(audit.stockValue)}
+                      </span>
+                    </div>
+                  </>
+                )}
                 <div>
                   <span className="text-[11px] font-medium text-muted-foreground uppercase block">
                     Audit Date
@@ -385,120 +419,236 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               <div className="rounded-lg border bg-card p-4 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-semibold text-primary">
                   <Building2 className="h-4 w-4" />
-                  <span>Store & Location Details</span>
+                  <span>{isOyoAudit ? "Oyo Hotel & Location Details" : "Store & Location Details"}</span>
                 </div>
                 <Separator />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Party / Store Name
-                    </span>
-                    <span className="font-medium">{audit.store?.name || "-"}</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Party Code
-                    </span>
-                    <span className="font-medium">{audit.store?.code || "-"}</span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Client
-                    </span>
-                    <span className="font-medium">
-                      {audit.store?.brand?.client?.name || "-"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Brand
-                    </span>
-                    <span className="font-medium">
-                      {audit.store?.brand?.name || "-"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Stockist Type
-                    </span>
-                    <span className="font-medium">
-                      {formatStockistType(audit.store?.stockistType)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Store Type
-                    </span>
-                    <span className="font-medium">
-                      {audit.store?.storeType?.name || "-"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      City & Zone
-                    </span>
-                    <span className="font-medium flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      {audit.store?.city?.name || "-"} (
-                      {audit.store?.city?.zone || "-"} Zone
-                      {audit.store?.city?.state
-                        ? `, ${audit.store.city.state}`
-                        : ""}
-                      )
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-xs text-muted-foreground block">
-                      Store Contact
-                    </span>
-                    <div className="space-y-0.5">
-                      {audit.store?.phoneNum && (
-                        <span className="flex items-center gap-1 font-medium text-xs">
-                          <Phone className="h-3 w-3 text-muted-foreground" />
-                          {audit.store.phoneNum}
-                        </span>
-                      )}
-                      {audit.store?.email && (
-                        <span className="flex items-center gap-1 font-medium text-xs text-muted-foreground">
-                          <Mail className="h-3 w-3" />
-                          {audit.store.email}
-                        </span>
-                      )}
-                      {!audit.store?.phoneNum && !audit.store?.email && "-"}
-                    </div>
-                  </div>
-                  {audit.store?.address && (
-                    <div className="sm:col-span-2">
-                      <span className="text-xs text-muted-foreground block">
-                        Full Address
-                      </span>
-                      <span className="font-medium text-xs">
-                        {audit.store.address}
-                      </span>
-                    </div>
-                  )}
-                  {audit.store?.brand?.client?.regionalBizMgr && (
-                    <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
+                  {isOyoAudit ? (
+                    <>
                       <div>
-                        <span className="text-muted-foreground block">
-                          Regional Business Manager (RBM)
+                        <span className="text-xs text-muted-foreground block">
+                          Oyo Name
                         </span>
-                        <span className="font-semibold text-foreground">
-                          {audit.store.brand.client.regionalBizMgr}
+                        <span className="font-medium">{audit.store?.name || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Hotel Name
+                        </span>
+                        <span className="font-medium">{audit.store?.hotelName || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Code
+                        </span>
+                        <span className="font-medium">{audit.store?.code || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Operator
+                        </span>
+                        <span className="font-medium">{audit.store?.operator || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Total Rooms
+                        </span>
+                        <span className="font-medium">
+                          {audit.store?.totalRooms != null ? audit.store.totalRooms : "-"}
                         </span>
                       </div>
-                      {audit.store.brand.client.rbmNum && (
-                        <div className="text-right">
-                          <span className="text-muted-foreground block">
-                            RBM Contact
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          City & Zone
+                        </span>
+                        <span className="font-medium flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          {audit.store?.city?.name || "-"} (
+                          {audit.store?.city?.zone || "-"} Zone
+                          {audit.store?.city?.state
+                            ? `, ${audit.store.city.state}`
+                            : ""}
+                          )
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Cluster
+                        </span>
+                        <span className="font-medium">{audit.store?.cluster || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Hub
+                        </span>
+                        <span className="font-medium">{audit.store?.hub || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Landmark
+                        </span>
+                        <span className="font-medium">{audit.store?.landmark || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          PIN
+                        </span>
+                        <span className="font-medium">{audit.store?.pin || "-"}</span>
+                      </div>
+                      {audit.store?.mapLink && (
+                        <div>
+                          <span className="text-xs text-muted-foreground block">
+                            Map Link
                           </span>
-                          <span className="font-medium flex items-center gap-1">
+                          <a
+                            href={audit.store.mapLink.startsWith("http") ? audit.store.mapLink : `https://${audit.store.mapLink}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-xs text-primary hover:underline inline-flex items-center gap-1"
+                          >
+                            <span>Open Map</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Contact Phone
+                        </span>
+                        {audit.store?.phoneNum ? (
+                          <span className="flex items-center gap-1 font-medium text-xs">
                             <Phone className="h-3 w-3 text-muted-foreground" />
-                            {audit.store.brand.client.rbmNum}
+                            {audit.store.phoneNum}
+                          </span>
+                        ) : (
+                          "-"
+                        )}
+                      </div>
+                      {audit.store?.address && (
+                        <div className="sm:col-span-2">
+                          <span className="text-xs text-muted-foreground block">
+                            Full Address
+                          </span>
+                          <span className="font-medium text-xs">
+                            {audit.store.address}
                           </span>
                         </div>
                       )}
-                    </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Party / Store Name
+                        </span>
+                        <span className="font-medium">{audit.store?.name || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Party Code
+                        </span>
+                        <span className="font-medium">{audit.store?.code || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Client
+                        </span>
+                        <span className="font-medium">
+                          {audit.store?.brand?.client?.name || "-"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Brand
+                        </span>
+                        <span className="font-medium">
+                          {audit.store?.brand?.name || "-"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Stockist Type
+                        </span>
+                        <span className="font-medium">
+                          {formatStockistType(audit.store?.stockistType)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Store Type
+                        </span>
+                        <span className="font-medium">
+                          {audit.store?.storeType?.name || "-"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          City & Zone
+                        </span>
+                        <span className="font-medium flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          {audit.store?.city?.name || "-"} (
+                          {audit.store?.city?.zone || "-"} Zone
+                          {audit.store?.city?.state
+                            ? `, ${audit.store.city.state}`
+                            : ""}
+                          )
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs text-muted-foreground block">
+                          Store Contact
+                        </span>
+                        <div className="space-y-0.5">
+                          {audit.store?.phoneNum && (
+                            <span className="flex items-center gap-1 font-medium text-xs">
+                              <Phone className="h-3 w-3 text-muted-foreground" />
+                              {audit.store.phoneNum}
+                            </span>
+                          )}
+                          {audit.store?.email && (
+                            <span className="flex items-center gap-1 font-medium text-xs text-muted-foreground">
+                              <Mail className="h-3 w-3" />
+                              {audit.store.email}
+                            </span>
+                          )}
+                          {!audit.store?.phoneNum && !audit.store?.email && "-"}
+                        </div>
+                      </div>
+                      {audit.store?.address && (
+                        <div className="sm:col-span-2">
+                          <span className="text-xs text-muted-foreground block">
+                            Full Address
+                          </span>
+                          <span className="font-medium text-xs">
+                            {audit.store.address}
+                          </span>
+                        </div>
+                      )}
+                      {audit.store?.brand?.client?.regionalBizMgr && (
+                        <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
+                          <div>
+                            <span className="text-muted-foreground block">
+                              Regional Business Manager (RBM)
+                            </span>
+                            <span className="font-semibold text-foreground">
+                              {audit.store.brand.client.regionalBizMgr}
+                            </span>
+                          </div>
+                          {audit.store.brand.client.rbmNum && (
+                            <div className="text-right">
+                              <span className="text-muted-foreground block">
+                                RBM Contact
+                              </span>
+                              <span className="font-medium flex items-center gap-1">
+                                <Phone className="h-3 w-3 text-muted-foreground" />
+                                {audit.store.brand.client.rbmNum}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>

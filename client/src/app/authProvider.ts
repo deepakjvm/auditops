@@ -38,6 +38,7 @@ export const authProvider: AuthProvider = {
         vendorId: auth.vendorId,
         vendorName: auth.vendorName,
         phoneNum: auth.phoneNum,
+        isOyo: auth.isOyo,
       }),
     );
     return Promise.resolve({ redirectTo: "/" });
@@ -90,6 +91,7 @@ export const authProvider: AuthProvider = {
         auditorType: user.auditorType,
         vendorName: user.vendorName,
         phoneNum: user.phoneNum,
+        isOyo: user.isOyo,
       });
     } catch {
       return Promise.reject();

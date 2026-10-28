@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useGetList } from "ra-core";
+import { useGetIdentity, useGetList } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -29,7 +29,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -174,9 +174,21 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
 export const AuditsList2 = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const { data: identity } = useGetIdentity();
+  const isOyo = Boolean(identity?.isOyo);
 
   const rawStatus = searchParams.get("status") || searchParams.get("tab");
   const rawProformaId = searchParams.get("proformaId") || searchParams.get("pi");
+  const rawFilter = searchParams.get("filter");
+
+  const urlFilter = useMemo<Record<string, any> | null>(() => {
+    if (!rawFilter) return null;
+    try {
+      return JSON.parse(rawFilter);
+    } catch {
+      return null;
+    }
+  }, [rawFilter]);
 
   // Selection state
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
@@ -226,15 +238,44 @@ export const AuditsList2 = () => {
     const f: Record<string, any> = {};
     if (rawProformaId) {
       f.proformaId = Number(rawProformaId);
+    } else if (urlFilter?.proformaId) {
+      f.proformaId = Number(urlFilter.proformaId);
+    }
+    if (rawStatus && rawStatus.toLowerCase() !== "all") {
+      f.status = rawStatus;
+    } else if (urlFilter?.status && urlFilter.status.toLowerCase() !== "all") {
+      f.status = urlFilter.status;
+    }
+    if (urlFilter?.pmId) {
+      f.pmId = Number(urlFilter.pmId);
+    }
+    if (urlFilter?.scheduledDateRange) {
+      f.scheduledDateRange = urlFilter.scheduledDateRange;
+    }
+    if (urlFilter?.dateRange) {
+      f.dateRange = urlFilter.dateRange;
+    }
+    if (urlFilter?.createdDateRange) {
+      f.createdDateRange = urlFilter.createdDateRange;
     }
     return f;
-  }, [rawProformaId]);
+  }, [rawProformaId, rawStatus, urlFilter]);
 
   const { data, isPending, refetch } = useGetList<Audit>("audits", {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "id", order: "DESC" },
     filter: auditFilter,
   });
+
+  const { data: projectManagersData = [] } = useGetList("project-managers", {
+    pagination: { page: 1, perPage: 100 },
+  });
+
+  const activePmName = useMemo(() => {
+    if (!urlFilter?.pmId) return null;
+    const match = projectManagersData?.find((p: any) => p.id === Number(urlFilter.pmId));
+    return match?.name || match?.email || `PM #${urlFilter.pmId}`;
+  }, [projectManagersData, urlFilter?.pmId]);
 
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
@@ -293,12 +334,15 @@ export const AuditsList2 = () => {
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
 
   const handleUpdateAuditDate = useCallback(
-    async (auditId: number, dateStr: string) => {
+    async (auditId: number, dateStr: string, reason?: string) => {
       setUpdatingDateAuditId(auditId);
       try {
         await httpClient(`${apiUrl}/audits/${auditId}`, {
           method: "PUT",
-          body: JSON.stringify({ scheduledDate: dateStr }),
+          body: JSON.stringify({
+            scheduledDate: dateStr,
+            ...(reason ? { reason: reason.trim() } : {}),
+          }),
         });
         toast.success(`Audit date updated to ${format(parseISO(dateStr), "dd MMM yyyy")}`);
         await Promise.all([
@@ -307,6 +351,8 @@ export const AuditsList2 = () => {
           queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/reschedulings"] }),
+          queryClient.invalidateQueries({ queryKey: ["reschedulings"] }),
           queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
           queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
         ]);
@@ -357,19 +403,53 @@ export const AuditsList2 = () => {
     []
   );
 
-  // Filtered dataset for grid (supports optional URL status deep-links & proforma filter)
+  // Filtered dataset for grid (supports URL status, filter params, & proforma filter)
   const filteredData = useMemo(() => {
     if (!data) return [];
     let list = data;
 
-    if (rawProformaId) {
-      const pId = Number(rawProformaId);
-      list = list.filter((a) => a.proforma?.id === pId);
+    // Filter by Proforma ID
+    const targetProformaId = rawProformaId
+      ? Number(rawProformaId)
+      : urlFilter?.proformaId
+        ? Number(urlFilter.proformaId)
+        : null;
+    if (targetProformaId) {
+      list = list.filter((a) => a.proforma?.id === targetProformaId);
     }
 
-    if (!rawStatus || rawStatus.toLowerCase() === "all") return list;
+    // Filter by PM ID
+    const targetPmId = urlFilter?.pmId ? Number(urlFilter.pmId) : null;
+    if (targetPmId) {
+      list = list.filter((a) => a.proforma?.projectManager?.id === targetPmId);
+    }
 
-    const sParam = rawStatus.toLowerCase();
+    // Filter by Scheduled Date Range
+    const schedRange = urlFilter?.scheduledDateRange || urlFilter?.dateRange;
+    if (schedRange && (schedRange.from || schedRange.to)) {
+      list = list.filter((a) => {
+        if (!a.scheduledDate) return false;
+        if (schedRange.from && a.scheduledDate < schedRange.from) return false;
+        if (schedRange.to && a.scheduledDate > schedRange.to) return false;
+        return true;
+      });
+    }
+
+    // Filter by Created Date Range
+    const createdRange = urlFilter?.createdDateRange;
+    if (createdRange && (createdRange.from || createdRange.to)) {
+      list = list.filter((a) => {
+        const creationDate = a.proforma?.creationDate;
+        if (!creationDate) return false;
+        if (createdRange.from && creationDate < createdRange.from) return false;
+        if (createdRange.to && creationDate > createdRange.to) return false;
+        return true;
+      });
+    }
+
+    const sParam = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
+    if (!sParam || sParam === "all") return list;
+
     const targetStatus =
       sParam === "unscheduled"
         ? "pending"
@@ -379,33 +459,119 @@ export const AuditsList2 = () => {
             ? "in-review"
             : sParam;
 
+    const todayStr = format(new Date(), "yyyy-MM-dd");
+    const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
+
     return list.filter((a) => {
       const s = a.status?.toLowerCase();
       if (targetStatus === "pending") return s === "pending";
       if (targetStatus === "scheduled") return s === "scheduled";
       if (targetStatus === "assigned") return s === "assigned";
+      if (targetStatus === "today") {
+        return s === "assigned" && a.scheduledDate === todayStr;
+      }
+      if (targetStatus === "tomorrow") {
+        return s === "assigned" && a.scheduledDate === tomorrowStr;
+      }
+      if (targetStatus === "due") {
+        if (schedRange?.from && schedRange?.to && schedRange.from === todayStr && schedRange.to === todayStr) {
+          return s === "assigned" && a.scheduledDate === todayStr;
+        }
+        return isDueAudit(a);
+      }
       if (targetStatus === "in-review")
         return s === "in_review" || s === "in-review" || s === "inreview";
       if (targetStatus === "completed") return s === "completed";
       if (targetStatus === "cancelled") return s === "cancelled";
       if (targetStatus === "missed") return isMissedAudit(a);
-      if (targetStatus === "due") return isDueAudit(a);
       return true;
     });
-  }, [data, rawProformaId, rawStatus]);
+  }, [data, rawProformaId, rawStatus, urlFilter]);
 
   const activeProformaNum = useMemo(() => {
-    if (!rawProformaId) return null;
-    const match = data?.find((a) => String(a.proforma?.id) === String(rawProformaId));
-    return match?.proforma?.proformaNum || rawProformaId;
-  }, [data, rawProformaId]);
+    const targetProformaId = rawProformaId || urlFilter?.proformaId;
+    if (!targetProformaId) return null;
+    const match = data?.find((a) => String(a.proforma?.id) === String(targetProformaId));
+    return match?.proforma?.proformaNum || targetProformaId;
+  }, [data, rawProformaId, urlFilter?.proformaId]);
+
+  const clearAllFilters = useCallback(() => {
+    setSearchParams({});
+  }, [setSearchParams]);
 
   const clearProformaFilter = useCallback(() => {
     const next = new URLSearchParams(searchParams);
     next.delete("proformaId");
     next.delete("pi");
+    if (urlFilter?.proformaId) {
+      const updated = { ...urlFilter };
+      delete updated.proformaId;
+      if (Object.keys(updated).length > 0) {
+        next.set("filter", JSON.stringify(updated));
+      } else {
+        next.delete("filter");
+      }
+    }
     setSearchParams(next);
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, urlFilter]);
+
+  const clearStatusFilter = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("status");
+    next.delete("tab");
+    if (urlFilter?.status) {
+      const updated = { ...urlFilter };
+      delete updated.status;
+      if (Object.keys(updated).length > 0) {
+        next.set("filter", JSON.stringify(updated));
+      } else {
+        next.delete("filter");
+      }
+    }
+    setSearchParams(next);
+  }, [searchParams, setSearchParams, urlFilter]);
+
+  const clearPmFilter = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("pmId");
+    if (urlFilter?.pmId) {
+      const updated = { ...urlFilter };
+      delete updated.pmId;
+      if (Object.keys(updated).length > 0) {
+        next.set("filter", JSON.stringify(updated));
+      } else {
+        next.delete("filter");
+      }
+    }
+    setSearchParams(next);
+  }, [searchParams, setSearchParams, urlFilter]);
+
+  const clearDateRangeFilter = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    if (urlFilter) {
+      const updated = { ...urlFilter };
+      delete updated.scheduledDateRange;
+      delete updated.dateRange;
+      delete updated.createdDateRange;
+      if (Object.keys(updated).length > 0) {
+        next.set("filter", JSON.stringify(updated));
+      } else {
+        next.delete("filter");
+      }
+    }
+    setSearchParams(next);
+  }, [searchParams, setSearchParams, urlFilter]);
+
+  const hasActiveFilter = Boolean(
+    rawProformaId ||
+    urlFilter?.proformaId ||
+    (rawStatus && rawStatus.toLowerCase() !== "all") ||
+    urlFilter?.pmId ||
+    urlFilter?.scheduledDateRange ||
+    urlFilter?.dateRange ||
+    urlFilter?.createdDateRange ||
+    (urlFilter?.status && urlFilter.status.toLowerCase() !== "all")
+  );
 
   // Quick Action Handlers
   const handleQuickApprove = (audit: Audit) => {
@@ -534,8 +700,396 @@ export const AuditsList2 = () => {
     []
   );
 
-  const columnDefs = useMemo<ColDef<Audit>[]>(
-    () => [
+  const columnDefs = useMemo<ColDef<Audit>[]>(() => {
+    if (isOyo) {
+      return [
+        {
+          headerName: "ID",
+          field: "id",
+          minWidth: 80,
+          width: 80,
+          type: "numericColumn",
+          filter: "agNumberColumnFilter",
+        },
+        {
+          headerName: "Oyo Name",
+          field: "store.name",
+          minWidth: 170,
+          flex: 1.2,
+          filter: "agTextColumnFilter",
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            if (!params.data?.store) return <span className="text-muted-foreground">-</span>;
+            const store = params.data.store;
+            return (
+              <div className="flex items-center gap-1.5 truncate h-full">
+                <span className="font-semibold text-foreground truncate">{store.name}</span>
+                {store.code && (
+                  <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
+                    ({store.code})
+                  </span>
+                )}
+              </div>
+            );
+          },
+        },
+        {
+          headerName: "Hotel Name",
+          field: "store.hotelName",
+          minWidth: 150,
+          flex: 1.1,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => params.data?.store?.hotelName || "-",
+        },
+        {
+          headerName: "Operator",
+          field: "store.operator",
+          minWidth: 120,
+          flex: 0.9,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => params.data?.store?.operator || "-",
+        },
+        {
+          headerName: "Total Rooms",
+          field: "store.totalRooms",
+          minWidth: 105,
+          flex: 0.7,
+          type: "numericColumn",
+          filter: "agNumberColumnFilter",
+          valueFormatter: (params) => (params.value != null ? String(params.value) : "-"),
+        },
+        {
+          headerName: "City",
+          field: "store.city.name",
+          minWidth: 120,
+          flex: 0.9,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => params.data?.store?.city?.name || "-",
+        },
+        {
+          headerName: "Cluster",
+          field: "store.cluster",
+          minWidth: 110,
+          flex: 0.8,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => params.data?.store?.cluster || "-",
+        },
+        {
+          headerName: "Hub",
+          field: "store.hub",
+          minWidth: 110,
+          flex: 0.8,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => params.data?.store?.hub || "-",
+        },
+        {
+          headerName: "Status",
+          field: "status",
+          minWidth: 130,
+          flex: 0.9,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => {
+            if (params.data && isMissedAudit(params.data)) return "Missed";
+            const s = params.data?.status?.toLowerCase();
+            if (s === "pending") return "Unscheduled";
+            if (s === "scheduled") return "Unassigned";
+            if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
+            if (s === "completed") return "Completed";
+            if (s === "assigned") return "Assigned";
+            if (s === "cancelled") return "Cancelled";
+            return s || "Unscheduled";
+          },
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            if (!params.data) return null;
+            const isMissed = isMissedAudit(params.data);
+            return (
+              <div className="flex items-center h-full">
+                {renderStatusBadge(params.data.status, isMissed)}
+              </div>
+            );
+          },
+        },
+        {
+          headerName: "Audit Date",
+          field: "scheduledDate",
+          minWidth: 175,
+          flex: 1.1,
+          filter: "agDateColumnFilter",
+          cellRenderer: (params: ICellRendererParams<Audit>) => (
+            <AuditDateCell
+              record={params.data}
+              onUpdateDate={handleUpdateAuditDate}
+              isUpdating={updatingDateAuditId === params.data?.id}
+            />
+          ),
+        },
+        {
+          headerName: "Time",
+          minWidth: 120,
+          flex: 0.8,
+          filter: false,
+          valueGetter: (params) => {
+            const from = params.data?.timeFrom;
+            const to = params.data?.timeTo;
+            if (from && to) return `${from} - ${to}`;
+            if (from) return from;
+            return "-";
+          },
+        },
+        {
+          headerName: "Auditor",
+          colId: "auditor",
+          minWidth: 150,
+          flex: 1.0,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => {
+            if (params.data?.assignedEmps && params.data.assignedEmps.length > 0) {
+              return params.data.assignedEmps
+                .map((e) => e.employee?.name)
+                .filter(Boolean)
+                .join(", ");
+            }
+            return "-";
+          },
+          cellRenderer: (params: ICellRendererParams<Audit>) => (
+            <InternalAuditorCell
+              record={params.data}
+              auditors={internalAuditorsData}
+              onAssign={handleAssignAudit}
+              isUpdating={updatingAuditId === params.data?.id}
+            />
+          ),
+        },
+        {
+          headerName: "Freelancers",
+          colId: "freelancer",
+          minWidth: 150,
+          flex: 1.0,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => {
+            if (params.data?.assignedFreelancers && params.data.assignedFreelancers.length > 0) {
+              return params.data.assignedFreelancers
+                .map((f) => f.freelancer?.name)
+                .filter(Boolean)
+                .join(", ");
+            }
+            return "-";
+          },
+          cellRenderer: (params: ICellRendererParams<Audit>) => (
+            <FreelancerCell
+              record={params.data}
+              freelancers={freelancersData}
+              onAssign={handleAssignAudit}
+              isUpdating={updatingAuditId === params.data?.id}
+            />
+          ),
+        },
+        {
+          headerName: "Vendor",
+          colId: "vendor",
+          minWidth: 130,
+          flex: 0.9,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => {
+            if (params.data?.vendor?.name) return params.data.vendor.name;
+            if (params.data?.assignedVendors && params.data.assignedVendors.length > 0) {
+              return params.data.assignedVendors
+                .map((av) => av.vendor?.name)
+                .filter(Boolean)
+                .join(", ");
+            }
+            return "-";
+          },
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const v =
+              params.data?.vendor?.name ||
+              params.data?.assignedVendors
+                ?.map((av) => av.vendor?.name)
+                .filter(Boolean)
+                .join(", ");
+            if (!v) return <span className="text-muted-foreground">-</span>;
+            return <span className="truncate" title={v}>{v}</span>;
+          },
+        },
+        {
+          headerName: "Vendor agents",
+          colId: "agent",
+          minWidth: 130,
+          flex: 0.9,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => {
+            if (params.data?.assignedVars && params.data.assignedVars.length > 0) {
+              return params.data.assignedVars
+                .map((av) => av.variable?.name)
+                .filter(Boolean)
+                .join(", ");
+            }
+            return "-";
+          },
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const agents = params.data?.assignedVars
+              ?.map((av) => av.variable?.name)
+              .filter(Boolean)
+              .join(", ");
+            if (!agents) return <span className="text-muted-foreground">-</span>;
+            return <span className="truncate" title={agents}>{agents}</span>;
+          },
+        },
+        {
+          headerName: "Select vendor agents",
+          colId: "vendorAgents",
+          minWidth: 175,
+          flex: 1.1,
+          sortable: false,
+          filter: false,
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const record = params.data;
+            const editable = isAuditEditable(record);
+            const hasVendorsOrAgents = Boolean(
+              record?.vendor ||
+              (record?.assignedVendors && record.assignedVendors.length > 0) ||
+              (record?.assignedVars && record.assignedVars.length > 0)
+            );
+            return (
+              <div
+                className="flex items-center h-full"
+                onClick={stopCellEvent}
+                onDoubleClick={stopCellEvent}
+                onMouseDown={stopCellEvent}
+                onPointerDown={stopCellEvent}
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!editable}
+                  onClick={(e) => {
+                    stopCellEvent(e);
+                    if (record) {
+                      setAssigningVendorAudit(record);
+                    }
+                  }}
+                  className={cn(
+                    "h-7 px-2.5 text-xs font-normal transition-colors cursor-pointer",
+                    hasVendorsOrAgents
+                      ? "bg-primary/5 hover:bg-primary/15 border-primary/40 text-primary font-medium"
+                      : "hover:bg-muted text-muted-foreground"
+                  )}
+                  title={
+                    !editable
+                      ? "Completed, cancelled, or past audits cannot be assigned"
+                      : "Update vendors and vendor agents"
+                  }
+                >
+                  <Users className="size-3 mr-1.5" />
+                  {hasVendorsOrAgents ? "Update vendor agents" : "Select vendor agents"}
+                </Button>
+              </div>
+            );
+          },
+        },
+        {
+          headerName: "PI No.",
+          field: "proforma.number",
+          minWidth: 130,
+          flex: 0.9,
+          filter: "agTextColumnFilter",
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const pi = params.data?.proforma;
+            if (!pi?.number) return <span className="text-muted-foreground">-</span>;
+            return (
+              <Link
+                to={`/audits?proformaId=${pi.id}`}
+                className="text-primary hover:underline font-mono text-xs flex items-center gap-1 h-full"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span>{pi.number}</span>
+                <ExternalLink className="w-3 h-3 text-muted-foreground" />
+              </Link>
+            );
+          },
+        },
+        {
+          headerName: "Actions",
+          minWidth: 150,
+          width: 155,
+          sortable: false,
+          filter: false,
+          pinned: "right",
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            if (!params.data) return null;
+            const audit = params.data;
+            const s = audit.status?.toLowerCase();
+
+            let quickBtn = null;
+            if (s === "in_review" || s === "in-review" || s === "inreview") {
+              quickBtn = (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px] px-2 gap-1 text-emerald-700 hover:text-emerald-800 border-emerald-300"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleQuickApprove(audit);
+                  }}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  Approve
+                </Button>
+              );
+            } else if (s === "cancelled") {
+              quickBtn = (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px] px-2 gap-1 text-muted-foreground hover:text-foreground"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleQuickReset(audit);
+                  }}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset
+                </Button>
+              );
+            }
+
+            return (
+              <div className="flex items-center gap-1 h-full">
+                {quickBtn}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px] px-2 gap-1 text-primary hover:text-primary cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedAuditId(audit.id);
+                  }}
+                  title="View audit details"
+                >
+                  <Info className="w-3 h-3" />
+                  Details
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleQuickDelete(audit);
+                  }}
+                  title="Delete audit"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </Button>
+              </div>
+            );
+          },
+        },
+      ];
+    }
+    return [
       {
         headerName: "ID",
         field: "id",
@@ -913,8 +1467,10 @@ export const AuditsList2 = () => {
           );
         },
       },
-    ],
-    [
+    ];
+  },
+  [
+    isOyo,
       internalAuditorsData,
       freelancersData,
       vendorsData,
@@ -938,25 +1494,65 @@ export const AuditsList2 = () => {
         </Breadcrumb.Item>
       </Breadcrumb>
 
-      {rawProformaId && (
-        <div className="flex items-center justify-between p-3 px-4 bg-primary/5 border border-primary/20 rounded-lg text-xs shadow-2xs">
-          <div className="flex items-center gap-2">
+      {hasActiveFilter && (
+        <div className="flex flex-wrap items-center justify-between p-3 px-4 bg-primary/5 border border-primary/20 rounded-lg text-xs shadow-2xs gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 font-semibold">
-              PI Filter Active
+              Filter Active
             </Badge>
-            <span className="text-muted-foreground">
-              Showing audits for PI:{" "}
-              <span className="font-mono font-semibold text-foreground">#{activeProformaNum}</span>
+
+            {rawStatus && rawStatus.toLowerCase() !== "all" && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Status: {rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearStatusFilter} />
+              </Badge>
+            )}
+
+            {activePmName && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                PM: {activePmName}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearPmFilter} />
+              </Badge>
+            )}
+
+            {(urlFilter?.scheduledDateRange || urlFilter?.dateRange) && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Scheduled: {(urlFilter.scheduledDateRange || urlFilter.dateRange).from}
+                {(urlFilter.scheduledDateRange || urlFilter.dateRange).to &&
+                (urlFilter.scheduledDateRange || urlFilter.dateRange).to !== (urlFilter.scheduledDateRange || urlFilter.dateRange).from
+                  ? ` to ${(urlFilter.scheduledDateRange || urlFilter.dateRange).to}`
+                  : ""}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearDateRangeFilter} />
+              </Badge>
+            )}
+
+            {urlFilter?.createdDateRange && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Created {urlFilter.createdDateRange.to ? `before: ${urlFilter.createdDateRange.to}` : ""}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearDateRangeFilter} />
+              </Badge>
+            )}
+
+            {(rawProformaId || urlFilter?.proformaId) && (
+              <Badge variant="secondary" className="gap-1 font-normal font-mono">
+                PI: #{activeProformaNum}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearProformaFilter} />
+              </Badge>
+            )}
+
+            <span className="text-muted-foreground ml-1">
+              Showing {filteredData.length} of {data?.length || 0} audit(s)
             </span>
           </div>
+
           <Button
             variant="ghost"
             size="sm"
             className="h-7 text-xs text-muted-foreground hover:text-foreground gap-1"
-            onClick={clearProformaFilter}
+            onClick={clearAllFilters}
           >
             <X className="w-3.5 h-3.5" />
-            Clear filter
+            Clear all filters
           </Button>
         </div>
       )}

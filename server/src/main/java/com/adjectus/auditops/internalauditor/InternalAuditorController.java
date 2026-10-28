@@ -266,14 +266,17 @@ public class InternalAuditorController {
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         JsonNode filterNode = mapper.readTree(filter);
+        JsonNode drNode = null;
         if (filterNode.has("dateRange")) {
-          JsonNode drNode = filterNode.get("dateRange");
-          if (drNode.has("from") && drNode.has("to")) {
-            dateRange =
-                new DateRange(
-                    java.time.LocalDate.parse(drNode.get("from").asText()),
-                    java.time.LocalDate.parse(drNode.get("to").asText()));
-          }
+          drNode = filterNode.get("dateRange");
+        } else if (filterNode.has("scheduledDateRange")) {
+          drNode = filterNode.get("scheduledDateRange");
+        }
+        if (drNode != null && drNode.has("from") && drNode.has("to")) {
+          dateRange =
+              new DateRange(
+                  java.time.LocalDate.parse(drNode.get("from").asText()),
+                  java.time.LocalDate.parse(drNode.get("to").asText()));
         }
       } catch (Exception ignored) {
       }

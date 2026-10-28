@@ -28,7 +28,7 @@ const isMissedAudit = (audit: Audit): boolean => {
 
 interface AuditDateCellProps {
   record?: Audit;
-  onUpdateDate: (auditId: number, dateStr: string) => Promise<void>;
+  onUpdateDate: (auditId: number, dateStr: string, reason?: string) => Promise<void>;
   isUpdating?: boolean;
 }
 
@@ -39,6 +39,7 @@ export const AuditDateCell = ({
 }: AuditDateCellProps) => {
   const [open, setOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [reason, setReason] = useState("");
 
   const isEditable = useMemo(() => {
     if (!record) return false;
@@ -57,6 +58,7 @@ export const AuditDateCell = ({
 
   if (!record) return null;
 
+  const isRescheduling = Boolean(record.scheduledDate);
   const dateStr = record.scheduledDate ? formatDate(record.scheduledDate) : null;
   const diff = getScheduledDaysDiff(record.scheduledDate);
   const isMissed = isMissedAudit(record);
@@ -70,6 +72,7 @@ export const AuditDateCell = ({
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
+      setReason("");
       if (record.scheduledDate) {
         try {
           setSelectedDate(parseISO(record.scheduledDate));
@@ -86,9 +89,10 @@ export const AuditDateCell = ({
   const handleConfirm = async (e: React.SyntheticEvent) => {
     stopCellEvent(e);
     if (!selectedDate || !record.id) return;
+    if (isRescheduling && !reason.trim()) return;
     const dateFormatted = format(selectedDate, "yyyy-MM-dd");
     setOpen(false);
-    await onUpdateDate(Number(record.id), dateFormatted);
+    await onUpdateDate(Number(record.id), dateFormatted, reason.trim());
   };
 
   return (
@@ -188,6 +192,21 @@ export const AuditDateCell = ({
               disabled={(date) => date <= new Date(new Date().setHours(0, 0, 0, 0))}
             />
           </div>
+          {isRescheduling && (
+            <div className="p-3 border-t bg-muted/10 space-y-1.5">
+              <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span>
+                  Reason for rescheduling <span className="text-destructive">*</span>
+                </span>
+              </label>
+              <textarea
+                className="w-full text-xs rounded-md border border-input bg-background p-2 focus:outline-none focus:ring-1 focus:ring-primary min-h-[55px] resize-none"
+                placeholder="Enter reason for rescheduling..."
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
+          )}
           <div className="flex items-center justify-between p-2 px-3 border-t bg-muted/20">
             <span className="text-xs text-muted-foreground">
               {selectedDate ? format(selectedDate, "dd MMM yyyy") : "Pick a date"}
@@ -206,7 +225,7 @@ export const AuditDateCell = ({
                 type="button"
                 size="sm"
                 className="h-7 text-xs px-2.5 cursor-pointer"
-                disabled={!selectedDate || isUpdating}
+                disabled={!selectedDate || isUpdating || (isRescheduling && !reason.trim())}
                 onClick={handleConfirm}
               >
                 {isUpdating ? "Saving..." : !record.scheduledDate ? "Set Date" : "Reschedule"}

@@ -117,7 +117,18 @@ public class AuthController {
                   role));
       log.info("User '{}' logged in successfully as PROJECT_MANAGER (ID: {})", cleanEmail, pm.getId());
       return ResponseEntity.ok(
-          new AuthResponse(token, pm.getId(), pm.getName(), pm.getEmail(), role, pm.getAvatar()));
+          new AuthResponse(
+              token,
+              pm.getId(),
+              pm.getName(),
+              pm.getEmail(),
+              role,
+              pm.getAvatar(),
+              null,
+              null,
+              null,
+              pm.getPhoneNum(),
+              Boolean.TRUE.equals(pm.getIsOyo())));
     }
 
     // 3. Check Auditor (Internal Employee)

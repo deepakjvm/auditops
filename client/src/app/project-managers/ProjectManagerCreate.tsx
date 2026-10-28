@@ -1,4 +1,5 @@
 import {
+  BooleanInput,
   Create,
   FormToolbar,
   SimpleForm,
@@ -43,6 +44,13 @@ export const ProjectManagerCreate = () => (
               label="Email"
               validate={[required(), email()]}
               className="[&>input]:bg-white flex-1"
+            />
+          </div>
+          <div className="flex flex-col md:flex-row gap-4 items-center">
+            <BooleanInput
+              source="isOyo"
+              label="Oyo PM"
+              helperText="Enable if this PM handles Oyo department audits"
             />
           </div>
         </div>

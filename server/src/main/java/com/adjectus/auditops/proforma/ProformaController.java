@@ -227,10 +227,13 @@ public class ProformaController {
   }
 
   @GetMapping("/api/proformas/audits-template")
-  public ResponseEntity<byte[]> getAuditsTemplate() throws IOException {
-    byte[] templateBytes = svc.generateAuditsTemplate();
+  public ResponseEntity<byte[]> getAuditsTemplate(
+      @RequestParam(value = "isOyo", required = false) Boolean isOyo) throws IOException {
+    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && svc.isCurrentUserOyoPm());
+    byte[] templateBytes = oyo ? svc.generateOyoAuditsTemplate() : svc.generateAuditsTemplate();
+    String filename = oyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx";
     return ResponseEntity.ok()
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audits_template.xlsx\"")
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
         .contentType(
             MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))

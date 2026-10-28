@@ -40,6 +40,15 @@ public class Store {
 
   private String address;
 
+  private String hotelName;
+  private String operator;
+  private Integer totalRooms;
+  private String cluster;
+  private String hub;
+  private String landmark;
+  private String pin;
+  private String mapLink;
+
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   private Shift shift;

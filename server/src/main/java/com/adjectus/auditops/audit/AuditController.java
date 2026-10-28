@@ -33,6 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
 import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
+import com.adjectus.auditops.audit.dto.AuditReschedulingResponse;
 import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.Upcoming;
 import com.adjectus.auditops.audit.dto.UpcomingFilters;
@@ -162,6 +163,11 @@ public class AuditController {
         spec = spec.and(AuditSpecifications.hasProformaId(node.get("proformaId").asLong()));
       }
 
+      Long pmId = parsePmIdFilter(filter, null);
+      if (pmId != null && SecurityUtils.isCurrentUserBusinessHead()) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+
       if (node.has("q") && !node.get("q").isNull() && !node.get("q").asText().isBlank()) {
         String q = node.get("q").asText().trim();
         spec =
@@ -170,8 +176,15 @@ public class AuditController {
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
 
+      if (node.has("createdDateRange") && !node.get("createdDateRange").isNull()) {
+        DateRange createdRange = mapper.treeToValue(node.get("createdDateRange"), DateRange.class);
+        if (createdRange != null && (createdRange.from() != null || createdRange.to() != null)) {
+          spec = spec.and(AuditSpecifications.hasCreationDateBetween(createdRange));
+        }
+      }
+
       DateRange dateRange = parseDateRangeFilter(filter);
-      if (dateRange != null) {
+      if (dateRange != null && !node.has("createdDateRange")) {
         spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
       }
     }
@@ -290,8 +303,6 @@ public class AuditController {
         rangeNode = node.get("dateRange");
       } else if (node.has("scheduledDateRange") && !node.get("scheduledDateRange").isNull()) {
         rangeNode = node.get("scheduledDateRange");
-      } else if (node.has("createdDateRange") && !node.get("createdDateRange").isNull()) {
-        rangeNode = node.get("createdDateRange");
       }
       if (rangeNode != null && !rangeNode.isNull()) {
         LocalDate from =
@@ -503,7 +514,9 @@ public class AuditController {
           (dateVal != null && !dateVal.toString().isBlank())
               ? LocalDate.parse(dateVal.toString())
               : null;
-      return ResponseEntity.ok(scheduledService.setScheduledDate(id, date));
+      String reason =
+          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
+      return ResponseEntity.ok(scheduledService.setScheduledDate(id, date, reason));
     }
 
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
@@ -561,7 +574,9 @@ public class AuditController {
           (dateVal != null && !dateVal.toString().isBlank())
               ? LocalDate.parse(dateVal.toString())
               : null;
-      return ResponseEntity.ok(scheduledService.rescheduleAuditsBulk(auditIds, date));
+      String reason =
+          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
+      return ResponseEntity.ok(scheduledService.rescheduleAuditsBulk(auditIds, date, reason));
     }
 
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
@@ -714,10 +729,13 @@ public class AuditController {
   }
 
   @GetMapping("/api/audits/audits-template")
-  public ResponseEntity<byte[]> getAuditsTemplate() throws IOException {
-    byte[] templateBytes = proformaService.generateAuditsTemplate();
+  public ResponseEntity<byte[]> getAuditsTemplate(
+      @RequestParam(value = "isOyo", required = false) Boolean isOyo) throws IOException {
+    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && proformaService.isCurrentUserOyoPm());
+    byte[] templateBytes = oyo ? proformaService.generateOyoAuditsTemplate() : proformaService.generateAuditsTemplate();
+    String filename = oyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx";
     return ResponseEntity.ok()
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audits_template.xlsx\"")
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
         .contentType(
             MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
@@ -752,5 +770,95 @@ public class AuditController {
     }
     Map<String, Object> result = proformaService.importAudits(file, piDocFiles);
     return ResponseEntity.ok(result);
+  }
+
+  @GetMapping({"/api/audits/reschedulings", "/api/audits/rescheduled", "/api/reschedulings"})
+  public ResponseEntity<List<AuditReschedulingResponse>> getAllReschedulings(
+      @RequestParam(required = false, defaultValue = "[0,49]") String range,
+      @RequestParam(required = false, defaultValue = "[\"id\",\"DESC\"]") String sort,
+      @RequestParam(required = false, defaultValue = "{}") String filter)
+      throws Exception {
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
+    Sort sorting =
+        (sort != null && !sort.isBlank())
+            ? RaQueryParser.parseSort(sort)
+            : Sort.by(Sort.Order.desc("id"));
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) {
+      limit = 50;
+    }
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    Specification<AuditRescheduling> spec = (root, query, cb) -> cb.conjunction();
+
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+      if (pmEmail != null) {
+        spec = spec.and(AuditReschedulingSpecifications.forProjectManagerEmail(pmEmail));
+      }
+    }
+
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      JsonNode node = mapper.readTree(filter);
+      if (node.has("q") && !node.get("q").isNull() && !node.get("q").asText().isBlank()) {
+        spec = spec.and(AuditReschedulingSpecifications.search(node.get("q").asText()));
+      }
+      if (node.has("clientId") && !node.get("clientId").isNull()) {
+        spec = spec.and(AuditReschedulingSpecifications.forClient(node.get("clientId").asLong()));
+      }
+      if (node.has("cityId") && !node.get("cityId").isNull()) {
+        spec = spec.and(AuditReschedulingSpecifications.forCity(node.get("cityId").asLong()));
+      }
+      if (node.has("brandId") && !node.get("brandId").isNull()) {
+        spec = spec.and(AuditReschedulingSpecifications.forBrand(node.get("brandId").asLong()));
+      }
+      if (node.has("auditId") && !node.get("auditId").isNull()) {
+        spec = spec.and(AuditReschedulingSpecifications.forAudit(node.get("auditId").asLong()));
+      }
+      if (node.has("pmId") && !node.get("pmId").isNull() && SecurityUtils.isCurrentUserBusinessHead()) {
+        Long pmId = node.get("pmId").asLong();
+        String targetPmEmail = resolveTargetPmEmail(filter, pmId);
+        if (targetPmEmail != null) {
+          spec = spec.and(AuditReschedulingSpecifications.forProjectManagerEmail(targetPmEmail));
+        }
+      }
+    }
+
+    Page<AuditRescheduling> page = scheduledService.getAuditReschedulings(spec, pageable);
+    List<AuditReschedulingResponse> content =
+        page.getContent().stream().map(AuditReschedulingResponse::from).toList();
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.add(
+        "Content-Range",
+        "reschedulings "
+            + rangeValues[0]
+            + "-"
+            + (rangeValues[0] + page.getNumberOfElements() - 1)
+            + "/"
+            + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(content);
+  }
+
+  @GetMapping({"/api/audits/reschedulings/{id}", "/api/audits/rescheduled/{id}", "/api/reschedulings/{id}"})
+  public ResponseEntity<AuditReschedulingResponse> getOneRescheduling(@PathVariable Long id) {
+    return scheduledService
+        .getAuditReschedulingById(id)
+        .map(AuditReschedulingResponse::from)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  @GetMapping("/api/audits/{id}/reschedulings")
+  public ResponseEntity<List<AuditReschedulingResponse>> getAuditReschedulings(@PathVariable Long id) {
+    List<AuditRescheduling> list = scheduledService.getAuditReschedulingsByAuditId(id);
+    List<AuditReschedulingResponse> responses =
+        list.stream().map(AuditReschedulingResponse::from).toList();
+    return ResponseEntity.ok(responses);
   }
 }

@@ -19,6 +19,7 @@ import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
 import { ProformaShow } from "./proformas/ProformaShow";
 import { ImportAuditsPage } from "./audits/ImportAuditsPage";
+import { RescheduledAuditsPage } from "./audits/RescheduledAuditsPage";
 import {
   auditorDue,
   AuditorDueShow,
@@ -107,6 +108,8 @@ function App() {
               </Resource>
               <Resource {...audits}>
                 <Route path="import" element={<ImportAuditsPage />} />
+                <Route path="rescheduling" element={<RescheduledAuditsPage />} />
+                <Route path="rescheduled" element={<RescheduledAuditsPage />} />
               </Resource>
               <Resource {...billing}>
                 <Route
@@ -179,6 +182,8 @@ function App() {
             </Resource>
             <Resource {...audits}>
               <Route path="import" element={<ImportAuditsPage />} />
+              <Route path="rescheduling" element={<RescheduledAuditsPage />} />
+              <Route path="rescheduled" element={<RescheduledAuditsPage />} />
             </Resource>
             <Resource {...billing}>
               <Route

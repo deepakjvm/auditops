@@ -67,6 +67,8 @@ public class AuditorService {
   private final BillingRequestRepository billingRequestRepository;
   private final StorageService storageService;
   private final NotificationService notificationService;
+  private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepository;
+  private final com.adjectus.auditops.internalauditor.InternalAuditorService internalAuditorService;
 
   public record AuditorIdentity(
       Long id,
@@ -109,6 +111,24 @@ public class AuditorService {
           vendorId,
           vendorName,
           v.getAvatar());
+    }
+
+    if (projectMgrRepository != null && internalAuditorService != null) {
+      var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
+      if (pmOpt.isPresent()) {
+        InternalAuditor emp = internalAuditorService.ensureInternalAuditorForPm(pmOpt.get());
+        if (emp != null) {
+          return new AuditorIdentity(
+              emp.getId(),
+              emp.getName(),
+              emp.getEmail(),
+              emp.getPhoneNum(),
+              "EMPLOYEE",
+              null,
+              null,
+              null);
+        }
+      }
     }
 
     throw new ResponseStatusException(

@@ -73,6 +73,13 @@ public class ProdDataSeederTest {
     assertNotNull(aman, "Demo PM 3 must exist in project_managers table as a standard PM");
     assertEquals("Demo PM 3", aman.getName());
     assertEquals("EMP0013", aman.getEmployeeCode());
+    assertFalse(aman.getIsOyo(), "Demo PM 3 must have isOyo = false");
+
+    ProjectManager prashant = projectMgrRepo.findByEmail("pm4@example.com").orElse(null);
+    assertNotNull(prashant, "Demo PM 4 must exist in project_managers table as the Oyo PM");
+    assertEquals("Demo PM 4", prashant.getName());
+    assertEquals("EMP0014", prashant.getEmployeeCode());
+    assertTrue(prashant.getIsOyo(), "Demo PM 4 must have isOyo = true in prod");
 
     // 3. Verify ProdDataSeeder does NOT depend on audit, client, proforma, store, brand, or vendor seeders
     var fields = ProdDataSeeder.class.getDeclaredFields();

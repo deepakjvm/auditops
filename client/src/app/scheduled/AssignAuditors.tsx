@@ -2,6 +2,7 @@ import * as React from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import {
   useDataProvider,
+  useGetIdentity,
   useGetList,
   useNotify,
   useRecordSelection,
@@ -20,6 +21,7 @@ import {
   TextInput,
 } from "@/components/admin";
 import { Button } from "@/components/ui/button";
+import { UserCheck } from "lucide-react";
 import { useLocation } from "react-router";
 import { validateAssignAuditors } from "@/lib/validators";
 import type { Audit, AssignAuditorsFormData } from "../types";
@@ -459,21 +461,10 @@ export const AssignAuditors = ({
       <hr />
 
       {/* Internal Employees */}
-      <ReferenceArrayInput
-        source="employeeIds"
-        reference="audits/unassigned/getAvailableEmployees"
-        filter={{
-          auditIds: effectiveIds,
-          ...(earliestScheduledDate ? { scheduledDate: earliestScheduledDate } : {}),
-        }}
-      >
-        <AutocompleteArrayInput
-          label="Internal Auditors"
-          optionText={(choice: any) =>
-            choice?.auditingThatDay ? `${choice.name} (Auditing that day)` : choice?.name || ""
-          }
-        />
-      </ReferenceArrayInput>
+      <InternalEmployeesInput
+        auditIds={effectiveIds}
+        scheduledDate={earliestScheduledDate}
+      />
 
       {/* Freelancers */}
       <FreelancersInput
@@ -510,6 +501,108 @@ export const AssignAuditors = ({
         onVariablesLoaded={handleVariablesLoaded}
       />
     </SimpleForm>
+  );
+};
+
+const InternalEmployeesInput = ({
+  auditIds,
+  scheduledDate,
+}: {
+  auditIds?: (number | string)[];
+  scheduledDate?: string | null;
+}) => {
+  const { setValue } = useFormContext();
+  const selectedEmployeeIds = useWatch({ name: "employeeIds" }) || [];
+  const { data: identity } = useGetIdentity();
+
+  const reference = "audits/unassigned/getAvailableEmployees";
+  const { data: availableEmployees = [] } = useGetList(
+    reference,
+    {
+      filter: {
+        auditIds,
+        ...(scheduledDate ? { scheduledDate } : {}),
+      },
+      pagination: { page: 1, perPage: 250 },
+    },
+  );
+
+  const { data: allInternalAuditors = [] } = useGetList("internal-auditors", {
+    pagination: { page: 1, perPage: 250 },
+  });
+
+  const myAuditor = React.useMemo(() => {
+    if (!identity?.email && !identity?.fullName) return null;
+    const userEmail = identity?.email?.trim().toLowerCase();
+    const userName = identity?.fullName?.trim().toLowerCase();
+    const pool = availableEmployees.length > 0 ? availableEmployees : allInternalAuditors;
+    return (
+      pool.find((a: any) => {
+        if (userEmail && a.email && a.email.trim().toLowerCase() === userEmail) {
+          return true;
+        }
+        if (userName && a.name && a.name.trim().toLowerCase() === userName) {
+          return true;
+        }
+        if (identity?.id && a.id === identity.id) {
+          return true;
+        }
+        return false;
+      }) || null
+    );
+  }, [availableEmployees, allInternalAuditors, identity]);
+
+  const isMeSelected = myAuditor ? selectedEmployeeIds.includes(myAuditor.id) : false;
+
+  const handleToggleMe = (e: React.SyntheticEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!myAuditor) return;
+    const nextIds = isMeSelected
+      ? selectedEmployeeIds.filter((id: any) => id !== myAuditor.id)
+      : [...selectedEmployeeIds, myAuditor.id];
+    setValue("employeeIds", nextIds, { shouldDirty: true, shouldValidate: true });
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium leading-none">Internal Auditors</span>
+        {myAuditor && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleToggleMe}
+            className="h-6 px-2 text-xs text-primary font-medium hover:bg-primary/10 cursor-pointer flex items-center gap-1"
+          >
+            <UserCheck className="size-3.5" />
+            {isMeSelected ? "Remove myself" : "+ Assign to me"}
+          </Button>
+        )}
+      </div>
+      <ReferenceArrayInput
+        source="employeeIds"
+        reference={reference}
+        filter={{
+          auditIds,
+          ...(scheduledDate ? { scheduledDate } : {}),
+        }}
+      >
+        <AutocompleteArrayInput
+          label=""
+          optionText={(choice: any) => {
+            const isMe = myAuditor && choice?.id === myAuditor.id;
+            const suffix = isMe
+              ? " (You)"
+              : choice?.auditingThatDay
+              ? " (Auditing that day)"
+              : "";
+            return `${choice?.name || ""}${suffix}`;
+          }}
+        />
+      </ReferenceArrayInput>
+    </div>
   );
 };
 

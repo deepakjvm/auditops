@@ -56,6 +56,7 @@ import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.audit.AuditService;
 import com.adjectus.auditops.audit.AuditSpecifications;
+import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.brand.Brand;
@@ -210,6 +211,76 @@ public class ProformaService {
     return new ProformaSummaryResponse(clientsCount, proformasCount, auditsCount, totalAmount);
   }
 
+  public boolean isCurrentUserOyoPm() {
+    if (SecurityUtils.isCurrentUserPm()) {
+      return SecurityUtils.getCurrentUserEmail()
+          .flatMap(projectMgrRepo::findByEmailIgnoreCase)
+          .map(pm -> Boolean.TRUE.equals(pm.getIsOyo()))
+          .orElse(false);
+    }
+    return false;
+  }
+
+  public Optional<ProjectManager> findOyoPm() {
+    return projectMgrRepo.findAll().stream()
+        .filter(pm -> Boolean.TRUE.equals(pm.getIsOyo()))
+        .findFirst();
+  }
+
+  public byte[] generateOyoAuditsTemplate() throws IOException {
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row headerRow = sheet.createRow(0);
+
+      CellStyle headerStyle = workbook.createCellStyle();
+      Font font = workbook.createFont();
+      font.setBold(true);
+      headerStyle.setFont(font);
+
+      String[] headers = {
+        "PI No.*",
+        "PI Amount",
+        "Code*",
+        "Oyo Name*",
+        "Hotel Name",
+        "Operator",
+        "Total Rooms",
+        "City*",
+        "Cluster",
+        "Hub*",
+        "Landmark",
+        "Address*",
+        "PIN*",
+        "Map Link",
+        "Phone",
+        "Internal Auditor(s)",
+        "Vendor(s)",
+        "Vendor Phone(s)",
+        "Vendor fee",
+        "Vendor agent(s)",
+        "Vendor agent phones",
+        "Freelancer(s)",
+        "Freelancer phones",
+        "Freelancers fee"
+      };
+
+      for (int i = 0; i < headers.length; i++) {
+        Cell cell = headerRow.createCell(i);
+        cell.setCellValue(headers[i]);
+        cell.setCellStyle(headerStyle);
+      }
+
+      for (int i = 0; i < headers.length; i++) {
+        sheet.autoSizeColumn(i);
+        sheet.setColumnWidth(i, Math.max(sheet.getColumnWidth(i) + 1200, 3500));
+      }
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+      return baos.toByteArray();
+    }
+  }
+
   public byte[] generateAuditsTemplate() throws IOException {
     try (Workbook workbook = new XSSFWorkbook()) {
       Sheet sheet = workbook.createSheet("Audits");
@@ -316,7 +387,20 @@ public class ProformaService {
     List<String> fileErrors = new ArrayList<>();
     boolean hasImportHeaders = mapping.clientCol != -1 || mapping.proformaNumCol != -1;
 
-    if (!mapping.isLegacy) {
+    if (mapping.isOyo) {
+      List<String> missingCols = new ArrayList<>();
+      if (mapping.proformaNumCol == -1) missingCols.add("PI No.*");
+      if (mapping.storeCodeCol == -1) missingCols.add("Code*");
+      if (mapping.storeCol == -1) missingCols.add("Oyo Name*");
+      if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.hubCol == -1) missingCols.add("Hub*");
+      if (mapping.addressCol == -1) missingCols.add("Address*");
+      if (mapping.pinCol == -1) missingCols.add("PIN*");
+
+      if (!missingCols.isEmpty()) {
+        fileErrors.add("Missing required column(s): " + String.join(", ", missingCols));
+      }
+    } else if (!mapping.isLegacy) {
       List<String> missingCols = new ArrayList<>();
       if (hasImportHeaders) {
         if (mapping.clientCol == -1) missingCols.add("Client*");
@@ -333,7 +417,33 @@ public class ProformaService {
     }
 
     List<String> columns =
-        mapping.isLegacy
+        mapping.isOyo
+            ? List.of(
+                "proformaNum",
+                "proformaAmount",
+                "code",
+                "oyoName",
+                "hotelName",
+                "operator",
+                "totalRooms",
+                "city",
+                "cluster",
+                "hub",
+                "landmark",
+                "address",
+                "pin",
+                "mapLink",
+                "phone",
+                "internalAuditors",
+                "vendors",
+                "vendorPhone",
+                "vendorFee",
+                "vendorAgents",
+                "vendorAgentPhone",
+                "freelancers",
+                "freelancersPhone",
+                "freelancersFee")
+            : mapping.isLegacy
             ? List.of(
                 "store",
                 "storeCode",
@@ -426,7 +536,10 @@ public class ProformaService {
         auditorByName.putIfAbsent(normalizeAuditorName(auditor.getName()), auditor);
         String fName = extractFirstName(auditor.getName());
         if (!fName.isEmpty()) {
-          auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>()).add(auditor);
+          List<InternalAuditor> list = auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>());
+          if (list.stream().noneMatch(a -> a.getName().equalsIgnoreCase(auditor.getName()))) {
+            list.add(auditor);
+          }
         }
       }
     }
@@ -464,7 +577,303 @@ public class ProformaService {
       rowData.put("_rowIndex", dataRowIndex);
       rowData.put("_rowNumber", displayRowNum);
 
-      if (mapping.isLegacy) {
+      if (mapping.isOyo) {
+        Cell proformaNumCell = mapping.proformaNumCol != -1 ? row.getCell(mapping.proformaNumCol) : null;
+        Cell proformaAmountCell = mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
+        String proformaNumVal = proformaNumCell != null ? ssDataFormatter.formatCellValue(proformaNumCell).trim() : null;
+        String proformaAmountRaw = proformaAmountCell != null ? ssDataFormatter.formatCellValue(proformaAmountCell).trim() : "";
+
+        String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
+        String oyoName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : null;
+        String hotelName = mapping.hotelNameCol != -1 ? getString(row.getCell(mapping.hotelNameCol)) : "";
+        String operator = mapping.operatorCol != -1 ? getString(row.getCell(mapping.operatorCol)) : "";
+        Cell roomsCell = mapping.totalRoomsCol != -1 ? row.getCell(mapping.totalRoomsCol) : null;
+        String totalRoomsRaw = roomsCell != null ? ssDataFormatter.formatCellValue(roomsCell).trim() : "";
+        String cityName = mapping.cityCol != -1 ? getString(row.getCell(mapping.cityCol)) : null;
+        String cluster = mapping.clusterCol != -1 ? getString(row.getCell(mapping.clusterCol)) : "";
+        String hub = mapping.hubCol != -1 ? getString(row.getCell(mapping.hubCol)) : "";
+        String landmark = mapping.landmarkCol != -1 ? getString(row.getCell(mapping.landmarkCol)) : "";
+        String address = mapping.addressCol != -1 ? getString(row.getCell(mapping.addressCol)) : null;
+        String pin = mapping.pinCol != -1 ? getString(row.getCell(mapping.pinCol)) : "";
+        String mapLink = mapping.mapLinkCol != -1 ? getString(row.getCell(mapping.mapLinkCol)) : "";
+        String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : "";
+
+        Cell internalTeamCell = mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null;
+        Cell vendorCell = mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null;
+        Cell vendorPhoneCell = mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null;
+        Cell vendorFeeCell = mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null;
+        Cell agentCell = mapping.vendorAgentCol != -1 ? row.getCell(mapping.vendorAgentCol) : null;
+        Cell agentPhoneCell = mapping.vendorAgentPhoneCol != -1 ? row.getCell(mapping.vendorAgentPhoneCol) : null;
+        Cell flCell = mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null;
+        Cell flPhoneCell = mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null;
+        Cell flFeeCell = mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null;
+
+        String internalTeamRaw = internalTeamCell != null ? ssDataFormatter.formatCellValue(internalTeamCell).trim() : "";
+        String vendorRaw = vendorCell != null ? ssDataFormatter.formatCellValue(vendorCell).trim() : "";
+        String vendorPhoneRaw = vendorPhoneCell != null ? ssDataFormatter.formatCellValue(vendorPhoneCell).trim() : "";
+        String vendorFeeRaw = vendorFeeCell != null ? ssDataFormatter.formatCellValue(vendorFeeCell).trim() : "";
+        String agentRaw = agentCell != null ? ssDataFormatter.formatCellValue(agentCell).trim() : "";
+        String agentPhoneRaw = agentPhoneCell != null ? ssDataFormatter.formatCellValue(agentPhoneCell).trim() : "";
+        String flRaw = flCell != null ? ssDataFormatter.formatCellValue(flCell).trim() : "";
+        String flPhoneRaw = flPhoneCell != null ? ssDataFormatter.formatCellValue(flPhoneCell).trim() : "";
+        String flFeeRaw = flFeeCell != null ? ssDataFormatter.formatCellValue(flFeeCell).trim() : "";
+
+        rowData.put("proformaNum", proformaNumVal != null ? proformaNumVal : "");
+        rowData.put("proformaAmount", proformaAmountRaw);
+        rowData.put("code", storeCode != null ? storeCode : "");
+        rowData.put("oyoName", oyoName != null ? oyoName : "");
+        rowData.put("hotelName", hotelName != null ? hotelName : "");
+        rowData.put("operator", operator != null ? operator : "");
+        rowData.put("totalRooms", totalRoomsRaw);
+        rowData.put("city", cityName != null ? cityName : "");
+        rowData.put("cluster", cluster != null ? cluster : "");
+        rowData.put("hub", hub != null ? hub : "");
+        rowData.put("landmark", landmark != null ? landmark : "");
+        rowData.put("address", address != null ? address : "");
+        rowData.put("pin", pin != null ? pin : "");
+        rowData.put("mapLink", mapLink != null ? mapLink : "");
+        rowData.put("phone", phone != null ? phone : "");
+        rowData.put("internalAuditors", internalTeamRaw);
+        rowData.put("vendors", vendorRaw);
+        rowData.put("vendorPhone", vendorPhoneRaw);
+        rowData.put("vendorFee", vendorFeeRaw);
+        rowData.put("vendorAgents", agentRaw);
+        rowData.put("vendorAgentPhone", agentPhoneRaw);
+        rowData.put("freelancers", flRaw);
+        rowData.put("freelancersPhone", flPhoneRaw);
+        rowData.put("freelancersFee", flFeeRaw);
+
+        if (proformaNumVal == null || proformaNumVal.isBlank()) {
+          String msg = "PI number is required";
+          rowErrors.put("proformaNum", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, ""));
+        } else {
+          String normalized = normalizeInvoiceNumber(proformaNumVal);
+          if (normalized.isEmpty()) {
+            String msg = "Proforma invoice number must contain alphanumeric characters";
+            rowErrors.put("proformaNum", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
+          }
+        }
+
+        boolean isExistingPi = false;
+        if (proformaNumVal != null && !proformaNumVal.isBlank()) {
+          String norm = normalizeInvoiceNumber(proformaNumVal);
+          if (!norm.isEmpty()) {
+            Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(norm, repo::findByNumber);
+            isExistingPi = optPi.isPresent() || seenPiWithAmountInFile.contains(norm);
+          }
+        }
+
+        if (proformaAmountRaw.isBlank()) {
+          if (!isExistingPi) {
+            String msg = "PI amount is required for new PI";
+            rowErrors.put("proformaAmount", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "PI Amount", msg, ""));
+          }
+        } else {
+          try {
+            double parsedAmt = Double.parseDouble(proformaAmountRaw.replaceAll("[^0-9.]", ""));
+            if (parsedAmt <= 0) {
+              String msg = "PI amount must be greater than 0";
+              rowErrors.put("proformaAmount", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "PI Amount", msg, proformaAmountRaw));
+            } else if (proformaNumVal != null && !proformaNumVal.isBlank()) {
+              seenPiWithAmountInFile.add(normalizeInvoiceNumber(proformaNumVal));
+            }
+          } catch (Exception e) {
+            String msg = "PI amount must be a valid number";
+            rowErrors.put("proformaAmount", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "proformaAmount", "PI Amount", msg, proformaAmountRaw));
+          }
+        }
+
+        boolean hasPiDoc = false;
+        String piDocUrl = null;
+        if (proformaNumVal != null && !proformaNumVal.isBlank()) {
+          String normalizedPi = normalizeInvoiceNumber(proformaNumVal);
+          if (!normalizedPi.isEmpty()) {
+            Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(normalizedPi, repo::findByNumber);
+            if (optPi.isPresent() && optPi.get().getInvoiceDocumentUrl() != null && !optPi.get().getInvoiceDocumentUrl().isBlank()) {
+              hasPiDoc = true;
+              piDocUrl = "/api/proformas/" + optPi.get().getId() + "/invoice-document";
+            }
+          }
+        }
+        rowData.put("hasPiDocument", hasPiDoc);
+        rowData.put("piDocumentUrl", piDocUrl);
+
+        if (storeCode == null || storeCode.isBlank()) {
+          String msg = "Code is required";
+          rowErrors.put("code", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "code", "Code*", msg, ""));
+        } else {
+          String normalizedCode = storeCode.trim().toLowerCase(Locale.ROOT);
+          if (storeCodeSeenRow.containsKey(normalizedCode)) {
+            int prevRow = storeCodeSeenRow.get(normalizedCode);
+            String msg = "Duplicate code in file (first seen at row " + prevRow + ")";
+            rowErrors.put("code", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "code", "Code*", msg, storeCode));
+          } else {
+            storeCodeSeenRow.put(normalizedCode, displayRowNum);
+          }
+        }
+
+        if (oyoName == null || oyoName.isBlank()) {
+          String msg = "Oyo Name is required";
+          rowErrors.put("oyoName", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "oyoName", "Oyo Name*", msg, ""));
+        }
+
+        if (hub == null || hub.isBlank()) {
+          String msg = "Hub is required";
+          rowErrors.put("hub", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "hub", "Hub*", msg, ""));
+        }
+
+        if (address == null || address.isBlank()) {
+          String msg = "Address is required";
+          rowErrors.put("address", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "address", "Address*", msg, ""));
+        }
+
+        if (pin == null || pin.isBlank()) {
+          String msg = "PIN is required";
+          rowErrors.put("pin", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "pin", "PIN*", msg, ""));
+        } else {
+          String cleanPin = pin.replaceAll("[^0-9]", "");
+          if (cleanPin.length() != 6) {
+            String msg = "PIN must be a 6-digit postal code";
+            rowErrors.put("pin", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "pin", "PIN*", msg, pin));
+          }
+        }
+
+        if (!totalRoomsRaw.isBlank() && !totalRoomsRaw.equalsIgnoreCase("null") && !totalRoomsRaw.equalsIgnoreCase("n/a") && !totalRoomsRaw.equalsIgnoreCase("-")) {
+          try {
+            int parsed = Integer.parseInt(totalRoomsRaw.replaceAll("[^0-9]", ""));
+            if (parsed < 0) {
+              String msg = "Total Rooms must be positive";
+              rowErrors.put("totalRooms", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "totalRooms", "Total Rooms", msg, totalRoomsRaw));
+            }
+          } catch (Exception e) {
+            String msg = "Total Rooms must be a valid number";
+            rowErrors.put("totalRooms", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "totalRooms", "Total Rooms", msg, totalRoomsRaw));
+          }
+        }
+
+        if (phone != null && !phone.isBlank() && !phone.equalsIgnoreCase("null") && !phone.equalsIgnoreCase("n/a") && !phone.equalsIgnoreCase("-")) {
+          String cleanPhone = phone.replaceAll("[^0-9]", "");
+          if (cleanPhone.length() < 10) {
+            String msg = "Phone number must be at least 10 digits";
+            rowErrors.put("phone", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "phone", "Phone", msg, phone));
+          }
+        }
+
+        if (cityName == null || cityName.isBlank()) {
+          String msg = "City is required";
+          rowErrors.put("city", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "city", "City*", msg, ""));
+        } else {
+          String trimmedCity = cityName.trim();
+          String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
+          if (historicalSub != null && validCityNames.contains(historicalSub.toLowerCase(Locale.ROOT))) {
+            rowData.put("city", historicalSub);
+            AuditModification mod =
+                new AuditModification(
+                    dataRowIndex,
+                    displayRowNum,
+                    "city",
+                    "City*",
+                    trimmedCity,
+                    historicalSub,
+                    "Substituted historical name with current name (" + historicalSub + ")");
+            modifications.add(mod);
+            rowModifications.put(
+                "city",
+                Map.of(
+                    "originalValue", trimmedCity,
+                    "modifiedValue", historicalSub,
+                    "reason", "Substituted historical name with current name (" + historicalSub + ")"));
+          } else if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
+            Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
+            if (closeMatch.isPresent()) {
+              String canonicalName = closeMatch.get().getName().trim();
+              boolean isHistorical = CityFuzzySearchService.isHistoricalName(trimmedCity);
+              String reason =
+                  isHistorical
+                      ? "Substituted historical name with current name (" + canonicalName + ")"
+                      : "Corrected minor spelling of city to " + canonicalName;
+              rowData.put("city", canonicalName);
+              AuditModification mod =
+                  new AuditModification(
+                      dataRowIndex,
+                      displayRowNum,
+                      "city",
+                      "City*",
+                      trimmedCity,
+                      canonicalName,
+                      reason);
+              modifications.add(mod);
+              rowModifications.put(
+                  "city",
+                  Map.of(
+                      "originalValue", trimmedCity,
+                      "modifiedValue", canonicalName,
+                      "reason", reason));
+            } else {
+              List<String> suggestions =
+                  citySuggestionsCache.computeIfAbsent(
+                      trimmedCity.toLowerCase(Locale.ROOT),
+                      k -> cityFuzzySearchService.suggestCities(trimmedCity, distinctCityNames));
+              String msg = cityFuzzySearchService.formatInvalidCityMessage(trimmedCity, suggestions);
+              rowErrors.put("city", msg);
+              cellErrors.add(
+                  new AuditCellError(
+                      dataRowIndex, displayRowNum, "city", "City*", msg, trimmedCity, suggestions));
+            }
+          }
+        }
+
+        validateWorkforceForOyo(
+            dataRowIndex,
+            displayRowNum,
+            internalTeamCell,
+            internalTeamRaw,
+            vendorCell,
+            vendorRaw,
+            vendorPhoneCell,
+            vendorPhoneRaw,
+            vendorFeeCell,
+            vendorFeeRaw,
+            agentCell,
+            agentRaw,
+            agentPhoneCell,
+            agentPhoneRaw,
+            flCell,
+            flRaw,
+            flPhoneCell,
+            flPhoneRaw,
+            flFeeCell,
+            flFeeRaw,
+            auditorByName,
+            auditorsByFirstName,
+            distinctAuditorNames,
+            auditorSuggestionsCache,
+            existingVendorsForValidation,
+            existingVariablesForValidation,
+            existingFreelancersForValidation,
+            rowData,
+            rowErrors,
+            cellErrors,
+            rowModifications,
+            modifications);
+
+      } else if (mapping.isLegacy) {
         String storeName = getString(row.getCell(0));
         String storeCode = getString(row.getCell(1));
         String phone = getString(row.getCell(2));
@@ -1188,16 +1597,30 @@ public class ProformaService {
                 break;
               }
             }
-            if (vendorNames.isEmpty()) {
-              for (int ai = 0; ai < agentNames.size(); ai++) {
-                String an = agentNames.get(ai);
-                String ap = agentPhones.get(ai);
-                Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
-                if (matched == null) {
-                  String msg = "Vendor is required for new vendor agent '" + an + "'";
-                  rowErrors.put("vendorAgents", msg);
-                  cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor Agents", msg, agentRaw));
-                  break;
+            if (!rowErrors.containsKey("vendorAgents") && !rowErrors.containsKey("vendorAgentPhone")) {
+              if (vendorNames.isEmpty()) {
+                for (int ai = 0; ai < agentNames.size(); ai++) {
+                  String an = agentNames.get(ai);
+                  String ap = agentPhones.get(ai);
+                  Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+                  if (matched == null) {
+                    String msg = "Vendor is required for new vendor agent '" + an + "'";
+                    rowErrors.put("vendorAgents", msg);
+                    cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor Agents", msg, agentRaw));
+                    break;
+                  }
+                }
+              } else if (vendorNames.size() > 1) {
+                for (int ai = 0; ai < agentNames.size(); ai++) {
+                  String an = agentNames.get(ai);
+                  String ap = agentPhones.get(ai);
+                  Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+                  if (matched == null) {
+                    String msg = "Cannot add new vendor agent '" + an + "' because multiple vendors are provided. Vendor agents can only be added when only one vendor is provided.";
+                    rowErrors.put("vendorAgents", msg);
+                    cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor Agents", msg, agentRaw));
+                    break;
+                  }
                 }
               }
             }
@@ -1207,7 +1630,10 @@ public class ProformaService {
                 String ap = agentPhones.get(ai);
                 Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
                 if (matched == null) {
-                  Variable dummy = new Variable(null, an, normalizePhone(ap), null);
+                  Vendor singleVendor = !existingVendorsForValidation.isEmpty() && vendorNames.size() == 1
+                      ? findMatchingVendor(vendorNames.get(0), vendorPhones.get(0), existingVendorsForValidation)
+                      : null;
+                  Variable dummy = new Variable(null, an, normalizePhone(ap), singleVendor);
                   existingVariablesForValidation.add(dummy);
                 }
               }
@@ -1338,7 +1764,10 @@ public class ProformaService {
         auditorByName.putIfAbsent(normalizeAuditorName(auditor.getName()), auditor);
         String fName = extractFirstName(auditor.getName());
         if (!fName.isEmpty()) {
-          auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>()).add(auditor);
+          List<InternalAuditor> list = auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>());
+          if (list.stream().noneMatch(a -> a.getName().equalsIgnoreCase(auditor.getName()))) {
+            list.add(auditor);
+          }
         }
       }
     }
@@ -1357,152 +1786,295 @@ public class ProformaService {
     List<List<Variable>> variablesPerRow = new ArrayList<>();
     List<List<ResolvedFreelancerAssignment>> freelancersPerRow = new ArrayList<>();
 
-    for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
-      Row row = sheet.getRow(rowNum);
-      if (row == null || isRowEmpty(row)) {
-        continue;
-      }
+    if (mapping.isOyo) {
+      Client oyoClient =
+          clientRepo
+              .findByNameIgnoreCase("OYO")
+              .or(() -> clientRepo.findByNameIgnoreCase("Oyo"))
+              .orElseGet(
+                  () -> {
+                    Client c = new Client();
+                    c.setName("OYO");
+                    return clientRepo.save(c);
+                  });
+      Brand oyoBrand =
+          brandRepo
+              .findByNameAndClient("OYO", oyoClient)
+              .or(() -> brandRepo.findByNameAndClient("Oyo", oyoClient))
+              .orElseGet(
+                  () -> {
+                    Brand b = new Brand();
+                    b.setName("OYO");
+                    b.setClient(oyoClient);
+                    return brandRepo.save(b);
+                  });
+      StoreType oyoStoreType =
+          storeTypeRepo
+              .findByName("Oyo")
+              .orElseGet(() -> storeTypeRepo.save(new StoreType(null, "Oyo")));
 
-      String clientName =
-          mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
-      if (clientName == null || clientName.isBlank()) {
-        clientName = "Default Client";
-      }
-      String rbm = mapping.rbmCol != -1 ? getString(row.getCell(mapping.rbmCol)) : null;
-      String rbmNum = mapping.rbmNumCol != -1 ? getString(row.getCell(mapping.rbmNumCol)) : null;
-
-      String proformaNum =
-          mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
-      if (proformaNum == null || proformaNum.isBlank()) {
-        proformaNum = "PI-" + System.currentTimeMillis();
-      }
-      String normalizedPiNum = normalizeInvoiceNumber(proformaNum);
-
-      Cell amtCell =
-          mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
-      Integer proformaAmount = null;
-      if (amtCell != null) {
-        try {
-          String amtStr =
-              ssDataFormatter.formatCellValue(amtCell).trim().replaceAll("[^0-9]", "");
-          if (!amtStr.isEmpty()) {
-            proformaAmount = Integer.parseInt(amtStr);
-          }
-        } catch (Exception ignored) {
+      for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
+        Row row = sheet.getRow(rowNum);
+        if (row == null || isRowEmpty(row)) {
+          continue;
         }
-      }
 
-      final String trimmedClient = clientName.trim();
-      final String finalRbm = rbm != null && !rbm.isBlank() ? rbm.trim() : null;
-      final String finalRbmNum = rbmNum != null && !rbmNum.isBlank() ? rbmNum.trim() : null;
-
-      Client client =
-          clientMap.computeIfAbsent(
-              trimmedClient.toLowerCase(Locale.ROOT),
-              k -> {
-                return clientRepo
-                    .findByNameIgnoreCase(trimmedClient)
-                    .orElseGet(
-                        () -> {
-                          Client newC = new Client();
-                          newC.setName(trimmedClient);
-                          newC.setRegionalBizMgr(finalRbm);
-                          newC.setRbmNum(finalRbmNum);
-                          return clientRepo.save(newC);
-                        });
-              });
-
-      if (finalRbm != null && client.getRegionalBizMgr() == null) {
-        client.setRegionalBizMgr(finalRbm);
-        client = clientRepo.save(client);
-      }
-      if (finalRbmNum != null && client.getRbmNum() == null) {
-        client.setRbmNum(finalRbmNum);
-        client = clientRepo.save(client);
-      }
-
-      ProformaInvoice proforma = proformaMap.get(normalizedPiNum);
-      if (proforma == null) {
-        Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
-        if (existing.isPresent()) {
-          proforma = existing.get();
-          if ((proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank())
-              && piDocFiles != null
-              && piDocFiles.containsKey(normalizedPiNum)) {
-            MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
-            if (piDoc != null && !piDoc.isEmpty()) {
-              String url = storageService.upload(piDoc, "invoices");
-              proforma.setInvoiceDocumentUrl(url);
-              proforma = repo.save(proforma);
-            }
-          }
-        } else {
-          ProformaInvoice newPi = new ProformaInvoice();
-          newPi.setNumber(normalizedPiNum);
-          newPi.setAmount(proformaAmount != null ? proformaAmount : 0);
-          newPi.setGst(
-              proformaAmount != null ? (int) Math.round(proformaAmount * 0.18) : 0);
-          newPi.setCreationDate(LocalDate.now());
-          if (SecurityUtils.isCurrentUserPm()) {
-            SecurityUtils.getCurrentUserEmail()
-                .flatMap(projectMgrRepo::findByEmailIgnoreCase)
-                .ifPresent(newPi::setProjectManager);
-          }
-          if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum)) {
-            MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
-            if (piDoc != null && !piDoc.isEmpty()) {
-              String url = storageService.upload(piDoc, "invoices");
-              newPi.setInvoiceDocumentUrl(url);
-            }
-          }
-          proforma = repo.save(newPi);
+        String proformaNum =
+            mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
+        if (proformaNum == null || proformaNum.isBlank()) {
+          proformaNum = "OYO-AUDITS-" + LocalDate.now().toString().replace("-", "");
         }
-        proformaMap.put(normalizedPiNum, proforma);
-      }
+        String normalizedPiNum = normalizeInvoiceNumber(proformaNum);
 
-      ParsedAuditRow parsedRow =
-          processStandardRow(
-              row,
-              mapping,
-              client,
-              auditorByName,
-              auditorsByFirstName,
-              allCities,
-              existingVendors,
-              existingVariables,
-              existingFreelancers);
-      Store store = parsedRow.store();
-      storesToSave.add(store);
+        Cell amtCell =
+            mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
+        Integer proformaAmount = null;
+        if (amtCell != null) {
+          try {
+            String amtStr =
+                ssDataFormatter.formatCellValue(amtCell).trim().replaceAll("[^0-9]", "");
+            if (!amtStr.isEmpty()) {
+              proformaAmount = Integer.parseInt(amtStr);
+            }
+          } catch (Exception ignored) {
+          }
+        }
 
-      Audit audit = new Audit();
-      audit.setStore(store);
-      audit.setProforma(proforma);
-      audit.setStockQty(parsedRow.stockQty());
-      audit.setStockValue(parsedRow.stockValue());
-      audit.setTimeFrom(parsedRow.timeFrom());
-      audit.setTimeTo(parsedRow.timeTo());
-      if (parsedRow.scheduledDate() != null) {
-        audit.setScheduledDate(parsedRow.scheduledDate());
-        audit.setScheduledAt(LocalDateTime.now());
+        ProformaInvoice proforma = proformaMap.get(normalizedPiNum);
+        if (proforma == null) {
+          Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
+          if (existing.isPresent()) {
+            proforma = existing.get();
+            if ((proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank())
+                && piDocFiles != null
+                && piDocFiles.containsKey(normalizedPiNum)) {
+              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
+              if (piDoc != null && !piDoc.isEmpty()) {
+                String url = storageService.upload(piDoc, "invoices");
+                proforma.setInvoiceDocumentUrl(url);
+                proforma = repo.save(proforma);
+              }
+            }
+          } else {
+            ProformaInvoice newPi = new ProformaInvoice();
+            newPi.setNumber(normalizedPiNum);
+            newPi.setAmount(proformaAmount != null ? proformaAmount : 0);
+            newPi.setGst(
+                proformaAmount != null ? (int) Math.round(proformaAmount * 0.18) : 0);
+            newPi.setCreationDate(LocalDate.now());
+            if (SecurityUtils.isCurrentUserPm()) {
+              SecurityUtils.getCurrentUserEmail()
+                  .flatMap(projectMgrRepo::findByEmailIgnoreCase)
+                  .ifPresent(newPi::setProjectManager);
+            } else {
+              findOyoPm().ifPresent(newPi::setProjectManager);
+            }
+            if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum)) {
+              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
+              if (piDoc != null && !piDoc.isEmpty()) {
+                String url = storageService.upload(piDoc, "invoices");
+                newPi.setInvoiceDocumentUrl(url);
+              }
+            }
+            proforma = repo.save(newPi);
+          }
+          proformaMap.put(normalizedPiNum, proforma);
+        }
+
+        ParsedAuditRow parsedRow =
+            processOyoRow(
+                row,
+                mapping,
+                oyoClient,
+                oyoBrand,
+                oyoStoreType,
+                auditorByName,
+                auditorsByFirstName,
+                allCities,
+                existingVendors,
+                existingVariables,
+                existingFreelancers);
+        Store store = parsedRow.store();
+        storesToSave.add(store);
+
+        Audit audit = new Audit();
+        audit.setStore(store);
+        audit.setProforma(proforma);
+        audit.setStockQty(parsedRow.stockQty());
+        audit.setStockValue(null);
+        if (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty()) {
+          audit.setVendor(parsedRow.vendors().get(0).vendor());
+        } else if (parsedRow.variables() != null
+            && !parsedRow.variables().isEmpty()
+            && parsedRow.variables().get(0).getVendor() != null) {
+          audit.setVendor(parsedRow.variables().get(0).getVendor());
+        }
+        boolean hasAnyAssigned =
+            (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
+                || (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty())
+                || (parsedRow.variables() != null && !parsedRow.variables().isEmpty())
+                || (parsedRow.freelancers() != null && !parsedRow.freelancers().isEmpty());
+        if (hasAnyAssigned) {
+          audit.setAssignedAt(LocalDateTime.now());
+        }
+        auditsToSave.add(audit);
+        auditorsPerRow.add(
+            parsedRow.internalAuditors() != null ? parsedRow.internalAuditors() : List.of());
+        vendorsPerRow.add(parsedRow.vendors() != null ? parsedRow.vendors() : List.of());
+        variablesPerRow.add(parsedRow.variables() != null ? parsedRow.variables() : List.of());
+        freelancersPerRow.add(
+            parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
       }
-      if (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty()) {
-        audit.setVendor(parsedRow.vendors().get(0).vendor());
+    } else {
+      for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
+        Row row = sheet.getRow(rowNum);
+        if (row == null || isRowEmpty(row)) {
+          continue;
+        }
+
+        String clientName =
+            mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+        if (clientName == null || clientName.isBlank()) {
+          clientName = "Default Client";
+        }
+        String rbm = mapping.rbmCol != -1 ? getString(row.getCell(mapping.rbmCol)) : null;
+        String rbmNum = mapping.rbmNumCol != -1 ? getString(row.getCell(mapping.rbmNumCol)) : null;
+
+        String proformaNum =
+            mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
+        if (proformaNum == null || proformaNum.isBlank()) {
+          proformaNum = "PI-" + System.currentTimeMillis();
+        }
+        String normalizedPiNum = normalizeInvoiceNumber(proformaNum);
+
+        Cell amtCell =
+            mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
+        Integer proformaAmount = null;
+        if (amtCell != null) {
+          try {
+            String amtStr =
+                ssDataFormatter.formatCellValue(amtCell).trim().replaceAll("[^0-9]", "");
+            if (!amtStr.isEmpty()) {
+              proformaAmount = Integer.parseInt(amtStr);
+            }
+          } catch (Exception ignored) {
+          }
+        }
+
+        final String trimmedClient = clientName.trim();
+        final String finalRbm = rbm != null && !rbm.isBlank() ? rbm.trim() : null;
+        final String finalRbmNum = rbmNum != null && !rbmNum.isBlank() ? rbmNum.trim() : null;
+
+        Client client =
+            clientMap.computeIfAbsent(
+                trimmedClient.toLowerCase(Locale.ROOT),
+                k -> {
+                  return clientRepo
+                      .findByNameIgnoreCase(trimmedClient)
+                      .orElseGet(
+                          () -> {
+                            Client newC = new Client();
+                            newC.setName(trimmedClient);
+                            newC.setRegionalBizMgr(finalRbm);
+                            newC.setRbmNum(finalRbmNum);
+                            return clientRepo.save(newC);
+                          });
+                });
+
+        if (finalRbm != null && client.getRegionalBizMgr() == null) {
+          client.setRegionalBizMgr(finalRbm);
+          client = clientRepo.save(client);
+        }
+        if (finalRbmNum != null && client.getRbmNum() == null) {
+          client.setRbmNum(finalRbmNum);
+          client = clientRepo.save(client);
+        }
+
+        ProformaInvoice proforma = proformaMap.get(normalizedPiNum);
+        if (proforma == null) {
+          Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
+          if (existing.isPresent()) {
+            proforma = existing.get();
+            if ((proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank())
+                && piDocFiles != null
+                && piDocFiles.containsKey(normalizedPiNum)) {
+              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
+              if (piDoc != null && !piDoc.isEmpty()) {
+                String url = storageService.upload(piDoc, "invoices");
+                proforma.setInvoiceDocumentUrl(url);
+                proforma = repo.save(proforma);
+              }
+            }
+          } else {
+            ProformaInvoice newPi = new ProformaInvoice();
+            newPi.setNumber(normalizedPiNum);
+            newPi.setAmount(proformaAmount != null ? proformaAmount : 0);
+            newPi.setGst(
+                proformaAmount != null ? (int) Math.round(proformaAmount * 0.18) : 0);
+            newPi.setCreationDate(LocalDate.now());
+            if (SecurityUtils.isCurrentUserPm()) {
+              SecurityUtils.getCurrentUserEmail()
+                  .flatMap(projectMgrRepo::findByEmailIgnoreCase)
+                  .ifPresent(newPi::setProjectManager);
+            }
+            if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum)) {
+              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
+              if (piDoc != null && !piDoc.isEmpty()) {
+                String url = storageService.upload(piDoc, "invoices");
+                newPi.setInvoiceDocumentUrl(url);
+              }
+            }
+            proforma = repo.save(newPi);
+          }
+          proformaMap.put(normalizedPiNum, proforma);
+        }
+
+        ParsedAuditRow parsedRow =
+            processStandardRow(
+                row,
+                mapping,
+                client,
+                auditorByName,
+                auditorsByFirstName,
+                allCities,
+                existingVendors,
+                existingVariables,
+                existingFreelancers);
+        Store store = parsedRow.store();
+        storesToSave.add(store);
+
+        Audit audit = new Audit();
+        audit.setStore(store);
+        audit.setProforma(proforma);
+        audit.setStockQty(parsedRow.stockQty());
+        audit.setStockValue(parsedRow.stockValue());
+        audit.setTimeFrom(parsedRow.timeFrom());
+        audit.setTimeTo(parsedRow.timeTo());
+        if (parsedRow.scheduledDate() != null) {
+          audit.setScheduledDate(parsedRow.scheduledDate());
+          audit.setScheduledAt(LocalDateTime.now());
+        }
+        if (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty()) {
+          audit.setVendor(parsedRow.vendors().get(0).vendor());
+        } else if (parsedRow.variables() != null && !parsedRow.variables().isEmpty() && parsedRow.variables().get(0).getVendor() != null) {
+          audit.setVendor(parsedRow.variables().get(0).getVendor());
+        }
+        boolean hasAnyAssigned =
+            (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
+                || (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty())
+                || (parsedRow.variables() != null && !parsedRow.variables().isEmpty())
+                || (parsedRow.freelancers() != null && !parsedRow.freelancers().isEmpty());
+        if (hasAnyAssigned) {
+          audit.setAssignedAt(LocalDateTime.now());
+        }
+        auditsToSave.add(audit);
+        auditorsPerRow.add(
+            parsedRow.internalAuditors() != null ? parsedRow.internalAuditors() : List.of());
+        vendorsPerRow.add(parsedRow.vendors() != null ? parsedRow.vendors() : List.of());
+        variablesPerRow.add(parsedRow.variables() != null ? parsedRow.variables() : List.of());
+        freelancersPerRow.add(
+            parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
       }
-      boolean hasAnyAssigned =
-          (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
-              || (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty())
-              || (parsedRow.variables() != null && !parsedRow.variables().isEmpty())
-              || (parsedRow.freelancers() != null && !parsedRow.freelancers().isEmpty());
-      if (hasAnyAssigned) {
-        audit.setAssignedAt(LocalDateTime.now());
-      }
-      auditsToSave.add(audit);
-      auditorsPerRow.add(
-          parsedRow.internalAuditors() != null ? parsedRow.internalAuditors() : List.of());
-      vendorsPerRow.add(parsedRow.vendors() != null ? parsedRow.vendors() : List.of());
-      variablesPerRow.add(parsedRow.variables() != null ? parsedRow.variables() : List.of());
-      freelancersPerRow.add(
-          parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
     }
 
     storeRepo.saveAll(storesToSave);
@@ -1657,7 +2229,10 @@ public class ProformaService {
         auditorByName.putIfAbsent(normalizeAuditorName(auditor.getName()), auditor);
         String fName = extractFirstName(auditor.getName());
         if (!fName.isEmpty()) {
-          auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>()).add(auditor);
+          List<InternalAuditor> list = auditorsByFirstName.computeIfAbsent(fName, k -> new ArrayList<>());
+          if (list.stream().noneMatch(a -> a.getName().equalsIgnoreCase(auditor.getName()))) {
+            list.add(auditor);
+          }
         }
       }
     }
@@ -1750,6 +2325,8 @@ public class ProformaService {
       }
       if (p.vendors() != null && !p.vendors().isEmpty()) {
         audit.setVendor(p.vendors().get(0).vendor());
+      } else if (p.variables() != null && !p.variables().isEmpty() && p.variables().get(0).getVendor() != null) {
+        audit.setVendor(p.variables().get(0).getVendor());
       }
       boolean hasAnyAssigned =
           (p.internalAuditors() != null && !p.internalAuditors().isEmpty())
@@ -1840,6 +2417,23 @@ public class ProformaService {
   }
 
   private void validateRequiredHeaders(ColumnMapping mapping) {
+    if (mapping.isOyo) {
+      List<String> missingCols = new ArrayList<>();
+      if (mapping.proformaNumCol == -1) missingCols.add("PI No.*");
+      if (mapping.storeCodeCol == -1) missingCols.add("Code*");
+      if (mapping.storeCol == -1) missingCols.add("Oyo Name*");
+      if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.hubCol == -1) missingCols.add("Hub*");
+      if (mapping.addressCol == -1) missingCols.add("Address*");
+      if (mapping.pinCol == -1) missingCols.add("PIN*");
+
+      if (!missingCols.isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Missing required column(s) in audits file: " + String.join(", ", missingCols));
+      }
+      return;
+    }
     List<String> missingCols = new ArrayList<>();
     if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
     if (mapping.brandCol == -1) missingCols.add("Brand*");
@@ -2031,9 +2625,185 @@ public class ProformaService {
           "Departure time cannot be the same as arrival time at row " + (rowNum + 1) + ".");
     }
 
+    List<InternalAuditor> internalAuditors =
+        resolveAuditors(
+            mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null,
+            auditorByName,
+            auditorsByFirstName,
+            rowNum);
+
+    List<ResolvedVendorAssignment> resolvedVendors =
+        resolveVendors(
+            mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null,
+            mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null,
+            mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null,
+            existingVendors,
+            rowNum);
+
+    List<Variable> resolvedVariables =
+        resolveVariables(
+            mapping.vendorAgentCol != -1 ? row.getCell(mapping.vendorAgentCol) : null,
+            mapping.vendorAgentPhoneCol != -1 ? row.getCell(mapping.vendorAgentPhoneCol) : null,
+            resolvedVendors,
+            existingVariables,
+            rowNum);
+
+    List<ResolvedFreelancerAssignment> resolvedFreelancers =
+        resolveFreelancers(
+            mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null,
+            mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null,
+            mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null,
+            store,
+            existingFreelancers,
+            rowNum);
+
+    if (!internalAuditors.isEmpty() && scheduledDate == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Scheduled date is required when internal team auditors are assigned at row " + (rowNum + 1) + ".");
+    }
+    if ((!resolvedVendors.isEmpty() || !resolvedVariables.isEmpty() || !resolvedFreelancers.isEmpty())
+        && scheduledDate == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Scheduled date is required when auditors (vendors, agents, or freelancers) are assigned at row " + (rowNum + 1) + ".");
+    }
+
+    return new ParsedAuditRow(
+        store,
+        soh,
+        stockValue,
+        scheduledDate,
+        fromTime,
+        toTime,
+        internalAuditors,
+        resolvedVendors,
+        resolvedVariables,
+        resolvedFreelancers);
+  }
+
+  private ParsedAuditRow processOyoRow(
+      Row row,
+      ColumnMapping mapping,
+      Client client,
+      Brand brand,
+      StoreType storeType,
+      Map<String, InternalAuditor> auditorByName,
+      Map<String, List<InternalAuditor>> auditorsByFirstName,
+      List<City> allCities,
+      List<Vendor> existingVendors,
+      List<Variable> existingVariables,
+      List<Freelancer> existingFreelancers) {
+    int rowNum = row.getRowNum();
+
+    String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
+    String oyoName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : null;
+    String hotelName = mapping.hotelNameCol != -1 ? getString(row.getCell(mapping.hotelNameCol)) : null;
+    String operator = mapping.operatorCol != -1 ? getString(row.getCell(mapping.operatorCol)) : null;
+    Integer totalRooms = mapping.totalRoomsCol != -1 ? parseOptionalInteger(row.getCell(mapping.totalRoomsCol), "Total Rooms", rowNum) : null;
+    String cityName = mapping.cityCol != -1 ? getString(row.getCell(mapping.cityCol)) : null;
+    String cluster = mapping.clusterCol != -1 ? getString(row.getCell(mapping.clusterCol)) : null;
+    String hub = mapping.hubCol != -1 ? getString(row.getCell(mapping.hubCol)) : null;
+    String landmark = mapping.landmarkCol != -1 ? getString(row.getCell(mapping.landmarkCol)) : null;
+    String address = mapping.addressCol != -1 ? getString(row.getCell(mapping.addressCol)) : null;
+    String pin = mapping.pinCol != -1 ? getString(row.getCell(mapping.pinCol)) : null;
+    String mapLink = mapping.mapLinkCol != -1 ? getString(row.getCell(mapping.mapLinkCol)) : null;
+    String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : null;
+
+    if (cityName == null || cityName.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "City is required at row " + (rowNum + 1));
+    }
+    String trimmedCity = cityName.trim();
+    String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
+    String lookupCity = historicalSub != null ? historicalSub : trimmedCity;
+
+    City city =
+        cityRepo
+            .findByName(lookupCity)
+            .or(
+                () ->
+                    allCities.stream()
+                        .filter(c -> c.getName().equalsIgnoreCase(lookupCity))
+                        .findFirst())
+            .or(() -> cityFuzzySearchService.findCloseCityMatch(lookupCity, allCities))
+            .orElseThrow(
+                () -> {
+                  List<String> suggestions = cityFuzzySearchService.suggestCities(lookupCity);
+                  String msg = cityFuzzySearchService.formatInvalidCityMessage(lookupCity, suggestions);
+                  return new ResponseStatusException(HttpStatus.BAD_REQUEST, msg + " at row " + (rowNum + 1) + ".");
+                });
+
+    Store store = new Store();
+    store.setCode(storeCode != null && !storeCode.isBlank() ? storeCode.trim() : null);
+    store.setName(oyoName != null && !oyoName.isBlank() ? oyoName.trim() : null);
+    store.setHotelName(hotelName != null && !hotelName.isBlank() ? hotelName.trim() : null);
+    store.setOperator(operator != null && !operator.isBlank() ? operator.trim() : null);
+    store.setTotalRooms(totalRooms);
+    store.setCity(city);
+    store.setCluster(cluster != null && !cluster.isBlank() ? cluster.trim() : null);
+    store.setHub(hub != null && !hub.isBlank() ? hub.trim() : null);
+    store.setLandmark(landmark != null && !landmark.isBlank() ? landmark.trim() : null);
+    store.setAddress(address != null && !address.isBlank() ? address.trim() : null);
+    store.setPin(pin != null && !pin.isBlank() ? pin.trim() : null);
+    store.setMapLink(mapLink != null && !mapLink.isBlank() ? mapLink.trim() : null);
+    store.setPhoneNum(phone != null && !phone.isBlank() ? phone.trim() : null);
+    store.setBrand(brand);
+    store.setStoreType(storeType);
+    store.setShift(Shift.DAY_SHIFT);
+
+    List<InternalAuditor> internalAuditors =
+        resolveAuditors(
+            mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null,
+            auditorByName,
+            auditorsByFirstName,
+            rowNum);
+
+    List<ResolvedVendorAssignment> resolvedVendors =
+        resolveVendors(
+            mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null,
+            mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null,
+            mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null,
+            existingVendors,
+            rowNum);
+
+    List<Variable> resolvedVariables =
+        resolveVariables(
+            mapping.vendorAgentCol != -1 ? row.getCell(mapping.vendorAgentCol) : null,
+            mapping.vendorAgentPhoneCol != -1 ? row.getCell(mapping.vendorAgentPhoneCol) : null,
+            resolvedVendors,
+            existingVariables,
+            rowNum);
+
+    List<ResolvedFreelancerAssignment> resolvedFreelancers =
+        resolveFreelancers(
+            mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null,
+            mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null,
+            mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null,
+            store,
+            existingFreelancers,
+            rowNum);
+
+    return new ParsedAuditRow(
+        store,
+        totalRooms,
+        null,
+        null,
+        null,
+        null,
+        internalAuditors,
+        resolvedVendors,
+        resolvedVariables,
+        resolvedFreelancers);
+  }
+
+  private List<InternalAuditor> resolveAuditors(
+      Cell cell,
+      Map<String, InternalAuditor> auditorByName,
+      Map<String, List<InternalAuditor>> auditorsByFirstName,
+      int rowNum) {
     List<InternalAuditor> internalAuditors = new ArrayList<>();
-    if (mapping.internalTeamCol != -1) {
-      String internalTeamStr = getString(row.getCell(mapping.internalTeamCol));
+    if (cell != null) {
+      String internalTeamStr = getString(cell);
       if (internalTeamStr != null
           && !internalTeamStr.isBlank()
           && !internalTeamStr.equalsIgnoreCase("null")
@@ -2072,12 +2842,20 @@ public class ProformaService {
         }
       }
     }
+    return internalAuditors;
+  }
 
+  private List<ResolvedVendorAssignment> resolveVendors(
+      Cell vendorCell,
+      Cell vendorPhoneCell,
+      Cell vendorFeeCell,
+      List<Vendor> existingVendors,
+      int rowNum) {
     List<ResolvedVendorAssignment> resolvedVendors = new ArrayList<>();
-    if (mapping.vendorCol != -1) {
-      String vendorRaw = getString(row.getCell(mapping.vendorCol));
-      String vendorPhoneRaw = mapping.vendorPhoneCol != -1 ? getString(row.getCell(mapping.vendorPhoneCol)) : "";
-      String vendorFeeRaw = mapping.vendorFeeCol != -1 ? getString(row.getCell(mapping.vendorFeeCol)) : "";
+    if (vendorCell != null) {
+      String vendorRaw = getString(vendorCell);
+      String vendorPhoneRaw = vendorPhoneCell != null ? getString(vendorPhoneCell) : "";
+      String vendorFeeRaw = vendorFeeCell != null ? getString(vendorFeeCell) : "";
 
       List<String> vendorNames = splitCommaSeparated(vendorRaw);
       List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
@@ -2123,11 +2901,19 @@ public class ProformaService {
         }
       }
     }
+    return resolvedVendors;
+  }
 
+  private List<Variable> resolveVariables(
+      Cell agentCell,
+      Cell agentPhoneCell,
+      List<ResolvedVendorAssignment> resolvedVendors,
+      List<Variable> existingVariables,
+      int rowNum) {
     List<Variable> resolvedVariables = new ArrayList<>();
-    if (mapping.vendorAgentCol != -1) {
-      String agentRaw = getString(row.getCell(mapping.vendorAgentCol));
-      String agentPhoneRaw = mapping.vendorAgentPhoneCol != -1 ? getString(row.getCell(mapping.vendorAgentPhoneCol)) : "";
+    if (agentCell != null) {
+      String agentRaw = getString(agentCell);
+      String agentPhoneRaw = agentPhoneCell != null ? getString(agentPhoneCell) : "";
 
       List<String> agentNames = splitCommaSeparated(agentRaw);
       List<String> agentPhones = splitCommaSeparated(agentPhoneRaw);
@@ -2147,14 +2933,17 @@ public class ProformaService {
           if (matchedVar != null) {
             resolvedVariables.add(matchedVar);
           } else {
-            Vendor parentVendor = null;
-            if (!resolvedVendors.isEmpty()) {
-              parentVendor = i < resolvedVendors.size() ? resolvedVendors.get(i).vendor() : resolvedVendors.get(0).vendor();
-            }
-            if (parentVendor == null) {
+            if (resolvedVendors.isEmpty()) {
               throw new ResponseStatusException(
                   HttpStatus.BAD_REQUEST, "Vendor is required for new vendor agent '" + aName + "' at row " + (rowNum + 1));
             }
+            if (resolvedVendors.size() > 1) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "Cannot add new vendor agent '" + aName + "' at row " + (rowNum + 1)
+                      + " because multiple vendors are provided. Vendor agents can only be added when only one vendor is provided.");
+            }
+            Vendor parentVendor = resolvedVendors.get(0).vendor();
             Variable newVar = new Variable(null, aName, normalizePhone(aPhone), parentVendor);
             newVar.setRole("ROLE_AUDITOR");
             Variable savedVar = variableRepo.save(newVar);
@@ -2164,12 +2953,21 @@ public class ProformaService {
         }
       }
     }
+    return resolvedVariables;
+  }
 
+  private List<ResolvedFreelancerAssignment> resolveFreelancers(
+      Cell flCell,
+      Cell flPhoneCell,
+      Cell flFeeCell,
+      Store store,
+      List<Freelancer> existingFreelancers,
+      int rowNum) {
     List<ResolvedFreelancerAssignment> resolvedFreelancers = new ArrayList<>();
-    if (mapping.freelancerCol != -1) {
-      String flRaw = getString(row.getCell(mapping.freelancerCol));
-      String flPhoneRaw = mapping.freelancerPhoneCol != -1 ? getString(row.getCell(mapping.freelancerPhoneCol)) : "";
-      String flFeeRaw = mapping.freelancerFeeCol != -1 ? getString(row.getCell(mapping.freelancerFeeCol)) : "";
+    if (flCell != null) {
+      String flRaw = getString(flCell);
+      String flPhoneRaw = flPhoneCell != null ? getString(flPhoneCell) : "";
+      String flFeeRaw = flFeeCell != null ? getString(flFeeCell) : "";
 
       List<String> flNames = splitCommaSeparated(flRaw);
       List<String> flPhones = splitCommaSeparated(flPhoneRaw);
@@ -2195,6 +2993,10 @@ public class ProformaService {
 
           Freelancer matchedFl = findMatchingFreelancer(fName, fPhone, existingFreelancers);
           if (matchedFl != null) {
+            if (matchedFl.getFee() == null) {
+              matchedFl.setFee(fFee);
+              freelancerRepo.save(matchedFl);
+            }
             resolvedFreelancers.add(new ResolvedFreelancerAssignment(matchedFl, fFee));
           } else {
             Freelancer newFl = new Freelancer();
@@ -2204,6 +3006,9 @@ public class ProformaService {
             newFl.setRole("ROLE_AUDITOR");
             newFl.setActive(true);
             newFl.setCreatedAt(LocalDateTime.now());
+            if (store != null && store.getCity() != null) {
+              newFl.setLocation(store.getCity().getName());
+            }
             populateFreelancerCreator(newFl);
             Freelancer savedFl = freelancerRepo.save(newFl);
             existingFreelancers.add(savedFl);
@@ -2212,30 +3017,354 @@ public class ProformaService {
         }
       }
     }
+    return resolvedFreelancers;
+  }
 
-    if (!internalAuditors.isEmpty() && scheduledDate == null) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Scheduled date is required when internal team auditors are assigned at row " + (rowNum + 1) + ".");
-    }
-    if ((!resolvedVendors.isEmpty() || !resolvedVariables.isEmpty() || !resolvedFreelancers.isEmpty())
-        && scheduledDate == null) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Scheduled date is required when auditors (vendors, agents, or freelancers) are assigned at row " + (rowNum + 1) + ".");
+  private void validateWorkforceForOyo(
+      int dataRowIndex,
+      int displayRowNum,
+      Cell internalTeamCell,
+      String internalTeamRaw,
+      Cell vendorCell,
+      String vendorRaw,
+      Cell vendorPhoneCell,
+      String vendorPhoneRaw,
+      Cell vendorFeeCell,
+      String vendorFeeRaw,
+      Cell agentCell,
+      String agentRaw,
+      Cell agentPhoneCell,
+      String agentPhoneRaw,
+      Cell flCell,
+      String flRaw,
+      Cell flPhoneCell,
+      String flPhoneRaw,
+      Cell flFeeCell,
+      String flFeeRaw,
+      Map<String, InternalAuditor> auditorByName,
+      Map<String, List<InternalAuditor>> auditorsByFirstName,
+      List<String> distinctAuditorNames,
+      Map<String, List<String>> auditorSuggestionsCache,
+      List<Vendor> existingVendorsForValidation,
+      List<Variable> existingVariablesForValidation,
+      List<Freelancer> existingFreelancersForValidation,
+      Map<String, Object> rowData,
+      Map<String, String> rowErrors,
+      List<AuditCellError> cellErrors,
+      Map<String, Map<String, String>> rowModifications,
+      List<AuditModification> modifications) {
+
+    // 1. Internal Team
+    if (internalTeamCell != null
+        && !internalTeamRaw.isBlank()
+        && !internalTeamRaw.equalsIgnoreCase("null")
+        && !internalTeamRaw.equalsIgnoreCase("n/a")
+        && !internalTeamRaw.equalsIgnoreCase("-")) {
+
+      String[] rawAuditorNames = internalTeamRaw.split(",");
+      List<String> resolvedAuditorNames = new ArrayList<>();
+      List<String> invalidAuditors = new ArrayList<>();
+      List<String> firstAuditorSuggestions = List.of();
+      boolean anyNameModified = false;
+
+      for (String rawAuditorName : rawAuditorNames) {
+        String trimmed = rawAuditorName.trim();
+        if (trimmed.isEmpty()) {
+          continue;
+        }
+        String normalized = normalizeAuditorName(trimmed);
+
+        if (auditorByName.containsKey(normalized)) {
+          resolvedAuditorNames.add(auditorByName.get(normalized).getName());
+          continue;
+        }
+
+        String fName = extractFirstName(trimmed);
+        List<InternalAuditor> firstNameMatches = auditorsByFirstName.get(fName);
+
+        if (firstNameMatches != null && firstNameMatches.size() == 1) {
+          String fullName = firstNameMatches.get(0).getName();
+          resolvedAuditorNames.add(fullName);
+          anyNameModified = true;
+        } else if (firstNameMatches != null && firstNameMatches.size() > 1) {
+          String msg =
+              "Multiple internal auditors found with first name '"
+                  + trimmed
+                  + "': "
+                  + firstNameMatches.stream().map(InternalAuditor::getName).collect(Collectors.joining(", "))
+                  + ". Please specify the full name.";
+          rowErrors.put("internalTeam", msg);
+          List<String> matchNames = firstNameMatches.stream().map(InternalAuditor::getName).toList();
+          cellErrors.add(
+              new AuditCellError(
+                  dataRowIndex,
+                  displayRowNum,
+                  "internalTeam",
+                  "Internal Auditor(s)",
+                  msg,
+                  internalTeamRaw,
+                  matchNames));
+          invalidAuditors.add(trimmed);
+        } else {
+          invalidAuditors.add(trimmed);
+          if (firstAuditorSuggestions.isEmpty()) {
+            firstAuditorSuggestions =
+                auditorSuggestionsCache.computeIfAbsent(
+                    normalized,
+                    k -> suggestAuditors(trimmed, distinctAuditorNames));
+          }
+        }
+      }
+
+      if (!invalidAuditors.isEmpty() && !rowErrors.containsKey("internalTeam")) {
+        String msg;
+        if (invalidAuditors.size() == 1) {
+          String name = invalidAuditors.get(0);
+          msg =
+              "Internal auditor '"
+                  + name
+                  + "' does not exist in the database."
+                  + (!firstAuditorSuggestions.isEmpty()
+                      ? " Did you mean: " + String.join(", ", firstAuditorSuggestions) + "?"
+                      : "");
+        } else {
+          msg = "Internal auditor(s) not found in the database: " + String.join(", ", invalidAuditors);
+        }
+        rowErrors.put("internalTeam", msg);
+        cellErrors.add(
+            new AuditCellError(
+                dataRowIndex,
+                displayRowNum,
+                "internalTeam",
+                "Internal Auditor(s)",
+                msg,
+                internalTeamRaw,
+                firstAuditorSuggestions));
+      }
+
+      if (invalidAuditors.isEmpty() && anyNameModified) {
+        String modifiedInternalTeam = String.join(", ", resolvedAuditorNames);
+        rowData.put("internalTeam", modifiedInternalTeam);
+        AuditModification mod =
+            new AuditModification(
+                dataRowIndex,
+                displayRowNum,
+                "internalTeam",
+                "Internal Auditor(s)",
+                internalTeamRaw,
+                modifiedInternalTeam,
+                "Expanded unique first name(s) to full name(s)");
+        modifications.add(mod);
+        rowModifications.put(
+            "internalTeam",
+            Map.of(
+                "originalValue", internalTeamRaw,
+                "modifiedValue", modifiedInternalTeam,
+                "reason", "Expanded unique first name(s) to full name(s)"));
+      }
     }
 
-    return new ParsedAuditRow(
-        store,
-        soh,
-        stockValue,
-        scheduledDate,
-        fromTime,
-        toTime,
-        internalAuditors,
-        resolvedVendors,
-        resolvedVariables,
-        resolvedFreelancers);
+    // 2. Vendors
+    List<String> vendorNames = splitCommaSeparated(vendorRaw);
+    List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
+    List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
+
+    boolean hasVendorInfo = !vendorNames.isEmpty() || !vendorPhones.isEmpty() || !vendorFees.isEmpty();
+    if (hasVendorInfo) {
+      if (vendorNames.size() != vendorPhones.size() || vendorNames.size() != vendorFees.size()) {
+        String msg =
+            "Mismatch in vendor count: "
+                + vendorNames.size()
+                + " vendor(s), "
+                + vendorPhones.size()
+                + " phone number(s), and "
+                + vendorFees.size()
+                + " fee(s). Counts must be equal.";
+        rowErrors.put("vendor", msg);
+        rowErrors.put("vendorPhone", msg);
+        rowErrors.put("vendorFee", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendor", "Vendor(s)", msg, vendorRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorPhone", "Vendor Phone(s)", msg, vendorPhoneRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor fee", msg, vendorFeeRaw));
+      } else {
+        for (int vi = 0; vi < vendorPhones.size(); vi++) {
+          String vp = vendorPhones.get(vi);
+          String cleanVp = vp.replaceAll("[^0-9]", "");
+          if (cleanVp.length() < 10) {
+            String msg = "Vendor phone number '" + vp + "' must be at least 10 digits";
+            rowErrors.put("vendorPhone", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorPhone", "Vendor Phone(s)", msg, vendorPhoneRaw));
+            break;
+          }
+        }
+        for (int vi = 0; vi < vendorFees.size(); vi++) {
+          String vf = vendorFees.get(vi).replace(",", "").trim();
+          try {
+            int parsedFee = Integer.parseInt(vf);
+            if (parsedFee < 0) {
+              throw new NumberFormatException();
+            }
+          } catch (Exception e) {
+            String msg = "Vendor fee '" + vendorFees.get(vi) + "' must be a valid non-negative number";
+            rowErrors.put("vendorFee", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor fee", msg, vendorFeeRaw));
+            break;
+          }
+        }
+        if (!rowErrors.containsKey("vendor") && !rowErrors.containsKey("vendorPhone") && !rowErrors.containsKey("vendorFee")) {
+          for (int vi = 0; vi < vendorNames.size(); vi++) {
+            String vn = vendorNames.get(vi);
+            String vp = vendorPhones.get(vi);
+            Vendor matched = findMatchingVendor(vn, vp, existingVendorsForValidation);
+            if (matched == null) {
+              Vendor dummy = new Vendor();
+              dummy.setName(vn);
+              dummy.setPhoneNum(normalizePhone(vp));
+              existingVendorsForValidation.add(dummy);
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Vendor Agents
+    List<String> agentNames = splitCommaSeparated(agentRaw);
+    List<String> agentPhones = splitCommaSeparated(agentPhoneRaw);
+
+    boolean hasAgentInfo = !agentNames.isEmpty() || !agentPhones.isEmpty();
+    if (hasAgentInfo) {
+      if (agentNames.size() != agentPhones.size()) {
+        String msg =
+            "Mismatch in vendor agent count: "
+                + agentNames.size()
+                + " agent(s) and "
+                + agentPhones.size()
+                + " phone number(s). Counts must be equal.";
+        rowErrors.put("vendorAgents", msg);
+        rowErrors.put("vendorAgentPhone", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor agent(s)", msg, agentRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgentPhone", "Vendor agent phones", msg, agentPhoneRaw));
+      } else {
+        for (int ai = 0; ai < agentPhones.size(); ai++) {
+          String ap = agentPhones.get(ai);
+          String cleanAp = ap.replaceAll("[^0-9]", "");
+          if (cleanAp.length() < 10) {
+            String msg = "Vendor agent phone number '" + ap + "' must be at least 10 digits";
+            rowErrors.put("vendorAgentPhone", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgentPhone", "Vendor agent phones", msg, agentPhoneRaw));
+            break;
+          }
+        }
+        if (!rowErrors.containsKey("vendorAgents") && !rowErrors.containsKey("vendorAgentPhone")) {
+          if (vendorNames.isEmpty()) {
+            for (int ai = 0; ai < agentNames.size(); ai++) {
+              String an = agentNames.get(ai);
+              String ap = agentPhones.get(ai);
+              Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+              if (matched == null) {
+                String msg = "Vendor is required for new vendor agent '" + an + "'";
+                rowErrors.put("vendorAgents", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor agent(s)", msg, agentRaw));
+                break;
+              }
+            }
+          } else if (vendorNames.size() > 1) {
+            for (int ai = 0; ai < agentNames.size(); ai++) {
+              String an = agentNames.get(ai);
+              String ap = agentPhones.get(ai);
+              Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+              if (matched == null) {
+                String msg =
+                    "Cannot add new vendor agent '"
+                        + an
+                        + "' because multiple vendors are provided. Vendor agents can only be added when only one vendor is provided.";
+                rowErrors.put("vendorAgents", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorAgents", "Vendor agent(s)", msg, agentRaw));
+                break;
+              }
+            }
+          }
+        }
+        if (!rowErrors.containsKey("vendorAgents") && !rowErrors.containsKey("vendorAgentPhone")) {
+          for (int ai = 0; ai < agentNames.size(); ai++) {
+            String an = agentNames.get(ai);
+            String ap = agentPhones.get(ai);
+            Variable matched = findMatchingVariable(an, ap, existingVariablesForValidation);
+            if (matched == null) {
+              Vendor singleVendor =
+                  !existingVendorsForValidation.isEmpty() && vendorNames.size() == 1
+                      ? findMatchingVendor(vendorNames.get(0), vendorPhones.get(0), existingVendorsForValidation)
+                      : null;
+              Variable dummy = new Variable(null, an, normalizePhone(ap), singleVendor);
+              existingVariablesForValidation.add(dummy);
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Freelancers
+    List<String> flNames = splitCommaSeparated(flRaw);
+    List<String> flPhones = splitCommaSeparated(flPhoneRaw);
+    List<String> flFees = splitCommaSeparated(flFeeRaw);
+
+    boolean hasFlInfo = !flNames.isEmpty() || !flPhones.isEmpty() || !flFees.isEmpty();
+    if (hasFlInfo) {
+      if (flNames.size() != flPhones.size() || flNames.size() != flFees.size()) {
+        String msg =
+            "Mismatch in freelancer count: "
+                + flNames.size()
+                + " freelancer(s), "
+                + flPhones.size()
+                + " phone number(s), and "
+                + flFees.size()
+                + " fee(s). Counts must be equal.";
+        rowErrors.put("freelancers", msg);
+        rowErrors.put("freelancersPhone", msg);
+        rowErrors.put("freelancersFee", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancers", "Freelancer(s)", msg, flRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersPhone", "Freelancer phones", msg, flPhoneRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersFee", "Freelancers fee", msg, flFeeRaw));
+      } else {
+        for (int fi = 0; fi < flPhones.size(); fi++) {
+          String fp = flPhones.get(fi);
+          String cleanFp = fp.replaceAll("[^0-9]", "");
+          if (cleanFp.length() < 10) {
+            String msg = "Freelancer phone number '" + fp + "' must be at least 10 digits";
+            rowErrors.put("freelancersPhone", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersPhone", "Freelancer phones", msg, flPhoneRaw));
+            break;
+          }
+        }
+        for (int fi = 0; fi < flFees.size(); fi++) {
+          String ff = flFees.get(fi).replace(",", "").trim();
+          try {
+            int parsedFee = Integer.parseInt(ff);
+            if (parsedFee < 0) {
+              throw new NumberFormatException();
+            }
+          } catch (Exception e) {
+            String msg = "Freelancer fee '" + flFees.get(fi) + "' must be a valid non-negative number";
+            rowErrors.put("freelancersFee", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "freelancersFee", "Freelancers fee", msg, flFeeRaw));
+            break;
+          }
+        }
+        if (!rowErrors.containsKey("freelancers") && !rowErrors.containsKey("freelancersPhone") && !rowErrors.containsKey("freelancersFee")) {
+          for (int fi = 0; fi < flNames.size(); fi++) {
+            String fn = flNames.get(fi);
+            String fp = flPhones.get(fi);
+            Freelancer matched = findMatchingFreelancer(fn, fp, existingFreelancersForValidation);
+            if (matched == null) {
+              Freelancer dummy = new Freelancer();
+              dummy.setName(fn);
+              dummy.setPhoneNum(normalizePhone(fp));
+              existingFreelancersForValidation.add(dummy);
+            }
+          }
+        }
+      }
+    }
   }
 
   private static final List<DateTimeFormatter> DATE_FORMATTERS =
@@ -2911,6 +4040,7 @@ public class ProformaService {
 
   private static class ColumnMapping {
     boolean isLegacy = false;
+    boolean isOyo = false;
     int clientCol = -1;
     int rbmCol = -1;
     int rbmNumCol = -1;
@@ -2918,6 +4048,14 @@ public class ProformaService {
     int proformaAmountCol = -1;
     int storeCol = -1;
     int storeCodeCol = -1;
+    int hotelNameCol = -1;
+    int operatorCol = -1;
+    int totalRoomsCol = -1;
+    int clusterCol = -1;
+    int hubCol = -1;
+    int landmarkCol = -1;
+    int pinCol = -1;
+    int mapLinkCol = -1;
     int phoneCol = -1;
     int emailCol = -1;
     int stockistTypeCol = -1;
@@ -3001,6 +4139,52 @@ public class ProformaService {
           case "store":
           case "storename":
             if (mapping.storeCol == -1) mapping.storeCol = i;
+            break;
+          case "oyoname":
+          case "oyopropertyname":
+            if (mapping.storeCol == -1) mapping.storeCol = i;
+            mapping.isOyo = true;
+            break;
+          case "hotelname":
+          case "hotel":
+            if (mapping.hotelNameCol == -1) mapping.hotelNameCol = i;
+            mapping.isOyo = true;
+            break;
+          case "operator":
+          case "hoteloperator":
+            if (mapping.operatorCol == -1) mapping.operatorCol = i;
+            mapping.isOyo = true;
+            break;
+          case "totalrooms":
+          case "rooms":
+          case "roomcount":
+            if (mapping.totalRoomsCol == -1) mapping.totalRoomsCol = i;
+            mapping.isOyo = true;
+            break;
+          case "cluster":
+            if (mapping.clusterCol == -1) mapping.clusterCol = i;
+            mapping.isOyo = true;
+            break;
+          case "hub":
+            if (mapping.hubCol == -1) mapping.hubCol = i;
+            mapping.isOyo = true;
+            break;
+          case "landmark":
+            if (mapping.landmarkCol == -1) mapping.landmarkCol = i;
+            break;
+          case "pin":
+          case "pincode":
+          case "postalcode":
+            if (mapping.pinCol == -1) mapping.pinCol = i;
+            mapping.isOyo = true;
+            break;
+          case "maplink":
+          case "map":
+          case "maps":
+          case "googlemaps":
+          case "mapslink":
+            if (mapping.mapLinkCol == -1) mapping.mapLinkCol = i;
+            mapping.isOyo = true;
             break;
           case "storecode":
           case "partycode":
@@ -3172,7 +4356,9 @@ public class ProformaService {
         }
       }
 
-      if (mapping.storeTypeCol == -1 && mapping.brandCol == -1 && mapping.shiftCol == -1) {
+      if (mapping.isOyo) {
+        mapping.isLegacy = false;
+      } else if (mapping.storeTypeCol == -1 && mapping.brandCol == -1 && mapping.shiftCol == -1) {
         mapping.isLegacy = true;
       }
 

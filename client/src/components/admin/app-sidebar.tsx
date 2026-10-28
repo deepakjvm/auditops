@@ -26,7 +26,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { House, List, Shell, Upload, FileSpreadsheet } from "lucide-react";
+import { House, List, Shell, Upload, FileSpreadsheet, CalendarClock } from "lucide-react";
 
 const HIDDEN_PM_SIDEBAR_LABELS = new Set([
   "Pending audits",
@@ -175,6 +175,10 @@ export const ResourceMenuItem = ({
   });
   const resources = useResourceDefinitions();
   const getResourceLabel = useGetResourceLabel();
+  const { permissions } = usePermissions();
+  const isBusinessHead =
+    permissions === "ROLE_BUSINESS_HEAD" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
   const createPath = useCreatePath();
   const to = createPath({
     resource: name,
@@ -182,6 +186,8 @@ export const ResourceMenuItem = ({
   });
   const match = useMatch({ path: to, end: false });
   const importMatch = useMatch({ path: "/audits/import", end: true });
+  const reschedulingMatch = useMatch({ path: "/audits/rescheduling", end: true });
+  const rescheduledMatch = useMatch({ path: "/audits/rescheduled", end: true });
   const proformasWildcardMatch = useMatch({ path: "/proformas/*", end: false });
   const proformasExactMatch = useMatch({ path: "/proformas", end: true });
 
@@ -200,7 +206,9 @@ export const ResourceMenuItem = ({
   if (name === "audits") {
     const isProformasActive =
       !!proformasWildcardMatch || !!proformasExactMatch;
-    const isAuditsActive = !!match && !importMatch && !isProformasActive;
+    const isReschedulingActive = !!reschedulingMatch || !!rescheduledMatch;
+    const isAuditsActive =
+      !!match && !importMatch && !isProformasActive && !isReschedulingActive;
     return (
       <SidebarMenuItem>
         <SidebarMenuButton asChild isActive={isAuditsActive}>
@@ -222,6 +230,16 @@ export const ResourceMenuItem = ({
               </LinkBase>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>
+          {isBusinessHead && (
+            <SidebarMenuSubItem>
+              <SidebarMenuSubButton asChild isActive={isReschedulingActive}>
+                <LinkBase to="/audits/rescheduling" onClick={onClick}>
+                  <CalendarClock className="!size-3.5" />
+                  <span>Rescheduling</span>
+                </LinkBase>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          )}
           <SidebarMenuSubItem>
             <SidebarMenuSubButton asChild isActive={!!importMatch}>
               <LinkBase to="/audits/import" onClick={onClick}>

@@ -1,0 +1,68 @@
+package com.adjectus.auditops.audit;
+
+import jakarta.persistence.criteria.JoinType;
+import org.springframework.data.jpa.domain.Specification;
+
+public class AuditReschedulingSpecifications {
+
+  public static Specification<AuditRescheduling> search(String query) {
+    if (query == null || query.isBlank()) {
+      return (root, cq, cb) -> cb.conjunction();
+    }
+    String pattern = "%" + query.trim().toLowerCase() + "%";
+    return (root, cq, cb) -> {
+      var audit = root.join("audit", JoinType.LEFT);
+      var store = audit.join("store", JoinType.LEFT);
+      var brand = store.join("brand", JoinType.LEFT);
+      var client = brand.join("client", JoinType.LEFT);
+      var city = store.join("city", JoinType.LEFT);
+
+      return cb.or(
+          cb.like(cb.lower(root.get("reason")), pattern),
+          cb.like(cb.lower(root.get("rescheduledByName")), pattern),
+          cb.like(cb.lower(root.get("rescheduledByEmail")), pattern),
+          cb.like(cb.lower(store.get("name")), pattern),
+          cb.like(cb.lower(store.get("code")), pattern),
+          cb.like(cb.lower(brand.get("name")), pattern),
+          cb.like(cb.lower(client.get("name")), pattern),
+          cb.like(cb.lower(city.get("name")), pattern));
+    };
+  }
+
+  public static Specification<AuditRescheduling> forClient(Long clientId) {
+    if (clientId == null) return null;
+    return (root, cq, cb) ->
+        cb.equal(
+            root.join("audit")
+                .join("store")
+                .join("brand")
+                .join("client")
+                .get("id"),
+            clientId);
+  }
+
+  public static Specification<AuditRescheduling> forCity(Long cityId) {
+    if (cityId == null) return null;
+    return (root, cq, cb) ->
+        cb.equal(root.join("audit").join("store").join("city").get("id"), cityId);
+  }
+
+  public static Specification<AuditRescheduling> forBrand(Long brandId) {
+    if (brandId == null) return null;
+    return (root, cq, cb) ->
+        cb.equal(root.join("audit").join("store").join("brand").get("id"), brandId);
+  }
+
+  public static Specification<AuditRescheduling> forAudit(Long auditId) {
+    if (auditId == null) return null;
+    return (root, cq, cb) -> cb.equal(root.get("audit").get("id"), auditId);
+  }
+
+  public static Specification<AuditRescheduling> forProjectManagerEmail(String email) {
+    if (email == null || email.isBlank()) return null;
+    return (root, cq, cb) ->
+        cb.equal(
+            cb.lower(root.join("audit").join("proforma").join("projectManager").get("email")),
+            email.trim().toLowerCase());
+  }
+}

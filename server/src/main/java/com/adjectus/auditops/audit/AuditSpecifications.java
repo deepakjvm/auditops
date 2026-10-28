@@ -161,10 +161,13 @@ public class AuditSpecifications {
       return (root, query, cb) -> null;
     }
     return switch (status.toLowerCase().trim()) {
-      case "pending" -> isPending();
-      case "scheduled" -> isScheduledFuture();
+      case "pending", "unscheduled" -> isPending();
+      case "scheduled", "unassigned" -> isScheduledFuture();
       case "missed" -> isScheduledMissed();
       case "assigned" -> isAllocated();
+      case "due" -> isAllocated().and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+      case "today" -> isScheduledToday();
+      case "tomorrow" -> isScheduledTomorrow();
       case "in_review", "inreview", "in-review" -> isInReview();
       case "completed" -> isCompleted();
       case "cancelled" -> isCancelled();
@@ -197,7 +200,24 @@ public class AuditSpecifications {
   public static Specification<Audit> scopeToCurrentUser() {
     if (SecurityUtils.isCurrentUserPm()) {
       return SecurityUtils.getCurrentUserEmail()
-          .map(AuditSpecifications::forProjectManager)
+          .map(
+              email -> {
+                Specification<Audit> forPm = AuditSpecifications.forProjectManager(email);
+                Specification<Audit> asAuditor =
+                    (root, query, cb) -> {
+                      Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
+                      Root<AssignedEmployee> ae = subquery.from(AssignedEmployee.class);
+                      subquery
+                          .select(ae)
+                          .where(
+                              cb.equal(ae.get("audit"), root),
+                              cb.equal(
+                                  cb.lower(ae.get("internalAuditor").get("email")),
+                                  email.toLowerCase().trim()));
+                      return cb.exists(subquery);
+                    };
+                return forPm.or(asAuditor);
+              })
           .orElse((root, query, cb) -> cb.disjunction());
     }
     return (root, query, cb) -> null;

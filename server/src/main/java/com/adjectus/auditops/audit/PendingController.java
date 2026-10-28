@@ -133,7 +133,7 @@ public class PendingController {
   @PutMapping({"/api/audits/pending/{id}", "/api/audits/unscheduled/{id}"})
   public Audit setScheduledDate(
       @PathVariable long id, @Valid @RequestBody PendingRequest reqBody) {
-    return svc.setScheduledDate(id, reqBody.scheduledDate());
+    return svc.setScheduledDate(id, reqBody.scheduledDate(), reqBody.reason());
   }
 
   @GetMapping({"/api/audits/pending/count", "/api/audits/unscheduled/count"})

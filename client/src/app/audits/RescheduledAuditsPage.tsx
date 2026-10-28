@@ -1,0 +1,450 @@
+import { useCallback, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { useGetList } from "ra-core";
+import { AgGridReact } from "ag-grid-react";
+import {
+  AllCommunityModule,
+  ColDef,
+  GridApi,
+  GridReadyEvent,
+  ICellRendererParams,
+  ModuleRegistry,
+  RowDoubleClickedEvent,
+} from "ag-grid-community";
+import {
+  CalendarClock,
+  Download,
+  Eye,
+  Info,
+  Loader2,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { format, parseISO } from "date-fns";
+
+import { Breadcrumb } from "@/components/admin";
+import { useTheme } from "@/components/admin/use-theme";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { AuditDetailsSheet } from "./AuditDetailsSheet";
+import type { AuditRescheduling } from "../types";
+
+// Register AG Grid Community Modules
+ModuleRegistry.registerModules([AllCommunityModule]);
+
+const formatDate = (val: string | null | undefined, formatStr = "dd MMM yyyy") => {
+  if (!val) return "-";
+  try {
+    return format(parseISO(val), formatStr);
+  } catch {
+    return String(val);
+  }
+};
+
+const renderStatusBadge = (status?: string | null) => {
+  if (!status) return <span className="text-muted-foreground">-</span>;
+  const s = status.toLowerCase();
+  switch (s) {
+    case "completed":
+      return (
+        <Badge
+          variant="outline"
+          className="bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+        >
+          Completed
+        </Badge>
+      );
+    case "in_review":
+    case "in-review":
+    case "inreview":
+      return (
+        <Badge
+          variant="outline"
+          className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+        >
+          In Review
+        </Badge>
+      );
+    case "assigned":
+      return (
+        <Badge
+          variant="outline"
+          className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+        >
+          Assigned
+        </Badge>
+      );
+    case "scheduled":
+      return (
+        <Badge
+          variant="outline"
+          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+        >
+          Scheduled
+        </Badge>
+      );
+    case "cancelled":
+      return (
+        <Badge
+          variant="outline"
+          className="bg-zinc-100 text-zinc-600 border-zinc-300 dark:bg-zinc-800/40 dark:text-zinc-400 dark:border-zinc-700"
+        >
+          Cancelled
+        </Badge>
+      );
+    case "pending":
+      return (
+        <Badge
+          variant="outline"
+          className="bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+        >
+          Pending
+        </Badge>
+      );
+    default:
+      return <Badge variant="outline">{status}</Badge>;
+  }
+};
+
+export const RescheduledAuditsPage = () => {
+  const { theme } = useTheme();
+  const isDark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
+
+  const [gridApi, setGridApi] = useState<GridApi<AuditRescheduling> | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
+
+  const { data = [], isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
+    "audits/reschedulings",
+    {
+      pagination: { page: 1, perPage: 1000 },
+      sort: { field: "id", order: "DESC" },
+    }
+  );
+
+  const onGridReady = useCallback((params: GridReadyEvent<AuditRescheduling>) => {
+    setGridApi(params.api);
+  }, []);
+
+  const onRowDoubleClicked = useCallback(
+    (event: RowDoubleClickedEvent<AuditRescheduling>) => {
+      if (event.data?.auditId) {
+        setSelectedAuditId(event.data.auditId);
+      }
+    },
+    []
+  );
+
+  const exportCsv = useCallback(() => {
+    if (gridApi) {
+      gridApi.exportDataAsCsv({
+        fileName: `rescheduled-audits-${format(new Date(), "yyyy-MM-dd")}.csv`,
+      });
+    }
+  }, [gridApi]);
+
+  // Client-side quick filter
+  const filteredData = useMemo(() => {
+    if (!data) return [];
+    if (!searchQuery.trim()) return data;
+    const q = searchQuery.trim().toLowerCase();
+    return data.filter((r) => {
+      return (
+        String(r.auditId || "").toLowerCase().includes(q) ||
+        (r.storeName && r.storeName.toLowerCase().includes(q)) ||
+        (r.storeCode && r.storeCode.toLowerCase().includes(q)) ||
+        (r.cityName && r.cityName.toLowerCase().includes(q)) ||
+        (r.clientName && r.clientName.toLowerCase().includes(q)) ||
+        (r.brandName && r.brandName.toLowerCase().includes(q)) ||
+        (r.reason && r.reason.toLowerCase().includes(q)) ||
+        (r.rescheduledByName && r.rescheduledByName.toLowerCase().includes(q)) ||
+        (r.rescheduledByEmail && r.rescheduledByEmail.toLowerCase().includes(q))
+      );
+    });
+  }, [data, searchQuery]);
+
+  const columnDefs = useMemo<ColDef<AuditRescheduling>[]>(
+    () => [
+      {
+        field: "auditId",
+        headerName: "Audit ID",
+        width: 110,
+        pinned: "left",
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const auditId = params.data?.auditId;
+          if (!auditId) return "-";
+          return (
+            <button
+              type="button"
+              onClick={() => setSelectedAuditId(auditId)}
+              className="text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+              title="Click to view audit details"
+            >
+              #{auditId}
+            </button>
+          );
+        },
+      },
+      {
+        field: "storeName",
+        headerName: "Party / Store",
+        width: 190,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const name = params.data?.storeName || "-";
+          const addr = params.data?.address;
+          return (
+            <div className="truncate" title={addr ? `${name} - ${addr}` : name}>
+              <span className="font-medium text-foreground">{name}</span>
+            </div>
+          );
+        },
+      },
+      {
+        field: "storeCode",
+        headerName: "Party Code",
+        width: 120,
+        valueGetter: (params) => params.data?.storeCode || "-",
+      },
+      {
+        field: "cityName",
+        headerName: "City",
+        width: 130,
+        valueGetter: (params) => params.data?.cityName || "-",
+      },
+      {
+        field: "clientName",
+        headerName: "Client",
+        width: 150,
+        valueGetter: (params) => params.data?.clientName || "-",
+      },
+      {
+        field: "brandName",
+        headerName: "Brand",
+        width: 130,
+        valueGetter: (params) => params.data?.brandName || "-",
+      },
+      {
+        field: "previousDate",
+        headerName: "Previous Audit Date",
+        width: 165,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const prev = params.data?.previousDate;
+          if (!prev) return <span className="text-muted-foreground">-</span>;
+          return (
+            <span className="text-muted-foreground line-through decoration-muted-foreground/60">
+              {formatDate(prev)}
+            </span>
+          );
+        },
+      },
+      {
+        field: "newDate",
+        headerName: "Rescheduled Date",
+        width: 175,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const next = params.data?.newDate;
+          if (!next) return <span className="text-muted-foreground">-</span>;
+          return (
+            <span className="font-semibold text-primary flex items-center gap-1">
+              <CalendarClock className="w-3.5 h-3.5 text-primary shrink-0" />
+              {formatDate(next)}
+            </span>
+          );
+        },
+      },
+      {
+        field: "reason",
+        headerName: "Reason for Rescheduling",
+        flex: 1,
+        minWidth: 240,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const reason = params.data?.reason;
+          if (!reason) return <span className="text-muted-foreground italic">No reason provided</span>;
+          return (
+            <div
+              className="text-xs text-foreground bg-muted/30 px-2 py-1 rounded border border-muted/50 truncate"
+              title={reason}
+            >
+              "{reason}"
+            </div>
+          );
+        },
+      },
+      {
+        field: "rescheduledByName",
+        headerName: "Rescheduled By",
+        width: 170,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const name = params.data?.rescheduledByName || "System";
+          const email = params.data?.rescheduledByEmail;
+          return (
+            <div className="truncate text-xs" title={email ? `${name} (${email})` : name}>
+              <span className="font-medium text-foreground">{name}</span>
+            </div>
+          );
+        },
+      },
+      {
+        field: "rescheduledAt",
+        headerName: "Rescheduled At",
+        width: 175,
+        valueFormatter: (params) => formatDate(params.value, "dd MMM yyyy, hh:mm a"),
+      },
+      {
+        field: "currentStatus",
+        headerName: "Current Status",
+        width: 135,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          return renderStatusBadge(params.data?.currentStatus);
+        },
+      },
+      {
+        headerName: "Action",
+        width: 90,
+        pinned: "right",
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
+          const auditId = params.data?.auditId;
+          if (!auditId) return null;
+          return (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+              onClick={() => setSelectedAuditId(auditId)}
+              title="View Audit Details"
+            >
+              <Eye className="w-4 h-4" />
+            </Button>
+          );
+        },
+      },
+    ],
+    []
+  );
+
+  return (
+    <div className="space-y-4 p-4 md:p-6 max-w-full">
+      {/* Breadcrumb Navigation */}
+      <Breadcrumb>
+        <Breadcrumb.Item>
+          <Link to="/">Home</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Link to="/audits">Audits</Link>
+        </Breadcrumb.Item>
+        <Breadcrumb.Item>
+          <Breadcrumb.PageItem>Rescheduling</Breadcrumb.PageItem>
+        </Breadcrumb.Item>
+      </Breadcrumb>
+
+      {/* Header and Toolbar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight flex items-center gap-2">
+            <CalendarClock className="h-6 w-6 text-primary" />
+            Rescheduled Audits
+          </h1>
+          <p className="text-xs md:text-sm text-muted-foreground mt-0.5">
+            Complete history of rescheduled audits, former dates, new dates, and reasons.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isPending || isFetching}
+            className="cursor-pointer"
+          >
+            <RefreshCw
+              className={`h-4 w-4 mr-1.5 ${isPending || isFetching ? "animate-spin" : ""}`}
+            />
+            Refresh
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportCsv}
+            disabled={filteredData.length === 0}
+            className="cursor-pointer"
+          >
+            <Download className="h-4 w-4 mr-1.5" />
+            Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {/* Search Bar & Summary Strip */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/20 p-2.5 rounded-lg border">
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search party, city, client, reason, user..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-8 h-9 text-xs"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Info className="h-4 w-4 text-primary shrink-0" />
+          <span>
+            Showing <strong className="text-foreground">{filteredData.length}</strong> of{" "}
+            <strong className="text-foreground">{data.length}</strong> rescheduling event(s)
+          </span>
+        </div>
+      </div>
+
+      {/* AG Grid Container */}
+      <div className="border rounded-lg overflow-hidden bg-card shadow-sm">
+        <div
+          className={`${gridThemeClass} w-full`}
+          style={{ height: "calc(100vh - 270px)", minHeight: "420px" }}
+        >
+          {isPending ? (
+            <div className="h-full flex flex-col items-center justify-center gap-2 text-muted-foreground py-20">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <p className="text-sm">Loading rescheduling history...</p>
+            </div>
+          ) : (
+            <AgGridReact<AuditRescheduling>
+              rowData={filteredData}
+              columnDefs={columnDefs}
+              onGridReady={onGridReady}
+              onRowDoubleClicked={onRowDoubleClicked}
+              pagination={true}
+              paginationPageSize={50}
+              paginationPageSizeSelector={[25, 50, 100]}
+              defaultColDef={{
+                sortable: true,
+                resizable: true,
+                filter: true,
+              }}
+              rowSelection="single"
+              animateRows={false}
+              suppressCellFocus={true}
+              overlayNoRowsTemplate={`<div class="p-8 text-center text-muted-foreground text-sm">No rescheduled audits found</div>`}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Audit Details Sheet */}
+      <AuditDetailsSheet
+        auditId={selectedAuditId}
+        open={selectedAuditId !== null}
+        onClose={() => setSelectedAuditId(null)}
+      />
+    </div>
+  );
+};

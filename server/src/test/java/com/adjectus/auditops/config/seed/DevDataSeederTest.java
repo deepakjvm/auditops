@@ -182,11 +182,15 @@ public class DevDataSeederTest {
     assertTrue(
         projectMgrRepo.findByEmailIgnoreCase("pm2@example.com").isEmpty(),
         "Company PM (Demo PM 2) must NOT exist in dev");
+    assertTrue(
+        projectMgrRepo.findByEmailIgnoreCase("pm4@example.com").isEmpty(),
+        "Company PM (Demo PM 4) must NOT exist in dev");
 
     // Verify 3 fake PMs exist
     assertTrue(projectMgrRepo.findByEmailIgnoreCase("rohan.v@adjectus.com").isPresent(), "Fake PM Rohan must exist");
     assertTrue(projectMgrRepo.findByEmailIgnoreCase("priya.s@adjectus.com").isPresent(), "Fake PM Priya must exist");
     assertTrue(projectMgrRepo.findByEmailIgnoreCase("amit.p@adjectus.com").isPresent(), "Fake PM Amit must exist");
+    assertTrue(projectMgrRepo.findByEmailIgnoreCase("amit.p@adjectus.com").get().getIsOyo(), "Fake PM Amit must be Oyo PM in dev");
     assertEquals(5, projectMgrRepo.count(), "Exactly 5 PMs (1 dev, 1 auth test, 3 fake) must exist in dev");
 
     // Verify internal auditors: 1 dev + 14 fake = 15 total, no real auditors

@@ -56,6 +56,14 @@ export interface Store extends RaRecord {
   brand?: Brand;
   storeType?: StoreType;
   shift?: string;
+  hotelName?: string | null;
+  operator?: string | null;
+  totalRooms?: number | null;
+  cluster?: string | null;
+  hub?: string | null;
+  landmark?: string | null;
+  pin?: string | null;
+  mapLink?: string | null;
 }
 
 export interface Employee extends RaRecord {
@@ -84,6 +92,7 @@ export interface ProjectManagerUser extends Employee {}
 export interface ProjectManager extends Employee {
   employeeCode?: string;
   phoneNum?: string;
+  isOyo?: boolean;
 }
 
 export interface Variable extends RaRecord {
@@ -370,4 +379,24 @@ export interface AssignAuditorsFormData {
   vendorIds?: number[];
   variableIds?: number[];
   freelancerIds?: number[];
+}
+
+export interface AuditRescheduling extends RaRecord {
+  id: number;
+  auditId: number;
+  storeName?: string;
+  storeCode?: string;
+  address?: string;
+  cityName?: string;
+  clientName?: string;
+  brandName?: string;
+  projectManagerName?: string;
+  currentStatus?: string;
+  previousDate?: string;
+  newDate?: string;
+  reason: string;
+  rescheduledByName?: string;
+  rescheduledByEmail?: string;
+  rescheduledAt?: string;
+  audit?: Audit;
 }

@@ -85,6 +85,7 @@ public class DevDataSeeder implements CommandLineRunner {
   @Override
   public void run(String... args) {
     if (auditRepo.count() != 0) {
+      projectMgrSeeder.seedFake(3);
       return;
     }
 

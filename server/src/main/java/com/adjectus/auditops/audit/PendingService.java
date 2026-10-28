@@ -11,6 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.auth.BusinessHeadRepository;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
+import com.adjectus.auditops.audit.AuditRescheduling;
+import com.adjectus.auditops.audit.AuditReschedulingRepository;
 import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.PendingFilters;
 import com.adjectus.auditops.client.dto.ClientListItem;
@@ -22,10 +26,29 @@ import com.adjectus.auditops.security.SecurityUtils;
 public class PendingService {
   private final AuditRepository repo;
   private final AuditService auditService;
+  private final AuditReschedulingRepository auditReschedulingRepo;
+  private final ProjectMgrRepository projectMgrRepo;
+  private final BusinessHeadRepository businessHeadRepo;
 
-  public PendingService(AuditRepository auditRepository, AuditService auditService) {
+  @org.springframework.beans.factory.annotation.Autowired
+  public PendingService(
+      AuditRepository auditRepository,
+      AuditService auditService,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          AuditReschedulingRepository auditReschedulingRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          ProjectMgrRepository projectMgrRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          BusinessHeadRepository businessHeadRepo) {
     this.repo = auditRepository;
     this.auditService = auditService;
+    this.auditReschedulingRepo = auditReschedulingRepo;
+    this.projectMgrRepo = projectMgrRepo;
+    this.businessHeadRepo = businessHeadRepo;
+  }
+
+  public PendingService(AuditRepository auditRepository, AuditService auditService) {
+    this(auditRepository, auditService, null, null, null);
   }
 
   public AuditSummaryResponse getAggregates(PendingFilters filters) {
@@ -89,6 +112,11 @@ public class PendingService {
 
   @Transactional(rollbackFor = Exception.class)
   public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
+    return setScheduledDate(id, scheduledDate, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Audit setScheduledDate(Long id, LocalDate scheduledDate, String reason) {
     if (scheduledDate == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scheduled date must not be null.");
     }
@@ -114,18 +142,58 @@ public class PendingService {
           HttpStatus.BAD_REQUEST, "Cannot schedule a completed audit.");
     }
 
-    if (audit.getScheduledDate() != null && !audit.getScheduledDate().isAfter(LocalDate.now())) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Can only reschedule audits whose scheduled dates have not arrived yet.");
+    LocalDate prevDate = audit.getScheduledDate();
+    boolean isReschedule = (prevDate != null && !prevDate.equals(scheduledDate));
+    if (isReschedule) {
+      if (reason == null || reason.trim().isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Reason for rescheduling is required.");
+      }
+      if (!prevDate.isAfter(LocalDate.now())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Can only reschedule audits whose scheduled dates have not arrived yet.");
+      }
     }
 
-    LocalDate prevDate = audit.getScheduledDate();
     audit.setScheduledDate(scheduledDate);
     audit.setScheduledAt(LocalDateTime.now());
     Audit saved = repo.save(audit);
+
+    if (isReschedule && auditReschedulingRepo != null) {
+      AuditRescheduling history = new AuditRescheduling();
+      history.setAudit(saved);
+      history.setPreviousDate(prevDate);
+      history.setNewDate(scheduledDate);
+      history.setReason(reason.trim());
+      history.setRescheduledAt(LocalDateTime.now());
+      populateRescheduledBy(history);
+      auditReschedulingRepo.save(history);
+    }
+
     log.info("Audit ID {} successfully scheduled for date {} (previous date: {})", id, scheduledDate, prevDate);
     return saved;
+  }
+
+  private void populateRescheduledBy(AuditRescheduling rescheduling) {
+    SecurityUtils.getCurrentUserEmail()
+        .ifPresent(
+            email -> {
+              rescheduling.setRescheduledByEmail(email);
+              if (projectMgrRepo != null) {
+                projectMgrRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(pm -> rescheduling.setRescheduledByName(pm.getName()));
+              }
+              if (rescheduling.getRescheduledByName() == null && businessHeadRepo != null) {
+                businessHeadRepo
+                    .findByEmailIgnoreCase(email)
+                    .ifPresent(bh -> rescheduling.setRescheduledByName(bh.getName()));
+              }
+            });
+    if (rescheduling.getRescheduledByName() == null) {
+      rescheduling.setRescheduledByName("System");
+    }
   }
 
   public Long getPendingCount() {

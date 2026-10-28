@@ -246,5 +246,178 @@ public class AggregatesControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isNumber());
   }
+
+  private String getBhToken() throws Exception {
+    Map<String, String> request =
+        Map.of("email", "deepak.bh@adjectus.com", "password", "password");
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+  }
+
+  @Test
+  void testBusinessHeadKpiCountsAndTables() throws Exception {
+    String bhToken = getBhToken();
+
+    // 1. KPI count endpoints for Business Head across all PMs
+    mockMvc
+        .perform(get("/api/audits/unscheduled/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/unassigned/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/assigned/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/completed/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/todayCount").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/tomorrowCount").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/unassigned/within2Days").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/unscheduled/for7Days").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    // 2. Business Head filtered by pmId (e.g. pmId = 1)
+    String pmFilter = "{\"pmId\":1}";
+    mockMvc
+        .perform(
+            get("/api/audits/unscheduled/count")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("pmId", "1")
+                .param("filter", pmFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(
+            get("/api/audits/unassigned/count")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("pmId", "1")
+                .param("filter", pmFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(
+            get("/api/audits/assigned/count")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("pmId", "1")
+                .param("filter", pmFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(
+            get("/api/audits/completed/count")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("pmId", "1")
+                .param("filter", pmFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(
+            get("/api/audits/todayCount")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("pmId", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(
+            get("/api/audits/tomorrowCount")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("pmId", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    // 3. Tables after Upcoming audits for Business Head with date range & pmId
+    String fullFilter = "{\"dateRange\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"pmId\":1}";
+    mockMvc
+        .perform(
+            get("/api/audits/byCity")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/audits/byClient")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/internal-auditors/workload")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/vendors/workload")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    // 4. Test /api/audits endpoint supports deep filtering by status and date
+    mockMvc
+        .perform(
+            get("/api/audits")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", "{\"status\":\"scheduled\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/audits")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", "{\"status\":\"today\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/audits")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", "{\"status\":\"tomorrow\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+  }
 }
 

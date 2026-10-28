@@ -278,7 +278,8 @@ public class NotificationControllerTest {
 
     // 2. Reschedule audit as PM
     LocalDate newDate = audit.getScheduledDate().plusDays(5);
-    Map<String, Object> reschedulePayload = Map.of("scheduledDate", newDate.toString());
+    Map<String, Object> reschedulePayload =
+        Map.of("scheduledDate", newDate.toString(), "reason", "Auditor requested rescheduling");
 
     mockMvc
         .perform(

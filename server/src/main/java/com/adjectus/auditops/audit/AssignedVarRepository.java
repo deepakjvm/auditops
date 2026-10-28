@@ -43,7 +43,7 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Select new com.adjectus.auditops.vendor.dto.VendorWorkload(
         var.vendor.id,
         var.vendor.name,
-        Count(Distinct a) Filter (Where a.scheduledDate > Current_date),
+        Count(Distinct a) Filter (Where a.completed Is Null),
         Count(Distinct av.variable.id),
         Count(Distinct a) Filter (Where a.scheduledDate = Current_date),
         Count(Distinct a.completed),
@@ -54,7 +54,7 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Join av.audit a
       Left Join a.proforma pi
       Left Join pi.projectManager pm
-      Where a.vendor = var.vendor And a.cancelled Is Null
+      Where (a.vendor = var.vendor Or a.vendor Is Null) And a.cancelled Is Null
         And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
       Group By var.vendor.id, var.vendor.name
       Order By Count(Distinct a) Desc
@@ -71,7 +71,7 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Select new com.adjectus.auditops.vendor.dto.VendorWorkload(
         var.vendor.id,
         var.vendor.name,
-        Count(Distinct a) Filter (Where a.scheduledDate Between :from And :to),
+        Count(Distinct a) Filter (Where a.completed Is Null And a.scheduledDate Between :from And :to),
         Count(Distinct av.variable.id),
         Count(Distinct a) Filter (Where a.scheduledDate = Current_date),
         Count(Distinct a.completed) Filter (Where a.scheduledDate Between :from And :to),
@@ -82,7 +82,7 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
       Join av.audit a
       Left Join a.proforma pi
       Left Join pi.projectManager pm
-      Where a.vendor = var.vendor And a.cancelled Is Null
+      Where (a.vendor = var.vendor Or a.vendor Is Null) And a.cancelled Is Null
         And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail)
       Group By var.vendor.id, var.vendor.name
       Order By Count(Distinct a) Filter (Where a.scheduledDate Between :from And :to) Desc

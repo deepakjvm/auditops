@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useGetIdentity } from "ra-core";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Command,
@@ -9,7 +10,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, UserCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const stopCellEvent = (e: React.SyntheticEvent) => {
@@ -112,6 +113,7 @@ export const InternalAuditorCell = ({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const editable = isAuditEditable(record);
+  const { data: identity } = useGetIdentity();
 
   const currentEmployeeIds = useMemo<number[]>(() => {
     if (!record) return [];
@@ -126,6 +128,36 @@ export const InternalAuditorCell = ({
     }
     return [];
   }, [record, auditors]);
+
+  const myAuditor = useMemo(() => {
+    if (!identity?.email && !identity?.fullName) return null;
+    const userEmail = identity?.email?.trim().toLowerCase();
+    const userName = identity?.fullName?.trim().toLowerCase();
+    return (
+      auditors.find((a) => {
+        if (userEmail && a.email && a.email.trim().toLowerCase() === userEmail) {
+          return true;
+        }
+        if (userName && a.name && a.name.trim().toLowerCase() === userName) {
+          return true;
+        }
+        if (identity?.id && a.id === identity.id) {
+          return true;
+        }
+        return false;
+      }) || null
+    );
+  }, [auditors, identity]);
+
+  const sortedAuditors = useMemo(() => {
+    if (!myAuditor) return auditors;
+    return [
+      myAuditor,
+      ...auditors.filter((a) => a.id !== myAuditor.id),
+    ];
+  }, [auditors, myAuditor]);
+
+  const isMeSelected = myAuditor ? selectedIds.includes(myAuditor.id) : false;
 
   const displayAuditors = useMemo(() => {
     if (!record) return null;
@@ -259,10 +291,39 @@ export const InternalAuditorCell = ({
                 </button>
               )}
             </div>
+            {myAuditor && (
+              <div className="p-2 border-b bg-muted/40">
+                <Button
+                  type="button"
+                  variant={isMeSelected ? "secondary" : "outline"}
+                  size="sm"
+                  className={cn(
+                    "w-full h-7 text-xs font-medium justify-between px-2.5 cursor-pointer",
+                    isMeSelected
+                      ? "border-primary/40 text-primary bg-primary/10 hover:bg-primary/15"
+                      : "hover:bg-accent"
+                  )}
+                  onClick={(e) => {
+                    stopCellEvent(e);
+                    handleToggle(myAuditor.id);
+                  }}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <UserCheck className="size-3.5 shrink-0" />
+                    <span>{isMeSelected ? "Assigned to me" : "Assign to me"}</span>
+                  </span>
+                  {isMeSelected ? (
+                    <span className="text-[10px] text-destructive hover:underline ml-1 font-semibold">Remove</span>
+                  ) : (
+                    <span className="text-[10px] text-primary font-semibold ml-1">+ Add</span>
+                  )}
+                </Button>
+              </div>
+            )}
             <CommandList className="max-h-60 overflow-y-auto">
               <CommandEmpty>No internal auditors found.</CommandEmpty>
               <CommandGroup heading="Internal Auditors">
-                {auditors.map((aud) => {
+                {sortedAuditors.map((aud) => {
                   const isSelected = selectedIds.includes(aud.id);
                   return (
                     <CommandItem
@@ -283,7 +344,14 @@ export const InternalAuditorCell = ({
                           {isSelected && <Check className="size-3 stroke-[3]" />}
                         </div>
                         <div className="flex flex-col truncate">
-                          <span className="text-xs font-medium truncate">{aud.name}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-medium truncate">{aud.name}</span>
+                            {myAuditor && aud.id === myAuditor.id && (
+                              <span className="text-[10px] px-1 py-0.2 rounded bg-primary/15 text-primary font-semibold shrink-0">
+                                You
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                             {aud.location && <span>{aud.location}</span>}
                             {aud.location && aud.phoneNum && <span>•</span>}

@@ -385,10 +385,20 @@ public interface AuditRepository
         ci.id as id,
         ci.name as city,
         Count(a.id) Filter (Where a.scheduled_date Is Null And a.cancelled_id Is Null) As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null) As scheduled,
-        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null) As assigned,
-        Count(a.id) Filter (Where a.completed_id Is Not Null) As completed,
-        Count(a.id) As total
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
+          And a.vendor_id Is Null
+          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)) As scheduled,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
+          And (a.vendor_id Is Not Null
+            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
+        Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From cities ci
       Left Join stores s On s.city_id = ci.id
       Left Join audits a On a.store_id = s.id
@@ -396,6 +406,10 @@ public interface AuditRepository
           Select 1 From proforma_invoices pi
           Join project_managers pm On pi.project_manager_id = pm.id
           Where pi.id = a.proforma_id And Lower(pm.email) = Lower(CAST(:pmEmail AS text))
+        ) Or Exists (
+          Select 1 From assigned_employees ae
+          Join internal_auditors ia On ae.internal_auditor_id = ia.id
+          Where ae.audit_id = a.id And Lower(ia.email) = Lower(CAST(:pmEmail AS text))
         ))
       Group By ci.id, ci.name
       Having Count(a.id) > 0
@@ -415,14 +429,22 @@ public interface AuditRepository
         ci.id as id,
         ci.name as city,
         0 As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
-        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
-        Count(a.id) Filter (Where a.completed_id Is Not Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
-        Count(a.id) Filter (Where
-          (a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
-          Or (a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
-          Or (a.completed_id Is Not Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
-        ) As total
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
+          And a.vendor_id Is Null
+          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)
+          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
+          And (a.vendor_id Is Not Null
+            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))
+          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
+        Count(a.id) Filter (Where a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As total
       From cities ci
       Left Join stores s On s.city_id = ci.id
       Left Join audits a On a.store_id = s.id
@@ -430,6 +452,10 @@ public interface AuditRepository
           Select 1 From proforma_invoices pi
           Join project_managers pm On pi.project_manager_id = pm.id
           Where pi.id = a.proforma_id And Lower(pm.email) = Lower(CAST(:pmEmail AS text))
+        ) Or Exists (
+          Select 1 From assigned_employees ae
+          Join internal_auditors ia On ae.internal_auditor_id = ia.id
+          Where ae.audit_id = a.id And Lower(ia.email) = Lower(CAST(:pmEmail AS text))
         ))
       Group By ci.id, ci.name
       Having Count(a.id) > 0
@@ -452,10 +478,20 @@ public interface AuditRepository
         c.id as id,
         c.name as client,
         Count(a.id) Filter (Where a.scheduled_date Is Null And a.cancelled_id Is Null) As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null) As scheduled,
-        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null) As assigned,
-        Count(a.id) Filter (Where a.completed_id Is Not Null) As completed,
-        Count(a.id) As total
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
+          And a.vendor_id Is Null
+          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)) As scheduled,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
+          And (a.vendor_id Is Not Null
+            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
+        Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From clients c
       Left Join brands b On b.client_id = c.id
       Left Join stores s On s.brand_id = b.id
@@ -464,6 +500,10 @@ public interface AuditRepository
           Select 1 From proforma_invoices pi
           Join project_managers pm On pi.project_manager_id = pm.id
           Where pi.id = a.proforma_id And Lower(pm.email) = Lower(CAST(:pmEmail AS text))
+        ) Or Exists (
+          Select 1 From assigned_employees ae
+          Join internal_auditors ia On ae.internal_auditor_id = ia.id
+          Where ae.audit_id = a.id And Lower(ia.email) = Lower(CAST(:pmEmail AS text))
         ))
       Group By c.id, c.name
       Having Count(a.id) > 0
@@ -483,14 +523,22 @@ public interface AuditRepository
         c.id as id,
         c.name as client,
         0 As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
-        Count(a.id) Filter (Where a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
-        Count(a.id) Filter (Where a.completed_id Is Not Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
-        Count(a.id) Filter (Where
-          (a.scheduled_date Is Not Null And a.vendor_id Is Null And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
-          Or (a.scheduled_date > Current_date And (a.vendor_id Is Not Null Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)) And a.cancelled_id Is Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
-          Or (a.completed_id Is Not Null And a.scheduled_date >= :from And a.scheduled_date <= :to)
-        ) As total
+        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
+          And a.vendor_id Is Null
+          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)
+          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
+          And (a.vendor_id Is Not Null
+            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
+            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
+            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))
+          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
+        Count(a.id) Filter (Where a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As total
       From clients c
       Left Join brands b On b.client_id = c.id
       Left Join stores s On s.brand_id = b.id
@@ -499,6 +547,10 @@ public interface AuditRepository
           Select 1 From proforma_invoices pi
           Join project_managers pm On pi.project_manager_id = pm.id
           Where pi.id = a.proforma_id And Lower(pm.email) = Lower(CAST(:pmEmail AS text))
+        ) Or Exists (
+          Select 1 From assigned_employees ae
+          Join internal_auditors ia On ae.internal_auditor_id = ia.id
+          Where ae.audit_id = a.id And Lower(ia.email) = Lower(CAST(:pmEmail AS text))
         ))
       Group By c.id, c.name
       Having Count(a.id) > 0
