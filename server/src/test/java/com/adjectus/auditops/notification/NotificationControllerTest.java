@@ -470,6 +470,7 @@ public class NotificationControllerTest {
     lastAudit.setCompleted(null);
     lastAudit.setCancelled(null);
     lastAudit.setScheduledDate(LocalDate.now());
+    lastAudit.setTimeFrom(null);
     auditRepository.save(lastAudit);
 
     InternalAuditor employee =
@@ -486,6 +487,7 @@ public class NotificationControllerTest {
             .andExpect(status().isOk());
       } else if (a.getCompleted() == null) {
         a.setScheduledDate(LocalDate.now());
+        a.setTimeFrom(null);
         a.setCancelled(null);
         auditRepository.save(a);
         assignedEmpRepository.deleteByAudit(a);
@@ -527,6 +529,7 @@ public class NotificationControllerTest {
 
     // Complete the final audit of this proforma
     lastAudit.setScheduledDate(LocalDate.now());
+    lastAudit.setTimeFrom(null);
     lastAudit.setCompleted(null);
     lastAudit.setCancelled(null);
     auditRepository.save(lastAudit);

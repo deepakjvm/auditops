@@ -146,6 +146,7 @@ public class AuditorControllerTest {
     targetAudit.setCompleted(null);
     targetAudit.setCancelled(null);
     targetAudit.setScheduledDate(LocalDate.now());
+    targetAudit.setTimeFrom(null);
     auditRepository.save(targetAudit);
 
     String requestJson =
@@ -202,6 +203,7 @@ public class AuditorControllerTest {
     targetAudit.setCompleted(null);
     targetAudit.setCancelled(null);
     targetAudit.setScheduledDate(LocalDate.now());
+    targetAudit.setTimeFrom(null);
     auditRepository.save(targetAudit);
 
     MockMultipartFile signOffFile =
@@ -905,6 +907,7 @@ public class AuditorControllerTest {
     audit.setCompleted(null);
     audit.setCancelled(null);
     audit.setScheduledDate(LocalDate.now());
+    audit.setTimeFrom(null);
     auditRepository.save(audit);
 
     auditSelfieRepository.deleteByAuditId(audit.getId());
@@ -953,6 +956,7 @@ public class AuditorControllerTest {
     audit.setCompleted(null);
     audit.setCancelled(null);
     audit.setScheduledDate(LocalDate.now());
+    audit.setTimeFrom(null);
     auditRepository.save(audit);
 
     auditSelfieRepository.deleteByAuditId(audit.getId());
@@ -1103,6 +1107,7 @@ public class AuditorControllerTest {
     audit.setCompleted(null);
     audit.setCancelled(null);
     audit.setScheduledDate(LocalDate.now());
+    audit.setTimeFrom(null);
     auditRepository.save(audit);
 
     assignedEmpRepository.deleteByAudit(audit);
@@ -1412,6 +1417,7 @@ public class AuditorControllerTest {
     audit.setCompleted(null);
     audit.setCancelled(null);
     audit.setScheduledDate(LocalDate.now());
+    audit.setTimeFrom(null);
     auditRepository.save(audit);
 
     assignedEmpRepository.deleteByAudit(audit);

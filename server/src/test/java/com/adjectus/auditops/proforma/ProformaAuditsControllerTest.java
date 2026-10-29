@@ -1330,7 +1330,11 @@ public class ProformaAuditsControllerTest {
     List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
     assertThat(auditors.size()).isGreaterThanOrEqualTo(2);
     String auditor1 = auditors.get(0).getName();
-    String auditor2 = auditors.get(1).getName();
+    String auditor2 = auditors.stream()
+        .map(com.adjectus.auditops.internalauditor.InternalAuditor::getName)
+        .filter(n -> !n.equalsIgnoreCase(auditor1))
+        .findFirst()
+        .orElseThrow();
 
     // 1. Valid audits file with single and comma-separated internal team auditors
     ByteArrayOutputStream baosValid = new ByteArrayOutputStream();
@@ -1480,7 +1484,11 @@ public class ProformaAuditsControllerTest {
     List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
     assertThat(auditors.size()).isGreaterThanOrEqualTo(2);
     String auditor1 = auditors.get(0).getName();
-    String auditor2 = auditors.get(1).getName();
+    String auditor2 = auditors.stream()
+        .map(com.adjectus.auditops.internalauditor.InternalAuditor::getName)
+        .filter(n -> !n.equalsIgnoreCase(auditor1))
+        .findFirst()
+        .orElseThrow();
 
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     try (Workbook wb = new XSSFWorkbook()) {
