@@ -129,7 +129,7 @@ public class DevDataSeeder implements CommandLineRunner {
     developerEmp.setName("Deepak Chauhan");
     developerEmp.setEmployeeCode("ADJ0697");
     developerEmp.setPhoneNum("9014816328");
-    developerEmp.setEmail("deepak.emp@adjectus.com");
+    developerEmp.setEmail("deepak.ia@adjectus.com");
     developerEmp.setPassword(defaultPassword);
     developerEmp.setRole("ROLE_AUDITOR");
     developerEmp.setLocation("Delhi NCR");

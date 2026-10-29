@@ -13,9 +13,12 @@ import {
 } from "ag-grid-community";
 import {
   Ban,
+  Calendar,
+  CheckCircle2,
   Download,
   ExternalLink,
   Eye,
+  FileSpreadsheet,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -25,8 +28,10 @@ import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { CancelDialog } from "../audits/CancelDialog";
 import { PiDetailsSheet } from "../proformas/PiDetailsSheet";
+import { cn } from "@/lib/utils";
 
 // Register AG Grid Community Modules
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -41,6 +46,8 @@ export interface ProformaItem {
   brands?: string[];
   auditTypes?: string[];
   auditsCnt?: number;
+  completedAuditsCnt?: number;
+  allAuditsCompleted?: boolean;
   creationDate?: string;
 }
 
@@ -56,7 +63,7 @@ const formatCurrency = (val: number | null | undefined) => {
 const formatDate = (val: string | null | undefined) => {
   if (!val) return "-";
   try {
-    return format(parseISO(val), "MMMM yyyy");
+    return format(parseISO(val), "dd MMM yyyy");
   } catch {
     return String(val);
   }
@@ -70,6 +77,8 @@ export const ProformaList2 = () => {
   const [selectedProformas, setSelectedProformas] = useState<ProformaItem[]>([]);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [selectedPi, setSelectedPi] = useState<ProformaItem | null>(null);
+  const [quickFilter, setQuickFilter] = useState<"all" | "completed" | "today">("all");
+  const [displayedRows, setDisplayedRows] = useState<ProformaItem[] | null>(null);
 
   const { theme } = useTheme();
   const isDark =
@@ -80,9 +89,63 @@ export const ProformaList2 = () => {
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
   const { data, isPending, refetch } = useGetList<ProformaItem>("proformas", {
-    pagination: { page: 1, perPage: 1000 },
+    pagination: { page: 1, perPage: 50000 },
     sort: { field: "id", order: "DESC" },
   });
+
+  const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
+
+  const filteredData = useMemo(() => {
+    if (!data) return [];
+    if (quickFilter === "completed") {
+      return data.filter(
+        (p) =>
+          p.allAuditsCompleted ||
+          (p.auditsCnt != null && p.auditsCnt > 0 && p.completedAuditsCnt === p.auditsCnt)
+      );
+    }
+    if (quickFilter === "today") {
+      return data.filter((p) => p.creationDate === todayStr);
+    }
+    return data;
+  }, [data, quickFilter, todayStr]);
+
+  const handleFilterChanged = useCallback((event: { api: GridApi<ProformaItem> }) => {
+    if (!event.api.isAnyFilterPresent()) {
+      setDisplayedRows(null);
+      return;
+    }
+    const rows: ProformaItem[] = [];
+    event.api.forEachNodeAfterFilterAndSort((node) => {
+      if (node.data) {
+        rows.push(node.data);
+      }
+    });
+    setDisplayedRows((prev) => {
+      if (prev && prev.length === rows.length && prev.every((r, i) => r.id === rows[i].id)) {
+        return prev;
+      }
+      return rows;
+    });
+  }, []);
+
+  const activeRows = displayedRows ?? filteredData;
+
+  const totalPiCount = useMemo(() => {
+    return activeRows.length;
+  }, [activeRows]);
+
+  const completedPiCount = useMemo(() => {
+    return activeRows.filter(
+      (p) =>
+        p.allAuditsCompleted ||
+        (p.auditsCnt != null && p.auditsCnt > 0 && p.completedAuditsCnt === p.auditsCnt)
+    ).length;
+  }, [activeRows]);
+
+  const todayPiCount = useMemo(() => {
+    return activeRows.filter((p) => p.creationDate === todayStr).length;
+  }, [activeRows, todayStr]);
 
   const onGridReady = useCallback((params: GridReadyEvent<ProformaItem>) => {
     setGridApi(params.api);
@@ -285,9 +348,9 @@ export const ProformaList2 = () => {
         },
       },
       {
-        headerName: "Created",
+        headerName: "Created Date",
         field: "creationDate",
-        minWidth: 130,
+        minWidth: 140,
         flex: 1,
         filter: "agDateColumnFilter",
         valueFormatter: (params) => formatDate(params.value),
@@ -370,6 +433,49 @@ export const ProformaList2 = () => {
         </Button>
       </div>
 
+      {/* PI KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <CardWithIcon
+          to="#"
+          onClick={() => setQuickFilter("all")}
+          icon={FileSpreadsheet}
+          title="Total PIs"
+          subtitle={totalPiCount}
+          iconBgClass="bg-blue-100 dark:bg-blue-950/60"
+          iconColorClass="text-blue-600 dark:text-blue-400"
+          borderAccentClass={cn(
+            "hover:border-blue-400 dark:hover:border-blue-600 border-t-2 border-t-blue-500 cursor-pointer",
+            quickFilter === "all" ? "ring-2 ring-blue-500/30" : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => setQuickFilter((prev) => (prev === "completed" ? "all" : "completed"))}
+          icon={CheckCircle2}
+          title="Completed PIs"
+          subtitle={completedPiCount}
+          iconBgClass="bg-emerald-100 dark:bg-emerald-950/60"
+          iconColorClass="text-emerald-600 dark:text-emerald-400"
+          borderAccentClass={cn(
+            "hover:border-emerald-400 dark:hover:border-emerald-600 border-t-2 border-t-emerald-500 cursor-pointer",
+            quickFilter === "completed" ? "ring-2 ring-emerald-500/50 shadow-md" : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => setQuickFilter((prev) => (prev === "today" ? "all" : "today"))}
+          icon={Calendar}
+          title="PIs Created Today"
+          subtitle={todayPiCount}
+          iconBgClass="bg-purple-100 dark:bg-purple-950/60"
+          iconColorClass="text-purple-600 dark:text-purple-400"
+          borderAccentClass={cn(
+            "hover:border-purple-400 dark:hover:border-purple-600 border-t-2 border-t-purple-500 cursor-pointer",
+            quickFilter === "today" ? "ring-2 ring-purple-500/50 shadow-md" : ""
+          )}
+        />
+      </div>
+
       {/* Bulk Action Toolbar */}
       {selectedProformas.length > 0 && (
         <div className="flex items-center justify-between p-2.5 px-4 bg-primary/10 border border-primary/30 rounded-lg shadow-sm gap-2">
@@ -408,7 +514,7 @@ export const ProformaList2 = () => {
 
       <div className={`w-full h-[620px] rounded-md border shadow-xs ${gridThemeClass}`}>
         <AgGridReact<ProformaItem>
-          rowData={data || []}
+          rowData={filteredData}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
           rowSelection={{ mode: "multiRow", headerCheckbox: true }}
@@ -419,6 +525,7 @@ export const ProformaList2 = () => {
           animateRows={true}
           loading={isPending}
           onGridReady={onGridReady}
+          onFilterChanged={handleFilterChanged}
           onSelectionChanged={onSelectionChanged}
           onRowDoubleClicked={onRowDoubleClicked}
         />
@@ -429,7 +536,7 @@ export const ProformaList2 = () => {
           Tip: Use checkboxes for bulk actions. Double-click any row or click Audits to view
           PI audits.
         </span>
-        <span>Showing {data?.length || 0} proforma invoice(s)</span>
+        <span>Showing {activeRows.length} of {data?.length || 0} proforma invoice(s)</span>
       </div>
 
       {/* Cancel Dialog */}

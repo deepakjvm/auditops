@@ -214,6 +214,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             Unscheduled
           </Badge>
         );
+      case "unassigned":
       case "scheduled":
         return (
           <Badge

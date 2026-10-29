@@ -234,6 +234,59 @@ public class AuditController {
     return ResponseEntity.ok().headers(headers).body(audits);
   }
 
+  @GetMapping("/api/audits/pending-audits")
+  public ResponseEntity<List<Upcoming>> getPendingAudits(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    UpcomingFilters upcomingFilters = parseUpcomingFilters(filter);
+    List<Upcoming> audits = svc.getPendingAudits(sorting, upcomingFilters);
+    int total = audits.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          audits = audits.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    HttpHeaders headers = new HttpHeaders();
+    headers.add("Content-Range", "pendingAudits " + from + "-" + to + "/" + total);
+
+    return ResponseEntity.ok().headers(headers).body(audits);
+  }
+
+  @GetMapping({"/api/audits/pendingCompletionCount", "/api/audits/pending-completion/count", "/api/audits/pendingCount"})
+  public Long getPendingCompletionCount(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    DateRange dateRange = parseDateRangeFilter(filter);
+    return svc.getPendingCompletionCount(targetPmId, dateRange);
+  }
+
+  @GetMapping({"/api/audits/rescheduledCount", "/api/audits/rescheduled/count"})
+  public Long getRescheduledCount(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    DateRange dateRange = parseDateRangeFilter(filter);
+    return scheduledService.getRescheduledAuditsCount(targetPmId, dateRange);
+  }
+
   @GetMapping("/api/audits/todayCount")
   public Long getTodayCount(
       @RequestParam(required = false) Long pmId,
@@ -825,6 +878,16 @@ public class AuditController {
         if (targetPmEmail != null) {
           spec = spec.and(AuditReschedulingSpecifications.forProjectManagerEmail(targetPmEmail));
         }
+      }
+      if (node.has("status") && !node.get("status").isNull()) {
+        String status = node.get("status").asText().trim().toLowerCase();
+        if ("pending".equals(status)) {
+          spec = spec.and(AuditReschedulingSpecifications.forPendingAudits());
+        }
+      }
+      DateRange dr = parseDateRangeFilter(filter);
+      if (dr != null) {
+        spec = spec.and(AuditReschedulingSpecifications.forScheduledDateBetween(dr));
       }
     }
 

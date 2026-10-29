@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useGetList } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -15,12 +15,15 @@ import {
   CalendarClock,
   Download,
   Eye,
+  Filter,
   Info,
   Loader2,
   RefreshCw,
   Search,
+  X,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -70,44 +73,68 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
+          className="bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
         >
           Assigned
         </Badge>
       );
     case "scheduled":
+    case "unassigned":
       return (
         <Badge
           variant="outline"
-          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+          className="bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
         >
-          Scheduled
+          Unassigned
         </Badge>
       );
     case "cancelled":
       return (
         <Badge
           variant="outline"
-          className="bg-zinc-100 text-zinc-600 border-zinc-300 dark:bg-zinc-800/40 dark:text-zinc-400 dark:border-zinc-700"
+          className="bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800"
         >
-          Cancelled
+          Rescheduled
         </Badge>
       );
-    case "pending":
+    case "unscheduled":
       return (
         <Badge
           variant="outline"
-          className="bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
+          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+        >
+          Unscheduled
+        </Badge>
+      );
+    case "pending":
+    default:
+      return (
+        <Badge
+          variant="outline"
+          className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
         >
           Pending
         </Badge>
       );
-    default:
-      return <Badge variant="outline">{status}</Badge>;
   }
 };
 
 export const RescheduledAuditsPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawStatus = searchParams.get("status") || searchParams.get("tab");
+  const rawFilter = searchParams.get("filter");
+
+  const urlFilter = useMemo<Record<string, any> | null>(() => {
+    if (!rawFilter) return null;
+    try {
+      return JSON.parse(rawFilter);
+    } catch {
+      return null;
+    }
+  }, [rawFilter]);
+
+  const isPendingFilter = (rawStatus || urlFilter?.status || "").toLowerCase() === "pending";
+
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -120,13 +147,52 @@ export const RescheduledAuditsPage = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
 
+  const reschedulingFilter = useMemo(() => {
+    const f: Record<string, any> = {};
+    if (isPendingFilter) {
+      f.status = "pending";
+    }
+    if (urlFilter?.pmId) {
+      f.pmId = urlFilter.pmId;
+    }
+    if (urlFilter?.dateRange) {
+      f.dateRange = urlFilter.dateRange;
+    }
+    return Object.keys(f).length > 0 ? f : undefined;
+  }, [isPendingFilter, urlFilter]);
+
   const { data = [], isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
     "audits/reschedulings",
     {
       pagination: { page: 1, perPage: 1000 },
       sort: { field: "id", order: "DESC" },
+      filter: reschedulingFilter,
     }
   );
+
+  const togglePendingFilter = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    if (isPendingFilter) {
+      next.delete("status");
+      next.delete("tab");
+      if (urlFilter?.status) {
+        const updated = { ...urlFilter };
+        delete updated.status;
+        if (Object.keys(updated).length > 0) {
+          next.set("filter", JSON.stringify(updated));
+        } else {
+          next.delete("filter");
+        }
+      }
+    } else {
+      next.set("status", "pending");
+      if (urlFilter) {
+        const updated = { ...urlFilter, status: "pending" };
+        next.set("filter", JSON.stringify(updated));
+      }
+    }
+    setSearchParams(next);
+  }, [isPendingFilter, searchParams, setSearchParams, urlFilter]);
 
   const onGridReady = useCallback((params: GridReadyEvent<AuditRescheduling>) => {
     setGridApi(params.api);
@@ -152,9 +218,16 @@ export const RescheduledAuditsPage = () => {
   // Client-side quick filter
   const filteredData = useMemo(() => {
     if (!data) return [];
-    if (!searchQuery.trim()) return data;
+    let list = data;
+    if (isPendingFilter) {
+      list = list.filter((r) => {
+        const s = r.currentStatus?.toLowerCase();
+        return s !== "completed" && s !== "cancelled";
+      });
+    }
+    if (!searchQuery.trim()) return list;
     const q = searchQuery.trim().toLowerCase();
-    return data.filter((r) => {
+    return list.filter((r) => {
       return (
         String(r.auditId || "").toLowerCase().includes(q) ||
         (r.storeName && r.storeName.toLowerCase().includes(q)) ||
@@ -167,7 +240,7 @@ export const RescheduledAuditsPage = () => {
         (r.rescheduledByEmail && r.rescheduledByEmail.toLowerCase().includes(q))
       );
     });
-  }, [data, searchQuery]);
+  }, [data, isPendingFilter, searchQuery]);
 
   const columnDefs = useMemo<ColDef<AuditRescheduling>[]>(
     () => [
@@ -342,7 +415,7 @@ export const RescheduledAuditsPage = () => {
           <Link to="/audits">Audits</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
-          <Breadcrumb.PageItem>Rescheduling</Breadcrumb.PageItem>
+          <Breadcrumb.PageItem>Rescheduled</Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>
 
@@ -386,14 +459,31 @@ export const RescheduledAuditsPage = () => {
 
       {/* Search Bar & Summary Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/20 p-2.5 rounded-lg border">
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search party, city, client, reason, user..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-8 h-9 text-xs"
-          />
+        <div className="flex items-center gap-2 flex-1 w-full sm:w-auto">
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search party, city, client, reason, user..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-8 h-9 text-xs"
+            />
+          </div>
+          <Button
+            variant={isPendingFilter ? "secondary" : "outline"}
+            size="sm"
+            onClick={togglePendingFilter}
+            className={cn(
+              "h-9 text-xs gap-1.5 cursor-pointer shrink-0",
+              isPendingFilter
+                ? "border-primary/40 bg-primary/10 text-primary font-medium"
+                : ""
+            )}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            {isPendingFilter ? "Pending Audits Only" : "Filter: Pending Audits"}
+            {isPendingFilter && <X className="w-3.5 h-3.5 ml-1" />}
+          </Button>
         </div>
 
         <div className="flex items-center gap-2 text-xs text-muted-foreground">

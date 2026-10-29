@@ -222,7 +222,7 @@ export interface ProformaInvoice extends RaRecord {
   cancelled?: CancelledAudit | null;
 }
 
-export type AuditStatus = "pending" | "scheduled" | "assigned" | "completed" | "cancelled";
+export type AuditStatus = "pending" | "unscheduled" | "unassigned" | "scheduled" | "assigned" | "completed" | "cancelled" | "missed" | "in_review";
 
 export interface Audit extends RaRecord {
   id: number;
@@ -244,6 +244,8 @@ export interface Audit extends RaRecord {
   completed?: CompletedAudit | null;
   cancelled?: CancelledAudit | null;
   latestScheduledAt?: string;
+  isRescheduled?: boolean;
+  rescheduledCount?: number;
 }
 
 export interface AuditDetailBilling {

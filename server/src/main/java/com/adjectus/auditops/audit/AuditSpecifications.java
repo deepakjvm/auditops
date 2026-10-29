@@ -4,6 +4,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -161,8 +162,10 @@ public class AuditSpecifications {
       return (root, query, cb) -> null;
     }
     return switch (status.toLowerCase().trim()) {
-      case "pending", "unscheduled" -> isPending();
-      case "scheduled", "unassigned" -> isScheduledFuture();
+      case "pending" -> isPendingCompletion();
+      case "unscheduled" -> isUnscheduled();
+      case "unassigned" -> isUnassigned();
+      case "scheduled" -> isScheduled().and(isPendingCompletion()).and(scopeToCurrentUser());
       case "missed" -> isScheduledMissed();
       case "assigned" -> isAllocated();
       case "due" -> isAllocated().and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
@@ -171,6 +174,7 @@ public class AuditSpecifications {
       case "in_review", "inreview", "in-review" -> isInReview();
       case "completed" -> isCompleted();
       case "cancelled" -> isCancelled();
+      case "rescheduled" -> isRescheduled();
       default ->
           throw new ResponseStatusException(
               HttpStatus.BAD_REQUEST, status + " is not a valid audit status");
@@ -249,6 +253,54 @@ public class AuditSpecifications {
     return hasPi.and(scopeToCurrentUser());
   }
 
+  public static Specification<Audit> isPendingCompletion() {
+    return (root, query, cb) -> {
+      Subquery<Long> subquery = query.subquery(Long.class);
+      Root<Completed> c = subquery.from(Completed.class);
+      subquery
+          .select(c.get("id"))
+          .where(
+              cb.equal(root.get("completed"), c),
+              cb.or(
+                  cb.equal(c.get("status"), "APPROVED"),
+                  cb.and(
+                      cb.isNull(c.get("status")),
+                      cb.isNotNull(c.get("approvedAt")))));
+      return cb.and(cb.isNull(root.get("cancelled")), cb.not(cb.exists(subquery)));
+    };
+  }
+
+  public static Specification<Audit> isUnscheduled() {
+    Specification<Audit> unscheduled =
+        (root, query, cb) -> {
+          Subquery<Long> subquery = query.subquery(Long.class);
+          Root<Completed> c = subquery.from(Completed.class);
+          subquery
+              .select(c.get("id"))
+              .where(
+                  cb.equal(root.get("completed"), c),
+                  cb.or(
+                      cb.equal(c.get("status"), "APPROVED"),
+                      cb.and(
+                          cb.isNull(c.get("status")),
+                          cb.isNotNull(c.get("approvedAt")))));
+          return cb.and(
+              cb.isNull(root.get("scheduledDate")),
+              cb.isNull(root.get("cancelled")),
+              cb.not(cb.exists(subquery)));
+        };
+    return unscheduled.and(scopeToCurrentUser());
+  }
+
+  public static Specification<Audit> isRescheduled() {
+    return (root, query, cb) -> {
+      Subquery<Long> subquery = query.subquery(Long.class);
+      Root<AuditRescheduling> ar = subquery.from(AuditRescheduling.class);
+      subquery.select(ar.get("id")).where(cb.equal(ar.get("audit"), root));
+      return cb.exists(subquery);
+    };
+  }
+
   public static Specification<Audit> isPending() {
     Specification<Audit> unscheduled = (root, query, cb) -> cb.isNull(root.get("scheduledDate"));
     Specification<Audit> hasNoAssignedEmployee =
@@ -304,8 +356,7 @@ public class AuditSpecifications {
     return (root, query, cb) -> cb.isNull(root.get("cancelled"));
   }
 
-  public static Specification<Audit> isScheduled() {
-    Specification<Audit> scheduled = (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
+  public static Specification<Audit> isUnassigned() {
     Specification<Audit> hasNoAssignedEmployee =
         (root, query, cb) -> {
           Subquery<AssignedEmployee> subquery = query.subquery(AssignedEmployee.class);
@@ -345,8 +396,7 @@ public class AuditSpecifications {
           return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
         };
     Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
-    return scheduled
-        .and(hasNoAssignedEmployee)
+    return hasNoAssignedEmployee
         .and(hasNoAssignedFreelancer)
         .and(hasNoAssignedVariable)
         .and(hasNoAssignedVendor)
@@ -355,16 +405,33 @@ public class AuditSpecifications {
         .and(scopeToCurrentUser());
   }
 
+  public static Specification<Audit> isScheduled() {
+    return (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
+  }
+
   public static Specification<Audit> isScheduledFuture() {
     Specification<Audit> hasNotArrived =
-        (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
-    return isScheduled().and(hasNotArrived);
+        (root, query, cb) ->
+            cb.and(
+                cb.isNotNull(root.get("scheduledDate")),
+                cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+    return isUnassigned().and(hasNotArrived);
   }
 
   public static Specification<Audit> isScheduledMissed() {
-    Specification<Audit> hasArrivedOrPassed =
-        (root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now());
-    return isScheduled().and(hasArrivedOrPassed);
+    LocalDate today = LocalDate.now();
+    LocalTime now = LocalTime.now();
+    Specification<Audit> hasPassed =
+        (root, query, cb) ->
+            cb.and(
+                cb.isNotNull(root.get("scheduledDate")),
+                cb.or(
+                    cb.lessThan(root.get("scheduledDate"), today),
+                    cb.and(
+                        cb.equal(root.get("scheduledDate"), today),
+                        cb.isNotNull(root.get("timeFrom")),
+                        cb.lessThanOrEqualTo(root.get("timeFrom"), now))));
+    return isUnassigned().and(hasPassed);
   }
 
   public static Specification<Audit> isAllocated() {
@@ -466,13 +533,13 @@ public class AuditSpecifications {
                             cb.isNotNull(root.get("timeFrom")),
                             cb.isNotNull(root.get("timeTo")),
                             cb.lessThan(root.get("timeTo"), root.get("timeFrom"))))));
-    return isScheduledToday.and(isAllocated());
+    return isScheduledToday.and(isPendingCompletion()).and(scopeToCurrentUser());
   }
 
   public static Specification<Audit> isScheduledTomorrow() {
     Specification<Audit> isScheduledTomorrow =
         (root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now().plusDays(1));
-    return isScheduledTomorrow.and(isAllocated());
+    return isScheduledTomorrow.and(isPendingCompletion()).and(scopeToCurrentUser());
   }
 
 

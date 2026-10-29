@@ -59,7 +59,7 @@ interface AuditsOverviewProps {
 
 const isAuditUnassigned = (record?: UpcomingAudit | null) => {
   if (!record) return false;
-  if (record.status === "scheduled") return true;
+  if (record.status === "scheduled" || record.status === "unassigned") return true;
   if (record.status === "completed") return false;
   const hasEmployees =
     (Array.isArray(record.internalEmployees) && record.internalEmployees.length > 0) ||
@@ -82,7 +82,7 @@ const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
           <Calendar className="size-5" />
         </div>
         <h2 className="text-xl font-semibold">
-          {dateRange?.from ? "Audits" : "Upcoming Audits"}
+          {dateRange?.from ? "Audits" : "Pending Audits"}
         </h2>
         {!isPending && total !== undefined && (
           <Badge variant="outline" className="text-xs font-medium">
@@ -305,7 +305,7 @@ const AuditsOverviewGrid = ({
           }
           if (
             record.status === "assigned" ||
-            (!isAuditUnassigned(record) && record.status !== "scheduled")
+            (!isAuditUnassigned(record) && record.status !== "scheduled" && record.status !== "unassigned")
           ) {
             return (
               <div className="flex items-center h-full">
@@ -538,8 +538,8 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
     <Card>
       <CardContent>
         <ListBase
-          key={filter ? JSON.stringify(filter) : "upcoming"}
-          resource="audits/upcoming"
+          key={filter ? JSON.stringify(filter) : "pending-audits"}
+          resource="audits/pending-audits"
           filter={filter}
           disableSyncWithLocation
           storeKey={false}

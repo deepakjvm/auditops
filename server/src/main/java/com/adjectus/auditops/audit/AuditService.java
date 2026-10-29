@@ -95,29 +95,7 @@ public class AuditService {
   }
 
   public List<Upcoming> getUpcomingAudits(Sort sort, UpcomingFilters filters) {
-    Sort sorting = Sort.by("scheduledDate").ascending();
-    if (sort != null && sort.isSorted()) {
-      List<Sort.Order> mappedOrders = new ArrayList<>();
-      for (Sort.Order order : sort) {
-        String prop = order.getProperty();
-        String mappedProp =
-            switch (prop) {
-              case "store" -> "store.name";
-              case "city" -> "store.city.name";
-              case "client" -> "store.brand.client.name";
-              case "vendor" -> "vendor.name";
-              case "scheduledDate" -> "scheduledDate";
-              case "id" -> "id";
-              default -> null;
-            };
-        if (mappedProp != null) {
-          mappedOrders.add(new Sort.Order(order.getDirection(), mappedProp));
-        }
-      }
-      if (!mappedOrders.isEmpty()) {
-        sorting = Sort.by(mappedOrders);
-      }
-    }
+    Sort sorting = mapSortOrders(sort);
 
     Specification<Audit> spec =
         Specification.where(AuditSpecifications.isNotCancelled())
@@ -166,7 +144,8 @@ public class AuditService {
           && !"all".equalsIgnoreCase(filters.status().trim())) {
         String st = filters.status().trim().toLowerCase();
         switch (st) {
-          case "scheduled", "unassigned" -> spec = spec.and(AuditSpecifications.isScheduled());
+          case "unassigned" -> spec = spec.and(AuditSpecifications.isUnassigned());
+          case "scheduled" -> spec = spec.and(AuditSpecifications.isScheduled());
           case "assigned", "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
           case "completed" -> spec = spec.and(AuditSpecifications.isCompleted());
           default -> {}
@@ -179,6 +158,91 @@ public class AuditService {
 
     Pageable pageable = PageRequest.of(0, 1000, sorting);
     List<Audit> audits = repo.findAll(spec, pageable).getContent();
+    return mapAuditsToUpcoming(audits, sort);
+  }
+
+  public List<Upcoming> getPendingAudits(Sort sort, UpcomingFilters filters) {
+    Sort sorting = Sort.by(Sort.Order.asc("scheduledDate").nullsLast(), Sort.Order.desc("id"));
+    if (sort != null && sort.isSorted()) {
+      sorting = mapSortOrders(sort);
+    }
+
+    Specification<Audit> spec =
+        Specification.where(AuditSpecifications.isPendingCompletion())
+            .and(AuditSpecifications.scopeToCurrentUser());
+
+    DateRange effectiveRange = filters != null ? filters.effectiveDateRange() : null;
+    if (effectiveRange != null && (effectiveRange.from() != null || effectiveRange.to() != null)) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(effectiveRange));
+    }
+
+    if (filters != null) {
+      if (filters.clientId() != null) {
+        spec = spec.and(AuditSpecifications.hasClientId(filters.clientId()));
+      }
+      if (filters.cityId() != null) {
+        spec = spec.and(AuditSpecifications.hasCityId(filters.cityId()));
+      }
+      if (filters.q() != null && !filters.q().isBlank()) {
+        String q = filters.q().trim();
+        spec =
+            spec.and(
+                Specification.where(AuditSpecifications.hasStoreNameLike(q))
+                    .or(AuditSpecifications.hasClientNameLike(q)));
+      }
+      if (filters.vendorId() != null) {
+        spec = spec.and(AuditSpecifications.hasVendorId(filters.vendorId()));
+      }
+      if (filters.employeeId() != null) {
+        spec = spec.and(AuditSpecifications.hasEmployeeId(filters.employeeId()));
+      }
+      if (filters.status() != null
+          && !filters.status().isBlank()
+          && !"all".equalsIgnoreCase(filters.status().trim())) {
+        String st = filters.status().trim().toLowerCase();
+        switch (st) {
+          case "unassigned" -> spec = spec.and(AuditSpecifications.isUnassigned());
+          case "scheduled" -> spec = spec.and(AuditSpecifications.isScheduled());
+          case "assigned", "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
+          case "unscheduled" -> spec = spec.and(AuditSpecifications.isUnscheduled());
+          default -> {}
+        }
+      }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
+    }
+
+    Pageable pageable = PageRequest.of(0, 1000, sorting);
+    List<Audit> audits = repo.findAll(spec, pageable).getContent();
+    return mapAuditsToUpcoming(audits, sort);
+  }
+
+  private Sort mapSortOrders(Sort sort) {
+    if (sort == null || !sort.isSorted()) {
+      return Sort.by("scheduledDate").ascending();
+    }
+    List<Sort.Order> mappedOrders = new ArrayList<>();
+    for (Sort.Order order : sort) {
+      String prop = order.getProperty();
+      String mappedProp =
+          switch (prop) {
+            case "store" -> "store.name";
+            case "city" -> "store.city.name";
+            case "client" -> "store.brand.client.name";
+            case "vendor" -> "vendor.name";
+            case "scheduledDate" -> "scheduledDate";
+            case "id" -> "id";
+            default -> null;
+          };
+      if (mappedProp != null) {
+        mappedOrders.add(new Sort.Order(order.getDirection(), mappedProp));
+      }
+    }
+    return !mappedOrders.isEmpty() ? Sort.by(mappedOrders) : Sort.by("scheduledDate").ascending();
+  }
+
+  private List<Upcoming> mapAuditsToUpcoming(List<Audit> audits, Sort sort) {
     if (audits.isEmpty()) {
       return List.of();
     }
@@ -257,8 +321,10 @@ public class AuditService {
                     }
                   } else if (aud.getVendor() != null || !vendorIds.isEmpty() || !auditors.isEmpty() || !vars.isEmpty() || !fls.isEmpty()) {
                     status = "assigned";
+                  } else if (aud.getScheduledDate() == null) {
+                    status = "unscheduled";
                   } else {
-                    status = "scheduled";
+                    status = "unassigned";
                   }
 
                   return new Upcoming(
@@ -344,6 +410,27 @@ public class AuditService {
     Specification<Audit> spec = AuditSpecifications.isScheduledTomorrow();
     if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
       spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
+  }
+
+  public Long getPendingCompletionCount() {
+    return getPendingCompletionCount(null, null);
+  }
+
+  public Long getPendingCompletionCount(Long pmId) {
+    return getPendingCompletionCount(pmId, null);
+  }
+
+  public Long getPendingCompletionCount(Long pmId, DateRange dateRange) {
+    Specification<Audit> spec = AuditSpecifications.isPendingCompletion();
+    if (dateRange != null && (dateRange.from() != null || dateRange.to() != null)) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    } else {
+      spec = spec.and(AuditSpecifications.scopeToCurrentUser());
     }
     return repo.count(spec);
   }
@@ -492,12 +579,12 @@ public class AuditService {
         || !assignedVendors.isEmpty()) {
       status = "assigned";
     } else if (audit.getScheduledDate() == null) {
-      status = "pending";
+      status = "unscheduled";
     } else {
       if (audit.getScheduledDate() != null && !audit.getScheduledDate().isAfter(LocalDate.now())) {
         status = "missed";
       } else {
-        status = "scheduled";
+        status = "unassigned";
       }
     }
 

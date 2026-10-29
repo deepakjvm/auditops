@@ -65,4 +65,29 @@ public class AuditReschedulingSpecifications {
             cb.lower(root.join("audit").join("proforma").join("projectManager").get("email")),
             email.trim().toLowerCase());
   }
+
+  public static Specification<AuditRescheduling> forPendingAudits() {
+    return (root, cq, cb) -> {
+      var audit = root.join("audit", JoinType.INNER);
+      return cb.and(
+          cb.isNull(audit.get("completed")),
+          cb.isNull(audit.get("cancelled")));
+    };
+  }
+
+  public static Specification<AuditRescheduling> forScheduledDateBetween(
+      com.adjectus.auditops.common.dto.DateRange dateRange) {
+    if (dateRange == null) return null;
+    return (root, cq, cb) -> {
+      var audit = root.join("audit", JoinType.INNER);
+      if (dateRange.from() != null && dateRange.to() != null) {
+        return cb.between(audit.get("scheduledDate"), dateRange.from(), dateRange.to());
+      } else if (dateRange.from() != null) {
+        return cb.greaterThanOrEqualTo(audit.get("scheduledDate"), dateRange.from());
+      } else if (dateRange.to() != null) {
+        return cb.lessThanOrEqualTo(audit.get("scheduledDate"), dateRange.to());
+      }
+      return null;
+    };
+  }
 }

@@ -66,6 +66,7 @@ public class Audit {
   private Cancelled cancelled;
 
   @OneToOne(mappedBy = "audit", fetch = jakarta.persistence.FetchType.LAZY)
+  @JsonIgnoreProperties({"audit", "hibernateLazyInitializer", "handler"})
   private BillingRequest billingRequest;
 
   @OneToMany(
@@ -75,6 +76,21 @@ public class Audit {
       fetch = FetchType.LAZY)
   @com.fasterxml.jackson.annotation.JsonIgnore
   private List<AuditRescheduling> reschedulings = new ArrayList<>();
+
+  @org.hibernate.annotations.Formula("(SELECT COUNT(*) FROM audit_reschedulings ar WHERE ar.audit_id = id)")
+  private Integer rescheduledCount;
+
+  @org.hibernate.annotations.Formula(
+      "((SELECT COUNT(*) FROM assigned_employees ae WHERE ae.audit_id = id) + "
+          + "(SELECT COUNT(*) FROM assigned_freelancers af WHERE af.audit_id = id) + "
+          + "(SELECT COUNT(*) FROM assigned_variables av WHERE av.audit_id = id) + "
+          + "(SELECT COUNT(*) FROM assigned_vendors avend WHERE avend.audit_id = id))")
+  private Integer assignedCount;
+
+  @com.fasterxml.jackson.annotation.JsonProperty("isRescheduled")
+  public boolean isRescheduled() {
+    return rescheduledCount != null && rescheduledCount > 0;
+  }
 
   @com.fasterxml.jackson.annotation.JsonProperty("status")
   public String getStatus() {
@@ -88,15 +104,23 @@ public class Audit {
       }
       return "completed";
     }
-    if (this.vendor != null || this.assignedAt != null) {
+    if (this.vendor != null
+        || this.assignedAt != null
+        || (this.assignedCount != null && this.assignedCount > 0)) {
       return "assigned";
     }
     if (this.scheduledDate != null) {
-      if (!this.scheduledDate.isAfter(LocalDate.now())) {
+      LocalDate today = LocalDate.now();
+      if (this.scheduledDate.isBefore(today)) {
         return "missed";
       }
-      return "scheduled";
+      if (this.scheduledDate.isEqual(today) && this.timeFrom != null) {
+        if (!LocalTime.now().isBefore(this.timeFrom)) {
+          return "missed";
+        }
+      }
+      return "unassigned";
     }
-    return "pending";
+    return "unscheduled";
   }
 }

@@ -4407,6 +4407,11 @@ public class ProformaService {
                   String clientName = client != null ? client.getName() : null;
                   Long proClientId = client != null ? client.getId() : null;
                   long auditsCnt = proAudits.size();
+                  long completedAuditsCnt =
+                      proAudits.stream()
+                          .filter(aud -> "completed".equalsIgnoreCase(aud.getStatus()))
+                          .count();
+                  boolean allAuditsCompleted = auditsCnt > 0 && completedAuditsCnt == auditsCnt;
                   return new ProformaShow(
                       pro.getId(),
                       pro.getNumber(),
@@ -4425,7 +4430,9 @@ public class ProformaService {
                       pro.getCreationDate(),
                       clientName,
                       proClientId,
-                      auditsCnt);
+                      auditsCnt,
+                      completedAuditsCnt,
+                      allAuditsCompleted);
                 })
             .toList(),
         proformasPage.getPageable(),
@@ -4471,9 +4478,9 @@ public class ProformaService {
                       || auditsWithAssignedEmps.contains(audit.getId())) {
                     status = "assigned";
                   } else if (audit.getScheduledDate() == null) {
-                    status = "pending";
+                    status = "unscheduled";
                   } else {
-                    status = "scheduled";
+                    status = "unassigned";
                   }
 
                   return new PiAuditResponse(

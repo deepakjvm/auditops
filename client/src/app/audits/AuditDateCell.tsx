@@ -21,9 +21,17 @@ const formatDate = (val: string | null | undefined) => {
 
 const isMissedAudit = (audit: Audit): boolean => {
   const s = audit.status?.toLowerCase();
-  if (s !== "scheduled") return false;
-  const diff = getScheduledDaysDiff(audit.scheduledDate);
-  return diff != null && diff <= 0;
+  if (s === "completed" || s === "cancelled" || s === "in_review" || s === "in-review") {
+    return false;
+  }
+  if (!audit.scheduledDate) return false;
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  if (audit.scheduledDate < todayStr) return true;
+  if (audit.scheduledDate === todayStr && audit.timeFrom) {
+    const nowTimeStr = format(new Date(), "HH:mm:ss");
+    return nowTimeStr >= audit.timeFrom;
+  }
+  return s === "missed";
 };
 
 interface AuditDateCellProps {

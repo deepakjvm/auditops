@@ -10,16 +10,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { DateRange } from "react-day-picker";
-import { addDays, format } from "date-fns";
+import { format } from "date-fns";
 
 import { apiUrl, httpClient } from "../dataProvider";
 
 import PendingAudits from "./PendingAudits";
+import UnscheduledAudits from "./UnscheduledAudits";
 import UnassignedAudits from "./UnassignedAudits";
-import AssignedAudits from "./AssignedAudits";
 import CompletedAudits from "./CompletedAudits";
 import TodaysAudits from "./TodaysAudits";
-import TomorrowsAudits from "./TomorrowsAudits";
+import RescheduledAuditsCard from "./RescheduledAuditsCard";
 import AuditsOverview from "./AuditsOverview";
 import AuditsByCity from "./AuditsByCity";
 import AuditsByClient from "./AuditsByClient";
@@ -76,7 +76,14 @@ export const PmDashboard = () => {
   const pmOnlyQuery = buildQuery();
 
   const pendingQry = useQuery({
-    queryKey: ["pendingCnt", selectedPmId],
+    queryKey: ["pendingCompletionCnt", fromStr, toStr, selectedPmId],
+    queryFn: async (): Promise<number> => {
+      const { json } = await httpClient(`${apiUrl}/audits/pendingCompletionCount${filterQuery}`);
+      return json;
+    },
+  });
+  const unscheduledQry = useQuery({
+    queryKey: ["unscheduledCnt", selectedPmId],
     enabled: !dateRange,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(`${apiUrl}/audits/unscheduled/count${pmOnlyQuery}`);
@@ -92,12 +99,11 @@ export const PmDashboard = () => {
       return json;
     },
   });
-  const assignedQry = useQuery({
-    queryKey: ["assignedCnt", fromStr, toStr, selectedPmId],
+  const todayQry = useQuery({
+    queryKey: ["todayCnt", selectedPmId],
+    enabled: !dateRange,
     queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(
-        `${apiUrl}/audits/assigned/count${filterQuery}`,
-      );
+      const { json } = await httpClient(`${apiUrl}/audits/todayCount${pmOnlyQuery}`);
       return json;
     },
   });
@@ -110,39 +116,13 @@ export const PmDashboard = () => {
       return json;
     },
   });
-  const todayQry = useQuery({
-    queryKey: ["todayCnt", selectedPmId],
-    enabled: !dateRange,
+  const rescheduledQry = useQuery({
+    queryKey: ["rescheduledCnt", fromStr, toStr, selectedPmId],
     queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(`${apiUrl}/audits/todayCount${pmOnlyQuery}`);
+      const { json } = await httpClient(
+        `${apiUrl}/audits/rescheduled/count${filterQuery}`,
+      );
       return json;
-    },
-  });
-  const tomorrowQry = useQuery({
-    queryKey: ["tomorrowCnt", selectedPmId],
-    enabled: !dateRange,
-    queryFn: async (): Promise<number> => {
-      try {
-        const { json } = await httpClient(`${apiUrl}/audits/tomorrowCount${pmOnlyQuery}`);
-        return json;
-      } catch {
-        const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
-        const filterObj: Record<string, any> = {
-          scheduledDateRange: {
-            from: tomorrowStr,
-            to: tomorrowStr,
-          },
-        };
-        if (selectedPmId) {
-          filterObj.pmId = selectedPmId;
-        }
-        const filterParam = encodeURIComponent(JSON.stringify(filterObj));
-        const pmParam = selectedPmId ? `&pmId=${selectedPmId}` : "";
-        const { json } = await httpClient(
-          `${apiUrl}/audits/assigned/count?filter=${filterParam}${pmParam}`,
-        );
-        return json;
-      }
     },
   });
 
@@ -199,31 +179,36 @@ export const PmDashboard = () => {
       <div
         className={
           dateRange
-            ? "grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4"
+            ? "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4"
             : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4"
         }
       >
+        <PendingAudits
+          pendingCnt={pendingQry.data ?? 0}
+          dateRange={dateRange}
+          pmId={selectedPmId}
+        />
         {!dateRange && (
-          <PendingAudits pendingCnt={pendingQry.data ?? 0} pmId={selectedPmId} />
+          <UnscheduledAudits
+            unscheduledCnt={unscheduledQry.data ?? 0}
+            pmId={selectedPmId}
+          />
         )}
         <UnassignedAudits
           unassignedCnt={unassignedQry.data ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
         />
-        <AssignedAudits
-          assignedCnt={assignedQry.data ?? 0}
-          dateRange={dateRange}
-          pmId={selectedPmId}
-        />
         {!dateRange && (
           <TodaysAudits todayCnt={todayQry.data ?? 0} pmId={selectedPmId} />
         )}
-        {!dateRange && (
-          <TomorrowsAudits tomorrowCnt={tomorrowQry.data ?? 0} pmId={selectedPmId} />
-        )}
         <CompletedAudits
           completedCnt={completedQry.data ?? 0}
+          dateRange={dateRange}
+          pmId={selectedPmId}
+        />
+        <RescheduledAuditsCard
+          rescheduledCnt={rescheduledQry.data ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
         />

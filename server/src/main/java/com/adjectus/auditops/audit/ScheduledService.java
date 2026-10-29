@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.ScheduledFilters;
+import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
@@ -1387,9 +1388,43 @@ public class ScheduledService {
   }
 
   public Long getScheduledCount(Long pmId) {
-    Specification<Audit> spec = AuditSpecifications.isScheduledFuture();
+    Specification<Audit> spec = AuditSpecifications.isUnassigned();
     if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
       spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
+  }
+
+  public Long getUnassignedCount(ScheduledFilters filters) {
+    boolean isMissed = filters != null && Boolean.TRUE.equals(filters.missed());
+    Specification<Audit> spec =
+        Specification.where(
+            isMissed
+                ? AuditSpecifications.isScheduledMissed()
+                : AuditSpecifications.isUnassigned());
+    if (filters != null) {
+      if (filters.cityId() != null) {
+        spec = spec.and(AuditSpecifications.hasCityId(filters.cityId()));
+      }
+      if (filters.clientId() != null) {
+        spec = spec.and(AuditSpecifications.hasClientId(filters.clientId()));
+      }
+      if (filters.brandId() != null) {
+        spec = spec.and(AuditSpecifications.hasBrandId(filters.brandId()));
+      }
+      if (filters.effectiveDateRange() != null) {
+        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(filters.effectiveDateRange()));
+      }
+      if (filters.q() != null && !filters.q().isBlank()) {
+        String q = filters.q().trim();
+        spec =
+            spec.and(
+                Specification.where(AuditSpecifications.hasStoreNameLike(q))
+                    .or(AuditSpecifications.hasClientNameLike(q)));
+      }
+      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      }
     }
     return repo.count(spec);
   }
@@ -1407,6 +1442,28 @@ public class ScheduledService {
         AuditSpecifications.isScheduledFuture().and(AuditSpecifications.isScheduledWithin2Days());
     if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
       spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    }
+    return repo.count(spec);
+  }
+
+  public Long getRescheduledAuditsCount() {
+    return getRescheduledAuditsCount(null, null);
+  }
+
+  public Long getRescheduledAuditsCount(Long pmId) {
+    return getRescheduledAuditsCount(pmId, null);
+  }
+
+  public Long getRescheduledAuditsCount(Long pmId, DateRange dateRange) {
+    Specification<Audit> spec =
+        AuditSpecifications.isRescheduled().and(AuditSpecifications.isPendingCompletion());
+    if (dateRange != null && (dateRange.from() != null || dateRange.to() != null)) {
+      spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+    }
+    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
+      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    } else {
+      spec = spec.and(AuditSpecifications.scopeToCurrentUser());
     }
     return repo.count(spec);
   }

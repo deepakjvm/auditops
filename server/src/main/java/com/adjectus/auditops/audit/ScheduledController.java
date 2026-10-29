@@ -615,7 +615,7 @@ public class ScheduledController {
                   filters.missed(),
                   pmId);
         }
-        return svc.getAggregates(filters).auditsCount();
+        return svc.getUnassignedCount(filters);
       } catch (Exception ignored) {
       }
     }

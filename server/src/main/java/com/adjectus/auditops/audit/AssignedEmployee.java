@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -34,6 +35,7 @@ public class AssignedEmployee {
 
   @ManyToOne
   @JoinColumn(name = "internal_auditor_id")
+  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
   private InternalAuditor internalAuditor;
 
   private String reachedSelfieUrl;
@@ -50,6 +52,17 @@ public class AssignedEmployee {
 
   @JsonProperty("employee")
   public InternalAuditor getEmployee() {
+    if (this.internalAuditor != null && !org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
+      return null;
+    }
+    return internalAuditor;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public InternalAuditor getInternalAuditor() {
+    if (this.internalAuditor != null && !org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
+      return null;
+    }
     return internalAuditor;
   }
 

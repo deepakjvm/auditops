@@ -15,7 +15,7 @@ const UnassignedAudits = ({
   dateRange,
   pmId,
 }: UnassignedAuditsProps) => {
-  let to = "/audits?status=scheduled";
+  let to = "/audits?status=unassigned";
   const filterObj: Record<string, unknown> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -29,7 +29,7 @@ const UnassignedAudits = ({
     filterObj.pmId = pmId;
   }
   if (Object.keys(filterObj).length > 0) {
-    to = `/audits?status=scheduled&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+    to = `/audits?status=unassigned&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
   }
 
   return (

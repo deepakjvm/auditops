@@ -15,8 +15,12 @@ import {
 import {
   AlertTriangle,
   Ban,
+  CalendarCheck,
   CalendarClock,
+  CalendarDays,
+  CalendarOff,
   CheckCircle2,
+  Clock,
   Download,
   ExternalLink,
   Info,
@@ -29,7 +33,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, format, parseISO, subDays } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +71,7 @@ import { CancelDialog } from "../audits/CancelDialog";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
 import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../scheduled/scheduledUtils";
+import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../dataProvider";
 import type { Audit } from "../types";
 
@@ -84,9 +89,57 @@ const formatCurrency = (val: number | null | undefined) => {
 
 const isMissedAudit = (audit: Audit): boolean => {
   const s = audit.status?.toLowerCase();
-  if (s !== "scheduled") return false;
-  const diff = getScheduledDaysDiff(audit.scheduledDate);
-  return diff != null && diff <= 0;
+  if (
+    s === "completed" ||
+    s === "cancelled" ||
+    s === "in_review" ||
+    s === "in-review" ||
+    s === "assigned"
+  ) {
+    return false;
+  }
+  if (!audit.scheduledDate) return false;
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  if (audit.scheduledDate < todayStr) return true;
+  if (audit.scheduledDate === todayStr && audit.timeFrom) {
+    const nowTimeStr = format(new Date(), "HH:mm:ss");
+    return nowTimeStr >= audit.timeFrom;
+  }
+  return s === "missed";
+};
+
+const isAuditUnassigned = (a: Audit): boolean => {
+  const s = a.status?.toLowerCase();
+  if (
+    s === "completed" ||
+    s === "cancelled" ||
+    s === "in_review" ||
+    s === "in-review" ||
+    s === "assigned"
+  ) {
+    return false;
+  }
+  if (a.vendor) return false;
+  if (a.assignedEmps && a.assignedEmps.length > 0) return false;
+  if (a.assignedVars && a.assignedVars.length > 0) return false;
+  if (a.assignedFreelancers && a.assignedFreelancers.length > 0) return false;
+  if (a.assignedVendors && a.assignedVendors.length > 0) return false;
+  return true;
+};
+
+const isAuditToday = (a: Audit, todayStr: string, yesterdayStr: string): boolean => {
+  const s = a.status?.toLowerCase();
+  if (s === "cancelled" || s === "completed") return false;
+  if (a.scheduledDate === todayStr) return true;
+  if (a.scheduledDate === yesterdayStr) {
+    const shift = a.store?.shift;
+    const isNightShift =
+      shift === "NIGHT_SHIFT" ||
+      (shift && String(shift).toLowerCase().includes("night")) ||
+      Boolean(a.timeFrom && a.timeTo && a.timeTo < a.timeFrom);
+    if (isNightShift) return true;
+  }
+  return false;
 };
 
 const isDueAudit = (audit: Audit): boolean => {
@@ -111,6 +164,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
 
   const s = status?.toLowerCase() || "pending";
   switch (s) {
+    case "unassigned":
     case "scheduled":
       return (
         <Badge
@@ -193,6 +247,7 @@ export const AuditsList2 = () => {
   // Selection state
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<GridApi<Audit> | null>(null);
+  const [displayedRows, setDisplayedRows] = useState<Audit[] | null>(null);
 
   // Modal / Drawer states
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
@@ -241,11 +296,8 @@ export const AuditsList2 = () => {
     } else if (urlFilter?.proformaId) {
       f.proformaId = Number(urlFilter.proformaId);
     }
-    if (rawStatus && rawStatus.toLowerCase() !== "all") {
-      f.status = rawStatus;
-    } else if (urlFilter?.status && urlFilter.status.toLowerCase() !== "all") {
-      f.status = urlFilter.status;
-    }
+    // Note: status is intentionally filtered client-side so that all statuses remain
+    // available for KPI cards and switching tabs/cards is instant without re-fetch.
     if (urlFilter?.pmId) {
       f.pmId = Number(urlFilter.pmId);
     }
@@ -259,10 +311,10 @@ export const AuditsList2 = () => {
       f.createdDateRange = urlFilter.createdDateRange;
     }
     return f;
-  }, [rawProformaId, rawStatus, urlFilter]);
+  }, [rawProformaId, urlFilter]);
 
   const { data, isPending, refetch } = useGetList<Audit>("audits", {
-    pagination: { page: 1, perPage: 1000 },
+    pagination: { page: 1, perPage: 50000 },
     sort: { field: "id", order: "DESC" },
     filter: auditFilter,
   });
@@ -370,6 +422,28 @@ export const AuditsList2 = () => {
     [queryClient, refetch]
   );
 
+  const handleFilterChanged = useCallback(
+    (event: { api: GridApi<Audit> }) => {
+      if (!event.api.isAnyFilterPresent()) {
+        setDisplayedRows(null);
+        return;
+      }
+      const rows: Audit[] = [];
+      event.api.forEachNodeAfterFilterAndSort((node) => {
+        if (node.data) {
+          rows.push(node.data);
+        }
+      });
+      setDisplayedRows((prev) => {
+        if (prev && prev.length === rows.length && prev.every((r, i) => r.id === rows[i].id)) {
+          return prev;
+        }
+        return rows;
+      });
+    },
+    []
+  );
+
   const onGridReady = useCallback((params: GridReadyEvent<Audit>) => {
     setGridApi(params.api);
   }, []);
@@ -403,8 +477,8 @@ export const AuditsList2 = () => {
     []
   );
 
-  // Filtered dataset for grid (supports URL status, filter params, & proforma filter)
-  const filteredData = useMemo(() => {
+  // Scope-filtered dataset (respects Proforma ID, PM, Date Ranges, but NOT status & NOT pagination)
+  const scopeFilteredData = useMemo(() => {
     if (!data) return [];
     let list = data;
 
@@ -427,8 +501,10 @@ export const AuditsList2 = () => {
     // Filter by Scheduled Date Range
     const schedRange = urlFilter?.scheduledDateRange || urlFilter?.dateRange;
     if (schedRange && (schedRange.from || schedRange.to)) {
+      const activeStatus = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
       list = list.filter((a) => {
         if (!a.scheduledDate) return false;
+        if (activeStatus === "today") return true;
         if (schedRange.from && a.scheduledDate < schedRange.from) return false;
         if (schedRange.to && a.scheduledDate > schedRange.to) return false;
         return true;
@@ -447,31 +523,46 @@ export const AuditsList2 = () => {
       });
     }
 
+    return list;
+  }, [data, rawProformaId, urlFilter]);
+
+  // Filtered dataset for grid (further filtered by status tab, if active)
+  const filteredData = useMemo(() => {
     const sParam = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
-    if (!sParam || sParam === "all") return list;
+    if (!sParam || sParam === "all") return scopeFilteredData;
 
     const targetStatus =
-      sParam === "unscheduled"
-        ? "pending"
-        : sParam === "unassigned"
-          ? "scheduled"
-          : sParam === "inreview"
-            ? "in-review"
-            : sParam;
+      sParam === "scheduled"
+        ? "unassigned"
+        : sParam === "inreview"
+          ? "in-review"
+          : sParam;
 
     const todayStr = format(new Date(), "yyyy-MM-dd");
     const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
+    const yesterdayStr = format(subDays(new Date(), 1), "yyyy-MM-dd");
+    const schedRange = urlFilter?.scheduledDateRange || urlFilter?.dateRange;
 
-    return list.filter((a) => {
+    return scopeFilteredData.filter((a) => {
       const s = a.status?.toLowerCase();
-      if (targetStatus === "pending") return s === "pending";
-      if (targetStatus === "scheduled") return s === "scheduled";
+      if (targetStatus === "pending") {
+        return s !== "completed" && s !== "cancelled";
+      }
+      if (targetStatus === "unscheduled") {
+        return s === "unscheduled" || (!a.scheduledDate && s !== "cancelled" && s !== "completed");
+      }
+      if (targetStatus === "unassigned" || targetStatus === "scheduled") {
+        return isAuditUnassigned(a);
+      }
       if (targetStatus === "assigned") return s === "assigned";
       if (targetStatus === "today") {
-        return s === "assigned" && a.scheduledDate === todayStr;
+        return isAuditToday(a, todayStr, yesterdayStr);
+      }
+      if (targetStatus === "rescheduled") {
+        return Boolean(a.isRescheduled || (a.rescheduledCount && a.rescheduledCount > 0));
       }
       if (targetStatus === "tomorrow") {
-        return s === "assigned" && a.scheduledDate === tomorrowStr;
+        return a.scheduledDate === tomorrowStr && s !== "cancelled" && s !== "completed";
       }
       if (targetStatus === "due") {
         if (schedRange?.from && schedRange?.to && schedRange.from === todayStr && schedRange.to === todayStr) {
@@ -486,7 +577,92 @@ export const AuditsList2 = () => {
       if (targetStatus === "missed") return isMissedAudit(a);
       return true;
     });
-  }, [data, rawProformaId, rawStatus, urlFilter]);
+  }, [scopeFilteredData, rawStatus, urlFilter]);
+
+  const activeRows = displayedRows ?? filteredData;
+
+  const todayDateStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
+  const tomorrowDateStr = useMemo(() => format(addDays(new Date(), 1), "yyyy-MM-dd"), []);
+  const yesterdayDateStr = useMemo(() => format(subDays(new Date(), 1), "yyyy-MM-dd"), []);
+
+  const activeStatusKey = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
+
+  // All KPI card counts strictly follow the active filters (activeRows), not pagination.
+  const pendingCount = useMemo(() => {
+    return activeRows.filter((a) => {
+      const s = a.status?.toLowerCase();
+      return s !== "completed" && s !== "cancelled";
+    }).length;
+  }, [activeRows]);
+
+  const unscheduledCount = useMemo(() => {
+    return activeRows.filter((a) => {
+      const s = a.status?.toLowerCase();
+      return s === "unscheduled" || (!a.scheduledDate && s !== "cancelled" && s !== "completed");
+    }).length;
+  }, [activeRows]);
+
+  const unassignedCount = useMemo(() => {
+    return activeRows.filter(isAuditUnassigned).length;
+  }, [activeRows]);
+
+  const todayCount = useMemo(() => {
+    return activeRows.filter((a) => isAuditToday(a, todayDateStr, yesterdayDateStr)).length;
+  }, [activeRows, todayDateStr, yesterdayDateStr]);
+
+  const tomorrowCount = useMemo(() => {
+    return activeRows.filter((a) => {
+      const s = a.status?.toLowerCase();
+      return a.scheduledDate === tomorrowDateStr && s !== "cancelled" && s !== "completed";
+    }).length;
+  }, [activeRows, tomorrowDateStr]);
+
+  const completedCount = useMemo(() => {
+    return activeRows.filter((a) => {
+      const s = a.status?.toLowerCase();
+      return s === "completed";
+    }).length;
+  }, [activeRows]);
+
+  const handleCardClick = useCallback(
+    (statusKey: string) => {
+      const next = new URLSearchParams(searchParams);
+      const current = (
+        searchParams.get("status") ||
+        searchParams.get("tab") ||
+        urlFilter?.status ||
+        ""
+      )
+        .toLowerCase()
+        .trim();
+      if (
+        current === statusKey.toLowerCase() ||
+        (statusKey === "unassigned" && current === "scheduled")
+      ) {
+        // Toggle off
+        next.delete("status");
+        next.delete("tab");
+        if (urlFilter?.status) {
+          const updated = { ...urlFilter };
+          delete updated.status;
+          if (Object.keys(updated).length > 0) {
+            next.set("filter", JSON.stringify(updated));
+          } else {
+            next.delete("filter");
+          }
+        }
+      } else {
+        next.set("status", statusKey);
+        next.delete("tab");
+        if (urlFilter?.status) {
+          const updated = { ...urlFilter, status: statusKey };
+          next.set("filter", JSON.stringify(updated));
+        }
+      }
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams, urlFilter]
+  );
 
   const activeProformaNum = useMemo(() => {
     const targetProformaId = rawProformaId || urlFilter?.proformaId;
@@ -791,7 +967,7 @@ export const AuditsList2 = () => {
             if (params.data && isMissedAudit(params.data)) return "Missed";
             const s = params.data?.status?.toLowerCase();
             if (s === "pending") return "Unscheduled";
-            if (s === "scheduled") return "Unassigned";
+            if (s === "unassigned" || s === "scheduled") return "Unassigned";
             if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
             if (s === "completed") return "Completed";
             if (s === "assigned") return "Assigned";
@@ -1153,7 +1329,7 @@ export const AuditsList2 = () => {
           if (params.data && isMissedAudit(params.data)) return "Missed";
           const s = params.data?.status?.toLowerCase();
           if (s === "pending") return "Unscheduled";
-          if (s === "scheduled") return "Unassigned";
+          if (s === "unassigned" || s === "scheduled") return "Unassigned";
           if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
           if (s === "completed") return "Completed";
           if (s === "assigned") return "Assigned";
@@ -1494,6 +1670,90 @@ export const AuditsList2 = () => {
         </Breadcrumb.Item>
       </Breadcrumb>
 
+      {/* Audit KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+        <CardWithIcon
+          to="#"
+          onClick={() => handleCardClick("pending")}
+          icon={Clock}
+          title="Pending"
+          subtitle={pendingCount}
+          iconBgClass="bg-indigo-100 dark:bg-indigo-950/60"
+          iconColorClass="text-indigo-600 dark:text-indigo-400"
+          borderAccentClass={cn(
+            "hover:border-indigo-400 dark:hover:border-indigo-600 border-t-2 border-t-indigo-500 cursor-pointer",
+            activeStatusKey === "pending" ? "ring-2 ring-indigo-500/50 shadow-md" : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => handleCardClick("unscheduled")}
+          icon={CalendarOff}
+          title="Unscheduled"
+          subtitle={unscheduledCount}
+          iconBgClass="bg-amber-100 dark:bg-amber-950/60"
+          iconColorClass="text-amber-600 dark:text-amber-400"
+          borderAccentClass={cn(
+            "hover:border-amber-400 dark:hover:border-amber-600 border-t-2 border-t-amber-500 cursor-pointer",
+            activeStatusKey === "unscheduled" ? "ring-2 ring-amber-500/50 shadow-md" : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => handleCardClick("unassigned")}
+          icon={UserPlus}
+          title="Unassigned"
+          subtitle={unassignedCount}
+          iconBgClass="bg-sky-100 dark:bg-sky-950/60"
+          iconColorClass="text-sky-600 dark:text-sky-400"
+          borderAccentClass={cn(
+            "hover:border-sky-400 dark:hover:border-sky-600 border-t-2 border-t-sky-500 cursor-pointer",
+            activeStatusKey === "unassigned" || activeStatusKey === "scheduled"
+              ? "ring-2 ring-sky-500/50 shadow-md"
+              : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => handleCardClick("today")}
+          icon={CalendarCheck}
+          title="Today"
+          subtitle={todayCount}
+          iconBgClass="bg-purple-100 dark:bg-purple-950/60"
+          iconColorClass="text-purple-600 dark:text-purple-400"
+          borderAccentClass={cn(
+            "hover:border-purple-400 dark:hover:border-purple-600 border-t-2 border-t-purple-500 cursor-pointer",
+            activeStatusKey === "today" ? "ring-2 ring-purple-500/50 shadow-md" : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => handleCardClick("tomorrow")}
+          icon={CalendarDays}
+          title="Tomorrow"
+          subtitle={tomorrowCount}
+          iconBgClass="bg-blue-100 dark:bg-blue-950/60"
+          iconColorClass="text-blue-600 dark:text-blue-400"
+          borderAccentClass={cn(
+            "hover:border-blue-400 dark:hover:border-blue-600 border-t-2 border-t-blue-500 cursor-pointer",
+            activeStatusKey === "tomorrow" ? "ring-2 ring-blue-500/50 shadow-md" : ""
+          )}
+        />
+        <CardWithIcon
+          to="#"
+          onClick={() => handleCardClick("completed")}
+          icon={CheckCircle2}
+          title="Completed"
+          subtitle={completedCount}
+          iconBgClass="bg-emerald-100 dark:bg-emerald-950/60"
+          iconColorClass="text-emerald-600 dark:text-emerald-400"
+          borderAccentClass={cn(
+            "hover:border-emerald-400 dark:hover:border-emerald-600 border-t-2 border-t-emerald-500 cursor-pointer",
+            activeStatusKey === "completed" ? "ring-2 ring-emerald-500/50 shadow-md" : ""
+          )}
+        />
+      </div>
+
       {hasActiveFilter && (
         <div className="flex flex-wrap items-center justify-between p-3 px-4 bg-primary/5 border border-primary/20 rounded-lg text-xs shadow-2xs gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -1541,7 +1801,7 @@ export const AuditsList2 = () => {
             )}
 
             <span className="text-muted-foreground ml-1">
-              Showing {filteredData.length} of {data?.length || 0} audit(s)
+              Showing {activeRows.length} of {data?.length || 0} audit(s)
             </span>
           </div>
 
@@ -1705,6 +1965,7 @@ export const AuditsList2 = () => {
               animateRows={true}
               loading={isPending}
               onGridReady={onGridReady}
+              onFilterChanged={handleFilterChanged}
               onSelectionChanged={onSelectionChanged}
               onRowDoubleClicked={onRowDoubleClicked}
             />
@@ -1716,7 +1977,7 @@ export const AuditsList2 = () => {
               details.
             </span>
             <span>
-              Showing {filteredData.length} of {data?.length || 0} audit(s)
+              Showing {activeRows.length} of {data?.length || 0} audit(s)
             </span>
           </div>
 

@@ -75,12 +75,12 @@ function App() {
         {/* Legacy Audit Status Route Redirects */}
         <Route path="/audits/pending" element={<Navigate to="/audits?status=pending" replace />} />
         <Route path="/audits/pending/*" element={<Navigate to="/audits?status=pending" replace />} />
-        <Route path="/audits/unscheduled" element={<Navigate to="/audits?status=pending" replace />} />
-        <Route path="/audits/unscheduled/*" element={<Navigate to="/audits?status=pending" replace />} />
-        <Route path="/audits/scheduled" element={<Navigate to="/audits?status=scheduled" replace />} />
-        <Route path="/audits/scheduled/*" element={<Navigate to="/audits?status=scheduled" replace />} />
-        <Route path="/audits/unassigned" element={<Navigate to="/audits?status=scheduled" replace />} />
-        <Route path="/audits/unassigned/*" element={<Navigate to="/audits?status=scheduled" replace />} />
+        <Route path="/audits/unscheduled" element={<Navigate to="/audits?status=unscheduled" replace />} />
+        <Route path="/audits/unscheduled/*" element={<Navigate to="/audits?status=unscheduled" replace />} />
+        <Route path="/audits/scheduled" element={<Navigate to="/audits?status=unassigned" replace />} />
+        <Route path="/audits/scheduled/*" element={<Navigate to="/audits?status=unassigned" replace />} />
+        <Route path="/audits/unassigned" element={<Navigate to="/audits?status=unassigned" replace />} />
+        <Route path="/audits/unassigned/*" element={<Navigate to="/audits?status=unassigned" replace />} />
         <Route path="/audits/assigned" element={<Navigate to="/audits?status=assigned" replace />} />
         <Route path="/audits/assigned/*" element={<Navigate to="/audits?status=assigned" replace />} />
         <Route path="/audits/in-review" element={<Navigate to="/audits?status=in-review" replace />} />

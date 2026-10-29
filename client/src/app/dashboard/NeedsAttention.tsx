@@ -87,7 +87,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
         <div className="flex flex-col gap-2.5">
           {!scheduled2Qry.isPending && scheduledCount > 0 && (
             <Link
-              to={`/audits?status=scheduled&filter=${scheduledFilter}`}
+              to={`/audits?status=unassigned&filter=${scheduledFilter}`}
               className="flex items-center justify-between p-3 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/60 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 text-amber-950 dark:text-amber-200 transition-colors group"
             >
               <div className="flex items-center gap-3 min-w-0">

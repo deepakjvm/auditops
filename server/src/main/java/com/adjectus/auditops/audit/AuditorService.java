@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -1568,9 +1569,21 @@ public class AuditorService {
           HttpStatus.BAD_REQUEST, "Audit has already been completed");
     }
 
-    if (audit.getScheduledDate() != null && audit.getScheduledDate().isAfter(LocalDate.now())) {
+    if (audit.getScheduledDate() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Audits cannot be completed until the audit date and time has arrived");
+    }
+
+    if (audit.getScheduledDate().isAfter(LocalDate.now())) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Audits can only be completed on or after the scheduled date");
+    }
+
+    if (audit.getScheduledDate().isEqual(LocalDate.now())
+        && audit.getTimeFrom() != null
+        && LocalTime.now().isBefore(audit.getTimeFrom())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Audits cannot be completed until the audit scheduled start time has arrived");
     }
 
     long checkInCount = auditSelfieRepository.countByAuditIdAndType(auditId, "CHECKIN");
@@ -1605,8 +1618,7 @@ public class AuditorService {
     }
 
     Completed completed = new Completed();
-    completed.setDate(
-        audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
+    completed.setDate(audit.getScheduledDate());
     completed.setNotes(request.notes());
     completed.setStatus("IN_REVIEW");
     completed.setSubmittedAt(LocalDateTime.now());

@@ -51,7 +51,7 @@ public class Completed {
 
   @ManyToOne
   @JoinColumn(name = "internal_auditor_id")
-  @JsonIgnoreProperties("password")
+  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
   private InternalAuditor internalAuditor;
 
   public Completed(
@@ -82,6 +82,17 @@ public class Completed {
 
   @JsonProperty("employee")
   public InternalAuditor getEmployee() {
+    if (this.internalAuditor != null && !org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
+      return null;
+    }
+    return internalAuditor;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public InternalAuditor getInternalAuditor() {
+    if (this.internalAuditor != null && !org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
+      return null;
+    }
     return internalAuditor;
   }
 

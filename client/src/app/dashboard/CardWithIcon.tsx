@@ -36,7 +36,16 @@ export const CardWithIcon = ({
       className
     )}
   >
-    <Link to={to || "#"} onClick={onClick} className={cn("cursor-pointer", children ? "border-b" : "")}>
+    <Link
+      to={to || "#"}
+      onClick={(e) => {
+        if (onClick) {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      className={cn("cursor-pointer", children ? "border-b" : "")}
+    >
       <div className="relative overflow-hidden py-3 px-4 flex justify-between items-center">
         <div
           className={cn(

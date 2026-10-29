@@ -846,7 +846,7 @@ public class ProformaAuditsControllerTest {
     JsonNode auditsJson = objectMapper.readTree(auditsResult.getResponse().getContentAsString());
     assertThat(auditsJson.size()).isEqualTo(1);
     JsonNode firstAudit = auditsJson.get(0);
-    assertThat(firstAudit.get("status").asText()).isEqualTo("scheduled");
+    assertThat(firstAudit.get("status").asText()).isEqualTo("unassigned");
     assertThat(firstAudit.get("scheduledDate").asText()).isEqualTo(futureDate.toString());
 
     long auditId = firstAudit.get("id").asLong();
@@ -858,7 +858,7 @@ public class ProformaAuditsControllerTest {
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.scheduledDate").value(futureDate.toString()))
-        .andExpect(jsonPath("$.status").value("scheduled"));
+        .andExpect(jsonPath("$.status").value("unassigned"));
 
     // Verify it is returned in scheduled audits list
     mockMvc

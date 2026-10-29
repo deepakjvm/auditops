@@ -52,7 +52,7 @@ public class PendingService {
   }
 
   public AuditSummaryResponse getAggregates(PendingFilters filters) {
-    Specification<Audit> spec = Specification.where(AuditSpecifications.isPending());
+    Specification<Audit> spec = Specification.where(AuditSpecifications.isUnscheduled());
     if (filters != null) {
       if (filters.cityId() != null) {
         spec = spec.and(AuditSpecifications.hasCityId(filters.cityId()));
@@ -89,7 +89,7 @@ public class PendingService {
 
   public Page<Audit> getAll(PendingFilters filters, Pageable pageable) {
     Specification<Audit> spec =
-        Specification.where(AuditSpecifications.isPending())
+        Specification.where(AuditSpecifications.isUnscheduled())
             .and(AuditSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(AuditSpecifications.hasClientId(filters != null ? filters.clientId() : null))
             .and(AuditSpecifications.hasBrandId(filters != null ? filters.brandId() : null))
@@ -201,7 +201,7 @@ public class PendingService {
   }
 
   public Long getPendingCount(Long pmId) {
-    Specification<Audit> spec = AuditSpecifications.isPending();
+    Specification<Audit> spec = AuditSpecifications.isUnscheduled();
     if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
       spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
     }
@@ -214,7 +214,7 @@ public class PendingService {
 
   public Long getPendingFor7Days(Long pmId) {
     Specification<Audit> spec =
-        AuditSpecifications.isPending().and(AuditSpecifications.wasRequested7DaysAgo());
+        AuditSpecifications.isUnscheduled().and(AuditSpecifications.wasRequested7DaysAgo());
     if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
       spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
     }
