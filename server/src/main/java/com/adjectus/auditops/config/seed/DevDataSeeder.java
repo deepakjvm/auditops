@@ -129,11 +129,21 @@ public class DevDataSeeder implements CommandLineRunner {
     developerEmp.setName("Deepak Chauhan");
     developerEmp.setEmployeeCode("ADJ0697");
     developerEmp.setPhoneNum("9014816328");
-    developerEmp.setEmail("deepak.ia@adjectus.com");
+    developerEmp.setEmail("deepak.emp@adjectus.com");
     developerEmp.setPassword(defaultPassword);
     developerEmp.setRole("ROLE_AUDITOR");
     developerEmp.setLocation("Delhi NCR");
     developerEmp = internalAuditorRepo.save(developerEmp);
+
+    InternalAuditor developerIa = new InternalAuditor();
+    developerIa.setName("Deepak Chauhan");
+    developerIa.setEmployeeCode("ADJ0698");
+    developerIa.setPhoneNum("9014816328");
+    developerIa.setEmail("deepak.ia@adjectus.com");
+    developerIa.setPassword(defaultPassword);
+    developerIa.setRole("ROLE_AUDITOR");
+    developerIa.setLocation("Delhi NCR");
+    internalAuditorRepo.save(developerIa);
 
     List<InternalAuditor> fakeAuditors = internalAuditorSeeder.seedFake(14);
     List<InternalAuditor> allInternalAuditors = new ArrayList<>();

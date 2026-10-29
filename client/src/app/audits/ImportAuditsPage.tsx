@@ -13,7 +13,11 @@ import {
 } from "ag-grid-community";
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileSpreadsheet,
   FileText,
@@ -22,6 +26,7 @@ import {
   Loader2,
   Paperclip,
   RefreshCw,
+  Sparkles,
   Upload,
   X,
 } from "lucide-react";
@@ -52,12 +57,23 @@ export interface AuditCellError {
   suggestions?: string[];
 }
 
+export interface AuditModification {
+  rowIndex: number;
+  rowNumber: number;
+  field: string;
+  columnHeader: string;
+  originalValue: string;
+  modifiedValue: string;
+  reason: string;
+}
+
 export interface AuditsValidationResponse {
   valid: boolean;
   totalRows: number;
   errorCount: number;
   fileErrors: string[];
   errors: AuditCellError[];
+  modifications?: AuditModification[];
   rows: Record<string, any>[];
   columns: string[];
 }
@@ -447,6 +463,8 @@ export const ImportAuditsPage = () => {
   const [isImporting, setIsImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [filterErrorsOnly, setFilterErrorsOnly] = useState(false);
+  const [showModificationsDrawer, setShowModificationsDrawer] = useState(true);
+  const [showErrorDrawer, setShowErrorDrawer] = useState(true);
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
 
   const { theme } = useTheme();
@@ -1095,6 +1113,14 @@ export const ImportAuditsPage = () => {
           const field = (params.colDef as ColDef)?.field;
           return Boolean(field && params.data?._errors?.[field]);
         },
+        "cell-has-modification": (params) => {
+          const field = (params.colDef as ColDef)?.field;
+          return Boolean(
+            field &&
+              !params.data?._errors?.[field] &&
+              params.data?._modifications?.[field]
+          );
+        },
       },
       tooltipValueGetter: (params) => {
         const field = (params.colDef as ColDef)?.field;
@@ -1102,11 +1128,16 @@ export const ImportAuditsPage = () => {
         if (err) {
           return `⚠️ Error: ${err}`;
         }
+        const mod = field ? params.data?._modifications?.[field] : undefined;
+        if (mod) {
+          return `✨ Auto-modified: was "${mod.originalValue}" → "${mod.modifiedValue}" (${mod.reason})`;
+        }
         return params.value != null ? String(params.value) : "";
       },
       cellRenderer: (params: ICellRendererParams) => {
         const field = (params.colDef as ColDef)?.field || "";
         const err = params.data?._errors?.[field];
+        const mod = params.data?._modifications?.[field];
         const val = params.value != null ? String(params.value) : "";
 
         if (err) {
@@ -1117,6 +1148,24 @@ export const ImportAuditsPage = () => {
             >
               <span className="truncate">{val !== "" ? val : "—"}</span>
               <AlertCircle className="w-3.5 h-3.5 shrink-0 text-destructive" />
+            </div>
+          );
+        }
+
+        if (mod) {
+          return (
+            <div
+              className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
+              title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
+            >
+              <span className="truncate font-medium text-foreground">{val}</span>
+              <Badge
+                variant="outline"
+                className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
+              >
+                <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+              </Badge>
             </div>
           );
         }
@@ -1480,6 +1529,14 @@ export const ImportAuditsPage = () => {
                 border: 1px solid rgba(239, 68, 68, 0.4) !important;
                 color: #ef4444 !important;
               }
+              .cell-has-modification {
+                background-color: rgba(245, 158, 11, 0.12) !important;
+                border-bottom: 2px solid #f59e0b !important;
+              }
+              .dark .cell-has-modification {
+                background-color: rgba(245, 158, 11, 0.20) !important;
+                border-bottom: 2px solid #fbbf24 !important;
+              }
             `}</style>
             <div
               className={`${gridThemeClass} w-full h-[520px] font-sans text-xs`}
@@ -1500,6 +1557,163 @@ export const ImportAuditsPage = () => {
               />
             </div>
           </div>
+
+          {/* Legend & Summary Info */}
+          <div className="flex flex-wrap items-center justify-between text-xs text-muted-foreground gap-2 pt-1">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5">
+                <span className="inline-block w-3 h-3 rounded-xs bg-red-500/20 border-b-2 border-red-500" />
+                <span>Red cell = Invalid data (hover to see why)</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="inline-block w-3 h-3 rounded-xs bg-amber-500/20 border-b-2 border-amber-500" />
+                <span>Amber cell = Auto-modified (historical / typo / first-name expansion)</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Valid audit row</span>
+              </div>
+            </div>
+            <div>
+              Showing {rowData.length} of {validationResult.totalRows} row(s)
+            </div>
+          </div>
+
+          {/* Auto-Modifications Applied Drawer */}
+          {validationResult.modifications && validationResult.modifications.length > 0 && (
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 flex flex-col gap-2">
+              <div
+                className="flex items-center justify-between cursor-pointer select-none"
+                onClick={() => setShowModificationsDrawer(!showModificationsDrawer)}
+              >
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                    Auto-Modifications Applied ({validationResult.modifications.length} value
+                    {validationResult.modifications.length > 1 ? "s" : ""})
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs text-muted-foreground cursor-pointer"
+                >
+                  {showModificationsDrawer ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5 mr-1" /> Hide List
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5 mr-1" /> Show List
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              {showModificationsDrawer && (
+                <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 mt-1 text-xs divide-y divide-amber-500/10">
+                  {validationResult.modifications.map((mod, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2 pt-1.5 pb-1 text-foreground flex-wrap"
+                    >
+                      <Badge variant="outline" className="font-mono text-[11px] px-1.5 py-0 shrink-0">
+                        Row {mod.rowNumber}
+                      </Badge>
+                      <Badge variant="secondary" className="text-[11px] px-1.5 py-0 shrink-0">
+                        {mod.columnHeader}
+                      </Badge>
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <span className="line-through text-muted-foreground">{mod.originalValue}</span>
+                        <ArrowRight className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          {mod.modifiedValue}
+                        </span>
+                        <span className="text-muted-foreground text-[11px]">({mod.reason})</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Detailed Issues Breakdown Drawer */}
+          {validationResult.errors && validationResult.errors.length > 0 && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 flex flex-col gap-2">
+              <div
+                className="flex items-center justify-between cursor-pointer select-none"
+                onClick={() => setShowErrorDrawer(!showErrorDrawer)}
+              >
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
+                  <span className="text-sm font-semibold text-destructive">
+                    Detailed Mistakes Breakdown ({validationResult.errors.length} issue
+                    {validationResult.errors.length > 1 ? "s" : ""})
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-xs text-muted-foreground cursor-pointer"
+                >
+                  {showErrorDrawer ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5 mr-1" /> Hide List
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5 mr-1" /> Show List
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              {showErrorDrawer && (
+                <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 mt-1 text-xs divide-y divide-destructive/10">
+                  {validationResult.errors.map((err, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2 pt-1.5 pb-1 text-foreground"
+                    >
+                      <Badge variant="outline" className="font-mono text-[11px] px-1.5 py-0 shrink-0">
+                        Row {err.rowNumber}
+                      </Badge>
+                      <Badge variant="secondary" className="text-[11px] px-1.5 py-0 shrink-0">
+                        {err.columnHeader}
+                      </Badge>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-destructive font-medium">{err.message}</span>
+                        {err.rawValue && err.rawValue.trim() !== "" && (
+                          <span className="text-muted-foreground ml-1.5">
+                            (Provided: "{err.rawValue}")
+                          </span>
+                        )}
+                        {err.suggestions && err.suggestions.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            <span className="text-[11px] font-medium text-muted-foreground">
+                              Suggested correction{err.suggestions.length > 1 ? "s" : ""}:
+                            </span>
+                            {err.suggestions.map((suggestion, sIdx) => (
+                              <Badge
+                                key={sIdx}
+                                variant="outline"
+                                className="text-[11px] font-normal border-primary/30 bg-primary/5 text-primary"
+                              >
+                                {suggestion}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Action buttons bar */}
           <div className="flex items-center justify-between border-t pt-4">
