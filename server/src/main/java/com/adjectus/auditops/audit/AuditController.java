@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -798,18 +799,22 @@ public class AuditController {
   @PostMapping(value = "/api/audits/validate-import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public AuditsValidationResponse validateImport(
       @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
-      @RequestParam(value = "file", required = false) MultipartFile fileFallback) {
+      @RequestParam(value = "file", required = false) MultipartFile fileFallback,
+      @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson) {
     MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
-    return proformaService.validateAuditsFile(file, null, null, null, null);
+    Map<Integer, String> cityOverrides = parseCityOverrides(cityOverridesJson);
+    return proformaService.validateAuditsFile(file, null, null, null, null, cityOverrides);
   }
 
   @PostMapping(value = "/api/audits/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public ResponseEntity<?> importAudits(
       @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
       @RequestParam(value = "file", required = false) MultipartFile fileFallback,
+      @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson,
       MultipartHttpServletRequest request)
       throws IOException {
     MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
+    Map<Integer, String> cityOverrides = parseCityOverrides(cityOverridesJson);
     Map<String, MultipartFile> piDocFiles = new HashMap<>();
     for (Map.Entry<String, MultipartFile> entry : request.getFileMap().entrySet()) {
       String key = entry.getKey();
@@ -821,8 +826,29 @@ public class AuditController {
         }
       }
     }
-    Map<String, Object> result = proformaService.importAudits(file, piDocFiles);
+    Map<String, Object> result = proformaService.importAudits(file, piDocFiles, cityOverrides);
     return ResponseEntity.ok(result);
+  }
+
+  private static Map<Integer, String> parseCityOverrides(String json) {
+    if (json == null || json.isBlank()) {
+      return Collections.emptyMap();
+    }
+    try {
+      Map<?, ?> raw = mapper.readValue(json, Map.class);
+      Map<Integer, String> parsed = new HashMap<>();
+      for (Map.Entry<?, ?> entry : raw.entrySet()) {
+        try {
+          int rowNum = Integer.parseInt(String.valueOf(entry.getKey()));
+          if (entry.getValue() != null) {
+            parsed.put(rowNum, String.valueOf(entry.getValue()));
+          }
+        } catch (NumberFormatException ignored) {}
+      }
+      return parsed;
+    } catch (Exception e) {
+      return Collections.emptyMap();
+    }
   }
 
   @GetMapping({"/api/audits/reschedulings", "/api/audits/rescheduled", "/api/reschedulings"})

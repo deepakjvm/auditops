@@ -149,6 +149,11 @@ class CityFuzzySearchServiceTest {
 
   @Test
   void testResolveHistoricalNames() {
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Mahabalipuram")).isEqualTo("Mamallapuram");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Cuttack")).isEqualTo("Kataka");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Daltonganj")).isEqualTo("Medinigar");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Medininagar")).isEqualTo("Medinigar");
+    assertThat(CityFuzzySearchService.resolveHistoricalName("Anklesvar")).isEqualTo("Ankleshwar");
     assertThat(CityFuzzySearchService.resolveHistoricalName("Ahmedabad")).isEqualTo("Ahmadabad");
     assertThat(CityFuzzySearchService.resolveHistoricalName("Bangalore")).isEqualTo("Bengaluru");
     assertThat(CityFuzzySearchService.resolveHistoricalName("Calicut")).isEqualTo("Kozhikode");

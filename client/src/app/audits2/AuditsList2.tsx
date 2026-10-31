@@ -23,6 +23,7 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Filter,
   Info,
   Loader2,
   RefreshCw,
@@ -49,6 +50,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -175,12 +183,13 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
         </Badge>
       );
     case "assigned":
+    case "pending":
       return (
         <Badge
           variant="outline"
-          className="bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-400 font-medium text-[11px]"
+          className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-400 font-medium text-[11px]"
         >
-          Assigned
+          Pending
         </Badge>
       );
     case "in_review":
@@ -212,7 +221,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
           Cancelled
         </Badge>
       );
-    case "pending":
+    case "unscheduled":
     default:
       return (
         <Badge
@@ -534,9 +543,11 @@ export const AuditsList2 = () => {
     const targetStatus =
       sParam === "scheduled"
         ? "unassigned"
-        : sParam === "inreview"
+        : sParam === "inreview" || sParam === "in_review"
           ? "in-review"
-          : sParam;
+          : sParam === "assigned"
+            ? "pending"
+            : sParam;
 
     const todayStr = format(new Date(), "yyyy-MM-dd");
     const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
@@ -554,7 +565,7 @@ export const AuditsList2 = () => {
       if (targetStatus === "unassigned" || targetStatus === "scheduled") {
         return isAuditUnassigned(a);
       }
-      if (targetStatus === "assigned") return s === "assigned";
+      if (targetStatus === "assigned") return s !== "completed" && s !== "cancelled";
       if (targetStatus === "today") {
         return isAuditToday(a, todayStr, yesterdayStr);
       }
@@ -574,7 +585,7 @@ export const AuditsList2 = () => {
         return s === "in_review" || s === "in-review" || s === "inreview";
       if (targetStatus === "completed") return s === "completed";
       if (targetStatus === "cancelled") return s === "cancelled";
-      if (targetStatus === "missed") return isMissedAudit(a);
+      if (targetStatus === "missed") return isMissedAudit(a) || s === "missed";
       return true;
     });
   }, [scopeFilteredData, rawStatus, urlFilter]);
@@ -656,6 +667,46 @@ export const AuditsList2 = () => {
         next.delete("tab");
         if (urlFilter?.status) {
           const updated = { ...urlFilter, status: statusKey };
+          next.set("filter", JSON.stringify(updated));
+        }
+      }
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams, urlFilter]
+  );
+
+  const dropdownStatusValue = useMemo(() => {
+    const s = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
+    if (s === "unscheduled") return "unscheduled";
+    if (s === "unassigned" || s === "scheduled") return "unassigned";
+    if (s === "missed") return "missed";
+    if (s === "pending" || s === "assigned") return "pending";
+    if (s === "in-review" || s === "in_review" || s === "inreview") return "in-review";
+    if (s === "completed") return "completed";
+    if (s === "cancelled") return "cancelled";
+    return "all";
+  }, [rawStatus, urlFilter]);
+
+  const handleStatusDropdownChange = useCallback(
+    (val: string) => {
+      const next = new URLSearchParams(searchParams);
+      if (val === "all") {
+        next.delete("status");
+        next.delete("tab");
+        if (urlFilter?.status) {
+          const updated = { ...urlFilter };
+          delete updated.status;
+          if (Object.keys(updated).length > 0) {
+            next.set("filter", JSON.stringify(updated));
+          } else {
+            next.delete("filter");
+          }
+        }
+      } else {
+        next.set("status", val);
+        next.delete("tab");
+        if (urlFilter?.status) {
+          const updated = { ...urlFilter, status: val };
           next.set("filter", JSON.stringify(updated));
         }
       }
@@ -966,13 +1017,13 @@ export const AuditsList2 = () => {
           valueGetter: (params) => {
             if (params.data && isMissedAudit(params.data)) return "Missed";
             const s = params.data?.status?.toLowerCase();
-            if (s === "pending") return "Unscheduled";
             if (s === "unassigned" || s === "scheduled") return "Unassigned";
+            if (s === "assigned" || s === "pending") return "Pending";
             if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
             if (s === "completed") return "Completed";
-            if (s === "assigned") return "Assigned";
             if (s === "cancelled") return "Cancelled";
-            return s || "Unscheduled";
+            if (s === "unscheduled") return "Unscheduled";
+            return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Unscheduled";
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             if (!params.data) return null;
@@ -1328,13 +1379,13 @@ export const AuditsList2 = () => {
         valueGetter: (params) => {
           if (params.data && isMissedAudit(params.data)) return "Missed";
           const s = params.data?.status?.toLowerCase();
-          if (s === "pending") return "Unscheduled";
           if (s === "unassigned" || s === "scheduled") return "Unassigned";
+          if (s === "assigned" || s === "pending") return "Pending";
           if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
           if (s === "completed") return "Completed";
-          if (s === "assigned") return "Assigned";
           if (s === "cancelled") return "Cancelled";
-          return s || "Unscheduled";
+          if (s === "unscheduled") return "Unscheduled";
+          return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Unscheduled";
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           if (!params.data) return null;
@@ -1682,7 +1733,7 @@ export const AuditsList2 = () => {
           iconColorClass="text-indigo-600 dark:text-indigo-400"
           borderAccentClass={cn(
             "hover:border-indigo-400 dark:hover:border-indigo-600 border-t-2 border-t-indigo-500 cursor-pointer",
-            activeStatusKey === "pending" ? "ring-2 ring-indigo-500/50 shadow-md" : ""
+            activeStatusKey === "pending" || activeStatusKey === "assigned" ? "ring-2 ring-indigo-500/50 shadow-md" : ""
           )}
         />
         <CardWithIcon
@@ -1763,7 +1814,13 @@ export const AuditsList2 = () => {
 
             {rawStatus && rawStatus.toLowerCase() !== "all" && (
               <Badge variant="secondary" className="gap-1 font-normal">
-                Status: {rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)}
+                Status: {
+                  rawStatus.toLowerCase() === "assigned" || rawStatus.toLowerCase() === "pending"
+                    ? "Pending"
+                    : rawStatus.toLowerCase() === "in-review" || rawStatus.toLowerCase() === "in_review"
+                      ? "In-review"
+                      : rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)
+                }
                 <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearStatusFilter} />
               </Badge>
             )}
@@ -1817,37 +1874,64 @@ export const AuditsList2 = () => {
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
-        <Button
-          variant="outline"
-          size="sm"
-          asChild
-          className="h-9 gap-1.5 text-xs text-primary hover:text-primary font-medium"
-        >
-          <Link to="/audits/import">
-            <Upload className="w-3.5 h-3.5" />
-            Import audits
-          </Link>
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => refetch()}
-          disabled={isPending}
-          className="h-9 gap-1.5 text-xs"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={exportCsv}
-          className="h-9 gap-1.5 text-xs"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export CSV
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Filter className="w-3.5 h-3.5 text-muted-foreground" />
+            <span>Status:</span>
+          </div>
+          <Select
+            value={dropdownStatusValue}
+            onValueChange={handleStatusDropdownChange}
+          >
+            <SelectTrigger className="w-[160px] h-9 text-xs">
+              <SelectValue placeholder="All Statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="unscheduled">Unscheduled</SelectItem>
+              <SelectItem value="unassigned">Unassigned</SelectItem>
+              <SelectItem value="missed">Missed</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="in-review">In-review</SelectItem>
+              <SelectItem value="completed">Completed</SelectItem>
+              <SelectItem value="cancelled">Cancelled</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="h-9 gap-1.5 text-xs text-primary hover:text-primary font-medium"
+          >
+            <Link to="/audits/import">
+              <Upload className="w-3.5 h-3.5" />
+              Import audits
+            </Link>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refetch()}
+            disabled={isPending}
+            className="h-9 gap-1.5 text-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isPending ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportCsv}
+            className="h-9 gap-1.5 text-xs"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
           {/* Sticky / Floating Bulk Action Toolbar */}

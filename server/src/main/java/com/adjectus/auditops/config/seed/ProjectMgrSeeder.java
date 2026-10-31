@@ -17,8 +17,6 @@ public class ProjectMgrSeeder {
     List<ProjectManager> projectMgrs =
         List.of(
             createProjectManager(
-                "Demo Business Head 2", "EMP0002", "9000000002", "bh2@example.com", null),
-            createProjectManager(
                 "Demo PM 1", "EMP0011", "9000000011", "pm1@example.com", null),
             createProjectManager(
                 "Demo PM 2", "EMP0012", "9000000012", "pm2@example.com", null),

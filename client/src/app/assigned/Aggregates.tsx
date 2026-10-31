@@ -48,13 +48,13 @@ export const Aggregates = () => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
       <CardWithIcon
-        to="/audits/assigned?tab=clients"
+        to="/audits?status=pending"
         icon={BriefcaseBusiness}
         title="Clients"
         subtitle={data.clientsCount}
       />
       <CardWithIcon
-        to="/audits/assigned?tab=overview"
+        to="/audits?status=pending"
         onClick={() => {
           if (currentTab === "overview" && listContext?.setFilters) {
             const next = { ...filterValues };
@@ -70,7 +70,7 @@ export const Aggregates = () => {
         borderAccentClass="hover:border-sky-400 dark:hover:border-sky-600 border-t-2 border-t-sky-500"
       />
       <CardWithIcon
-        to="/audits/assigned?tab=due"
+        to="/audits?status=pending"
         onClick={() => {
           if (currentTab === "due" && listContext?.setFilters) {
             const next = { ...filterValues };
@@ -86,7 +86,7 @@ export const Aggregates = () => {
         borderAccentClass="hover:border-amber-400 dark:hover:border-amber-600 border-t-2 border-t-amber-500"
       />
       <CardWithIcon
-        to={`/audits/assigned?tab=due&filter=${todayFilterParam}`}
+        to={`/audits?status=pending&filter=${todayFilterParam}`}
         onClick={() => {
           if (currentTab === "due" && listContext?.setFilters) {
             listContext.setFilters({

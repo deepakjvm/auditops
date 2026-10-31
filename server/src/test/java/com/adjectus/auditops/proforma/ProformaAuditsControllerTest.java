@@ -432,6 +432,130 @@ public class ProformaAuditsControllerTest {
   }
 
   @Test
+  void testValidateAndImportAuditWithCityGoa() throws Exception {
+    String pmToken = getPmToken();
+
+    String piNum = "PI-GOA-" + System.currentTimeMillis();
+    String storeCode = "STORE-GOA-" + System.currentTimeMillis();
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Client*",
+        "RBM",
+        "RBM No.",
+        "PI No.*",
+        "PI Amount",
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Party name",
+        "Store Code",
+        "Phone",
+        "Email",
+        "Super/Sub-stockist (Warehouse)",
+        "Address",
+        "SOH",
+        "Stock Value",
+        "Scheduled Date",
+        "From Time",
+        "To Time",
+        "Internal Team"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("Goa Test Client");
+      row.createCell(1).setCellValue("RBM Goa");
+      row.createCell(2).setCellValue("9876543210");
+      row.createCell(3).setCellValue(piNum);
+      row.createCell(4).setCellValue(150000);
+      row.createCell(5).setCellValue("Retail Store");
+      row.createCell(6).setCellValue("Goa Brand");
+      row.createCell(7).setCellValue("Goa");
+      row.createCell(8).setCellValue("Day shift");
+      row.createCell(9).setCellValue("Goa Beachside Mart");
+      row.createCell(10).setCellValue(storeCode);
+      row.createCell(11).setCellValue("9123456789");
+      row.createCell(12).setCellValue("goa@store.com");
+      row.createCell(13).setCellValue("Super stockist");
+      row.createCell(14).setCellValue("Calangute Beach Road, Goa");
+      row.createCell(15).setCellValue(50);
+      row.createCell(16).setCellValue(100000);
+      row.createCell(17).setCellValue(LocalDate.now().plusDays(5).toString());
+
+      Row row2 = sheet.createRow(2);
+      row2.createCell(0).setCellValue("Delhi Test Client");
+      row2.createCell(1).setCellValue("RBM Delhi");
+      row2.createCell(2).setCellValue("9876543211");
+      row2.createCell(3).setCellValue("PI-DELHI-" + System.currentTimeMillis());
+      row2.createCell(4).setCellValue(200000);
+      row2.createCell(5).setCellValue("Retail Store");
+      row2.createCell(6).setCellValue("Delhi Brand");
+      row2.createCell(7).setCellValue("Delhi");
+      row2.createCell(8).setCellValue("Day shift");
+      row2.createCell(9).setCellValue("Delhi Connaught Place");
+      row2.createCell(10).setCellValue("STORE-DELHI-" + System.currentTimeMillis());
+      row2.createCell(11).setCellValue("9123456788");
+      row2.createCell(12).setCellValue("delhi@store.com");
+      row2.createCell(13).setCellValue("Super stockist");
+      row2.createCell(14).setCellValue("Connaught Place, Delhi");
+      row2.createCell(15).setCellValue(60);
+      row2.createCell(16).setCellValue(150000);
+      row2.createCell(17).setCellValue(LocalDate.now().plusDays(3).toString());
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "import_audits_goa_delhi.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    // 1. Validate file with City = "Goa" and "Delhi"
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.errorCount").value(0))
+        .andExpect(jsonPath("$.totalRows").value(2))
+        .andExpect(jsonPath("$.rows[0].city").value("Goa"))
+        .andExpect(jsonPath("$.rows[0]._hasError").value(false))
+        .andExpect(jsonPath("$.rows[0]._errors.city").doesNotExist())
+        .andExpect(jsonPath("$.rows[1].city").value("Delhi"))
+        .andExpect(jsonPath("$.rows[1]._hasError").value(false))
+        .andExpect(jsonPath("$.rows[1]._errors.city").doesNotExist());
+
+    // 2. Import file
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(2))
+        .andExpect(jsonPath("$.proformasCount").value(2));
+
+    // Verify imported audit and store in DB
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(piNum);
+    Optional<ProformaInvoice> createdPi = proformaRepository.findByNumber(normalizedPi);
+    assertThat(createdPi).isPresent();
+    List<Audit> audits = auditRepository.findByProforma(createdPi.get());
+    assertThat(audits).hasSize(1);
+    assertThat(audits.get(0).getStore().getCity().getName()).isEqualTo("Goa");
+  }
+
+  @Test
   void testCreateProformaWithStandardAuditsTemplate() throws Exception {
     String pmToken = getPmToken();
 
@@ -2229,5 +2353,83 @@ public class ProformaAuditsControllerTest {
                 .param("clientId", String.valueOf(client.getId()))
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void testImportAudits_WithCityOverrides() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    String piNum = "PI-OVERRIDE-" + System.currentTimeMillis();
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
+        "Party name", "Store Code", "Address", "PI No.*", "Client*", "PI Amount"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Brand Test");
+      row1.createCell(2).setCellValue("Bengaluruxyz"); // Typo with distance > 2, suggestions suggest Bengaluru
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Store Override Test");
+      row1.createCell(5).setCellValue("STORE-OVR-" + System.currentTimeMillis());
+      row1.createCell(6).setCellValue("Test Address 123");
+      row1.createCell(7).setCellValue(piNum);
+      row1.createCell(8).setCellValue(client.getName());
+      row1.createCell(9).setCellValue(50000);
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    // 1. Without cityOverrides: validate should return city error with suggestion
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].field").value("city"));
+
+    // 2. With cityOverrides for row 2 overriding to "Bengaluru": validate should succeed
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .param("cityOverrides", "{\"2\":\"Bengaluru\"}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true));
+
+    // 3. With cityOverrides: import audits should succeed and store city should be Bengaluru
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(auditsFile)
+                .param("cityOverrides", "{\"2\":\"Bengaluru\"}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(1));
+
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(piNum);
+    Optional<ProformaInvoice> createdPi = proformaRepository.findByNumber(normalizedPi);
+    assertThat(createdPi).isPresent();
+    List<Audit> audits = auditRepository.findByProforma(createdPi.get());
+    assertThat(audits).hasSize(1);
+    assertThat(audits.get(0).getStore().getCity().getName()).isEqualTo("Bengaluru");
   }
 }

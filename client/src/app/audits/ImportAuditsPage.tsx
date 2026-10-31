@@ -450,6 +450,7 @@ export const ImportAuditsPage = () => {
   const [validationResult, setValidationResult] =
     useState<AuditsValidationResponse | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [cityOverrides, setCityOverrides] = useState<Record<number, string>>({});
 
   const isOyo =
     isOyoUser ||
@@ -551,6 +552,7 @@ export const ImportAuditsPage = () => {
     const selected = e.target.files?.[0];
     if (selected) {
       setFile(selected);
+      setCityOverrides({});
       handleValidateFile(selected);
     }
   };
@@ -560,10 +562,97 @@ export const ImportAuditsPage = () => {
     setValidationResult(null);
     setValidationError(null);
     setPiFiles({});
+    setCityOverrides({});
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
+
+  const handleApplyCityCorrection = useCallback(
+    (rowNumber: number, selectedCity: string) => {
+      setCityOverrides((prev) => ({ ...prev, [rowNumber]: selectedCity }));
+
+      setValidationResult((prev) => {
+        if (!prev) return null;
+
+        const updatedRows = prev.rows.map((r) => {
+          if (r._rowNumber === rowNumber) {
+            const originalVal =
+              r._modifications?.city?.originalValue || r.city || "";
+            const nextErrors = { ...r._errors };
+            delete nextErrors.city;
+            const hasError = Object.keys(nextErrors).length > 0;
+
+            const nextModifications = {
+              ...r._modifications,
+              city: {
+                originalValue: originalVal,
+                modifiedValue: selectedCity,
+                reason: `Selected correction (${selectedCity})`,
+              },
+            };
+
+            return {
+              ...r,
+              city: selectedCity,
+              _errors: nextErrors,
+              _hasError: hasError,
+              _modifications: nextModifications,
+            };
+          }
+          return r;
+        });
+
+        const updatedErrors = prev.errors.filter(
+          (e) => !(e.rowNumber === rowNumber && e.field === "city")
+        );
+
+        const existingModIdx = (prev.modifications || []).findIndex(
+          (m) => m.rowNumber === rowNumber && m.field === "city"
+        );
+        const originalVal =
+          prev.errors.find((e) => e.rowNumber === rowNumber && e.field === "city")
+            ?.rawValue || "";
+
+        const newMod: AuditModification = {
+          rowIndex: rowNumber - 2,
+          rowNumber,
+          field: "city",
+          columnHeader: "City*",
+          originalValue: originalVal,
+          modifiedValue: selectedCity,
+          reason: `Selected correction (${selectedCity})`,
+        };
+
+        const updatedModifications = [...(prev.modifications || [])];
+        if (existingModIdx >= 0) {
+          updatedModifications[existingModIdx] = newMod;
+        } else {
+          updatedModifications.push(newMod);
+        }
+
+        const valid = updatedErrors.length === 0 && prev.fileErrors.length === 0;
+
+        return {
+          ...prev,
+          rows: updatedRows,
+          errors: updatedErrors,
+          errorCount: updatedErrors.length,
+          modifications: updatedModifications,
+          valid,
+        };
+      });
+
+      notify(`Row ${rowNumber}: City updated to "${selectedCity}"`, {
+        type: "info",
+      });
+
+      setTimeout(() => {
+        gridApi?.refreshCells({ force: true });
+      }, 50);
+    },
+    [gridApi, notify]
+  );
 
   const handlePiFileSelect = useCallback((proformaNum: string, piFile: File) => {
     const norm = normalizeInvoiceNumber(proformaNum);
@@ -748,7 +837,71 @@ export const ImportAuditsPage = () => {
         {
           headerName: "City*",
           field: "city",
-          minWidth: 120,
+          minWidth: 170,
+          cellRenderer: (params: ICellRendererParams) => {
+            const err = params.data?._errors?.city;
+            const mod = params.data?._modifications?.city;
+            const val = params.value != null ? String(params.value) : "";
+            const rowNum = params.data?._rowNumber;
+
+            if (err) {
+              const cellErr = validationResult?.errors?.find(
+                (e) => e.rowNumber === rowNum && e.field === "city"
+              );
+              const suggestions = cellErr?.suggestions || [];
+
+              return (
+                <div className="flex items-center justify-between w-full h-full gap-1 overflow-hidden">
+                  <span
+                    className="truncate text-destructive font-medium line-through text-xs"
+                    title={err}
+                  >
+                    {val !== "" ? val : "—"}
+                  </span>
+                  {suggestions.length > 0 ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {suggestions.slice(0, 2).map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleApplyCityCorrection(rowNum, s);
+                          }}
+                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary border border-primary/30 transition-colors cursor-pointer"
+                          title={`Click to set city for Row ${rowNum} to "${s}"`}
+                        >
+                          Use {s}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-destructive" />
+                  )}
+                </div>
+              );
+            }
+
+            if (mod) {
+              return (
+                <div
+                  className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
+                  title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
+                >
+                  <span className="truncate font-medium text-foreground">{val}</span>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
+                  >
+                    <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                    <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                  </Badge>
+                </div>
+              );
+            }
+
+            return <span className="truncate">{val}</span>;
+          },
         },
         {
           headerName: "Cluster",
@@ -1011,7 +1164,71 @@ export const ImportAuditsPage = () => {
       {
         headerName: "City*",
         field: "city",
-        minWidth: 130,
+        minWidth: 170,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.city;
+          const mod = params.data?._modifications?.city;
+          const val = params.value != null ? String(params.value) : "";
+          const rowNum = params.data?._rowNumber;
+
+          if (err) {
+            const cellErr = validationResult?.errors?.find(
+              (e) => e.rowNumber === rowNum && e.field === "city"
+            );
+            const suggestions = cellErr?.suggestions || [];
+
+            return (
+              <div className="flex items-center justify-between w-full h-full gap-1 overflow-hidden">
+                <span
+                  className="truncate text-destructive font-medium line-through text-xs"
+                  title={err}
+                >
+                  {val !== "" ? val : "—"}
+                </span>
+                {suggestions.length > 0 ? (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {suggestions.slice(0, 2).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleApplyCityCorrection(rowNum, s);
+                        }}
+                        className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary border border-primary/30 transition-colors cursor-pointer"
+                        title={`Click to set city for Row ${rowNum} to "${s}"`}
+                      >
+                        Use {s}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-destructive" />
+                )}
+              </div>
+            );
+          }
+
+          if (mod) {
+            return (
+              <div
+                className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
+                title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
+              >
+                <span className="truncate font-medium text-foreground">{val}</span>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
+                >
+                  <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                  <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                </Badge>
+              </div>
+            );
+          }
+
+          return <span className="truncate">{val}</span>;
+        },
       },
       {
         headerName: "Phone",
@@ -1099,7 +1316,14 @@ export const ImportAuditsPage = () => {
         minWidth: 130,
       },
     ];
-  }, [isOyo, piFiles, handlePiFileSelect, handleRemovePiFile]);
+  }, [
+    isOyo,
+    piFiles,
+    validationResult,
+    handlePiFileSelect,
+    handleRemovePiFile,
+    handleApplyCityCorrection,
+  ]);
 
   const defaultColDef = useMemo<ColDef>(() => {
     return {
@@ -1194,6 +1418,10 @@ export const ImportAuditsPage = () => {
 
       const formData = new FormData();
       formData.append("auditsFile", file);
+
+      if (Object.keys(cityOverrides).length > 0) {
+        formData.append("cityOverrides", JSON.stringify(cityOverrides));
+      }
 
       // Append any uploaded PI documents
       Object.entries(piFiles).forEach(([normPiNum, piDocFile]) => {
@@ -1696,15 +1924,33 @@ export const ImportAuditsPage = () => {
                             <span className="text-[11px] font-medium text-muted-foreground">
                               Suggested correction{err.suggestions.length > 1 ? "s" : ""}:
                             </span>
-                            {err.suggestions.map((suggestion, sIdx) => (
-                              <Badge
-                                key={sIdx}
-                                variant="outline"
-                                className="text-[11px] font-normal border-primary/30 bg-primary/5 text-primary"
-                              >
-                                {suggestion}
-                              </Badge>
-                            ))}
+                            {err.suggestions.map((suggestion, sIdx) =>
+                              err.field === "city" ? (
+                                <button
+                                  key={sIdx}
+                                  type="button"
+                                  onClick={() =>
+                                    handleApplyCityCorrection(
+                                      err.rowNumber,
+                                      suggestion
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-primary/40 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary transition-colors cursor-pointer"
+                                  title={`Click to set city for Row ${err.rowNumber} to "${suggestion}"`}
+                                >
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  <span>Use {suggestion}</span>
+                                </button>
+                              ) : (
+                                <Badge
+                                  key={sIdx}
+                                  variant="outline"
+                                  className="text-[11px] font-normal border-primary/30 bg-primary/5 text-primary"
+                                >
+                                  {suggestion}
+                                </Badge>
+                              )
+                            )}
                           </div>
                         )}
                       </div>

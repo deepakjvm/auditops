@@ -21,7 +21,7 @@ public class CitySeederTest {
     List<City> seeded = citySeeder.seed();
 
     assertNotNull(seeded);
-    assertEquals(5093, seeded.size());
+    assertEquals(5102, seeded.size());
 
     // Verify first and last entries
     City first = seeded.get(0);
@@ -31,15 +31,27 @@ public class CitySeederTest {
     assertEquals(false, first.getIsMetro());
 
     City last = seeded.get(seeded.size() - 1);
-    assertEquals("Uttarpara Kotrung", last.getName());
+    assertEquals("Shantiniketan", last.getName());
     assertEquals("West Bengal", last.getState());
 
     // Verify metro count
     long metroCount = seeded.stream().filter(c -> Boolean.TRUE.equals(c.getIsMetro())).count();
-    assertEquals(15, metroCount);
+    assertEquals(16, metroCount);
 
     // Verify added and separated cities
+    assertTrue(seeded.stream().anyMatch(c -> "Delhi".equals(c.getName()) && "Delhi".equals(c.getState())));
     assertTrue(seeded.stream().anyMatch(c -> "Goa".equals(c.getName()) && "Goa".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Ankleshwar".equals(c.getName()) && "Gujarat".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Doddaballapura".equals(c.getName()) && "Karnataka".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Medinigar".equals(c.getName()) && "Jharkhand".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Pachmarhi".equals(c.getName()) && "Madhya Pradesh".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Digha".equals(c.getName()) && "West Bengal".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Kakdwip".equals(c.getName()) && "West Bengal".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Mandarmoni".equals(c.getName()) && "West Bengal".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Tarapith".equals(c.getName()) && "West Bengal".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Ernakulum".equals(c.getName()) && "Kerala".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Kurukshetra".equals(c.getName()) && "Haryana".equals(c.getState())));
+    assertTrue(seeded.stream().anyMatch(c -> "Shantiniketan".equals(c.getName()) && "West Bengal".equals(c.getState())));
     assertTrue(seeded.stream().anyMatch(c -> "Kovalam".equals(c.getName()) && "Kerala".equals(c.getState())));
     assertTrue(seeded.stream().anyMatch(c -> "Munnar".equals(c.getName()) && "Kerala".equals(c.getState())));
     assertTrue(seeded.stream().anyMatch(c -> "Nainital".equals(c.getName()) && "Uttarakhand".equals(c.getState())));

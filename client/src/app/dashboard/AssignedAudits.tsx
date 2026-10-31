@@ -11,7 +11,7 @@ interface AssignedAuditsProps {
 }
 
 const AssignedAudits = ({ assignedCnt, dateRange, pmId }: AssignedAuditsProps) => {
-  let to = "/audits?status=assigned";
+  let to = "/audits?status=pending";
   const filterObj: Record<string, any> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -25,14 +25,14 @@ const AssignedAudits = ({ assignedCnt, dateRange, pmId }: AssignedAuditsProps) =
     filterObj.pmId = pmId;
   }
   if (Object.keys(filterObj).length > 0) {
-    to = `/audits?status=assigned&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+    to = `/audits?status=pending&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
   }
 
   return (
     <CardWithIcon
       to={to}
       icon={CalendarClock}
-      title="Assigned"
+      title="Pending"
       subtitle={assignedCnt ?? 0}
       iconBgClass="bg-indigo-100 dark:bg-indigo-950/60"
       iconColorClass="text-indigo-600 dark:text-indigo-400"

@@ -70,12 +70,13 @@ const renderStatusBadge = (status?: string | null) => {
         </Badge>
       );
     case "assigned":
+    case "pending":
       return (
         <Badge
           variant="outline"
-          className="bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800"
+          className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
         >
-          Assigned
+          Pending
         </Badge>
       );
     case "scheduled":

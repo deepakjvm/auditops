@@ -27,6 +27,14 @@ public class CityFuzzySearchService {
 
   static {
     // Explicit user requested examples
+    addHistoricalName("mahabalipuram", "Mamallapuram");
+    addHistoricalName("cuttack", "Kataka");
+    addHistoricalName("daltonganj", "Medinigar");
+    addHistoricalName("medininagar", "Medinigar");
+    addHistoricalName("dod ballapur", "Doddaballapura");
+    addHistoricalName("anklesvar", "Ankleshwar");
+    addHistoricalName("ernakulam", "Ernakulum");
+    addHistoricalName("santiniketan", "Shantiniketan");
     addHistoricalName("ahmedabad", "Ahmadabad");
     addHistoricalName("bangalore", "Bengaluru");
     addHistoricalName("bengalooru", "Bengaluru");

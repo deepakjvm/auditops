@@ -145,8 +145,8 @@ export const AssignedShow = () => {
   return (
     <div>
       <ClientAuditBreadcrumb
-        parentPath="/audits/assigned"
-        parentTitle="Assigned audits"
+        parentPath="/audits?status=pending"
+        parentTitle="Pending audits"
         clientId={clientId}
       />
 

@@ -4410,6 +4410,12 @@
     "isMetro": false
   },
   {
+    "name": "Delhi",
+    "state": "Delhi",
+    "zone": "North",
+    "isMetro": true
+  },
+  {
     "name": "East Delhi",
     "state": "Delhi",
     "zone": "North",
@@ -4560,7 +4566,7 @@
     "isMetro": false
   },
   {
-    "name": "Anklesvar",
+    "name": "Ankleshwar",
     "state": "Gujarat",
     "zone": "West",
     "isMetro": false
@@ -7236,7 +7242,7 @@
     "isMetro": false
   },
   {
-    "name": "Medininagar (Daltonganj)",
+    "name": "Medinigar",
     "state": "Jharkhand",
     "zone": "East",
     "isMetro": false
@@ -7824,7 +7830,7 @@
     "isMetro": false
   },
   {
-    "name": "Dod Ballapur",
+    "name": "Doddaballapura",
     "state": "Karnataka",
     "zone": "South",
     "isMetro": false
@@ -30553,6 +30559,54 @@
   },
   {
     "name": "Uttarpara Kotrung",
+    "state": "West Bengal",
+    "zone": "East",
+    "isMetro": false
+  },
+  {
+    "name": "Pachmarhi",
+    "state": "Madhya Pradesh",
+    "zone": "Central",
+    "isMetro": false
+  },
+  {
+    "name": "Digha",
+    "state": "West Bengal",
+    "zone": "East",
+    "isMetro": false
+  },
+  {
+    "name": "Kakdwip",
+    "state": "West Bengal",
+    "zone": "East",
+    "isMetro": false
+  },
+  {
+    "name": "Mandarmoni",
+    "state": "West Bengal",
+    "zone": "East",
+    "isMetro": false
+  },
+  {
+    "name": "Tarapith",
+    "state": "West Bengal",
+    "zone": "East",
+    "isMetro": false
+  },
+  {
+    "name": "Ernakulum",
+    "state": "Kerala",
+    "zone": "South",
+    "isMetro": false
+  },
+  {
+    "name": "Kurukshetra",
+    "state": "Haryana",
+    "zone": "North",
+    "isMetro": false
+  },
+  {
+    "name": "Shantiniketan",
     "state": "West Bengal",
     "zone": "East",
     "isMetro": false

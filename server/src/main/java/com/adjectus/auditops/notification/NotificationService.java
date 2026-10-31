@@ -114,7 +114,7 @@ public class NotificationService {
           count == 1
               ? "1 assigned audit is 3+ days overdue and requires immediate follow-up."
               : count + " assigned audits are 3+ days overdue and require immediate follow-up.";
-      String link = "/audits/assigned?filter=%7B%22status%22%3A%22due%22%7D";
+      String link = "/audits?status=pending";
       createNotification(null, "ROLE_PROJECT_MANAGER", title, message, "WARNING", link);
       notificationsSent++;
       log.info("Sent critical overdue alert to ROLE_PROJECT_MANAGER for {} audits", count);

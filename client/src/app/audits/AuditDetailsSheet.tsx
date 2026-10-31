@@ -236,13 +236,14 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
           </Badge>
         );
       case "assigned":
+      case "pending":
         return (
           <Badge
             variant="outline"
-            className="bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-400 gap-1.5 font-medium"
+            className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-400 gap-1.5 font-medium"
           >
             <UserCheck className="h-3.5 w-3.5" />
-            Assigned
+            Pending
           </Badge>
         );
       case "in_review":

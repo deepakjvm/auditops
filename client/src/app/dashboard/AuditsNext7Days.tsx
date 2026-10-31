@@ -24,7 +24,7 @@ const AuditsNext7Days = ({
 
   return (
     <CardWithIcon
-      to={`/audits?status=assigned&filter=${filterParam}`}
+      to={`/audits?status=pending&filter=${filterParam}`}
       icon={ClipboardPenLine}
       title="Next 7 days"
       subtitle={next7DaysCnt ?? 0}
