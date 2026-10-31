@@ -48,7 +48,7 @@ public class CitySeeder {
       if (!toSave.isEmpty()) {
         cityRepo.saveAll(toSave);
       }
-      return cities;
+      return cityRepo.findAll();
     } catch (IOException e) {
       throw new RuntimeException("Failed to seed cities from data/cities.json", e);
     }
