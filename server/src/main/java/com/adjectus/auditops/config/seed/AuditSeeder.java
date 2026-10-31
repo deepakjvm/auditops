@@ -88,8 +88,8 @@ public class AuditSeeder {
     for (int i = 0; i < 500; i++) {
       Audit audit = new Audit();
 
-      Instant from = LocalDate.of(2026, 10, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-      Instant to = LocalDate.of(2026, 10, 30 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant from = LocalDate.now().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant to = LocalDate.now().plusDays(30).atStartOfDay(ZoneOffset.UTC).toInstant();
       audit.setScheduledDate(
           faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
 
@@ -103,8 +103,8 @@ public class AuditSeeder {
     for (int i = 0; i < 40; i++) {
       Audit audit = new Audit();
 
-      Instant from = LocalDate.of(2026, 8, 15).atStartOfDay(ZoneOffset.UTC).toInstant();
-      Instant to = LocalDate.of(2026, 9, 15).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant from = LocalDate.now().minusDays(30).atStartOfDay(ZoneOffset.UTC).toInstant();
+      Instant to = LocalDate.now().minusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
       audit.setScheduledDate(
           faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
 

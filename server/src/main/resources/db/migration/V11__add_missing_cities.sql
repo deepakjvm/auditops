@@ -11,7 +11,6 @@ FROM (
   VALUES
     ('Sahaspur', 'Chhattisgarh', 'Central', false),
     ('Lohara', 'Chhattisgarh', 'Central', false),
-    ('Delhi', 'Delhi', 'North', true),
     ('Goa', 'Goa', 'West', false),
     ('Becharaji', 'Gujarat', 'West', false),
     ('Chhota Udepur', 'Gujarat', 'West', false),

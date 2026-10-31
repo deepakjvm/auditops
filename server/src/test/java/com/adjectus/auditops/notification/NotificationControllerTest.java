@@ -53,6 +53,33 @@ public class NotificationControllerTest {
   void setUp() {
     this.mockMvc =
         MockMvcBuilders.webAppContextSetup(webApplicationContext).apply(springSecurity()).build();
+    ensureScheduledAuditsExist(5);
+  }
+
+  private void ensureScheduledAuditsExist(int count) {
+    long futureUnassigned =
+        auditRepository.findAll().stream()
+            .filter(
+                a ->
+                    a.getCompleted() == null
+                        && a.getCancelled() == null
+                        && a.getScheduledDate() != null
+                        && a.getScheduledDate().isAfter(LocalDate.now()))
+            .count();
+    if (futureUnassigned < count) {
+      var proformas = proformaRepository.findAll();
+      if (!proformas.isEmpty()) {
+        var pf = proformas.get(0);
+        for (int i = 0; i < count + 5; i++) {
+          Audit audit = new Audit();
+          audit.setProforma(pf);
+          audit.setScheduledDate(LocalDate.now().plusDays(i + 2));
+          audit.setTimeFrom(java.time.LocalTime.of(10, 0));
+          audit.setTimeTo(java.time.LocalTime.of(18, 0));
+          auditRepository.save(audit);
+        }
+      }
+    }
   }
 
   private String getPmToken() throws Exception {
