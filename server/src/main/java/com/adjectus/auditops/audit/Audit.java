@@ -87,6 +87,50 @@ public class Audit {
           + "(SELECT COUNT(*) FROM assigned_vendors avend WHERE avend.audit_id = id))")
   private Integer assignedCount;
 
+  @jakarta.persistence.Transient
+  private List<AssignedEmployee> assignedEmps = new ArrayList<>();
+
+  @jakarta.persistence.Transient
+  private List<AssignedVariable> assignedVars = new ArrayList<>();
+
+  @jakarta.persistence.Transient
+  private List<AssignedFreelancer> assignedFreelancers = new ArrayList<>();
+
+  @jakarta.persistence.Transient
+  private List<AssignedVendor> assignedVendors = new ArrayList<>();
+
+  @com.fasterxml.jackson.annotation.JsonProperty("internalEmployees")
+  public List<String> getInternalEmployees() {
+    List<String> names = new ArrayList<>();
+    if (assignedEmps != null) {
+      for (AssignedEmployee ae : assignedEmps) {
+        if (ae.getEmployee() != null && ae.getEmployee().getName() != null) {
+          names.add(ae.getEmployee().getName());
+        }
+      }
+    }
+    if (completed != null) {
+      com.adjectus.auditops.internalauditor.InternalAuditor emp =
+          completed.getEmployee() != null ? completed.getEmployee() : completed.getInternalAuditor();
+      if (emp != null && emp.getName() != null && !names.contains(emp.getName())) {
+        names.add(emp.getName());
+      }
+    }
+    return names;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonProperty("projectManagerName")
+  public String getProjectManagerName() {
+    if (proforma != null && proforma.getProjectManager() != null) {
+      String name = proforma.getProjectManager().getName();
+      if (name != null && !name.isBlank()) {
+        return name;
+      }
+      return proforma.getProjectManager().getEmail();
+    }
+    return null;
+  }
+
   @com.fasterxml.jackson.annotation.JsonProperty("isRescheduled")
   public boolean isRescheduled() {
     return rescheduledCount != null && rescheduledCount > 0;

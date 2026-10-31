@@ -58,7 +58,7 @@ export const extractAssigneeIds = (record: any) => {
     vendorIds = [record.vendorId];
   } else if (Array.isArray(record?.assignedVendors) && record.assignedVendors.length > 0) {
     vendorIds = record.assignedVendors
-      .map((av: any) => av.vendor?.id)
+      .map((av: any) => av.vendor?.id ?? av.id)
       .filter((id: any): id is number => typeof id === "number");
   } else if (typeof record?.vendor?.id === "number") {
     vendorIds = [record.vendor.id];
@@ -71,7 +71,7 @@ export const extractAssigneeIds = (record: any) => {
     variableIds = [record.agentId];
   } else if (Array.isArray(record?.assignedVars) && record.assignedVars.length > 0) {
     variableIds = record.assignedVars
-      .map((av: any) => av.variable?.id)
+      .map((av: any) => av.variable?.id ?? av.id)
       .filter((id: any): id is number => typeof id === "number");
   }
 
@@ -80,8 +80,12 @@ export const extractAssigneeIds = (record: any) => {
     employeeIds = record.employeeIds.filter((id: any): id is number => typeof id === "number");
   } else if (Array.isArray(record?.assignedEmps) && record.assignedEmps.length > 0) {
     employeeIds = record.assignedEmps
-      .map((ae: any) => ae.employee?.id)
+      .map((ae: any) => ae.employee?.id ?? ae.internalAuditor?.id ?? ae.id)
       .filter((id: any): id is number => typeof id === "number");
+  } else if (typeof record?.completed?.employee?.id === "number") {
+    employeeIds = [record.completed.employee.id];
+  } else if (typeof record?.completed?.internalAuditor?.id === "number") {
+    employeeIds = [record.completed.internalAuditor.id];
   }
 
   let freelancerIds: number[] = [];
@@ -89,7 +93,7 @@ export const extractAssigneeIds = (record: any) => {
     freelancerIds = record.freelancerIds.filter((id: any): id is number => typeof id === "number");
   } else if (Array.isArray(record?.assignedFreelancers) && record.assignedFreelancers.length > 0) {
     freelancerIds = record.assignedFreelancers
-      .map((af: any) => af.freelancer?.id)
+      .map((af: any) => af.freelancer?.id ?? af.id)
       .filter((id: any): id is number => typeof id === "number");
   }
 
@@ -167,9 +171,15 @@ export const InternalAuditorCell = ({
     }
     if (Array.isArray(record.assignedEmps) && record.assignedEmps.length > 0) {
       const names = record.assignedEmps
-        .map((ae: any) => ae.employee?.name)
+        .map((ae: any) => ae.employee?.name || ae.internalAuditor?.name || ae.name)
         .filter(Boolean);
       if (names.length > 0) return names.join(", ");
+    }
+    if (record.completed?.employee?.name) {
+      return record.completed.employee.name;
+    }
+    if (record.completed?.internalAuditor?.name) {
+      return record.completed.internalAuditor.name;
     }
     if (currentEmployeeIds.length > 0 && auditors.length > 0) {
       const names = auditors
@@ -187,9 +197,9 @@ export const InternalAuditorCell = ({
       <div className="flex items-center h-full">
         <span
           className="text-xs text-muted-foreground truncate"
-          title={displayAuditors || (record.status === "completed" ? "Completed" : "-")}
+          title={displayAuditors || "-"}
         >
-          {displayAuditors || (record.status === "completed" ? "Completed" : "-")}
+          {displayAuditors || "-"}
         </span>
       </div>
     );
@@ -441,7 +451,7 @@ export const FreelancerCell = ({
     }
     if (Array.isArray(record.assignedFreelancers) && record.assignedFreelancers.length > 0) {
       const names = record.assignedFreelancers
-        .map((af: any) => af.freelancer?.name)
+        .map((af: any) => af.freelancer?.name || af.name)
         .filter(Boolean);
       if (names.length > 0) return names.join(", ");
     }

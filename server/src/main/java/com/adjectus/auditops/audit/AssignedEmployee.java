@@ -52,16 +52,28 @@ public class AssignedEmployee {
 
   @JsonProperty("employee")
   public InternalAuditor getEmployee() {
-    if (this.internalAuditor != null && !org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
-      return null;
+    if (this.internalAuditor != null) {
+      try {
+        org.hibernate.Hibernate.initialize(this.internalAuditor);
+      } catch (Exception ignored) {
+      }
+      if (!org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
+        return null;
+      }
     }
     return internalAuditor;
   }
 
   @com.fasterxml.jackson.annotation.JsonIgnore
   public InternalAuditor getInternalAuditor() {
-    if (this.internalAuditor != null && !org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
-      return null;
+    if (this.internalAuditor != null) {
+      try {
+        org.hibernate.Hibernate.initialize(this.internalAuditor);
+      } catch (Exception ignored) {
+      }
+      if (!org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
+        return null;
+      }
     }
     return internalAuditor;
   }

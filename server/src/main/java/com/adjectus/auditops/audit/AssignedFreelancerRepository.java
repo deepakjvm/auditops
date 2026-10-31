@@ -13,6 +13,7 @@ public interface AssignedFreelancerRepository extends JpaRepository<AssignedFree
 
   List<AssignedFreelancer> findByAuditCompletedIsNull();
 
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"freelancer"})
   List<AssignedFreelancer> findByAuditIn(List<Audit> audits);
 
   List<AssignedFreelancer> findByAudit(Audit audit);

@@ -104,7 +104,8 @@ public class AuditController {
   public ResponseEntity<List<Audit>> getAllAudits(
       @RequestParam(required = false, defaultValue = "[0,49]") String range,
       @RequestParam(required = false, defaultValue = "[\"id\",\"DESC\"]") String sort,
-      @RequestParam(required = false, defaultValue = "{}") String filter)
+      @RequestParam(required = false, defaultValue = "{}") String filter,
+      @RequestParam(required = false) Long pmId)
       throws Exception {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
@@ -164,9 +165,9 @@ public class AuditController {
         spec = spec.and(AuditSpecifications.hasProformaId(node.get("proformaId").asLong()));
       }
 
-      Long pmId = parsePmIdFilter(filter, null);
-      if (pmId != null && SecurityUtils.isCurrentUserBusinessHead()) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      Long effectivePmId = parsePmIdFilter(filter, pmId);
+      if (effectivePmId != null && SecurityUtils.isCurrentUserBusinessHead()) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(effectivePmId));
       }
 
       if (node.has("q") && !node.get("q").isNull() && !node.get("q").asText().isBlank()) {

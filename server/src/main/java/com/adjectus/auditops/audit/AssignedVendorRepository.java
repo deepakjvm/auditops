@@ -7,6 +7,7 @@ import com.adjectus.auditops.vendor.Vendor;
 
 @Repository
 public interface AssignedVendorRepository extends JpaRepository<AssignedVendor, Long> {
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"vendor"})
   List<AssignedVendor> findByAuditIn(List<Audit> audits);
 
   List<AssignedVendor> findByAudit(Audit audit);

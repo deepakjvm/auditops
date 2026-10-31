@@ -1,5 +1,6 @@
 package com.adjectus.auditops.audit;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.util.List;
@@ -792,7 +793,11 @@ public class AssignedAndCompletedControllerTest {
   void testMultipleAuditsSameDayNonOverlappingTimeSucceeds() throws Exception {
     String pmToken = getPmToken();
     InternalAuditor emp = createTestEmployee("Emp NonOverlap");
-    Audit sample = auditRepo.findAll().get(0);
+    Audit sample = auditRepo.findAll().stream()
+        .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
+            && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+        .findFirst()
+        .orElseThrow();
     LocalDate testDate = LocalDate.now().plusDays(40);
 
     // Audit 1 on testDate from 09:00 to 13:00 assigned to emp
@@ -844,7 +849,11 @@ public class AssignedAndCompletedControllerTest {
   void testMultipleAuditsSameDayOverlappingTimeFails() throws Exception {
     String pmToken = getPmToken();
     InternalAuditor emp = createTestEmployee("Emp Overlap");
-    Audit sample = auditRepo.findAll().get(0);
+    Audit sample = auditRepo.findAll().stream()
+        .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
+            && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+        .findFirst()
+        .orElseThrow();
     LocalDate testDate = LocalDate.now().plusDays(41);
 
     // Audit 1 on testDate from 09:00 to 13:00 assigned to emp
@@ -897,7 +906,11 @@ public class AssignedAndCompletedControllerTest {
   void testNightShiftOverlappingNextMorningFails() throws Exception {
     String pmToken = getPmToken();
     InternalAuditor emp = createTestEmployee("Emp NightOverlap");
-    Audit sample = auditRepo.findAll().get(0);
+    Audit sample = auditRepo.findAll().stream()
+        .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
+            && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+        .findFirst()
+        .orElseThrow();
     LocalDate date1 = LocalDate.now().plusDays(42);
     LocalDate date2 = date1.plusDays(1);
 
@@ -951,7 +964,11 @@ public class AssignedAndCompletedControllerTest {
   void testNightShiftNonOverlappingNextDaySucceeds() throws Exception {
     String pmToken = getPmToken();
     InternalAuditor emp = createTestEmployee("Emp NightNonOverlap");
-    Audit sample = auditRepo.findAll().get(0);
+    Audit sample = auditRepo.findAll().stream()
+        .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
+            && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+        .findFirst()
+        .orElseThrow();
     LocalDate date1 = LocalDate.now().plusDays(44);
     LocalDate date2 = date1.plusDays(1);
 
@@ -1002,7 +1019,11 @@ public class AssignedAndCompletedControllerTest {
   void testFreelancerAvailabilityAndCollision() throws Exception {
     String pmToken = getPmToken();
     Freelancer fl = freelancerRepo.save(new Freelancer(null, "Test FL Collide", "9988112233", 1000, "City"));
-    Audit sample = auditRepo.findAll().get(0);
+    Audit sample = auditRepo.findAll().stream()
+        .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
+            && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+        .findFirst()
+        .orElseThrow();
     LocalDate testDate = LocalDate.now().plusDays(12);
 
     // Target audit 1 on testDate
@@ -1061,5 +1082,84 @@ public class AssignedAndCompletedControllerTest {
           assertThat(response).contains("already has an audit assigned between 10:00 and 14:00");
           assertThat(response).contains(fl.getName());
         });
+  }
+
+  @Test
+  void testAuditsListReturnsPopulatedAuditorColumns() throws Exception {
+    String pmToken = getPmToken();
+    String suffix = java.util.UUID.randomUUID().toString().substring(0, 6);
+    InternalAuditor emp = new InternalAuditor();
+    emp.setName("Emp AuditsList " + suffix);
+    emp.setEmail("emp." + suffix + "@test.com");
+    emp.setPhoneNum("99" + System.currentTimeMillis() % 100000000);
+    emp.setEmployeeCode("E" + suffix);
+    emp.setLocation("Delhi");
+    emp = employeeRepo.save(emp);
+
+    Freelancer fl = freelancerRepo.save(new Freelancer(null, "FL " + suffix, "88" + System.currentTimeMillis() % 100000000, 1000, "City"));
+    Audit sample = auditRepo.findAll().stream()
+        .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
+            && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail()))
+        .findFirst()
+        .orElseThrow();
+
+    // Create an assigned audit
+    Audit assignedAudit = new Audit();
+    assignedAudit.setStore(sample.getStore());
+    assignedAudit.setProforma(sample.getProforma());
+    assignedAudit.setScheduledDate(LocalDate.now().plusDays(85));
+    assignedAudit = auditRepo.save(assignedAudit);
+
+    scheduledService.assignAuditors(
+        assignedAudit.getId(),
+        List.of(emp.getId()),
+        List.of(),
+        List.of(),
+        List.of(fl.getId()),
+        java.time.LocalTime.of(9, 0),
+        java.time.LocalTime.of(17, 0));
+
+    // Request GET /api/audits for this audit
+    MvcResult result =
+        mockMvc
+            .perform(
+                get("/api/audits")
+                    .header("Authorization", "Bearer " + pmToken)
+                    .param("filter", "{\"id\":" + assignedAudit.getId() + "}"))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    JsonNode array = objectMapper.readTree(result.getResponse().getContentAsString());
+    assertThat(array.isArray()).isTrue();
+    assertThat(array.size()).isGreaterThanOrEqualTo(1);
+
+    JsonNode auditNode = null;
+    for (JsonNode n : array) {
+      if (n.get("id").asLong() == assignedAudit.getId()) {
+        auditNode = n;
+        break;
+      }
+    }
+    assertThat(auditNode).isNotNull();
+
+    // Verify assignedEmps has employee with name
+    JsonNode assignedEmps = auditNode.get("assignedEmps");
+    assertThat(assignedEmps).isNotNull();
+    assertThat(assignedEmps.isArray()).isTrue();
+    assertThat(assignedEmps.size()).isEqualTo(1);
+    assertThat(assignedEmps.get(0).get("employee").get("name").asText()).isEqualTo(emp.getName());
+
+    // Verify assignedFreelancers has freelancer with name
+    JsonNode assignedFreelancers = auditNode.get("assignedFreelancers");
+    assertThat(assignedFreelancers).isNotNull();
+    assertThat(assignedFreelancers.isArray()).isTrue();
+    assertThat(assignedFreelancers.size()).isEqualTo(1);
+    assertThat(assignedFreelancers.get(0).get("freelancer").get("name").asText()).isEqualTo(fl.getName());
+
+    // Verify internalEmployees list is populated
+    JsonNode internalEmployees = auditNode.get("internalEmployees");
+    assertThat(internalEmployees).isNotNull();
+    assertThat(internalEmployees.isArray()).isTrue();
+    assertThat(internalEmployees.get(0).asText()).isEqualTo(emp.getName());
   }
 }

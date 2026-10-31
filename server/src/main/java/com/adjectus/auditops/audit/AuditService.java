@@ -11,8 +11,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -647,12 +649,59 @@ public class AuditService {
             assignedVendors));
   }
 
-  public Optional<Audit> findById(Long id) {
-    return repo.findById(id);
+  public void populateAssignments(List<Audit> audits) {
+    if (audits == null || audits.isEmpty()) {
+      return;
+    }
+    List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
+    List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedFreelancer> assignedFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
+    List<AssignedVendor> assignedVendors = assignedVendorRepo.findByAuditIn(audits);
+
+    Map<Long, List<AssignedEmployee>> empsByAudit =
+        assignedEmployees.stream()
+            .filter(ae -> ae.getAudit() != null)
+            .collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
+    Map<Long, List<AssignedVariable>> varsByAudit =
+        assignedVariables.stream()
+            .filter(av -> av.getAudit() != null)
+            .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+    Map<Long, List<AssignedFreelancer>> freeByAudit =
+        assignedFreelancers.stream()
+            .filter(af -> af.getAudit() != null)
+            .collect(Collectors.groupingBy(af -> af.getAudit().getId()));
+    Map<Long, List<AssignedVendor>> vendorsByAudit =
+        assignedVendors.stream()
+            .filter(av -> av.getAudit() != null)
+            .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+
+    for (Audit audit : audits) {
+      if (audit == null || audit.getId() == null) continue;
+      audit.setAssignedEmps(empsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
+      audit.setAssignedVars(varsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
+      audit.setAssignedFreelancers(freeByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
+      audit.setAssignedVendors(vendorsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
+      if (audit.getCompleted() != null && audit.getCompleted().getInternalAuditor() != null) {
+        try {
+          org.hibernate.Hibernate.initialize(audit.getCompleted().getInternalAuditor());
+        } catch (Exception ignored) {
+        }
+      }
+    }
   }
 
+  @Transactional(readOnly = true)
+  public Optional<Audit> findById(Long id) {
+    Optional<Audit> auditOpt = repo.findById(id);
+    auditOpt.ifPresent(audit -> populateAssignments(List.of(audit)));
+    return auditOpt;
+  }
+
+  @Transactional(readOnly = true)
   public Page<Audit> getAllAudits(Specification<Audit> spec, Pageable pageable) {
-    return repo.findAll(spec, pageable);
+    Page<Audit> page = repo.findAll(spec, pageable);
+    populateAssignments(page.getContent());
+    return page;
   }
 
   @Transactional(rollbackFor = Exception.class)

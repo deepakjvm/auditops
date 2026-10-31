@@ -19,6 +19,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
 
   List<AssignedEmployee> findByAudit(Audit audit);
 
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"internalAuditor"})
   List<AssignedEmployee> findByAuditIn(List<Audit> audits);
 
   void deleteByAudit(Audit audit);

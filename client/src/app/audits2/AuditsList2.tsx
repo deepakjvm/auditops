@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useGetIdentity, useGetList } from "ra-core";
+import { useGetIdentity, useGetList, usePermissions } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -11,6 +11,7 @@ import {
   ICellRendererParams,
   ModuleRegistry,
   RowDoubleClickedEvent,
+  ValueGetterParams,
 } from "ag-grid-community";
 import {
   AlertTriangle,
@@ -238,10 +239,16 @@ export const AuditsList2 = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { data: identity } = useGetIdentity();
+  const { permissions } = usePermissions();
+  const isBusinessHead =
+    permissions === "ROLE_BUSINESS_HEAD" ||
+    identity?.role === "ROLE_BUSINESS_HEAD" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
   const isOyo = Boolean(identity?.isOyo);
 
   const rawStatus = searchParams.get("status") || searchParams.get("tab");
   const rawProformaId = searchParams.get("proformaId") || searchParams.get("pi");
+  const rawPmId = searchParams.get("pmId");
   const rawFilter = searchParams.get("filter");
 
   const urlFilter = useMemo<Record<string, any> | null>(() => {
@@ -307,7 +314,9 @@ export const AuditsList2 = () => {
     }
     // Note: status is intentionally filtered client-side so that all statuses remain
     // available for KPI cards and switching tabs/cards is instant without re-fetch.
-    if (urlFilter?.pmId) {
+    if (rawPmId) {
+      f.pmId = Number(rawPmId);
+    } else if (urlFilter?.pmId) {
       f.pmId = Number(urlFilter.pmId);
     }
     if (urlFilter?.scheduledDateRange) {
@@ -333,10 +342,11 @@ export const AuditsList2 = () => {
   });
 
   const activePmName = useMemo(() => {
-    if (!urlFilter?.pmId) return null;
-    const match = projectManagersData?.find((p: any) => p.id === Number(urlFilter.pmId));
-    return match?.name || match?.email || `PM #${urlFilter.pmId}`;
-  }, [projectManagersData, urlFilter?.pmId]);
+    const targetPmId = rawPmId ? Number(rawPmId) : urlFilter?.pmId ? Number(urlFilter.pmId) : null;
+    if (!targetPmId) return null;
+    const match = projectManagersData?.find((p: any) => p.id === targetPmId);
+    return match?.name || match?.email || `PM #${targetPmId}`;
+  }, [projectManagersData, rawPmId, urlFilter?.pmId]);
 
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
@@ -502,7 +512,7 @@ export const AuditsList2 = () => {
     }
 
     // Filter by PM ID
-    const targetPmId = urlFilter?.pmId ? Number(urlFilter.pmId) : null;
+    const targetPmId = rawPmId ? Number(rawPmId) : urlFilter?.pmId ? Number(urlFilter.pmId) : null;
     if (targetPmId) {
       list = list.filter((a) => a.proforma?.projectManager?.id === targetPmId);
     }
@@ -533,7 +543,7 @@ export const AuditsList2 = () => {
     }
 
     return list;
-  }, [data, rawProformaId, urlFilter]);
+  }, [data, rawProformaId, rawPmId, rawStatus, urlFilter]);
 
   // Filtered dataset for grid (further filtered by status tab, if active)
   const filteredData = useMemo(() => {
@@ -715,6 +725,37 @@ export const AuditsList2 = () => {
     [searchParams, setSearchParams, urlFilter]
   );
 
+  const dropdownPmValue = useMemo(() => {
+    const pmId = rawPmId || urlFilter?.pmId;
+    return pmId ? String(pmId) : "all";
+  }, [rawPmId, urlFilter?.pmId]);
+
+  const handlePmDropdownChange = useCallback(
+    (val: string) => {
+      const next = new URLSearchParams(searchParams);
+      if (val === "all") {
+        next.delete("pmId");
+        if (urlFilter?.pmId) {
+          const updated = { ...urlFilter };
+          delete updated.pmId;
+          if (Object.keys(updated).length > 0) {
+            next.set("filter", JSON.stringify(updated));
+          } else {
+            next.delete("filter");
+          }
+        }
+      } else {
+        next.set("pmId", val);
+        if (urlFilter?.pmId) {
+          const updated = { ...urlFilter, pmId: Number(val) };
+          next.set("filter", JSON.stringify(updated));
+        }
+      }
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams, urlFilter]
+  );
+
   const activeProformaNum = useMemo(() => {
     const targetProformaId = rawProformaId || urlFilter?.proformaId;
     if (!targetProformaId) return null;
@@ -793,6 +834,7 @@ export const AuditsList2 = () => {
     rawProformaId ||
     urlFilter?.proformaId ||
     (rawStatus && rawStatus.toLowerCase() !== "all") ||
+    rawPmId ||
     urlFilter?.pmId ||
     urlFilter?.scheduledDateRange ||
     urlFilter?.dateRange ||
@@ -1008,6 +1050,37 @@ export const AuditsList2 = () => {
           filter: "agTextColumnFilter",
           valueGetter: (params) => params.data?.store?.hub || "-",
         },
+        ...(isBusinessHead
+          ? [
+              {
+                headerName: "PM",
+                field: "proforma.projectManager.name",
+                colId: "pm",
+                minWidth: 140,
+                flex: 0.9,
+                filter: "agTextColumnFilter",
+                valueGetter: (params: ValueGetterParams<Audit>) =>
+                  params.data?.proforma?.projectManager?.name ||
+                  params.data?.projectManagerName ||
+                  params.data?.proforma?.projectManager?.email ||
+                  "-",
+                cellRenderer: (params: ICellRendererParams<Audit>) => {
+                  const pm = params.data?.proforma?.projectManager;
+                  const name = pm?.name || params.data?.projectManagerName;
+                  const email = pm?.email;
+                  if (!name && !email) return <span className="text-muted-foreground">-</span>;
+                  return (
+                    <div className="flex flex-col justify-center h-full truncate">
+                      <span className="font-medium truncate">{name || email}</span>
+                      {name && email && (
+                        <span className="text-[10px] text-muted-foreground truncate">{email}</span>
+                      )}
+                    </div>
+                  );
+                },
+              },
+            ]
+          : []),
         {
           headerName: "Status",
           field: "status",
@@ -1070,10 +1143,19 @@ export const AuditsList2 = () => {
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
             if (params.data?.assignedEmps && params.data.assignedEmps.length > 0) {
-              return params.data.assignedEmps
-                .map((e) => e.employee?.name)
-                .filter(Boolean)
-                .join(", ");
+              const names = params.data.assignedEmps
+                .map((e: any) => e.employee?.name || e.internalAuditor?.name || e.name)
+                .filter(Boolean);
+              if (names.length > 0) return names.join(", ");
+            }
+            if (params.data?.internalEmployees && params.data.internalEmployees.length > 0) {
+              return params.data.internalEmployees.join(", ");
+            }
+            if (params.data?.completed?.employee?.name) {
+              return params.data.completed.employee.name;
+            }
+            if (params.data?.completed?.internalAuditor?.name) {
+              return params.data.completed.internalAuditor.name;
             }
             return "-";
           },
@@ -1094,10 +1176,16 @@ export const AuditsList2 = () => {
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
             if (params.data?.assignedFreelancers && params.data.assignedFreelancers.length > 0) {
-              return params.data.assignedFreelancers
-                .map((f) => f.freelancer?.name)
-                .filter(Boolean)
-                .join(", ");
+              const names = params.data.assignedFreelancers
+                .map((f: any) => f.freelancer?.name || f.name)
+                .filter(Boolean);
+              if (names.length > 0) return names.join(", ");
+            }
+            if (Array.isArray(params.data?.freelancers) && params.data.freelancers.length > 0) {
+              return params.data.freelancers.join(", ");
+            }
+            if (typeof params.data?.freelancer === "string" && params.data.freelancer) {
+              return params.data.freelancer;
             }
             return "-";
           },
@@ -1119,10 +1207,10 @@ export const AuditsList2 = () => {
           valueGetter: (params) => {
             if (params.data?.vendor?.name) return params.data.vendor.name;
             if (params.data?.assignedVendors && params.data.assignedVendors.length > 0) {
-              return params.data.assignedVendors
-                .map((av) => av.vendor?.name)
-                .filter(Boolean)
-                .join(", ");
+              const names = params.data.assignedVendors
+                .map((av: any) => av.vendor?.name || av.name)
+                .filter(Boolean);
+              if (names.length > 0) return names.join(", ");
             }
             return "-";
           },
@@ -1130,7 +1218,7 @@ export const AuditsList2 = () => {
             const v =
               params.data?.vendor?.name ||
               params.data?.assignedVendors
-                ?.map((av) => av.vendor?.name)
+                ?.map((av: any) => av.vendor?.name || av.name)
                 .filter(Boolean)
                 .join(", ");
             if (!v) return <span className="text-muted-foreground">-</span>;
@@ -1145,16 +1233,16 @@ export const AuditsList2 = () => {
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
             if (params.data?.assignedVars && params.data.assignedVars.length > 0) {
-              return params.data.assignedVars
-                .map((av) => av.variable?.name)
-                .filter(Boolean)
-                .join(", ");
+              const names = params.data.assignedVars
+                .map((av: any) => av.variable?.name || av.name)
+                .filter(Boolean);
+              if (names.length > 0) return names.join(", ");
             }
             return "-";
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             const agents = params.data?.assignedVars
-              ?.map((av) => av.variable?.name)
+              ?.map((av: any) => av.variable?.name || av.name)
               .filter(Boolean)
               .join(", ");
             if (!agents) return <span className="text-muted-foreground">-</span>;
@@ -1370,6 +1458,37 @@ export const AuditsList2 = () => {
         filter: "agTextColumnFilter",
         valueGetter: (params) => params.data?.store?.city?.name || "-",
       },
+      ...(isBusinessHead
+        ? [
+            {
+              headerName: "PM",
+              field: "proforma.projectManager.name",
+              colId: "pm",
+              minWidth: 140,
+              flex: 0.9,
+              filter: "agTextColumnFilter",
+              valueGetter: (params: ValueGetterParams<Audit>) =>
+                params.data?.proforma?.projectManager?.name ||
+                params.data?.projectManagerName ||
+                params.data?.proforma?.projectManager?.email ||
+                "-",
+              cellRenderer: (params: ICellRendererParams<Audit>) => {
+                const pm = params.data?.proforma?.projectManager;
+                const name = pm?.name || params.data?.projectManagerName;
+                const email = pm?.email;
+                if (!name && !email) return <span className="text-muted-foreground">-</span>;
+                return (
+                  <div className="flex flex-col justify-center h-full truncate">
+                    <span className="font-medium truncate">{name || email}</span>
+                    {name && email && (
+                      <span className="text-[10px] text-muted-foreground truncate">{email}</span>
+                    )}
+                  </div>
+                );
+              },
+            },
+          ]
+        : []),
       {
         headerName: "Status",
         field: "status",
@@ -1432,10 +1551,19 @@ export const AuditsList2 = () => {
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
           if (params.data?.assignedEmps && params.data.assignedEmps.length > 0) {
-            return params.data.assignedEmps
-              .map((e) => e.employee?.name)
-              .filter(Boolean)
-              .join(", ");
+            const names = params.data.assignedEmps
+              .map((e: any) => e.employee?.name || e.internalAuditor?.name || e.name)
+              .filter(Boolean);
+            if (names.length > 0) return names.join(", ");
+          }
+          if (params.data?.internalEmployees && params.data.internalEmployees.length > 0) {
+            return params.data.internalEmployees.join(", ");
+          }
+          if (params.data?.completed?.employee?.name) {
+            return params.data.completed.employee.name;
+          }
+          if (params.data?.completed?.internalAuditor?.name) {
+            return params.data.completed.internalAuditor.name;
           }
           return "-";
         },
@@ -1456,10 +1584,16 @@ export const AuditsList2 = () => {
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
           if (params.data?.assignedFreelancers && params.data.assignedFreelancers.length > 0) {
-            return params.data.assignedFreelancers
-              .map((f) => f.freelancer?.name)
-              .filter(Boolean)
-              .join(", ");
+            const names = params.data.assignedFreelancers
+              .map((f: any) => f.freelancer?.name || f.name)
+              .filter(Boolean);
+            if (names.length > 0) return names.join(", ");
+          }
+          if (Array.isArray(params.data?.freelancers) && params.data.freelancers.length > 0) {
+            return params.data.freelancers.join(", ");
+          }
+          if (typeof params.data?.freelancer === "string" && params.data.freelancer) {
+            return params.data.freelancer;
           }
           return "-";
         },
@@ -1481,10 +1615,10 @@ export const AuditsList2 = () => {
         valueGetter: (params) => {
           if (params.data?.vendor?.name) return params.data.vendor.name;
           if (params.data?.assignedVendors && params.data.assignedVendors.length > 0) {
-            return params.data.assignedVendors
-              .map((av) => av.vendor?.name)
-              .filter(Boolean)
-              .join(", ");
+            const names = params.data.assignedVendors
+              .map((av: any) => av.vendor?.name || av.name)
+              .filter(Boolean);
+            if (names.length > 0) return names.join(", ");
           }
           return "-";
         },
@@ -1492,7 +1626,7 @@ export const AuditsList2 = () => {
           const v =
             params.data?.vendor?.name ||
             params.data?.assignedVendors
-              ?.map((av) => av.vendor?.name)
+              ?.map((av: any) => av.vendor?.name || av.name)
               .filter(Boolean)
               .join(", ");
           if (!v) return <span className="text-muted-foreground">-</span>;
@@ -1507,16 +1641,16 @@ export const AuditsList2 = () => {
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
           if (params.data?.assignedVars && params.data.assignedVars.length > 0) {
-            return params.data.assignedVars
-              .map((av) => av.variable?.name)
-              .filter(Boolean)
-              .join(", ");
+            const names = params.data.assignedVars
+              .map((av: any) => av.variable?.name || av.name)
+              .filter(Boolean);
+            if (names.length > 0) return names.join(", ");
           }
           return "-";
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           const agents = params.data?.assignedVars
-            ?.map((av) => av.variable?.name)
+            ?.map((av: any) => av.variable?.name || av.name)
             .filter(Boolean)
             .join(", ");
           if (!agents) return <span className="text-muted-foreground">-</span>;
@@ -1698,16 +1832,17 @@ export const AuditsList2 = () => {
   },
   [
     isOyo,
-      internalAuditorsData,
-      freelancersData,
-      vendorsData,
-      variablesData,
-      handleAssignAudit,
-      updatingAuditId,
-      handleUpdateAuditDate,
-      updatingDateAuditId,
-      handleQuickDelete,
-    ]
+    isBusinessHead,
+    internalAuditorsData,
+    freelancersData,
+    vendorsData,
+    variablesData,
+    handleAssignAudit,
+    updatingAuditId,
+    handleUpdateAuditDate,
+    updatingDateAuditId,
+    handleQuickDelete,
+  ]
   );
 
   return (
@@ -1875,29 +2010,56 @@ export const AuditsList2 = () => {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <Filter className="w-3.5 h-3.5 text-muted-foreground" />
-            <span>Status:</span>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Filter className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>Status:</span>
+            </div>
+            <Select
+              value={dropdownStatusValue}
+              onValueChange={handleStatusDropdownChange}
+            >
+              <SelectTrigger className="w-[160px] h-9 text-xs">
+                <SelectValue placeholder="All Statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="unscheduled">Unscheduled</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+                <SelectItem value="missed">Missed</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="in-review">In-review</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <Select
-            value={dropdownStatusValue}
-            onValueChange={handleStatusDropdownChange}
-          >
-            <SelectTrigger className="w-[160px] h-9 text-xs">
-              <SelectValue placeholder="All Statuses" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All</SelectItem>
-              <SelectItem value="unscheduled">Unscheduled</SelectItem>
-              <SelectItem value="unassigned">Unassigned</SelectItem>
-              <SelectItem value="missed">Missed</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="in-review">In-review</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-            </SelectContent>
-          </Select>
+
+          {isBusinessHead && (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Users className="w-3.5 h-3.5 text-muted-foreground" />
+                <span>PM:</span>
+              </div>
+              <Select
+                value={dropdownPmValue}
+                onValueChange={handlePmDropdownChange}
+              >
+                <SelectTrigger className="w-[170px] h-9 text-xs">
+                  <SelectValue placeholder="All PMs" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All PMs</SelectItem>
+                  {projectManagersData.map((pm: any) => (
+                    <SelectItem key={pm.id} value={String(pm.id)}>
+                      {pm.name || pm.email || `PM #${pm.id}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

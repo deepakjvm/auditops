@@ -18,6 +18,7 @@ public interface AssignedVarRepository extends JpaRepository<AssignedVariable, L
   List<AssignedVariable> findByAudit(Audit audit);
 
   // for AuditService
+  @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"variable", "variable.vendor"})
   List<AssignedVariable> findByAuditIn(List<Audit> audits);
 
   void deleteByAudit(Audit audit);

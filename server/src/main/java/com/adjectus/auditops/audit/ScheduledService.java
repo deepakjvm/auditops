@@ -915,6 +915,7 @@ public class ScheduledService {
         distinctVariableIds);
 
     sendAuditAssignmentNotificationsBulk(savedAudits, employees, variables, freelancers);
+    auditService.populateAssignments(savedAudits);
 
     return savedAudits;
   }
@@ -1070,7 +1071,9 @@ public class ScheduledService {
     assignedVendorRepo.deleteByAudit(audit);
     audit.setVendor(null);
     audit.setAssignedAt(null);
-    return repo.save(audit);
+    Audit saved = repo.save(audit);
+    auditService.populateAssignments(List.of(saved));
+    return saved;
   }
 
   @Transactional(rollbackFor = Exception.class)

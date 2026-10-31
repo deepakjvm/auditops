@@ -198,6 +198,7 @@ export interface CompletedAudit {
   approvedAt?: string;
   approvedBy?: string;
   employee?: Employee;
+  internalAuditor?: Employee;
   completedAt?: string;
   conductedBy?: string;
   reportUrl?: string;
@@ -220,6 +221,7 @@ export interface ProformaInvoice extends RaRecord {
   purchaseOrderDocumentUrl?: string;
   auditsCnt?: number;
   cancelled?: CancelledAudit | null;
+  projectManager?: ProjectManager;
 }
 
 export type AuditStatus = "pending" | "unscheduled" | "unassigned" | "scheduled" | "assigned" | "completed" | "cancelled" | "missed" | "in_review";
@@ -228,6 +230,7 @@ export interface Audit extends RaRecord {
   id: number;
   store: Store;
   proforma?: ProformaInvoice;
+  projectManagerName?: string;
   scheduledDate?: string;
   timeFrom?: string;
   timeTo?: string;
@@ -241,6 +244,9 @@ export interface Audit extends RaRecord {
   assignedVars?: AssignedVariable[];
   assignedFreelancers?: AssignedFreelancer[];
   assignedVendors?: AssignedVendor[];
+  internalEmployees?: string[];
+  freelancers?: string[];
+  freelancer?: string;
   completed?: CompletedAudit | null;
   cancelled?: CancelledAudit | null;
   latestScheduledAt?: string;
@@ -273,6 +279,9 @@ export interface AuditDetailResponse {
   assignedVars?: AssignedVariable[];
   assignedFreelancers?: AssignedFreelancer[];
   assignedVendors?: AssignedVendor[];
+  internalEmployees?: string[];
+  freelancers?: string[];
+  freelancer?: string;
   completed?: CompletedAudit | null;
   cancelled?: CancelledAudit | null;
   billing?: AuditDetailBilling | null;
