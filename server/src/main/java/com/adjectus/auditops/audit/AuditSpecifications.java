@@ -108,6 +108,33 @@ public class AuditSpecifications {
     };
   }
 
+  public static Specification<Audit> hasZone(String zone) {
+    return (root, query, cb) -> {
+      if (zone == null || zone.isBlank()) {
+        return null;
+      }
+      return cb.equal(cb.lower(root.get("store").get("city").get("zone")), zone.toLowerCase().trim());
+    };
+  }
+
+  public static Specification<Audit> hasStoreType(String storeType) {
+    return (root, query, cb) -> {
+      if (storeType == null || storeType.isBlank()) {
+        return null;
+      }
+      return cb.equal(cb.lower(root.get("store").get("storeType").get("name")), storeType.toLowerCase().trim());
+    };
+  }
+
+  public static Specification<Audit> hasStoreTypeId(Long storeTypeId) {
+    return (root, query, cb) -> {
+      if (storeTypeId == null) {
+        return null;
+      }
+      return cb.equal(root.get("store").get("storeType").get("id"), storeTypeId);
+    };
+  }
+
   public static Specification<Audit> hasVariableId(Long variableId) {
     return (root, query, cb) -> {
       if (variableId == null) {

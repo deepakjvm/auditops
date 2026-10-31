@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useGetIdentity, useGetList, usePermissions } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +20,9 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarOff,
+  Check,
   CheckCircle2,
+  ChevronsUpDown,
   Clock,
   Download,
   ExternalLink,
@@ -44,6 +46,14 @@ import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -51,6 +61,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -319,6 +340,18 @@ export const AuditsList2 = () => {
     } else if (urlFilter?.pmId) {
       f.pmId = Number(urlFilter.pmId);
     }
+    if (urlFilter?.clientId) {
+      f.clientId = Number(urlFilter.clientId);
+    }
+    if (urlFilter?.zone) {
+      f.zone = String(urlFilter.zone).trim();
+    }
+    if (urlFilter?.employeeId) {
+      f.employeeId = Number(urlFilter.employeeId);
+    }
+    if (urlFilter?.storeType) {
+      f.storeType = String(urlFilter.storeType).trim();
+    }
     if (urlFilter?.scheduledDateRange) {
       f.scheduledDateRange = urlFilter.scheduledDateRange;
     }
@@ -329,7 +362,7 @@ export const AuditsList2 = () => {
       f.createdDateRange = urlFilter.createdDateRange;
     }
     return f;
-  }, [rawProformaId, urlFilter]);
+  }, [rawProformaId, rawPmId, urlFilter]);
 
   const { data, isPending, refetch } = useGetList<Audit>("audits", {
     pagination: { page: 1, perPage: 50000 },
@@ -341,12 +374,24 @@ export const AuditsList2 = () => {
     pagination: { page: 1, perPage: 100 },
   });
 
+  const { data: clientsData = [] } = useGetList("clients", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
   const activePmName = useMemo(() => {
     const targetPmId = rawPmId ? Number(rawPmId) : urlFilter?.pmId ? Number(urlFilter.pmId) : null;
     if (!targetPmId) return null;
     const match = projectManagersData?.find((p: any) => p.id === targetPmId);
     return match?.name || match?.email || `PM #${targetPmId}`;
   }, [projectManagersData, rawPmId, urlFilter?.pmId]);
+
+  const activeClientName = useMemo(() => {
+    const targetClientId = urlFilter?.clientId ? Number(urlFilter.clientId) : null;
+    if (!targetClientId) return null;
+    const match = clientsData?.find((c: any) => c.id === targetClientId);
+    return match?.name || `Client #${targetClientId}`;
+  }, [clientsData, urlFilter?.clientId]);
 
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
@@ -355,6 +400,13 @@ export const AuditsList2 = () => {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "name", order: "ASC" },
   });
+
+  const activeAuditorName = useMemo(() => {
+    const targetAuditorId = urlFilter?.employeeId ? Number(urlFilter.employeeId) : null;
+    if (!targetAuditorId) return null;
+    const match = internalAuditorsData?.find((ia: any) => ia.id === targetAuditorId);
+    return match?.name || `Auditor #${targetAuditorId}`;
+  }, [internalAuditorsData, urlFilter?.employeeId]);
 
   const { data: freelancersData = [] } = useGetList("freelancers", {
     pagination: { page: 1, perPage: 1000 },
@@ -370,6 +422,130 @@ export const AuditsList2 = () => {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "name", order: "ASC" },
   });
+
+  const zoneChoices = useMemo(() => {
+    const defaults = ["North", "South", "East", "West", "Central", "North East"];
+    const set = new Set(defaults);
+    if (data) {
+      data.forEach((a) => {
+        const z = a.store?.city?.zone;
+        if (z && z.trim()) {
+          set.add(z.trim());
+        }
+      });
+    }
+    return Array.from(set).map((name) => ({ id: name, name }));
+  }, [data]);
+
+  const storeTypeChoices = useMemo(() => {
+    const defaults = [
+      "Inventory physical",
+      "Fixed asset physical verification",
+      "Store scanning",
+      "Warehouse scanning",
+      "Distributor",
+      "Dark store",
+      "Super stock",
+      "Fixed asset physical tag",
+      "Mart",
+      "Oyo",
+    ];
+    const set = new Set(defaults);
+    if (data) {
+      data.forEach((a) => {
+        const stName = a.store?.storeType?.name;
+        if (stName && stName.trim()) {
+          set.add(stName.trim());
+        }
+      });
+    }
+    return Array.from(set).map((name) => ({ id: name, name }));
+  }, [data]);
+
+  const [displayedDynamicFilters, setDisplayedDynamicFilters] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    if (urlFilter?.clientId) init.clientId = true;
+    if (urlFilter?.zone) init.zone = true;
+    if (urlFilter?.employeeId) init.employeeId = true;
+    if (urlFilter?.storeType) init.storeType = true;
+    return init;
+  });
+
+  const [clientComboOpen, setClientComboOpen] = useState(false);
+  const [auditorComboOpen, setAuditorComboOpen] = useState(false);
+
+  useEffect(() => {
+    if (!urlFilter) return;
+    setDisplayedDynamicFilters((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const k of ["clientId", "zone", "employeeId", "storeType"]) {
+        if (urlFilter[k] !== undefined && urlFilter[k] !== null && urlFilter[k] !== "" && !next[k]) {
+          next[k] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [urlFilter]);
+
+  const updateUrlFilter = useCallback(
+    (key: string, value: any) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          let current: Record<string, any> = {};
+          try {
+            const raw = next.get("filter");
+            if (raw) current = JSON.parse(raw);
+          } catch {}
+
+          if (value === undefined || value === null || value === "" || value === "all") {
+            delete current[key];
+          } else {
+            current[key] = value;
+          }
+
+          if (Object.keys(current).length > 0) {
+            next.set("filter", JSON.stringify(current));
+          } else {
+            next.delete("filter");
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
+  const removeDynamicFilter = useCallback(
+    (key: string) => {
+      setDisplayedDynamicFilters((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      updateUrlFilter(key, null);
+    },
+    [updateUrlFilter]
+  );
+
+  const toggleDynamicFilter = useCallback(
+    (key: string) => {
+      if (displayedDynamicFilters[key]) {
+        removeDynamicFilter(key);
+      } else {
+        setDisplayedDynamicFilters((prev) => ({ ...prev, [key]: true }));
+      }
+    },
+    [displayedDynamicFilters, removeDynamicFilter]
+  );
+
+  const hasAnyDynamicFilterDisplayed = useMemo(
+    () => Object.values(displayedDynamicFilters).some(Boolean),
+    [displayedDynamicFilters]
+  );
 
   const handleAssignAudit = useCallback(
     async (auditId: number, payload: any) => {
@@ -539,6 +715,46 @@ export const AuditsList2 = () => {
         if (createdRange.from && creationDate < createdRange.from) return false;
         if (createdRange.to && creationDate > createdRange.to) return false;
         return true;
+      });
+    }
+
+    // Filter by Client ID
+    const targetClientId = urlFilter?.clientId ? Number(urlFilter.clientId) : null;
+    if (targetClientId) {
+      list = list.filter((a) => {
+        const clientA = a.proforma?.client?.id;
+        const clientB = a.store?.brand?.client?.id;
+        return clientA === targetClientId || clientB === targetClientId;
+      });
+    }
+
+    // Filter by Zone
+    const targetZone = urlFilter?.zone ? String(urlFilter.zone).trim().toLowerCase() : null;
+    if (targetZone) {
+      list = list.filter((a) => {
+        const z = a.store?.city?.zone?.trim().toLowerCase();
+        return z === targetZone;
+      });
+    }
+
+    // Filter by Internal Auditor (employeeId)
+    const targetEmployeeId = urlFilter?.employeeId ? Number(urlFilter.employeeId) : null;
+    if (targetEmployeeId) {
+      list = list.filter((a) => {
+        if (a.completed?.employee?.id === targetEmployeeId) return true;
+        if (a.completed?.internalAuditor?.id === targetEmployeeId) return true;
+        if (a.assignedEmps?.some((ae: any) => (ae.employee?.id ?? ae.id) === targetEmployeeId)) return true;
+        if (a.internalEmployees?.some((ie: any) => ie.id === targetEmployeeId)) return true;
+        return false;
+      });
+    }
+
+    // Filter by Store Type
+    const targetStoreType = urlFilter?.storeType ? String(urlFilter.storeType).trim().toLowerCase() : null;
+    if (targetStoreType) {
+      list = list.filter((a) => {
+        const st = a.store?.storeType?.name?.trim().toLowerCase();
+        return st === targetStoreType;
       });
     }
 
@@ -764,6 +980,7 @@ export const AuditsList2 = () => {
   }, [data, rawProformaId, urlFilter?.proformaId]);
 
   const clearAllFilters = useCallback(() => {
+    setDisplayedDynamicFilters({});
     setSearchParams({});
   }, [setSearchParams]);
 
@@ -836,6 +1053,10 @@ export const AuditsList2 = () => {
     (rawStatus && rawStatus.toLowerCase() !== "all") ||
     rawPmId ||
     urlFilter?.pmId ||
+    urlFilter?.clientId ||
+    urlFilter?.zone ||
+    urlFilter?.employeeId ||
+    urlFilter?.storeType ||
     urlFilter?.scheduledDateRange ||
     urlFilter?.dateRange ||
     urlFilter?.createdDateRange ||
@@ -1992,6 +2213,34 @@ export const AuditsList2 = () => {
               </Badge>
             )}
 
+            {urlFilter?.clientId && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Client: {activeClientName}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("clientId")} />
+              </Badge>
+            )}
+
+            {urlFilter?.zone && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Zone: {urlFilter.zone}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("zone")} />
+              </Badge>
+            )}
+
+            {urlFilter?.employeeId && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Auditor: {activeAuditorName}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("employeeId")} />
+              </Badge>
+            )}
+
+            {urlFilter?.storeType && (
+              <Badge variant="secondary" className="gap-1 font-normal">
+                Store Type: {urlFilter.storeType}
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("storeType")} />
+              </Badge>
+            )}
+
             <span className="text-muted-foreground ml-1">
               Showing {activeRows.length} of {data?.length || 0} audit(s)
             </span>
@@ -2010,7 +2259,7 @@ export const AuditsList2 = () => {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Filter className="w-3.5 h-3.5 text-muted-foreground" />
@@ -2060,6 +2309,45 @@ export const AuditsList2 = () => {
               </Select>
             </div>
           )}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-9 gap-1.5 text-xs cursor-pointer">
+                <Filter className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>Add filter</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48">
+              <DropdownMenuItem
+                className="text-xs flex items-center justify-between cursor-pointer"
+                onClick={() => toggleDynamicFilter("clientId")}
+              >
+                <span>Client</span>
+                {displayedDynamicFilters.clientId && <Check className="h-3.5 w-3.5 text-primary" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-xs flex items-center justify-between cursor-pointer"
+                onClick={() => toggleDynamicFilter("zone")}
+              >
+                <span>Zone</span>
+                {displayedDynamicFilters.zone && <Check className="h-3.5 w-3.5 text-primary" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-xs flex items-center justify-between cursor-pointer"
+                onClick={() => toggleDynamicFilter("employeeId")}
+              >
+                <span>Internal Auditor</span>
+                {displayedDynamicFilters.employeeId && <Check className="h-3.5 w-3.5 text-primary" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-xs flex items-center justify-between cursor-pointer"
+                onClick={() => toggleDynamicFilter("storeType")}
+              >
+                <span>Store Type</span>
+                {displayedDynamicFilters.storeType && <Check className="h-3.5 w-3.5 text-primary" />}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div className="flex items-center gap-2">
@@ -2095,6 +2383,210 @@ export const AuditsList2 = () => {
           </Button>
         </div>
       </div>
+
+      {hasAnyDynamicFilterDisplayed && (
+        <div className="flex flex-wrap items-center gap-2.5 p-2 px-3 bg-muted/30 border border-border/60 rounded-lg text-xs shadow-2xs">
+          <span className="text-xs font-semibold text-muted-foreground mr-1">Active Filters:</span>
+
+          {displayedDynamicFilters.clientId && (
+            <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
+              <span className="text-xs text-muted-foreground font-medium">Client:</span>
+              <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    size="sm"
+                    className="w-[180px] h-7 text-xs justify-between font-normal"
+                  >
+                    <span className="truncate">{activeClientName || "All clients"}</span>
+                    <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[220px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search client..." className="h-8 text-xs" />
+                    <CommandList className="max-h-56">
+                      <CommandEmpty>No client found.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="__all__"
+                          onSelect={() => {
+                            updateUrlFilter("clientId", null);
+                            setClientComboOpen(false);
+                          }}
+                          className="text-xs cursor-pointer"
+                        >
+                          <Check className={cn("mr-2 h-3.5 w-3.5", !urlFilter?.clientId ? "opacity-100" : "opacity-0")} />
+                          All Clients
+                        </CommandItem>
+                        {clientsData.map((c: any) => (
+                          <CommandItem
+                            key={c.id}
+                            value={`${c.name}__${c.id}`}
+                            onSelect={() => {
+                              updateUrlFilter("clientId", c.id);
+                              setClientComboOpen(false);
+                            }}
+                            className="text-xs cursor-pointer"
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-3.5 w-3.5",
+                                Number(urlFilter?.clientId) === c.id ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            <span className="truncate">{c.name}</span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground rounded-full"
+                onClick={() => removeDynamicFilter("clientId")}
+                title="Remove client filter"
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          )}
+
+          {displayedDynamicFilters.zone && (
+            <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
+              <span className="text-xs text-muted-foreground font-medium">Zone:</span>
+              <Select
+                value={urlFilter?.zone || "all"}
+                onValueChange={(val) => updateUrlFilter("zone", val === "all" ? null : val)}
+              >
+                <SelectTrigger className="w-[140px] h-7 text-xs">
+                  <SelectValue placeholder="All Zones" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Zones</SelectItem>
+                  {zoneChoices.map((z) => (
+                    <SelectItem key={z.id} value={z.id}>
+                      {z.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground rounded-full"
+                onClick={() => removeDynamicFilter("zone")}
+                title="Remove zone filter"
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          )}
+
+          {displayedDynamicFilters.employeeId && (
+            <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
+              <span className="text-xs text-muted-foreground font-medium">Auditor:</span>
+              <Popover open={auditorComboOpen} onOpenChange={setAuditorComboOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    size="sm"
+                    className="w-[180px] h-7 text-xs justify-between font-normal"
+                  >
+                    <span className="truncate">{activeAuditorName || "All auditors"}</span>
+                    <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[220px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search auditor..." className="h-8 text-xs" />
+                    <CommandList className="max-h-56">
+                      <CommandEmpty>No auditor found.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="__all__"
+                          onSelect={() => {
+                            updateUrlFilter("employeeId", null);
+                            setAuditorComboOpen(false);
+                          }}
+                          className="text-xs cursor-pointer"
+                        >
+                          <Check className={cn("mr-2 h-3.5 w-3.5", !urlFilter?.employeeId ? "opacity-100" : "opacity-0")} />
+                          All Auditors
+                        </CommandItem>
+                        {internalAuditorsData.map((aud: any) => (
+                          <CommandItem
+                            key={aud.id}
+                            value={`${aud.name} ${aud.employeeCode || ""}__${aud.id}`}
+                            onSelect={() => {
+                              updateUrlFilter("employeeId", aud.id);
+                              setAuditorComboOpen(false);
+                            }}
+                            className="text-xs cursor-pointer"
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-3.5 w-3.5",
+                                Number(urlFilter?.employeeId) === aud.id ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            <span className="truncate">{aud.name}</span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground rounded-full"
+                onClick={() => removeDynamicFilter("employeeId")}
+                title="Remove auditor filter"
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          )}
+
+          {displayedDynamicFilters.storeType && (
+            <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
+              <span className="text-xs text-muted-foreground font-medium">Store Type:</span>
+              <Select
+                value={urlFilter?.storeType || "all"}
+                onValueChange={(val) => updateUrlFilter("storeType", val === "all" ? null : val)}
+              >
+                <SelectTrigger className="w-[170px] h-7 text-xs">
+                  <SelectValue placeholder="All Store Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Store Types</SelectItem>
+                  {storeTypeChoices.map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground rounded-full"
+                onClick={() => removeDynamicFilter("storeType")}
+                title="Remove store type filter"
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
           {/* Sticky / Floating Bulk Action Toolbar */}
           {selectedAudits.length > 0 && (

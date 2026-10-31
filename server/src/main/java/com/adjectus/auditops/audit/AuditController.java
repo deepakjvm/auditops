@@ -161,6 +161,18 @@ public class AuditController {
         spec = spec.and(AuditSpecifications.hasEmployeeId(node.get("employeeId").asLong()));
       }
 
+      if (node.has("zone") && !node.get("zone").isNull() && !node.get("zone").asText().isBlank()) {
+        spec = spec.and(AuditSpecifications.hasZone(node.get("zone").asText().trim()));
+      }
+
+      if (node.has("storeType") && !node.get("storeType").isNull() && !node.get("storeType").asText().isBlank()) {
+        spec = spec.and(AuditSpecifications.hasStoreType(node.get("storeType").asText().trim()));
+      }
+
+      if (node.has("storeTypeId") && !node.get("storeTypeId").isNull()) {
+        spec = spec.and(AuditSpecifications.hasStoreTypeId(node.get("storeTypeId").asLong()));
+      }
+
       if (node.has("proformaId") && !node.get("proformaId").isNull()) {
         spec = spec.and(AuditSpecifications.hasProformaId(node.get("proformaId").asLong()));
       }
