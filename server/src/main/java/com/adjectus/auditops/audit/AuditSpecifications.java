@@ -438,19 +438,11 @@ public class AuditSpecifications {
   }
 
   public static Specification<Audit> isScheduledFuture() {
-    LocalDate today = LocalDate.now();
-    LocalTime now = LocalTime.now();
     Specification<Audit> hasNotArrived =
         (root, query, cb) ->
             cb.and(
                 cb.isNotNull(root.get("scheduledDate")),
-                cb.or(
-                    cb.greaterThan(root.get("scheduledDate"), today),
-                    cb.and(
-                        cb.equal(root.get("scheduledDate"), today),
-                        cb.or(
-                            cb.isNull(root.get("timeFrom")),
-                            cb.greaterThan(root.get("timeFrom"), now)))));
+                cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
     return isUnassigned().and(hasNotArrived);
   }
 
@@ -557,19 +549,10 @@ public class AuditSpecifications {
   }
 
   public static Specification<Audit> isUpcoming() {
-    LocalDate today = LocalDate.now();
-    LocalTime now = LocalTime.now();
     Specification<Audit> hasScheduledDate =
         (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
     Specification<Audit> hasNotStarted =
-        (root, query, cb) ->
-            cb.or(
-                cb.greaterThan(root.get("scheduledDate"), today),
-                cb.and(
-                    cb.equal(root.get("scheduledDate"), today),
-                    cb.or(
-                        cb.isNull(root.get("timeFrom")),
-                        cb.greaterThan(root.get("timeFrom"), now))));
+        (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
     return hasScheduledDate.and(hasNotStarted).and(isNotCancelled()).and(scopeToCurrentUser());
   }
 

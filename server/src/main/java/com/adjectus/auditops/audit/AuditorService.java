@@ -1577,14 +1577,13 @@ public class AuditorService {
 
     if (audit.getCompleted() != null) {
       Completed existingCompleted = audit.getCompleted();
-      if ("APPROVED".equalsIgnoreCase(existingCompleted.getStatus())
-          && existingCompleted.getApprovedAt() != null) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "Audit has already been completed and approved");
-      }
       if ("IN_REVIEW".equalsIgnoreCase(existingCompleted.getStatus())) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Audit has already been submitted and is currently in review");
+      }
+      if (!"REJECTED".equalsIgnoreCase(existingCompleted.getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Audit has already been completed");
       }
       // If status is "REJECTED", allow re-submission
     }

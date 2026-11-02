@@ -333,11 +333,19 @@ public class OyoAuditsTest {
     assertThat(validationResponse.errorCount()).isEqualTo(0);
 
     // 2. Import
+    MockMultipartFile piDoc =
+        new MockMultipartFile(
+            "piDoc_" + ProformaService.normalizeInvoiceNumber("PI-OYO-9001"),
+            "pi_oyo_9001.pdf",
+            "application/pdf",
+            "Dummy PI document content".getBytes());
+
     MvcResult impResult =
         mockMvc
             .perform(
                 multipart("/api/audits/import")
                     .file(multipartFile)
+                    .file(piDoc)
                     .header("Authorization", "Bearer " + oyoToken))
             .andExpect(status().isOk())
             .andReturn();
