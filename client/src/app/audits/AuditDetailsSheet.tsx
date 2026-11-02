@@ -1275,16 +1275,19 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               Reset to unscheduled
             </Button>
           )}
-          {canReschedule && audit && (
-            <Button
-              variant="outline"
-              onClick={() => setDeleteOpen(true)}
-              className="cursor-pointer gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              <Trash2 className="h-4 w-4" />
-              Delete audit
-            </Button>
-          )}
+          {canReschedule &&
+            audit &&
+            (audit.status?.toLowerCase() === "pending" ||
+              audit.status?.toLowerCase() === "assigned") && (
+              <Button
+                variant="outline"
+                onClick={() => setDeleteOpen(true)}
+                className="cursor-pointer gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete audit
+              </Button>
+            )}
           {canReschedule &&
             audit &&
             (audit.status?.toLowerCase() === "in_review" ||

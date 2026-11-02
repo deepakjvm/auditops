@@ -517,6 +517,7 @@ export const ProformaList2 = () => {
           rowData={filteredData}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
+          suppressCellFocus={true}
           rowSelection={{ mode: "multiRow", headerCheckbox: true }}
           pagination={true}
           paginationPageSize={20}

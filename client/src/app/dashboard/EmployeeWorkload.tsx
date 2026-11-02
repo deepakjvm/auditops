@@ -88,6 +88,7 @@ const EmployeeWorkloadGrid = () => {
         rowData={data || []}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
+        suppressCellFocus={true}
         loading={isPending}
         pagination={true}
         paginationPageSize={10}

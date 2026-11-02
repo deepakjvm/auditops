@@ -80,7 +80,7 @@ export const DeleteAuditDialog: React.FC<DeleteAuditDialogProps> = ({
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <div className="flex items-center gap-2 text-destructive mb-1">
-            <AlertTriangle className="size-5" />
+            <AlertTriangle className="size-5 shrink-0" />
             <DialogTitle className="text-lg">
               {count === 1 ? "Delete Audit" : `Delete ${count} Audits`}
             </DialogTitle>
@@ -114,7 +114,7 @@ export const DeleteAuditDialog: React.FC<DeleteAuditDialogProps> = ({
             variant="destructive"
             size="sm"
             onClick={handleDelete}
-            disabled={isDeleting}
+            disabled={isDeleting || count === 0}
             className="text-xs gap-1.5"
           >
             {isDeleting ? (

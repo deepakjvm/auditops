@@ -274,7 +274,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         },
       },
       {
-        headerName: "Store / Party",
+        headerName: "Party",
         field: "store.name",
         minWidth: 200,
         flex: 1.3,
@@ -399,8 +399,8 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       },
       {
         headerName: "Actions",
-        minWidth: 145,
-        width: 145,
+        minWidth: 165,
+        width: 170,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -503,6 +503,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
               rowData={filteredData}
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
+              suppressCellFocus={true}
               rowSelection={{ mode: "multiRow", headerCheckbox: true }}
               pagination={true}
               paginationPageSize={20}

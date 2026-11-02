@@ -1,7 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "ag-grid-community/styles/ag-grid.css";
-@import "ag-grid-community/styles/ag-theme-quartz.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -145,43 +143,34 @@
   }
 }
 
-/* AG Grid styling for invalid audit cells */
-.ag-theme-quartz,
-.ag-theme-quartz-dark {
-  --ag-font-family: inherit;
-  --ag-font-size: 13px;
-}
-
-.ag-theme-quartz .cell-has-error,
-.ag-theme-quartz-dark .cell-has-error {
+/* AG Grid custom cell styling with Modern Theming API */
+.cell-has-error {
   background-color: rgba(239, 68, 68, 0.12) !important;
   color: #dc2626 !important;
   border-bottom: 2px solid #ef4444 !important;
   font-weight: 500;
 }
 
-.dark .ag-theme-quartz-dark .cell-has-error {
+.dark .cell-has-error {
   background-color: rgba(239, 68, 68, 0.22) !important;
   color: #fca5a5 !important;
   border-bottom: 2px solid #f87171 !important;
 }
 
-.ag-theme-quartz .row-has-error,
-.ag-theme-quartz-dark .row-has-error {
+.row-has-error {
   background-color: rgba(254, 242, 242, 0.4);
 }
 
-.dark .ag-theme-quartz-dark .row-has-error {
+.dark .row-has-error {
   background-color: rgba(69, 10, 10, 0.2);
 }
 
-.ag-theme-quartz .cell-has-modification,
-.ag-theme-quartz-dark .cell-has-modification {
+.cell-has-modification {
   background-color: rgba(245, 158, 11, 0.12) !important;
   border-bottom: 2px solid #f59e0b !important;
 }
 
-.dark .ag-theme-quartz-dark .cell-has-modification {
+.dark .cell-has-modification {
   background-color: rgba(245, 158, 11, 0.20) !important;
   border-bottom: 2px solid #fbbf24 !important;
 }

@@ -53,7 +53,7 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+          className="bg-emerald-100/80 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 text-[11px] font-medium px-1.5 py-0"
         >
           Completed
         </Badge>
@@ -64,7 +64,7 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 text-[11px] font-medium px-1.5 py-0"
         >
           In Review
         </Badge>
@@ -74,7 +74,7 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800"
+          className="bg-indigo-100/80 text-indigo-800 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 text-[11px] font-medium px-1.5 py-0"
         >
           Pending
         </Badge>
@@ -84,7 +84,7 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
+          className="bg-amber-100/80 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 text-[11px] font-medium px-1.5 py-0"
         >
           Unassigned
         </Badge>
@@ -93,7 +93,7 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800"
+          className="bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800 text-[11px] font-medium px-1.5 py-0"
         >
           Rescheduled
         </Badge>
@@ -102,19 +102,15 @@ const renderStatusBadge = (status?: string | null) => {
       return (
         <Badge
           variant="outline"
-          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+          className="bg-yellow-50 text-yellow-800 border-yellow-300 dark:bg-yellow-950/40 dark:text-yellow-400 text-[11px] font-medium px-1.5 py-0"
         >
           Unscheduled
         </Badge>
       );
-    case "pending":
     default:
       return (
-        <Badge
-          variant="outline"
-          className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800"
-        >
-          Pending
+        <Badge variant="outline" className="text-[11px] font-medium px-1.5 py-0">
+          {status}
         </Badge>
       );
   }
@@ -267,7 +263,7 @@ export const RescheduledAuditsPage = () => {
       },
       {
         field: "storeName",
-        headerName: "Party / Store",
+        headerName: "Party",
         width: 190,
         cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
           const name = params.data?.storeName || "-";

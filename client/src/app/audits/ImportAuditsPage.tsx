@@ -1773,6 +1773,7 @@ export const ImportAuditsPage = () => {
                 rowData={rowData}
                 columnDefs={columnDefs}
                 defaultColDef={defaultColDef}
+                suppressCellFocus={true}
                 onGridReady={onGridReady}
                 pagination={true}
                 paginationPageSize={50}

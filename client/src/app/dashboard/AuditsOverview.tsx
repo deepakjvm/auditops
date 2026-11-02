@@ -345,7 +345,7 @@ const AuditsOverviewGrid = ({
       {
         headerName: "Select vendor agents",
         colId: "selectVendorAgents",
-        minWidth: 175,
+        minWidth: 195,
         flex: 1.1,
         sortable: false,
         filter: false,
@@ -399,8 +399,8 @@ const AuditsOverviewGrid = ({
       {
         headerName: "Actions",
         colId: "actions",
-        minWidth: 135,
-        width: 140,
+        minWidth: 120,
+        width: 130,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -427,7 +427,7 @@ const AuditsOverviewGrid = ({
                 title="View audit details"
               >
                 <Info className="size-3.5" />
-                Audit details
+                Details
               </Button>
             </div>
           );
@@ -490,6 +490,7 @@ const AuditsOverviewGrid = ({
           rowData={data || []}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
+          suppressCellFocus={true}
           rowClassRules={rowClassRules}
           loading={isPending}
           pagination={true}

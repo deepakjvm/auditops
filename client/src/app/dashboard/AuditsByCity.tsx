@@ -105,6 +105,7 @@ const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
         rowData={data || []}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
+        suppressCellFocus={true}
         loading={isPending}
         pagination={true}
         paginationPageSize={10}

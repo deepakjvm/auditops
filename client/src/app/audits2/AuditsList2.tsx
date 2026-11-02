@@ -179,14 +179,20 @@ const isDueAudit = (audit: Audit): boolean => {
   return diff != null && diff <= 0;
 };
 
+const isPendingAudit = (audit?: Audit | { status?: string | null } | null): boolean => {
+  if (!audit) return false;
+  const s = audit.status?.toLowerCase().trim();
+  return s === "pending" || s === "assigned";
+};
+
 const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
   if (isMissed) {
     return (
       <Badge
         variant="outline"
-        className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 font-semibold text-[11px] gap-1"
+        className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 font-semibold text-[11px] gap-1 px-1.5 py-0"
       >
-        <AlertTriangle className="w-3 h-3 text-rose-600" />
+        <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
         Missed
       </Badge>
     );
@@ -199,7 +205,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
       return (
         <Badge
           variant="outline"
-          className="bg-blue-50 text-blue-700 border-blue-300 dark:bg-blue-950/40 dark:text-blue-400 font-medium text-[11px]"
+          className="bg-amber-100/80 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 font-medium text-[11px] px-1.5 py-0"
         >
           Unassigned
         </Badge>
@@ -209,7 +215,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
       return (
         <Badge
           variant="outline"
-          className="bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/40 dark:text-indigo-400 font-medium text-[11px]"
+          className="bg-indigo-100/80 text-indigo-800 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 font-medium text-[11px] px-1.5 py-0"
         >
           Pending
         </Badge>
@@ -220,7 +226,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
       return (
         <Badge
           variant="outline"
-          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 font-medium text-[11px]"
+          className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 font-medium text-[11px] px-1.5 py-0"
         >
           In Review
         </Badge>
@@ -229,7 +235,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
       return (
         <Badge
           variant="outline"
-          className="bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 font-medium text-[11px]"
+          className="bg-emerald-100/80 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 font-medium text-[11px] px-1.5 py-0"
         >
           Completed
         </Badge>
@@ -238,7 +244,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
       return (
         <Badge
           variant="outline"
-          className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 font-medium text-[11px]"
+          className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 font-medium text-[11px] px-1.5 py-0"
         >
           Cancelled
         </Badge>
@@ -248,7 +254,7 @@ const renderStatusBadge = (status?: string | null, isMissed?: boolean) => {
       return (
         <Badge
           variant="outline"
-          className="bg-yellow-50 text-yellow-800 border-yellow-300 dark:bg-yellow-950/40 dark:text-yellow-400 font-medium text-[11px]"
+          className="bg-yellow-50 text-yellow-800 border-yellow-300 dark:bg-yellow-950/40 dark:text-yellow-400 font-medium text-[11px] px-1.5 py-0"
         >
           Unscheduled
         </Badge>
@@ -1075,13 +1081,15 @@ export const AuditsList2 = () => {
   };
 
   const handleQuickDelete = (audit: Audit) => {
+    if (!isPendingAudit(audit)) return;
     setDeleteAuditIds([audit.id]);
     setDeleteDialogOpen(true);
   };
 
   const handleBulkDelete = () => {
-    if (selectedAudits.length === 0) return;
-    setDeleteAuditIds(selectedAudits.map((a) => a.id));
+    const pending = selectedAudits.filter(isPendingAudit);
+    if (pending.length === 0) return;
+    setDeleteAuditIds(pending.map((a) => a.id));
     setDeleteDialogOpen(true);
   };
 
@@ -1202,6 +1210,23 @@ export const AuditsList2 = () => {
           filter: "agNumberColumnFilter",
         },
         {
+          headerName: "Party Code",
+          field: "store.code",
+          minWidth: 120,
+          width: 130,
+          filter: "agTextColumnFilter",
+          valueGetter: (params) => params.data?.store?.code || "-",
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const code = params.data?.store?.code;
+            if (!code) return <span className="text-muted-foreground">-</span>;
+            return (
+              <span className="font-mono text-xs font-medium text-foreground px-1.5 py-0.5 rounded bg-muted">
+                {code}
+              </span>
+            );
+          },
+        },
+        {
           headerName: "Oyo Name",
           field: "store.name",
           minWidth: 170,
@@ -1305,7 +1330,7 @@ export const AuditsList2 = () => {
         {
           headerName: "Status",
           field: "status",
-          minWidth: 130,
+          minWidth: 140,
           flex: 0.9,
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
@@ -1332,7 +1357,7 @@ export const AuditsList2 = () => {
         {
           headerName: "Audit Date",
           field: "scheduledDate",
-          minWidth: 175,
+          minWidth: 195,
           flex: 1.1,
           filter: "agDateColumnFilter",
           cellRenderer: (params: ICellRendererParams<Audit>) => (
@@ -1359,7 +1384,7 @@ export const AuditsList2 = () => {
         {
           headerName: "Auditor",
           colId: "auditor",
-          minWidth: 150,
+          minWidth: 160,
           flex: 1.0,
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
@@ -1392,7 +1417,7 @@ export const AuditsList2 = () => {
         {
           headerName: "Freelancers",
           colId: "freelancer",
-          minWidth: 150,
+          minWidth: 160,
           flex: 1.0,
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
@@ -1473,7 +1498,7 @@ export const AuditsList2 = () => {
         {
           headerName: "Select vendor agents",
           colId: "vendorAgents",
-          minWidth: 175,
+          minWidth: 195,
           flex: 1.1,
           sortable: false,
           filter: false,
@@ -1546,8 +1571,8 @@ export const AuditsList2 = () => {
         },
         {
           headerName: "Actions",
-          minWidth: 150,
-          width: 155,
+          minWidth: 185,
+          width: 195,
           sortable: false,
           filter: false,
           pinned: "right",
@@ -1606,19 +1631,21 @@ export const AuditsList2 = () => {
                   <Info className="w-3 h-3" />
                   Details
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleQuickDelete(audit);
-                  }}
-                  title="Delete audit"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </Button>
+                {isPendingAudit(audit) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleQuickDelete(audit);
+                    }}
+                    title="Delete audit"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                )}
               </div>
             );
           },
@@ -1635,22 +1662,34 @@ export const AuditsList2 = () => {
         filter: "agNumberColumnFilter",
       },
       {
-        headerName: "Store / Party",
+        headerName: "Party Code",
+        field: "store.code",
+        minWidth: 120,
+        width: 130,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.store?.code || "-",
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const code = params.data?.store?.code;
+          if (!code) return <span className="text-muted-foreground">-</span>;
+          return (
+            <span className="font-mono text-xs font-medium text-foreground px-1.5 py-0.5 rounded bg-muted">
+              {code}
+            </span>
+          );
+        },
+      },
+      {
+        headerName: "Party",
         field: "store.name",
-        minWidth: 200,
+        minWidth: 180,
         flex: 1.3,
         filter: "agTextColumnFilter",
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           if (!params.data?.store) return <span className="text-muted-foreground">-</span>;
           const store = params.data.store;
           return (
-            <div className="flex items-center gap-1.5 truncate h-full">
+            <div className="flex items-center truncate h-full">
               <span className="font-semibold text-foreground truncate">{store.name}</span>
-              {store.code && (
-                <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
-                  ({store.code})
-                </span>
-              )}
             </div>
           );
         },
@@ -1713,7 +1752,7 @@ export const AuditsList2 = () => {
       {
         headerName: "Status",
         field: "status",
-        minWidth: 130,
+        minWidth: 140,
         flex: 0.9,
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
@@ -1740,7 +1779,7 @@ export const AuditsList2 = () => {
       {
         headerName: "Audit Date",
         field: "scheduledDate",
-        minWidth: 175,
+        minWidth: 195,
         flex: 1.1,
         filter: "agDateColumnFilter",
         cellRenderer: (params: ICellRendererParams<Audit>) => (
@@ -1767,7 +1806,7 @@ export const AuditsList2 = () => {
       {
         headerName: "Auditor",
         colId: "auditor",
-        minWidth: 150,
+        minWidth: 160,
         flex: 1.0,
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
@@ -1800,7 +1839,7 @@ export const AuditsList2 = () => {
       {
         headerName: "Freelancers",
         colId: "freelancer",
-        minWidth: 150,
+        minWidth: 160,
         flex: 1.0,
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
@@ -1881,7 +1920,7 @@ export const AuditsList2 = () => {
       {
         headerName: "Select vendor agents",
         colId: "vendorAgents",
-        minWidth: 175,
+        minWidth: 195,
         flex: 1.1,
         sortable: false,
         filter: false,
@@ -1972,8 +2011,8 @@ export const AuditsList2 = () => {
       },
       {
         headerName: "Actions",
-        minWidth: 150,
-        width: 155,
+        minWidth: 185,
+        width: 195,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -2032,19 +2071,21 @@ export const AuditsList2 = () => {
                 <Info className="w-3 h-3" />
                 Details
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleQuickDelete(audit);
-                }}
-                title="Delete audit"
-              >
-                <Trash2 className="w-3 h-3" />
-              </Button>
+              {isPendingAudit(audit) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleQuickDelete(audit);
+                  }}
+                  title="Delete audit"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </Button>
+              )}
             </div>
           );
         },
@@ -2660,15 +2701,17 @@ export const AuditsList2 = () => {
                   </Button>
                 )}
 
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="h-8 text-xs gap-1.5"
-                  onClick={handleBulkDelete}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete Selected
-                </Button>
+                {selectedAudits.some(isPendingAudit) && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="h-8 text-xs gap-1.5"
+                    onClick={handleBulkDelete}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete Selected
+                  </Button>
+                )}
 
                 <Button
                   variant="ghost"
@@ -2689,6 +2732,7 @@ export const AuditsList2 = () => {
               rowData={filteredData}
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
+              suppressCellFocus={true}
               rowSelection={{ mode: "multiRow", headerCheckbox: true }}
               rowClassRules={{
                 "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10]": (params) =>
