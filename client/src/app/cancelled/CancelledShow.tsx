@@ -13,7 +13,6 @@ import { useParams } from "react-router";
 import { format } from "date-fns";
 
 import { DateRangeInput } from "./DateRangeInput";
-import { BulkResetToPendingButton } from "./BulkResetToPendingButton";
 import { ResetToPendingButton } from "./ResetToPendingButton";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
@@ -90,7 +89,7 @@ export const CancelledShow = () => {
               setSelectedAuditId(id);
               return false;
             }}
-            bulkActionButtons={<BulkResetToPendingButton />}
+            bulkActionButtons={<></>}
           >
             <DataTable.Col source="id" />
             <DataTable.Col source="store.name" label="Party name" />

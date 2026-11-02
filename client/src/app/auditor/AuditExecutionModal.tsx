@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { usePermissions } from "ra-core";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +21,7 @@ import {
   FileCheck,
   FileSpreadsheet,
   Loader2,
+  RotateCcw,
   Store as StoreIcon,
   Upload,
   User,
@@ -54,6 +56,20 @@ export const AuditExecutionModal = ({
   const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isRejected = audit?.completed?.status === "REJECTED";
+
+  // Keep notes synchronized when audit prop changes
+  useState(() => {
+    if (audit?.completed?.notes) {
+      setNotes(audit.completed.notes);
+    }
+  });
+
+  const { permissions } = usePermissions();
+  const isManager =
+    permissions === "ROLE_PROJECT_MANAGER" ||
+    permissions === "ROLE_BUSINESS_HEAD";
+
   if (!audit) return null;
 
   const hasCheckIn =
@@ -66,12 +82,12 @@ export const AuditExecutionModal = ({
       : !!audit?.hasCheckOutSelfie || !!audit?.leavingSelfieUrl;
   const hasQcMedia =
     !!audit?.hasQcMedia || (audit?.qcMediaCount && audit.qcMediaCount > 0);
-  const canSubmit = hasCheckIn && hasCheckOut && hasQcMedia;
+  const canSubmit = isManager || (hasCheckIn && hasCheckOut && hasQcMedia);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!canSubmit) {
+    if (!canSubmit && !isManager) {
       if (!hasCheckIn || !hasCheckOut) {
         setError(
           "Cannot submit report: At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting report.",
@@ -125,8 +141,17 @@ export const AuditExecutionModal = ({
       <DialogContent className="sm:max-w-[540px] max-w-[calc(100vw-2rem)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            Submit QC, report and sign-off
+            {isRejected ? (
+              <>
+                <RotateCcw className="h-5 w-5 text-rose-600" />
+                Fix & Resubmit Audit Report
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                Submit QC, report and sign-off
+              </>
+            )}
           </DialogTitle>
         </DialogHeader>
 
@@ -176,6 +201,28 @@ export const AuditExecutionModal = ({
             )}
           </div>
         </div>
+
+        {isRejected && (
+          <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 rounded-md p-3 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-semibold text-rose-800 dark:text-rose-300">
+              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>Submission Rejected by PM</span>
+            </div>
+            {audit?.completed?.rejectionReason && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-medium text-rose-700 dark:text-rose-400 block">
+                  Feedback / Reason:
+                </span>
+                <p className="bg-white/90 dark:bg-black/40 p-2 rounded border border-rose-200 dark:border-rose-900 font-mono text-xs text-foreground whitespace-pre-wrap">
+                  {audit.completed.rejectionReason}
+                </p>
+              </div>
+            )}
+            <p className="text-[11px] text-muted-foreground">
+              Please review the feedback above, update your field notes, or replace the variance report / sign-off document below, and resubmit.
+            </p>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           {(!hasCheckIn || !hasCheckOut) && (
@@ -401,14 +448,15 @@ export const AuditExecutionModal = ({
             <Button
               type="submit"
               disabled={submitting || compressing || !canSubmit}
+              className={isRejected ? "bg-rose-600 hover:bg-rose-700 text-white" : ""}
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  Submitting report...
+                  {isRejected ? "Resubmitting report..." : "Submitting report..."}
                 </>
               ) : (
-                "Submit report"
+                isRejected ? "Resubmit audit report" : "Submit report"
               )}
             </Button>
           </DialogFooter>

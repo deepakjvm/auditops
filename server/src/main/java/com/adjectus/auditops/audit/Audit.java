@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -10,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -44,6 +46,32 @@ public class Audit {
   private LocalTime timeTo;
   private LocalDateTime scheduledAt;
   private LocalDateTime assignedAt;
+
+  @Column(name = "external_access_token")
+  private String externalAccessToken;
+
+  public String getExternalAccessToken() {
+    if (this.externalAccessToken == null || this.externalAccessToken.isBlank()) {
+      this.externalAccessToken = java.util.UUID.randomUUID().toString().replace("-", "");
+    }
+    return this.externalAccessToken;
+  }
+
+  public void setExternalAccessToken(String externalAccessToken) {
+    this.externalAccessToken = externalAccessToken;
+  }
+
+  public String regenerateExternalAccessToken() {
+    this.externalAccessToken = java.util.UUID.randomUUID().toString().replace("-", "");
+    return this.externalAccessToken;
+  }
+
+  @PrePersist
+  public void ensureExternalAccessToken() {
+    if (this.externalAccessToken == null || this.externalAccessToken.isBlank()) {
+      this.externalAccessToken = java.util.UUID.randomUUID().toString().replace("-", "");
+    }
+  }
 
   @OneToOne
   @JoinColumn(name = "store_id")
@@ -142,7 +170,8 @@ public class Audit {
       return "cancelled";
     }
     if (this.completed != null) {
-      if ("IN_REVIEW".equalsIgnoreCase(this.completed.getStatus())
+      if ("REJECTED".equalsIgnoreCase(this.completed.getStatus())
+          || "IN_REVIEW".equalsIgnoreCase(this.completed.getStatus())
           || this.completed.getApprovedAt() == null) {
         return "in_review";
       }

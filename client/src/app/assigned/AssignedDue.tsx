@@ -9,9 +9,8 @@ import {
   SearchInput,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertTriangle, CalendarClock } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -19,8 +18,6 @@ import { cn } from "@/lib/utils";
 import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
 import {
   AuditorListCell,
   getAssignedEmpItems,
@@ -102,11 +99,6 @@ const AssignedDueAlertBanner = () => {
 
 export const AssignedDue = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
-  const [rescheduleTarget, setRescheduleTarget] = React.useState<{
-    audit?: any;
-    auditIds?: (number | string)[];
-    audits?: any[];
-  } | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
   const filterDefaultValues = React.useMemo(() => {
@@ -153,16 +145,7 @@ export const AssignedDue = () => {
                 ? "bg-red-500/[0.08] hover:bg-red-500/[0.14] dark:bg-red-950/40 dark:hover:bg-red-950/60 transition-colors"
                 : undefined
             }
-            bulkActionButtons={
-              <div className="flex items-center gap-2">
-                <BulkRescheduleButton
-                  onReschedule={(ids, records) =>
-                    setRescheduleTarget({ auditIds: ids, audits: records })
-                  }
-                />
-                <BulkCancelButton type="audit" />
-              </div>
-            }
+            bulkActionButtons={<></>}
           >
             <DataTable.Col
               source="id"
@@ -234,33 +217,7 @@ export const AssignedDue = () => {
             <DataTable.Col
               source="scheduledDate"
               label="Audit date"
-              render={(record: any) => {
-                const overdueDays = getOverdueDays(
-                  record?.scheduledDate,
-                  record?.store?.shift,
-                  record?.timeFrom,
-                  record?.timeTo
-                );
-                if (overdueDays >= 3) {
-                  return (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-red-600 dark:text-red-400">
-                      <AlertTriangle className="size-3.5 shrink-0 text-red-600 dark:text-red-400" />
-                      <span>{record.scheduledDate}</span>
-                      <span className="text-[11px] font-normal text-red-500/90 dark:text-red-400/90">
-                        ({overdueDays}d ago)
-                      </span>
-                    </span>
-                  );
-                }
-                if (isDueToday(record?.scheduledDate, record?.status, record?.store?.shift, record?.timeFrom, record?.timeTo)) {
-                  return (
-                    <span className="font-semibold text-amber-700 dark:text-amber-400">
-                      {record.scheduledDate} (Today)
-                    </span>
-                  );
-                }
-                return <span>{record.scheduledDate}</span>;
-              }}
+              render={(record: any) => <span>{record.scheduledDate}</span>}
             />
 
             <DataTable.Col
@@ -298,27 +255,6 @@ export const AssignedDue = () => {
                 <AuditorListCell items={getAssignedVarItems(record)} />
               )}
             />
-
-            <DataTable.Col
-              label="Actions"
-              className="text-right"
-              render={(record: any) => (
-                <div
-                  className="flex items-center justify-end gap-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="cursor-pointer h-7 text-xs px-2"
-                    onClick={() => setRescheduleTarget({ audit: record })}
-                  >
-                    <CalendarClock className="h-3.5 w-3.5 mr-1" />
-                    Reschedule
-                  </Button>
-                </div>
-              )}
-            />
           </DataTable>
           <ListPagination className="justify-start mt-2" />
         </div>
@@ -327,13 +263,6 @@ export const AssignedDue = () => {
         auditId={selectedAuditId}
         open={!!selectedAuditId}
         onClose={() => setSelectedAuditId(null)}
-      />
-      <RescheduleDialog
-        open={!!rescheduleTarget}
-        onClose={() => setRescheduleTarget(null)}
-        audit={rescheduleTarget?.audit}
-        auditIds={rescheduleTarget?.auditIds}
-        audits={rescheduleTarget?.audits}
       />
     </>
   );

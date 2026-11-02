@@ -8,18 +8,12 @@ import {
   SearchInput,
 } from "@/components/admin";
 import { useSearchParams } from "react-router";
-import { AlertTriangle, CalendarClock } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import {
-  BulkRescheduleButton,
-  RescheduleDialog,
-} from "../assigned/RescheduleDialog";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
 
 const missedFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -58,11 +52,6 @@ export const Missed = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<
     number | string | null
   >(null);
-  const [rescheduleTarget, setRescheduleTarget] = React.useState<{
-    audit?: any;
-    ids?: (number | string)[];
-    records?: any[];
-  } | null>(null);
 
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
@@ -118,16 +107,7 @@ export const Missed = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
-              bulkActionButtons={
-                <div className="flex items-center gap-2">
-                  <BulkRescheduleButton
-                    onReschedule={(ids, records) => {
-                      setRescheduleTarget({ ids, records });
-                    }}
-                  />
-                  <BulkCancelButton type="audit" />
-                </div>
-              }
+              bulkActionButtons={<></>}
             >
               <DataTable.Col source="id" />
               <DataTable.Col label="Store" source="store.name" />
@@ -151,45 +131,10 @@ export const Missed = () => {
                   );
                 }}
               />
-              <DataTable.Col
-                label="Actions"
-                className="text-right"
-                render={(record) => (
-                  <div
-                    className="flex items-center justify-end gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="cursor-pointer text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-950/40"
-                      onClick={() =>
-                        setRescheduleTarget({
-                          audit: record,
-                          ids: [record.id],
-                        })
-                      }
-                    >
-                      <CalendarClock className="h-4 w-4 mr-1" />
-                      Reschedule
-                    </Button>
-                  </div>
-                )}
-              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
         </div>
       </List>
-
-      <RescheduleDialog
-        open={!!rescheduleTarget}
-        onClose={() => setRescheduleTarget(null)}
-        audit={rescheduleTarget?.audit}
-        auditIds={rescheduleTarget?.ids}
-        audits={rescheduleTarget?.records}
-        resource="audits/unassigned"
-        onSuccess={() => setRescheduleTarget(null)}
-      />
 
       <AuditDetailsSheet
         auditId={selectedAuditId}

@@ -38,6 +38,11 @@ public class Completed {
   private Long approvedById;
   private String approvedByEmail;
   private String approvedByName;
+  private String rejectionReason;
+  private LocalDateTime rejectedAt;
+  private Long rejectedById;
+  private String rejectedByEmail;
+  private String rejectedByName;
 
   @jakarta.persistence.PrePersist
   public void prePersist() {
@@ -72,12 +77,42 @@ public class Completed {
     this.approvedAt = LocalDateTime.now();
   }
 
+  public Completed(Completed orig, String signOffCopyUrl, String varianceReportUrl) {
+    if (orig != null) {
+      this.id = orig.getId();
+      this.date = orig.getDate();
+      this.notes = orig.getNotes();
+      this.signOffCopyUrl = signOffCopyUrl;
+      this.varianceReportUrl = varianceReportUrl;
+      this.status = orig.getStatus();
+      this.submittedAt = orig.getSubmittedAt();
+      this.approvedAt = orig.getApprovedAt();
+      this.approvedById = orig.getApprovedById();
+      this.approvedByEmail = orig.getApprovedByEmail();
+      this.approvedByName = orig.getApprovedByName();
+      this.rejectionReason = orig.getRejectionReason();
+      this.rejectedAt = orig.getRejectedAt();
+      this.rejectedById = orig.getRejectedById();
+      this.rejectedByEmail = orig.getRejectedByEmail();
+      this.rejectedByName = orig.getRejectedByName();
+      this.internalAuditor = orig.getInternalAuditor();
+    }
+  }
+
   public String getApprovedBy() {
     return approvedByName != null ? approvedByName : approvedByEmail;
   }
 
   public void setApprovedBy(String approvedBy) {
     this.approvedByName = approvedBy;
+  }
+
+  public String getRejectedBy() {
+    return rejectedByName != null ? rejectedByName : rejectedByEmail;
+  }
+
+  public void setRejectedBy(String rejectedBy) {
+    this.rejectedByName = rejectedBy;
   }
 
   @JsonProperty("employee")

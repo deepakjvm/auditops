@@ -12,7 +12,6 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import {
-  Ban,
   Calendar,
   CheckCircle2,
   Download,
@@ -29,7 +28,6 @@ import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
-import { CancelDialog } from "../audits/CancelDialog";
 import { PiDetailsSheet } from "../proformas/PiDetailsSheet";
 import { cn } from "@/lib/utils";
 
@@ -73,10 +71,8 @@ export const ProformaList2 = () => {
   const navigate = useNavigate();
   const [gridApi, setGridApi] = useState<GridApi<ProformaItem> | null>(null);
 
-  // Selection & Bulk cancel
-  const [selectedProformas, setSelectedProformas] = useState<ProformaItem[]>([]);
-  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [selectedPi, setSelectedPi] = useState<ProformaItem | null>(null);
+  const [selectedProformas, setSelectedProformas] = useState<ProformaItem[]>([]);
   const [quickFilter, setQuickFilter] = useState<"all" | "completed" | "today">("all");
   const [displayedRows, setDisplayedRows] = useState<ProformaItem[] | null>(null);
 
@@ -222,19 +218,6 @@ export const ProformaList2 = () => {
         flex: 1.2,
         filter: "agTextColumnFilter",
         cellRenderer: (params: ICellRendererParams<ProformaItem>) => {
-          if (!params.data) return null;
-          const clientId = params.data.clientId;
-          if (clientId) {
-            return (
-              <Link
-                to={`/proformas/forClient/${clientId}`}
-                className="font-semibold text-foreground hover:text-primary hover:underline"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {params.value || "-"}
-              </Link>
-            );
-          }
           return (
             <span className="font-semibold text-foreground">
               {params.value || "-"}
@@ -476,7 +459,7 @@ export const ProformaList2 = () => {
         />
       </div>
 
-      {/* Bulk Action Toolbar */}
+      {/* Selection Toolbar */}
       {selectedProformas.length > 0 && (
         <div className="flex items-center justify-between p-2.5 px-4 bg-primary/10 border border-primary/30 rounded-lg shadow-sm gap-2">
           <div className="flex items-center gap-2">
@@ -484,29 +467,19 @@ export const ProformaList2 = () => {
               {selectedProformas.length} Selected
             </Badge>
             <span className="text-xs text-muted-foreground hidden sm:inline">
-              Bulk actions for selected PI order(s):
+              Selected proforma invoices for manual comparison and focus
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             <Button
-              variant="destructive"
-              size="sm"
-              className="h-8 text-xs gap-1.5"
-              onClick={() => setCancelDialogOpen(true)}
-            >
-              <Ban className="w-3.5 h-3.5" />
-              Cancel Order(s)
-            </Button>
-
-            <Button
               variant="ghost"
               size="sm"
-              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               onClick={clearSelection}
             >
               <X className="w-3.5 h-3.5 mr-1" />
-              Deselect
+              Deselect ({selectedProformas.length})
             </Button>
           </div>
         </div>
@@ -534,24 +507,11 @@ export const ProformaList2 = () => {
 
       <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 pb-4">
         <span>
-          Tip: Use checkboxes for bulk actions. Double-click any row or click Audits to view
+          Tip: Use checkboxes to select and focus on proforma invoices. Double-click any row or click Audits to view
           PI audits.
         </span>
         <span>Showing {activeRows.length} of {data?.length || 0} proforma invoice(s)</span>
       </div>
-
-      {/* Cancel Dialog */}
-      <CancelDialog
-        open={cancelDialogOpen}
-        onClose={() => setCancelDialogOpen(false)}
-        type="proforma"
-        ids={selectedProformas.map((p) => p.id)}
-        onSuccess={() => {
-          setCancelDialogOpen(false);
-          clearSelection();
-          refetch();
-        }}
-      />
 
       {/* PI Details Sheet */}
       <PiDetailsSheet

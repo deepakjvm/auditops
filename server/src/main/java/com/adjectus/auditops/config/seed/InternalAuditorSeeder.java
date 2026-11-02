@@ -33,7 +33,8 @@ public class InternalAuditorSeeder {
         createInternalAuditor("Demo Auditor 11", "EMP0031", "9000000031", "auditor11@example.com", null, "Delhi NCR"),
         createInternalAuditor("Demo Auditor 12", "EMP0032", "9000000032", "auditor12@example.com", null, "Gurugram"),
         createInternalAuditor("Demo Auditor 13", "EMP0033", "9000000033", "auditor13@example.com", null, "Kolkata"),
-        createInternalAuditor("Demo Auditor 15", "EMP0035", "9000000035", "auditor15@example.com", null, "Mumbai")
+        createInternalAuditor("Demo Auditor 15", "EMP0035", "9000000035", "auditor15@example.com", null, "Mumbai"),
+        createInternalAuditor("Demo Auditor 14", "EMP0034", "9000000034", "auditor14@example.com", null, "Kerala")
     ));
 
     return internalAuditorRepo.saveAll(internalAuditors);

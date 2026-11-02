@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -195,6 +197,13 @@ public class ProformaAuditsControllerTest {
         .perform(
             get("/api/proformas/" + createdId + "/purchase-order")
                 .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(
+            result -> assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(poBytes));
+
+    // Verify unauthenticated browser requests succeed (e.g. opened in target="_blank")
+    mockMvc
+        .perform(get("/api/proformas/" + createdId + "/purchase-order-document"))
         .andExpect(status().isOk())
         .andExpect(
             result -> assertThat(result.getResponse().getContentAsByteArray()).isEqualTo(poBytes));
@@ -436,6 +445,7 @@ public class ProformaAuditsControllerTest {
     String pmToken = getPmToken();
 
     String piNum = "PI-GOA-" + System.currentTimeMillis();
+    String piNum2 = "PI-DELHI-" + System.currentTimeMillis();
     String storeCode = "STORE-GOA-" + System.currentTimeMillis();
 
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -493,7 +503,7 @@ public class ProformaAuditsControllerTest {
       row2.createCell(0).setCellValue("Delhi Test Client");
       row2.createCell(1).setCellValue("RBM Delhi");
       row2.createCell(2).setCellValue("9876543211");
-      row2.createCell(3).setCellValue("PI-DELHI-" + System.currentTimeMillis());
+      row2.createCell(3).setCellValue(piNum2);
       row2.createCell(4).setCellValue(200000);
       row2.createCell(5).setCellValue("Retail Store");
       row2.createCell(6).setCellValue("Delhi Brand");
@@ -537,10 +547,19 @@ public class ProformaAuditsControllerTest {
         .andExpect(jsonPath("$.rows[1]._errors.city").doesNotExist());
 
     // 2. Import file
+    MockMultipartFile piDoc1 =
+        new MockMultipartFile(
+            "piDoc_" + ProformaService.normalizeInvoiceNumber(piNum), "pi1.pdf", "application/pdf", "PDF1".getBytes());
+    MockMultipartFile piDoc2 =
+        new MockMultipartFile(
+            "piDoc_" + ProformaService.normalizeInvoiceNumber(piNum2), "pi2.pdf", "application/pdf", "PDF2".getBytes());
+
     mockMvc
         .perform(
             multipart("/api/audits/import")
                 .file(auditsFile)
+                .file(piDoc1)
+                .file(piDoc2)
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.importedAuditsCount").value(2))
@@ -2416,10 +2435,15 @@ public class ProformaAuditsControllerTest {
         .andExpect(jsonPath("$.valid").value(true));
 
     // 3. With cityOverrides: import audits should succeed and store city should be Bengaluru
+    MockMultipartFile piDoc =
+        new MockMultipartFile(
+            "piDoc_" + ProformaService.normalizeInvoiceNumber(piNum), "pi.pdf", "application/pdf", "PDF".getBytes());
+
     mockMvc
         .perform(
             multipart("/api/audits/import")
                 .file(auditsFile)
+                .file(piDoc)
                 .param("cityOverrides", "{\"2\":\"Bengaluru\"}")
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
@@ -2431,5 +2455,407 @@ public class ProformaAuditsControllerTest {
     List<Audit> audits = auditRepository.findByProforma(createdPi.get());
     assertThat(audits).hasSize(1);
     assertThat(audits.get(0).getStore().getCity().getName()).isEqualTo("Bengaluru");
+  }
+
+  @Test
+  void testImportAuditsTodayWithLaterFromTimeSucceeds() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    String piNum = "PI-TODAY-" + System.currentTimeMillis();
+    String storeCode = "STORE-TODAY-" + System.currentTimeMillis();
+
+    LocalTime now = LocalTime.now();
+    LocalTime futureFrom;
+    LocalTime futureTo;
+    if (now.isAfter(LocalTime.of(23, 0))) {
+      futureFrom = now.plusMinutes(2);
+      futureTo = now.plusMinutes(10);
+    } else {
+      futureFrom = now.plusMinutes(30);
+      futureTo = now.plusHours(1);
+    }
+    DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm");
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Party Name",
+        "Party Code",
+        "Address",
+        "PI No.",
+        "PI Amount",
+        "Client*",
+        "SOH",
+        "Scheduled Date",
+        "From Time",
+        "To Time"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Test Brand");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Today Later Store");
+      row1.createCell(5).setCellValue(storeCode);
+      row1.createCell(6).setCellValue("Test Address Today");
+      row1.createCell(7).setCellValue(piNum);
+      row1.createCell(8).setCellValue(250000);
+      row1.createCell(9).setCellValue(client.getName());
+      row1.createCell(10).setCellValue(50000);
+      row1.createCell(11).setCellValue(LocalDate.now().toString());
+      row1.createCell(12).setCellValue(futureFrom.format(timeFmt));
+      row1.createCell(13).setCellValue(futureTo.format(timeFmt));
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits_today.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    MockMultipartFile piDoc =
+        new MockMultipartFile(
+            "piDoc_" + ProformaService.normalizeInvoiceNumber(piNum),
+            "pi_" + piNum + ".pdf",
+            "application/pdf",
+            "Dummy PI Doc Content".getBytes());
+
+    // 1. Validate import should succeed with valid=true
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true));
+
+    // 2. Import should succeed
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(auditsFile)
+                .file(piDoc)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(1));
+
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(piNum);
+    Optional<ProformaInvoice> createdPi = proformaRepository.findByNumber(normalizedPi);
+    assertThat(createdPi).isPresent();
+    List<Audit> audits = auditRepository.findByProforma(createdPi.get());
+    assertThat(audits).hasSize(1);
+    Audit importedAudit = audits.get(0);
+    assertThat(importedAudit.getScheduledDate()).isEqualTo(LocalDate.now());
+    assertThat(importedAudit.getStatus()).isEqualTo("unassigned");
+  }
+
+  @Test
+  void testImportAuditsTodayWithPastFromTimeRejected() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    LocalTime now = LocalTime.now();
+    LocalTime pastFrom;
+    LocalTime pastTo;
+    if (now.isAfter(LocalTime.of(1, 0))) {
+      pastFrom = now.minusHours(1);
+      pastTo = now.minusMinutes(10);
+    } else {
+      pastFrom = LocalTime.of(0, 5);
+      pastTo = LocalTime.of(0, 15);
+    }
+    DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm");
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Party Name",
+        "Party Code",
+        "Address",
+        "PI No.",
+        "PI Amount",
+        "Client*",
+        "SOH",
+        "Scheduled Date",
+        "From Time",
+        "To Time"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Test Brand");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Past Time Store");
+      row1.createCell(5).setCellValue("STORE-PAST-" + System.currentTimeMillis());
+      row1.createCell(6).setCellValue("Test Address");
+      row1.createCell(7).setCellValue("PI-PAST-" + System.currentTimeMillis());
+      row1.createCell(8).setCellValue(250000);
+      row1.createCell(9).setCellValue(client.getName());
+      row1.createCell(10).setCellValue(50000);
+      row1.createCell(11).setCellValue(LocalDate.now().toString());
+      row1.createCell(12).setCellValue(pastFrom.format(timeFmt));
+      row1.createCell(13).setCellValue(pastTo.format(timeFmt));
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits_past_time.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    if (now.isAfter(LocalTime.of(1, 0))) {
+      mockMvc
+          .perform(
+              multipart("/api/audits/validate-import")
+                  .file(auditsFile)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.valid").value(false))
+          .andExpect(jsonPath("$.errors[0].field").value("fromTime"));
+    }
+  }
+
+  @Test
+  void testImportAuditsTodayWithoutFromTimeRejected() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Party Name",
+        "Party Code",
+        "Address",
+        "PI No.",
+        "PI Amount",
+        "Client*",
+        "SOH",
+        "Scheduled Date"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Test Brand");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("No Time Store");
+      row1.createCell(5).setCellValue("STORE-NOTIME-" + System.currentTimeMillis());
+      row1.createCell(6).setCellValue("Test Address");
+      row1.createCell(7).setCellValue("PI-NOTIME-" + System.currentTimeMillis());
+      row1.createCell(8).setCellValue(250000);
+      row1.createCell(9).setCellValue(client.getName());
+      row1.createCell(10).setCellValue(50000);
+      row1.createCell(11).setCellValue(LocalDate.now().toString());
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits_no_time.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].field").value("fromTime"));
+  }
+
+  @Test
+  void testImportAuditsFailsWhenPmDoesNotUploadPiDocForNewPi() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    String piNum = "PI-MISSING-DOC-" + System.currentTimeMillis();
+    String storeCode = "STORE-DOC-TEST-" + System.currentTimeMillis();
+    LocalDate futureDate = LocalDate.now().plusDays(5);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type",
+        "Brand",
+        "City",
+        "Shift",
+        "Party Name",
+        "Party Code",
+        "Address",
+        "PI No.",
+        "PI Amount",
+        "Client*",
+        "SOH",
+        "Scheduled Date",
+        "From Time",
+        "To Time"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Test Brand");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Doc Test Store");
+      row1.createCell(5).setCellValue(storeCode);
+      row1.createCell(6).setCellValue("Test Address");
+      row1.createCell(7).setCellValue(piNum);
+      row1.createCell(8).setCellValue(250000);
+      row1.createCell(9).setCellValue(client.getName());
+      row1.createCell(10).setCellValue(50000);
+      row1.createCell(11).setCellValue(futureDate.toString());
+      row1.createCell(12).setCellValue("10:00 AM");
+      row1.createCell(13).setCellValue("06:00 PM");
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits_missing_pi_doc.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    // PM import without attaching piDoc should fail with 400 Bad Request
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.message")
+                .value(org.hamcrest.Matchers.containsString("Uploading PI documents is mandatory")));
+  }
+
+  @Test
+  void testImportAuditsSucceedsWithoutPiDocWhenPiAlreadyHasDocInStorage() throws Exception {
+    String pmToken = getPmToken();
+    Client client = clientRepository.findAll().get(0);
+    City city = cityRepository.findAll().get(0);
+
+    String piNum = "PI-EXISTING-DOC-" + System.currentTimeMillis();
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(piNum);
+
+    // Pre-create PI with invoiceDocumentUrl set in storage
+    ProformaInvoice existingPi = new ProformaInvoice();
+    existingPi.setNumber(normalizedPi);
+    existingPi.setAmount(500000);
+    existingPi.setGst(18);
+    existingPi.setInvoiceDocumentUrl("storage/invoices/existing.pdf");
+    existingPi.setCreationDate(LocalDate.now());
+    proformaRepository.save(existingPi);
+
+    String storeCode = "STORE-EXISTING-PI-" + System.currentTimeMillis();
+    LocalDate futureDate = LocalDate.now().plusDays(5);
+
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Type",
+        "Brand",
+        "City",
+        "Shift",
+        "Party Name",
+        "Party Code",
+        "Address",
+        "PI No.",
+        "PI Amount",
+        "Client*",
+        "SOH",
+        "Scheduled Date",
+        "From Time",
+        "To Time"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("Store");
+      row1.createCell(1).setCellValue("Test Brand");
+      row1.createCell(2).setCellValue(city.getName());
+      row1.createCell(3).setCellValue("Day shift");
+      row1.createCell(4).setCellValue("Existing Doc Store");
+      row1.createCell(5).setCellValue(storeCode);
+      row1.createCell(6).setCellValue("Test Address");
+      row1.createCell(7).setCellValue(piNum);
+      row1.createCell(8).setCellValue(500000);
+      row1.createCell(9).setCellValue(client.getName());
+      row1.createCell(10).setCellValue(50000);
+      row1.createCell(11).setCellValue(futureDate.toString());
+      row1.createCell(12).setCellValue("10:00 AM");
+      row1.createCell(13).setCellValue("06:00 PM");
+
+      wb.write(baos);
+    }
+
+    MockMultipartFile auditsFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "audits_existing_pi_doc.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            baos.toByteArray());
+
+    // Import without uploading new PI doc should succeed because PI already has document
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(auditsFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(1));
   }
 }

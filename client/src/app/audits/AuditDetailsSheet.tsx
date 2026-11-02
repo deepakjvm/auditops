@@ -1,10 +1,9 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import {
   Calendar,
-  CalendarClock,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -29,6 +28,10 @@ import {
   Camera,
   Video,
   Trash2,
+  Copy,
+  RefreshCw,
+  Share2,
+  Upload,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -50,15 +53,16 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../dataProvider";
-import { RescheduleDialog } from "../assigned/RescheduleDialog";
 import { CancelDialog } from "./CancelDialog";
 import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
 import { DeleteAuditDialog } from "./DeleteAuditDialog";
-import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
+import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
 import { formatStockistType } from "@/lib/formatters";
 import { AuditDetailResponse } from "../types";
 
@@ -113,13 +117,21 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
       ? canRescheduleProp
       : !isAuditor && (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_BUSINESS_HEAD");
 
-  const [rescheduleOpen, setRescheduleOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [resetOpen, setResetOpen] = React.useState(false);
-  const [reassignOpen, setReassignOpen] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
   const [approving, setApproving] = React.useState(false);
+  const [rejectOpen, setRejectOpen] = React.useState(false);
+  const [rejectionReason, setRejectionReason] = React.useState("");
+  const [rejecting, setRejecting] = React.useState(false);
+  const [executionModalOpen, setExecutionModalOpen] = React.useState(false);
+  const [resetActivityOpen, setResetActivityOpen] = React.useState(false);
+  const [resettingActivity, setResettingActivity] = React.useState(false);
+  const canManage =
+    !isAuditor &&
+    (permissions === "ROLE_PROJECT_MANAGER" ||
+      permissions === "ROLE_BUSINESS_HEAD");
   const queryClient = useQueryClient();
   const {
     data: audit,
@@ -147,6 +159,39 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     audit?.store?.brand?.client?.name === "OYO"
   );
 
+  const externalLink = audit?.externalAccessToken
+    ? `${window.location.origin}/#/external/audit/${audit.externalAccessToken}`
+    : "";
+
+  const copyExternalLink = () => {
+    if (!externalLink) return;
+    navigator.clipboard.writeText(externalLink);
+    toast.success("External auditor link copied to clipboard!");
+  };
+
+  const handleResetActivity = async () => {
+    if (!audit?.id) return;
+    try {
+      setResettingActivity(true);
+      await httpClient(`${apiUrl}/audits/${audit.id}/reset-activity`, {
+        method: "POST",
+      });
+      toast.success(
+        "Activity content reset successfully. A new secure link has been generated."
+      );
+      setResetActivityOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      queryClient.invalidateQueries({ queryKey: ["auditDetails", auditId] });
+      refetch();
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to reset activity content"
+      );
+    } finally {
+      setResettingActivity(false);
+    }
+  };
+
   const handleApprove = async () => {
     if (!audit) return;
     setApproving(true);
@@ -164,6 +209,32 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
       toast.error(err.message || "Failed to approve audit");
     } finally {
       setApproving(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!audit) return;
+    if (!rejectionReason.trim()) {
+      toast.error("Please enter a note explaining why this submission is being rejected.");
+      return;
+    }
+    setRejecting(true);
+    try {
+      await httpClient(`${apiUrl}/audits/in-review/${audit.id}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ rejectionReason: rejectionReason.trim() }),
+      });
+      toast.success(`Audit #${audit.id} submission rejected. Auditor has been notified.`);
+      queryClient.invalidateQueries({ queryKey: ["audits"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/in-review"] });
+      queryClient.invalidateQueries({ queryKey: ["audits/completed"] });
+      refetch();
+      setRejectOpen(false);
+      setRejectionReason("");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to reject audit");
+    } finally {
+      setRejecting(false);
     }
   };
 
@@ -956,6 +1027,68 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   </div>
                 </div>
 
+                {/* Section: External Auditor Access (Vendors & Freelancers - No Login Required) */}
+                {audit.externalAccessToken && (
+                  <div className="rounded-lg border bg-card p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                        <Share2 className="h-4 w-4" />
+                        <span>External Auditor Link (Vendors & Freelancers)</span>
+                      </div>
+                      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+                        No Login Required
+                      </Badge>
+                    </div>
+                    <Separator />
+                    <p className="text-xs text-muted-foreground">
+                      Share this link with vendor agents or freelancers. They can upload check-in/out selfies, QC media, variance report, and sign-off copy without an account.
+                    </p>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <div className="flex-1 bg-muted/60 px-3 py-2 rounded-md text-xs font-mono truncate border select-all">
+                        {externalLink}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={copyExternalLink}
+                          className="cursor-pointer gap-1.5 text-xs h-8"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy Link
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          asChild
+                          className="cursor-pointer gap-1.5 text-xs h-8"
+                        >
+                          <a href={externalLink} target="_blank" rel="noreferrer">
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Open
+                          </a>
+                        </Button>
+                      </div>
+                    </div>
+                    {canManage && (
+                      <div className="pt-1 flex items-center justify-between border-t border-dashed">
+                        <span className="text-[11px] text-muted-foreground">
+                          Suspect misuse or bad actor submissions?
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setResetActivityOpen(true)}
+                          className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Reset Activity Content
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Section: Field Selfies & QC Verification */}
                 <div className="rounded-lg border bg-card p-4 space-y-3">
                   <div className="flex items-center justify-between">
@@ -963,6 +1096,17 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       <Camera className="h-4 w-4" />
                       <span>Field Verification & QC Media</span>
                     </div>
+                    {canManage && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setExecutionModalOpen(true)}
+                        className="h-7 text-xs gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50 cursor-pointer"
+                      >
+                        <Upload className="h-3 w-3" />
+                        Upload Documents
+                      </Button>
+                    )}
                   </div>
                   <Separator />
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1015,19 +1159,83 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
                 {/* Section 4: Completed Details (if applicable) */}
                 {audit.completed && (
-                  <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-400">
-                      <ShieldCheck className="h-4 w-4" />
-                      <span>Audit Completion Details</span>
+                  <div className={`rounded-lg border p-4 space-y-3 ${
+                    audit.completed.status === "REJECTED"
+                      ? "border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
+                      : "border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20"
+                  }`}>
+                    <div className="flex items-center justify-between">
+                      <div className={`flex items-center gap-2 text-sm font-semibold ${
+                        audit.completed.status === "REJECTED"
+                          ? "text-rose-800 dark:text-rose-400"
+                          : "text-emerald-800 dark:text-emerald-400"
+                      }`}>
+                        {audit.completed.status === "REJECTED" ? (
+                          <XCircle className="h-4 w-4 text-rose-600" />
+                        ) : (
+                          <ShieldCheck className="h-4 w-4" />
+                        )}
+                        <span>
+                          {audit.completed.status === "REJECTED"
+                            ? "Audit Submission — Rejected"
+                            : audit.completed.status === "IN_REVIEW"
+                              ? "Audit Submission (In Review)"
+                              : "Audit Completion Details"}
+                        </span>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={
+                          audit.completed.status === "REJECTED"
+                            ? "bg-rose-100 text-rose-800 border-rose-300 font-medium text-xs"
+                            : audit.completed.status === "IN_REVIEW"
+                              ? "bg-amber-100 text-amber-800 border-amber-300 font-medium text-xs"
+                              : "bg-emerald-100 text-emerald-800 border-emerald-300 font-medium text-xs"
+                        }
+                      >
+                        {audit.completed.status === "REJECTED"
+                          ? "Rejected"
+                          : audit.completed.status === "IN_REVIEW"
+                            ? "Awaiting Approval"
+                            : "Approved"}
+                      </Badge>
                     </div>
-                    <Separator className="bg-emerald-200 dark:bg-emerald-900" />
+
+                    {/* Rejection Note Banner */}
+                    {audit.completed.status === "REJECTED" && (
+                      <div className="bg-rose-100/80 dark:bg-rose-900/40 border border-rose-300 dark:border-rose-800 p-3 rounded-md text-xs space-y-1.5">
+                        <div className="font-semibold text-rose-900 dark:text-rose-200 flex items-center justify-between">
+                          <span className="flex items-center gap-1.5">
+                            <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+                            PM Rejection Feedback / Reason:
+                          </span>
+                          {(audit.completed.rejectedByName || audit.completed.rejectedBy) && (
+                            <span className="text-[11px] font-normal text-rose-700 dark:text-rose-300">
+                              by {audit.completed.rejectedByName || audit.completed.rejectedBy}
+                            </span>
+                          )}
+                        </div>
+                        {audit.completed.rejectionReason && (
+                          <p className="text-foreground whitespace-pre-wrap bg-white/90 dark:bg-black/50 p-2.5 rounded border border-rose-200 dark:border-rose-900 font-mono text-xs">
+                            {audit.completed.rejectionReason}
+                          </p>
+                        )}
+                        {audit.completed.rejectedAt && (
+                          <div className="text-[10px] text-muted-foreground pt-0.5 text-right">
+                            Rejected on {formatDate(audit.completed.rejectedAt)}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <Separator className={audit.completed.status === "REJECTED" ? "bg-rose-200 dark:bg-rose-900" : "bg-emerald-200 dark:bg-emerald-900"} />
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                       <div>
                         <span className="text-xs text-muted-foreground block">
-                          Completed Date
+                          Submitted Date
                         </span>
-                        <span className="font-semibold text-emerald-900 dark:text-emerald-300">
-                          {formatDate(audit.completed.date)}
+                        <span className={`font-semibold ${audit.completed.status === "REJECTED" ? "text-rose-900 dark:text-rose-300" : "text-emerald-900 dark:text-emerald-300"}`}>
+                          {formatDate(audit.completed.date || audit.completed.submittedAt)}
                         </span>
                       </div>
                       {audit.completed.notes && (
@@ -1195,66 +1403,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
         {/* Footer */}
         <SheetFooter className="p-4 border-t bg-muted/10 flex flex-row items-center justify-end gap-2">
-          {canReschedule && audit && !audit.completed && !audit.cancelled && !audit.scheduledDate && (
-            <Button
-              variant="default"
-              onClick={() => setRescheduleOpen(true)}
-              className="cursor-pointer gap-1.5 bg-amber-600 hover:bg-amber-700 text-white"
-            >
-              <CalendarClock className="h-4 w-4" />
-              Set audit date
-            </Button>
-          )}
-          {canReschedule &&
-            audit &&
-            !audit.completed &&
-            !audit.cancelled &&
-            audit.scheduledDate &&
-            differenceInCalendarDays(parseISO(audit.scheduledDate), new Date()) > 0 &&
-            !((audit.assignedEmps?.length ?? 0) > 0 ||
-              (audit.assignedVars?.length ?? 0) > 0 ||
-              audit.vendor ||
-              (audit.assignedFreelancers?.length ?? 0) > 0 ||
-              audit.status?.toLowerCase() === "assigned") && (
-              <Button
-                variant="default"
-                onClick={() => setReassignOpen(true)}
-                className="cursor-pointer gap-1.5 bg-sky-600 hover:bg-sky-700 text-white"
-              >
-                <UserCheck className="h-4 w-4" />
-                Assign auditors
-              </Button>
-            )}
-          {canReschedule &&
-            audit &&
-            !audit.completed &&
-            !audit.cancelled &&
-            audit.scheduledDate &&
-            differenceInCalendarDays(parseISO(audit.scheduledDate), new Date()) > 0 &&
-            ((audit.assignedEmps?.length ?? 0) > 0 ||
-              (audit.assignedVars?.length ?? 0) > 0 ||
-              audit.vendor ||
-              (audit.assignedFreelancers?.length ?? 0) > 0 ||
-              audit.status?.toLowerCase() === "assigned") && (
-              <Button
-                variant="outline"
-                onClick={() => setReassignOpen(true)}
-                className="cursor-pointer gap-1.5"
-              >
-                <UserCheck className="h-4 w-4" />
-                Reassign auditors
-              </Button>
-            )}
-          {canReschedule && audit && !audit.completed && !audit.cancelled && audit.scheduledDate && (
-            <Button
-              variant="outline"
-              onClick={() => setRescheduleOpen(true)}
-              className="cursor-pointer gap-1.5"
-            >
-              <CalendarClock className="h-4 w-4" />
-              Reschedule audit
-            </Button>
-          )}
           {canReschedule && audit && !audit.completed && !audit.cancelled && (
             <Button
               variant="outline"
@@ -1292,14 +1440,56 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             audit &&
             (audit.status?.toLowerCase() === "in_review" ||
               audit.status?.toLowerCase() === "in-review" ||
-              audit.completed?.status === "IN_REVIEW") && (
+              audit.completed?.status === "IN_REVIEW") &&
+            audit.completed?.status !== "REJECTED" && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setRejectionReason("");
+                    setRejectOpen(true);
+                  }}
+                  className="cursor-pointer gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-300 dark:border-rose-800"
+                >
+                  <XCircle className="h-4 w-4" />
+                  Reject audit
+                </Button>
+                <Button
+                  variant="default"
+                  onClick={() => setApproveOpen(true)}
+                  className="cursor-pointer gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Approve audit
+                </Button>
+              </>
+            )}
+          {isAuditor &&
+            audit &&
+            audit.completed?.status === "REJECTED" && (
               <Button
                 variant="default"
-                onClick={() => setApproveOpen(true)}
-                className="cursor-pointer gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() => setExecutionModalOpen(true)}
+                className="cursor-pointer gap-1.5 bg-rose-600 hover:bg-rose-700 text-white"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                Approve audit
+                <RotateCcw className="h-4 w-4" />
+                Fix & Resubmit Report
+              </Button>
+            )}
+          {canManage &&
+            audit &&
+            (!audit.completed ||
+              audit.completed.status === "REJECTED" ||
+              audit.completed.status === "IN_REVIEW") && (
+              <Button
+                variant="outline"
+                onClick={() => setExecutionModalOpen(true)}
+                className="cursor-pointer gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
+              >
+                <Upload className="h-4 w-4" />
+                {audit.completed
+                  ? "Update / Resubmit Documents"
+                  : "Upload / Submit Documents"}
               </Button>
             )}
           <Button variant="outline" onClick={onClose} className="cursor-pointer">
@@ -1308,42 +1498,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
         </SheetFooter>
       </SheetContent>
     </Sheet>
-    {reassignOpen && audit && (
-      <Sheet
-        open={reassignOpen}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) setReassignOpen(false);
-        }}
-      >
-        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col z-[60]">
-          <SheetHeader className="p-4 border-b">
-            <SheetTitle className="text-lg font-semibold">
-              Reassign auditors
-            </SheetTitle>
-          </SheetHeader>
-          <div className="p-4 flex-1 overflow-y-auto">
-            <AssignAuditors
-              resource="audits/assigned"
-              auditIds={[audit.id]}
-              initialValues={getReassignInitialValues([audit])}
-              submitLabel="Reassign"
-              onCancel={() => setReassignOpen(false)}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
-    )}
-    {canReschedule && (
-      <RescheduleDialog
-        open={rescheduleOpen}
-        onClose={() => setRescheduleOpen(false)}
-        audit={audit}
-        onSuccess={() => {
-          setRescheduleOpen(false);
-          onClose();
-        }}
-      />
-    )}
     {cancelOpen && audit && (
       <CancelDialog
         open={cancelOpen}
@@ -1411,6 +1565,139 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                 <>
                   <CheckCircle2 className="h-4 w-4" />
                   Approve Audit
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )}
+    {canReschedule && audit && (
+      <Dialog
+        open={rejectOpen}
+        onOpenChange={(isOpen: boolean) => {
+          if (!isOpen) {
+            setRejectOpen(false);
+            setRejectionReason("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-rose-700">
+              <XCircle className="h-5 w-5" />
+              Reject Audit Submission
+            </DialogTitle>
+            <DialogDescription>
+              Provide feedback explaining why the submission for Audit #{audit.id} (
+              {audit.store?.name}) is being rejected. The auditor will see this note to fix what was sent.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="rejectionReason" className="text-xs font-semibold">
+              Rejection Note / Reason <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id="rejectionReason"
+              rows={4}
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              placeholder="e.g. Store manager sign-off stamp is illegible, stock count variance is missing explanation, please re-upload..."
+              className="text-xs resize-none"
+            />
+          </div>
+          <DialogFooter className="flex gap-2 justify-end">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setRejectOpen(false);
+                setRejectionReason("");
+              }}
+              disabled={rejecting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => handleReject()}
+              disabled={rejecting || !rejectionReason.trim()}
+              className="gap-1.5"
+            >
+              {rejecting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Rejecting...
+                </>
+              ) : (
+                <>
+                  <XCircle className="h-4 w-4" />
+                  Reject Submission
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )}
+    {executionModalOpen && audit && (
+      <AuditExecutionModal
+        audit={audit}
+        isOpen={executionModalOpen}
+        onClose={() => setExecutionModalOpen(false)}
+        onCompleted={() => {
+          setExecutionModalOpen(false);
+          queryClient.invalidateQueries({ queryKey: ["audits"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/in-review"] });
+          queryClient.invalidateQueries({ queryKey: ["audits/completed"] });
+          refetch();
+        }}
+      />
+    )}
+    {resetActivityOpen && audit && (
+      <Dialog open={resetActivityOpen} onOpenChange={setResetActivityOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-rose-600">
+              <AlertTriangle className="h-5 w-5" />
+              Reset Activity Content & Link
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground pt-1">
+              Are you sure you want to reset all activity content for this audit? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-xs text-slate-700 bg-rose-50/60 p-3 rounded-md border border-rose-200">
+            <p className="font-semibold text-rose-900">What will happen:</p>
+            <ul className="list-disc list-inside space-y-1 text-rose-800">
+              <li>All uploaded check-in and check-out selfies will be permanently deleted.</li>
+              <li>All quality check photos and walkthrough videos will be deleted.</li>
+              <li>Any submitted sign-off copies and variance reports will be deleted.</li>
+              <li>A new secure external link will be generated, immediately invalidating the previous link.</li>
+            </ul>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setResetActivityOpen(false)}
+              disabled={resettingActivity}
+              className="cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleResetActivity}
+              disabled={resettingActivity}
+              className="cursor-pointer gap-1.5"
+            >
+              {resettingActivity ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Resetting...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-4 w-4" />
+                  Confirm Reset Content
                 </>
               )}
             </Button>

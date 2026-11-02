@@ -12,10 +12,7 @@ import { format } from "date-fns";
 
 import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
-import { ScheduleButton } from "./ScheduleButton";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
-import { Audit } from "../types";
 
 const overviewFilters = [
   <SearchInput source="q" placeholder="Search party" alwaysOn />,
@@ -84,7 +81,7 @@ export const Overview = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
-              bulkActionButtons={<BulkCancelButton type="audit" />}
+              bulkActionButtons={<></>}
             >
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
@@ -95,19 +92,6 @@ export const Overview = () => {
               <DataTable.Col source="store.city.name" label="City" />
               <DataTable.Col source="store.city.zone" label="Zone" />
               <DataTable.Col source="proforma.creationDate" label="Requested on" />
-              <DataTable.Col
-                source="actions"
-                label="Actions"
-                className="text-right"
-                render={(record: Audit) => (
-                  <div
-                    className="flex items-center justify-end"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ScheduleButton id={Number(record.id)} />
-                  </div>
-                )}
-              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
         </div>

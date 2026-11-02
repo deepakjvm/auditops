@@ -18,6 +18,7 @@ import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.audit.dto.CompletedFilters;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.notification.NotificationService;
 import com.adjectus.auditops.security.SecurityUtils;
 
 @Service
@@ -28,6 +29,7 @@ public class InReviewService {
   private final AuditService auditService;
   private final AuditorService auditorService;
   private final ProjectMgrRepository projectMgrRepository;
+  private final NotificationService notificationService;
 
   public InReviewService(
       AuditRepository auditRepository,
@@ -35,13 +37,16 @@ public class InReviewService {
       AssignedVarRepository assignedVarRepository,
       AuditService auditService,
       AuditorService auditorService,
-      ProjectMgrRepository projectMgrRepository) {
+      ProjectMgrRepository projectMgrRepository,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+      NotificationService notificationService) {
     this.repo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
     this.assignedVarRepo = assignedVarRepository;
     this.auditService = auditService;
     this.auditorService = auditorService;
     this.projectMgrRepository = projectMgrRepository;
+    this.notificationService = notificationService;
   }
 
   public AuditSummaryResponse getAggregates(CompletedFilters filters) {
@@ -224,5 +229,86 @@ public class InReviewService {
             () ->
                 new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Audit not found after approval"));
+  }
+
+  @Transactional
+  public AuditDetailResponse rejectAudit(Long auditId, String rejectionReason, String rejectorEmail) {
+    Audit audit =
+        repo.findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
+
+    if (audit.getCompleted() == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot reject an audit that has not been submitted for review");
+    }
+
+    Completed completed = audit.getCompleted();
+    if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit has already been approved");
+    }
+
+    if (SecurityUtils.isCurrentUserPm() && rejectorEmail != null) {
+      if (audit.getProforma() != null
+          && audit.getProforma().getProjectManager() != null
+          && !rejectorEmail.equalsIgnoreCase(audit.getProforma().getProjectManager().getEmail())) {
+        throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You are not authorized to reject this audit");
+      }
+    }
+
+    if (rejectionReason == null || rejectionReason.trim().isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "A rejection note explaining why the submission was rejected is required");
+    }
+
+    completed.setStatus("REJECTED");
+    completed.setRejectionReason(rejectionReason.trim());
+    completed.setRejectedAt(LocalDateTime.now());
+    if (rejectorEmail != null) {
+      completed.setRejectedByEmail(rejectorEmail);
+      var pmOpt = projectMgrRepository.findByEmailIgnoreCase(rejectorEmail);
+      if (pmOpt.isPresent()) {
+        completed.setRejectedById(pmOpt.get().getId());
+        completed.setRejectedByName(pmOpt.get().getName());
+        completed.setRejectedBy(pmOpt.get().getName());
+      } else {
+        completed.setRejectedByName(rejectorEmail);
+        completed.setRejectedBy(rejectorEmail);
+      }
+    }
+
+    repo.save(audit);
+
+    // Notify assigned auditor(s) if notification service is available
+    if (notificationService != null) {
+      try {
+        String storeName = audit.getStore() != null ? audit.getStore().getName() : "#" + audit.getId();
+        String title = "Audit Submission Rejected: " + storeName;
+        String message = "Your submission for " + storeName + " was rejected. Reason: " + rejectionReason.trim();
+        List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
+        List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+        for (AssignedEmployee ae : emps) {
+          if (ae.getEmployee() != null && ae.getEmployee().getEmail() != null) {
+            notificationService.createNotification(
+                ae.getEmployee().getEmail(), "ROLE_AUDITOR", title, message, "WARNING", "/auditor/in-review");
+          }
+        }
+        for (AssignedVariable av : vars) {
+          if (av.getVariable() != null && av.getVariable().getEmail() != null) {
+            notificationService.createNotification(
+                av.getVariable().getEmail(), "ROLE_AUDITOR", title, message, "WARNING", "/auditor/in-review");
+          }
+        }
+      } catch (Exception ignored) {
+      }
+    }
+
+    return auditService
+        .getAuditDetails(auditId)
+        .orElseThrow(
+            () ->
+                new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Audit not found after rejection"));
   }
 }

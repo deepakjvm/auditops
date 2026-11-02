@@ -241,13 +241,13 @@ public class ProformaController {
   }
 
   @GetMapping(value = {"/api/proformas/{id}/document", "/api/proformas/{id}/invoice-document"})
-  public ResponseEntity<byte[]> getInvoiceDocument(@PathVariable Long id) {
+  public ResponseEntity<?> getInvoiceDocument(@PathVariable Long id) {
     return svc.getInvoiceDocument(id);
   }
 
   @GetMapping(
       value = {"/api/proformas/{id}/purchase-order", "/api/proformas/{id}/purchase-order-document"})
-  public ResponseEntity<byte[]> getPurchaseOrderDocument(@PathVariable Long id) {
+  public ResponseEntity<?> getPurchaseOrderDocument(@PathVariable Long id) {
     return svc.getPurchaseOrderDocument(id);
   }
 

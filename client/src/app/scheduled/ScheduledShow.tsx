@@ -10,30 +10,13 @@ import {
   Show,
 } from "@/components/admin";
 
-import { useCallback, useState } from "react";
-import {
-  matchPath,
-  useLocation,
-  useParams,
-  useNavigate,
-} from "react-router";
-import { Clock, UserPlus, X } from "lucide-react";
+import { useState } from "react";
+import { useParams } from "react-router";
 import { format } from "date-fns";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { formatStockistType } from "@/lib/formatters";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
 import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
-import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "./scheduledUtils";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarProvider,
-} from "@/components/ui/sidebar";
-
-import { AssignAuditors } from "./AssignAuditors";
+import { isTomorrowOrDayAfter } from "./scheduledUtils";
 import { DateRangeInput } from "./DateRangeInput";
 
 const filters = [
@@ -68,22 +51,7 @@ const filters = [
 
 export const ScheduledShow = () => {
   const { clientId } = useParams();
-  const location = useLocation();
-  const navigate = useNavigate();
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
-  const match =
-    matchPath(
-      "/audits/unassigned/forClient/:clientId/assignAuditors",
-      location.pathname,
-    ) ||
-    matchPath(
-      "/audits/scheduled/forClient/:clientId/assignAuditors",
-      location.pathname,
-    );
-
-  const handleClose = useCallback(() => {
-    navigate(`/audits/unassigned/forClient/${clientId}`);
-  }, [navigate, clientId]);
 
   return (
     <div>
@@ -117,21 +85,7 @@ export const ScheduledShow = () => {
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-              bulkActionButtons={
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      navigate(`/audits/unassigned/forClient/${clientId}/assignAuditors`);
-                    }}
-                    className="cursor-pointer"
-                  >
-                    <UserPlus />
-                    {"Assign auditors"}
-                  </Button>
-                  <BulkCancelButton type="audit" />
-                </div>
-              }
+              bulkActionButtons={<></>}
               rowClick={(id) => {
                 setSelectedAuditId(id);
                 return false;
@@ -158,26 +112,7 @@ export const ScheduledShow = () => {
               <DataTable.Col
                 label="Audit date"
                 source="scheduledDate"
-                render={(record: any) => {
-                  const diff = getScheduledDaysDiff(record?.scheduledDate);
-                  if (diff === 1 || diff === 2) {
-                    return (
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-amber-900 dark:text-amber-200">
-                          {record.scheduledDate}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 text-[11px] font-medium gap-1 shrink-0"
-                        >
-                          <Clock className="size-3 text-amber-600 dark:text-amber-400" />
-                          <span>{diff === 1 ? "Tomorrow" : "Day after tomorrow"}</span>
-                        </Badge>
-                      </div>
-                    );
-                  }
-                  return <span>{record?.scheduledDate}</span>;
-                }}
+                render={(record: any) => <span>{record?.scheduledDate}</span>}
               />
               <DataTable.Col
                 label="Actions"
@@ -196,41 +131,6 @@ export const ScheduledShow = () => {
         </div>
       </List>
 
-      <SidebarProvider
-        open={!!match}
-        style={{
-          // @ts-ignore
-          "--sidebar-width": "25rem",
-          "--sidebar-width-mobile": "20rem",
-        }}
-        className="min-h-0 h-auto"
-      >
-        <Sidebar collapsible="offcanvas" variant="sidebar" side="right">
-          {!!match && (
-            <>
-              <SidebarHeader>
-                <h3 className="flex justify-between items-center text-lg font-semibold mb-1 ml-1">
-                  {"Assign auditors"}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleClose}
-                    className="cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </h3>
-              </SidebarHeader>
-              <SidebarContent className="px-4 pt-1 pb-4">
-                <AssignAuditors
-                  redirectLocation="forClient"
-                  onCancel={handleClose}
-                />
-              </SidebarContent>
-            </>
-          )}
-        </Sidebar>
-      </SidebarProvider>
       <AuditDetailsSheet
         auditId={selectedAuditId}
         open={!!selectedAuditId}

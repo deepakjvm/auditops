@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/tooltip";
 
 import { Aggregates } from "./Aggregates";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
 
 interface TruncatedListCellProps {
   items?: string[] | string;
@@ -79,7 +78,7 @@ export const Overview = () => {
 
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-              bulkActionButtons={<BulkCancelButton type="proforma" />}
+              bulkActionButtons={<></>}
               rowClick={(id) => `/proformas/${id}/audits`}
             >
               <DataTable.Col label="PI No." source="proformaNum" />

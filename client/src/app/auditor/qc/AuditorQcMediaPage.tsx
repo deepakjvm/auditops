@@ -85,6 +85,8 @@ export interface AuditQcMediaResponse {
   videoCount: number;
   maxImagesAllowed: number;
   maxVideosAllowed: number;
+  isCompleted?: boolean;
+  isReadOnly?: boolean;
 }
 
 interface PendingImageUpload {
@@ -101,11 +103,15 @@ interface PendingVideoUpload {
 }
 
 export const AuditorQcMediaPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id, token } = useParams<{ id?: string; token?: string }>();
+  const isExternal = Boolean(token);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { permissions } = usePermissions();
   const isAuditor = permissions === "ROLE_AUDITOR";
+  const isPM = permissions === "ROLE_PROJECT_MANAGER";
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
+  const hasUploadPermission = isExternal || isAuditor || isPM || isBusinessHead;
 
   const [activeTab, setActiveTab] = useState<string>("photos");
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
@@ -138,9 +144,75 @@ export const AuditorQcMediaPage: React.FC = () => {
     data: qcData,
     isLoading,
     error,
+    refetch,
   } = useQuery<AuditQcMediaResponse>({
-    queryKey: ["auditQcMedia", id],
+    queryKey: ["auditQcMedia", token ? `token-${token}` : id],
     queryFn: async () => {
+      if (token) {
+        const res = await fetch(`${apiUrl}/public/audits/${token}`);
+        if (!res.ok) throw new Error("Failed to load QC media");
+        const json = await res.json();
+        const images: QcMediaItem[] = (json.qcMedia || [])
+          .filter((m: any) => m.mediaType === "IMAGE")
+          .map((m: any) => ({
+            id: m.id,
+            mediaType: "IMAGE",
+            mediaUrl: m.displayUrl,
+            originalFilename: m.originalFilename || "image.jpg",
+            fileSizeBytes: m.fileSizeBytes || 0,
+            durationSeconds: m.durationSeconds,
+            uploaderName: "External Auditor",
+            uploaderEmail: "",
+            uploaderType: "EXTERNAL",
+            uploaderId: 0,
+            createdAt: m.createdAt,
+            isOwner: true,
+          }));
+        const videoRaw = (json.qcMedia || []).find((m: any) => m.mediaType === "VIDEO");
+        const video: QcMediaItem | null = videoRaw
+          ? {
+              id: videoRaw.id,
+              mediaType: "VIDEO",
+              mediaUrl: videoRaw.displayUrl,
+              originalFilename: videoRaw.originalFilename || "video.mp4",
+              fileSizeBytes: videoRaw.fileSizeBytes || 0,
+              durationSeconds: videoRaw.durationSeconds,
+              uploaderName: "External Auditor",
+              uploaderEmail: "",
+              uploaderType: "EXTERNAL",
+              uploaderId: 0,
+              createdAt: videoRaw.createdAt,
+              isOwner: true,
+            }
+          : null;
+        return {
+          auditId: json.id,
+          storeName: json.store?.name || "Store",
+          storeCode: json.store?.code || "",
+          cityName: json.store?.cityName || "",
+          brandName: json.store?.brandName || "",
+          clientName: json.store?.clientName || "",
+          scheduledDate: json.scheduledDate,
+          shift: "",
+          isCompleted: json.isCompleted,
+          isReadOnly: Boolean(
+            json.isReadOnly ||
+            json.isCompleted ||
+            json.status === "completed" ||
+            json.completed?.status === "APPROVED"
+          ),
+          images,
+          video,
+          imageCount: images.length,
+          videoCount: video ? 1 : 0,
+          hasVideo: !!video,
+          hasQcMedia: images.length > 0 || !!video,
+          canComplete: images.length > 0 || !!video,
+          maxAllowedImages: 20,
+          maxAllowedVideos: 1,
+          maxVideoDurationSeconds: 30,
+        };
+      }
       try {
         const { json } = await httpClient(`${apiUrl}/audits/${id}/qc-media`);
         return json;
@@ -151,8 +223,11 @@ export const AuditorQcMediaPage: React.FC = () => {
         return json;
       }
     },
-    enabled: !!id,
+    enabled: !!id || !!token,
   });
+
+  const isReadOnly = Boolean(isExternal && (qcData?.isReadOnly || qcData?.isCompleted));
+  const canUpload = !isReadOnly && hasUploadPermission;
 
   const resolveMediaUrl = (
     url: string | null | undefined,
@@ -231,10 +306,21 @@ export const AuditorQcMediaPage: React.FC = () => {
         formData.append("file", compressed);
         formData.append("mediaType", "IMAGE");
 
-        await httpClient(`${apiUrl}/auditor/audits/${id}/qc-media`, {
-          method: "POST",
-          body: formData,
-        });
+        if (token) {
+          const res = await fetch(`${apiUrl}/public/audits/${token}/qc-media`, {
+            method: "POST",
+            body: formData,
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || "Failed to upload photo");
+          }
+        } else {
+          await httpClient(`${apiUrl}/auditor/audits/${id}/qc-media`, {
+            method: "POST",
+            body: formData,
+          });
+        }
         successCount++;
       }
 
@@ -244,7 +330,12 @@ export const AuditorQcMediaPage: React.FC = () => {
           : `${successCount} QC photos uploaded successfully!`,
       );
       clearPendingImages();
-      await invalidateAuditorQueries(queryClient, id);
+      if (token) {
+        refetch();
+        queryClient.invalidateQueries({ queryKey: ["externalAudit", token] });
+      } else {
+        await invalidateAuditorQueries(queryClient, id);
+      }
     } catch (err: any) {
       toast.error(
         err?.message || "Failed to upload some QC photos. Please try again.",
@@ -338,16 +429,32 @@ export const AuditorQcMediaPage: React.FC = () => {
       formData.append("mediaType", "VIDEO");
       formData.append("duration", String(duration || 0));
 
-      await httpClient(`${apiUrl}/auditor/audits/${id}/qc-media`, {
-        method: "POST",
-        body: formData,
-      });
+      if (token) {
+        const res = await fetch(`${apiUrl}/public/audits/${token}/qc-media`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || "Failed to upload video");
+        }
+      } else {
+        await httpClient(`${apiUrl}/auditor/audits/${id}/qc-media`, {
+          method: "POST",
+          body: formData,
+        });
+      }
 
       toast.success(
         "Quality check video compressed and uploaded successfully!",
       );
       cancelPendingVideo();
-      await invalidateAuditorQueries(queryClient, id);
+      if (token) {
+        refetch();
+        queryClient.invalidateQueries({ queryKey: ["externalAudit", token] });
+      } else {
+        await invalidateAuditorQueries(queryClient, id);
+      }
     } catch (err: any) {
       toast.error(
         err?.message || "Failed to compress or upload video. Please try again.",
@@ -367,12 +474,24 @@ export const AuditorQcMediaPage: React.FC = () => {
 
     setDeleting(true);
     try {
-      await httpClient(
-        `${apiUrl}/auditor/audits/${id}/qc-media/${mediaToDelete.id}`,
-        {
-          method: "DELETE",
-        },
-      );
+      if (token) {
+        const res = await fetch(
+          `${apiUrl}/public/audits/${token}/qc-media/${mediaToDelete.id}`,
+          {
+            method: "DELETE",
+          },
+        );
+        if (!res.ok) {
+          throw new Error("Failed to delete media item");
+        }
+      } else {
+        await httpClient(
+          `${apiUrl}/auditor/audits/${id}/qc-media/${mediaToDelete.id}`,
+          {
+            method: "DELETE",
+          },
+        );
+      }
 
       toast.success(
         `${mediaToDelete.mediaType === "VIDEO" ? "Video" : "Photo"} deleted successfully.`,
@@ -382,7 +501,12 @@ export const AuditorQcMediaPage: React.FC = () => {
         setSelectedImage(null);
       }
 
-      await invalidateAuditorQueries(queryClient, id);
+      if (token) {
+        refetch();
+        queryClient.invalidateQueries({ queryKey: ["externalAudit", token] });
+      } else {
+        await invalidateAuditorQueries(queryClient, id);
+      }
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete media item.");
     } finally {
@@ -425,9 +549,13 @@ export const AuditorQcMediaPage: React.FC = () => {
   if (error || !qcData) {
     return (
       <div className="p-6 max-w-2xl mx-auto">
-        <Button variant="ghost" onClick={() => navigate(-1)} className="mb-4">
+        <Button
+          variant="ghost"
+          onClick={() => (isExternal ? navigate(`/external/audit/${token}`) : navigate(-1))}
+          className="mb-4"
+        >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
+          {isExternal ? "Back to Audit Hub" : "Back"}
         </Button>
         <Card className="border-destructive/50 bg-destructive/5">
           <CardHeader>
@@ -456,11 +584,11 @@ export const AuditorQcMediaPage: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(-1)}
+            onClick={() => (isExternal ? navigate(`/external/audit/${token}`) : navigate(-1))}
             className="h-8 px-2"
           >
             <ArrowLeft className="h-4 w-4 mr-1" />
-            Back
+            {isExternal ? "Back to Audit Hub" : "Back"}
           </Button>
           <div>
             <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
@@ -474,7 +602,14 @@ export const AuditorQcMediaPage: React.FC = () => {
         </div>
 
         {/* Status Badge */}
-        {hasMedia && (
+        {isReadOnly ? (
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <Badge className="bg-amber-600 text-white gap-1 py-1 px-2.5">
+              <Clock className="h-3.5 w-3.5" />
+              Read-Only
+            </Badge>
+          </div>
+        ) : hasMedia && (
           <div className="flex items-center gap-2 self-start sm:self-auto">
             <Badge className="bg-emerald-600 text-white gap-1 py-1 px-2.5">
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -483,6 +618,18 @@ export const AuditorQcMediaPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Read-Only Notice */}
+      {isReadOnly && (
+        <Card className="border-amber-200 bg-amber-50/70 shadow-xs">
+          <CardContent className="p-3.5 flex items-center gap-2.5">
+            <AlertCircle className="size-4 shrink-0 text-amber-700" />
+            <p className="text-xs text-amber-800">
+              This audit has been completed and is read-only. Uploading and modifying QC media is disabled.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Audit Context Details */}
       <Card className="bg-muted/30 border-muted">
@@ -591,7 +738,7 @@ export const AuditorQcMediaPage: React.FC = () => {
             <div>
               <h3 className="text-sm font-semibold">Quality Check Photos</h3>
             </div>
-            {isAuditor && (
+            {canUpload && (
               <Button
                 size="sm"
                 onClick={() => imageInputRef.current?.click()}
@@ -727,7 +874,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                       >
                         <Download className="h-3.5 w-3.5" />
                       </Button>
-                      {item.isOwner && isAuditor && (
+                      {!isReadOnly && (item.isOwner || isPM || isBusinessHead) && (
                         <Button
                           size="icon"
                           variant="destructive"
@@ -769,7 +916,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                 720p HD.
               </p>
             </div>
-            {!qcData.video && !pendingVideo && isAuditor && (
+            {!qcData.video && !pendingVideo && canUpload && (
               <Button
                 size="sm"
                 onClick={() => videoInputRef.current?.click()}
@@ -908,7 +1055,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                       <Download className="h-3 w-3" />
                       Download
                     </Button>
-                    {qcData.video.isOwner && isAuditor && (
+                    {!isReadOnly && (qcData.video.isOwner || isPM || isBusinessHead) && (
                       <Button
                         size="sm"
                         variant="destructive"
@@ -1038,7 +1185,7 @@ export const AuditorQcMediaPage: React.FC = () => {
           )}
 
           <DialogFooter className="pt-2 flex sm:justify-between items-center">
-            {selectedImage?.isOwner && isAuditor ? (
+            {selectedImage && !isReadOnly && (selectedImage.isOwner || isPM || isBusinessHead) ? (
               <Button
                 variant="destructive"
                 size="sm"

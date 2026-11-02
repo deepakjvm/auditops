@@ -33,7 +33,7 @@ export const GroupByClient = () => {
         <Aggregates />
 
         <div className="w-full min-w-0 max-w-full mb-4">
-          <DataTable hasBulkActions={false} rowClick={(id) => `/proformas/forClient/${id}`}>
+          <DataTable hasBulkActions={false}>
             <DataTable.Col label="Client" source="clientName" />
             <DataTable.Col label="Audits" source="auditsCnt" />
             <DataTable.Col

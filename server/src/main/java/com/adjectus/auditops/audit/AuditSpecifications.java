@@ -199,6 +199,7 @@ public class AuditSpecifications {
       case "today" -> isScheduledToday();
       case "tomorrow" -> isScheduledTomorrow();
       case "in_review", "inreview", "in-review" -> isInReview();
+      case "rejected" -> isRejected();
       case "completed" -> isCompleted();
       case "cancelled" -> isCancelled();
       case "rescheduled" -> isRescheduled();
@@ -437,11 +438,19 @@ public class AuditSpecifications {
   }
 
   public static Specification<Audit> isScheduledFuture() {
+    LocalDate today = LocalDate.now();
+    LocalTime now = LocalTime.now();
     Specification<Audit> hasNotArrived =
         (root, query, cb) ->
             cb.and(
                 cb.isNotNull(root.get("scheduledDate")),
-                cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+                cb.or(
+                    cb.greaterThan(root.get("scheduledDate"), today),
+                    cb.and(
+                        cb.equal(root.get("scheduledDate"), today),
+                        cb.or(
+                            cb.isNull(root.get("timeFrom")),
+                            cb.greaterThan(root.get("timeFrom"), now)))));
     return isUnassigned().and(hasNotArrived);
   }
 
@@ -531,17 +540,36 @@ public class AuditSpecifications {
                 cb.isNotNull(root.get("completed")),
                 cb.or(
                     cb.equal(root.get("completed").get("status"), "IN_REVIEW"),
+                    cb.equal(root.get("completed").get("status"), "REJECTED"),
                     cb.and(
                         cb.isNull(root.get("completed").get("status")),
                         cb.isNull(root.get("completed").get("approvedAt")))));
     return inReview.and(scopeToCurrentUser());
   }
 
+  public static Specification<Audit> isRejected() {
+    Specification<Audit> rejected =
+        (root, query, cb) ->
+            cb.and(
+                cb.isNotNull(root.get("completed")),
+                cb.equal(root.get("completed").get("status"), "REJECTED"));
+    return rejected.and(scopeToCurrentUser());
+  }
+
   public static Specification<Audit> isUpcoming() {
+    LocalDate today = LocalDate.now();
+    LocalTime now = LocalTime.now();
     Specification<Audit> hasScheduledDate =
         (root, query, cb) -> cb.isNotNull(root.get("scheduledDate"));
     Specification<Audit> hasNotStarted =
-        (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now());
+        (root, query, cb) ->
+            cb.or(
+                cb.greaterThan(root.get("scheduledDate"), today),
+                cb.and(
+                    cb.equal(root.get("scheduledDate"), today),
+                    cb.or(
+                        cb.isNull(root.get("timeFrom")),
+                        cb.greaterThan(root.get("timeFrom"), now))));
     return hasScheduledDate.and(hasNotStarted).and(isNotCancelled()).and(scopeToCurrentUser());
   }
 

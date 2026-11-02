@@ -197,6 +197,13 @@ export interface CompletedAudit {
   submittedAt?: string;
   approvedAt?: string;
   approvedBy?: string;
+  approvedByName?: string;
+  approvedByEmail?: string;
+  rejectionReason?: string;
+  rejectedAt?: string;
+  rejectedBy?: string;
+  rejectedByName?: string;
+  rejectedByEmail?: string;
   employee?: Employee;
   internalAuditor?: Employee;
   completedAt?: string;
@@ -285,6 +292,7 @@ export interface AuditDetailResponse {
   completed?: CompletedAudit | null;
   cancelled?: CancelledAudit | null;
   billing?: AuditDetailBilling | null;
+  externalAccessToken?: string;
 }
 
 export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";
@@ -380,16 +388,6 @@ export interface AuditSummaryResponse {
   scheduled: number;
   assigned: number;
   cancelled: number;
-}
-
-export interface AssignAuditorsFormData {
-  timeFrom?: string;
-  timeTo?: string;
-  employeeIds?: number[];
-  vendorId?: number | string;
-  vendorIds?: number[];
-  variableIds?: number[];
-  freelancerIds?: number[];
 }
 
 export interface AuditRescheduling extends RaRecord {

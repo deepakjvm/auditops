@@ -71,6 +71,8 @@ interface AuditSelfiesResponse {
   checkInCount: number;
   checkOutCount: number;
   maxAllowedPerType: number;
+  isCompleted?: boolean;
+  isReadOnly?: boolean;
 }
 
 interface PendingUpload {
@@ -80,12 +82,16 @@ interface PendingUpload {
 }
 
 export const AuditorSelfiePage = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id, token } = useParams<{ id?: string; token?: string }>();
+  const isExternal = Boolean(token);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { permissions } = usePermissions();
   const isAuditor = permissions === "ROLE_AUDITOR";
+  const isPM = permissions === "ROLE_PROJECT_MANAGER";
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
+  const hasUploadPermission = isExternal || isAuditor || isPM || isBusinessHead;
 
   const initialTab =
     searchParams.get("type") === "checkout" || searchParams.get("type") === "leaving"
@@ -116,8 +122,65 @@ export const AuditorSelfiePage = () => {
   const checkOutInputRef = useRef<HTMLInputElement>(null);
 
   const { data, isLoading, isError, refetch } = useQuery<AuditSelfiesResponse>({
-    queryKey: ["auditSelfies", id],
+    queryKey: ["auditSelfies", token ? `token-${token}` : id],
     queryFn: async () => {
+      if (token) {
+        const res = await fetch(`${apiUrl}/public/audits/${token}`);
+        if (!res.ok) throw new Error("Failed to load audit selfies");
+        const json = await res.json();
+        const checkInSelfies: SelfieItem[] = (json.selfies || [])
+          .filter((s: any) => s.type === "checkin")
+          .map((s: any) => ({
+            id: s.id,
+            type: "checkin",
+            selfieUrl: s.selfieUrl,
+            uploaderName: s.uploaderName || "External Auditor",
+            uploaderEmail: "",
+            uploaderType: s.uploaderType || "EXTERNAL",
+            uploaderId: 0,
+            createdAt: s.createdAt,
+            isOwner: false,
+          }));
+        const checkOutSelfies: SelfieItem[] = (json.selfies || [])
+          .filter((s: any) => s.type === "checkout")
+          .map((s: any) => ({
+            id: s.id,
+            type: "checkout",
+            selfieUrl: s.selfieUrl,
+            uploaderName: s.uploaderName || "External Auditor",
+            uploaderEmail: "",
+            uploaderType: s.uploaderType || "EXTERNAL",
+            uploaderId: 0,
+            createdAt: s.createdAt,
+            isOwner: false,
+          }));
+        const isAuditReadOnly = Boolean(
+          json.isReadOnly ||
+          json.isCompleted ||
+          json.status === "completed" ||
+          json.completed?.status === "APPROVED"
+        );
+        return {
+          auditId: json.id,
+          storeName: json.store?.name || "Store",
+          storeCode: json.store?.code || "",
+          cityName: json.store?.cityName || "",
+          brandName: json.store?.brandName || "",
+          clientName: json.store?.clientName || "",
+          scheduledDate: json.scheduledDate,
+          shift: "",
+          isCompleted: json.isCompleted,
+          isReadOnly: isAuditReadOnly,
+          checkInSelfies,
+          checkOutSelfies,
+          hasCheckIn: checkInSelfies.length > 0,
+          hasCheckOut: checkOutSelfies.length > 0,
+          canComplete: checkInSelfies.length > 0 && checkOutSelfies.length > 0,
+          checkInCount: checkInSelfies.length,
+          checkOutCount: checkOutSelfies.length,
+          maxAllowedPerType: 5,
+        };
+      }
       try {
         const { json } = await httpClient(`${apiUrl}/audits/${id}/selfies`);
         return json;
@@ -126,12 +189,14 @@ export const AuditorSelfiePage = () => {
         return json;
       }
     },
-    enabled: !!id,
+    enabled: !!id || !!token,
   });
 
   const checkInCount = data?.checkInSelfies?.length || 0;
   const checkOutCount = data?.checkOutSelfies?.length || 0;
   const maxLimit = data?.maxAllowedPerType || 5;
+  const isReadOnly = Boolean(isExternal && (data?.isReadOnly || data?.isCompleted));
+  const canUpload = !isReadOnly && hasUploadPermission;
 
   const resolveDisplayUrl = (url: string, selfieId?: number): string => {
     if (selfieId && imageFallbacks[selfieId]) {
@@ -236,16 +301,32 @@ export const AuditorSelfiePage = () => {
       const formData = new FormData();
       formData.append("file", processedFile);
 
-      await httpClient(`${apiUrl}/auditor/audits/${id}/selfies?type=${type}`, {
-        method: "POST",
-        body: formData,
-      });
+      if (token) {
+        const res = await fetch(`${apiUrl}/public/audits/${token}/selfies?type=${type}`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.message || `Failed to upload ${type} selfie`);
+        }
+      } else {
+        await httpClient(`${apiUrl}/auditor/audits/${id}/selfies?type=${type}`, {
+          method: "POST",
+          body: formData,
+        });
+      }
 
       toast.success(
         `${type === "checkin" ? "Check-in" : "Check-out"} selfie uploaded successfully!`
       );
       cancelPendingUpload();
-      await invalidateAuditorQueries(queryClient, id);
+      if (token) {
+        refetch();
+        queryClient.invalidateQueries({ queryKey: ["externalAudit", token] });
+      } else {
+        await invalidateAuditorQueries(queryClient, id);
+      }
     } catch (err: any) {
       toast.error(err?.message || `Failed to upload ${type} selfie. Please try again.`);
     } finally {
@@ -292,7 +373,7 @@ export const AuditorSelfiePage = () => {
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = blobUrl;
-      link.download = `audit-${id}-${selfie.type.toLowerCase()}-${selfie.id}.jpg`;
+      link.download = `audit-${token || id}-${selfie.type.toLowerCase()}-${selfie.id}.jpg`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -314,9 +395,14 @@ export const AuditorSelfiePage = () => {
   if (isError || !data) {
     return (
       <div className="p-6 max-w-2xl mx-auto space-y-4">
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)} className="gap-1.5 cursor-pointer">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => (isExternal ? navigate(`/external/audit/${token}`) : navigate(-1))}
+          className="gap-1.5 cursor-pointer"
+        >
           <ArrowLeft className="size-4" />
-          Back
+          {isExternal ? "Back to Audit Hub" : "Back"}
         </Button>
         <Card className="border-destructive/40 bg-destructive/5 text-center p-6">
           <CardContent className="space-y-3">
@@ -441,14 +527,14 @@ export const AuditorSelfiePage = () => {
                       <Eye className="size-3.5" />
                     </Button>
 
-                    {selfie.isOwner && isAuditor && (
+                    {!isExternal && (selfie.isOwner || isPM || isBusinessHead) && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
                         className="h-6 w-6 p-0 text-destructive hover:bg-destructive/10 cursor-pointer"
                         onClick={() => setSelfieToDelete(selfie)}
-                        title="Delete your selfie"
+                        title="Delete selfie"
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -470,14 +556,19 @@ export const AuditorSelfiePage = () => {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => navigate(-1)}
+          onClick={() => (isExternal ? navigate(`/external/audit/${token}`) : navigate(-1))}
           className="gap-1.5 cursor-pointer text-xs"
         >
           <ArrowLeft className="size-3.5" />
-          Back to Audits
+          {isExternal ? "Back to Audit Hub" : "Back to Audits"}
         </Button>
         <div className="flex items-center gap-2">
-          {data.canComplete && (
+          {isReadOnly ? (
+            <Badge className="bg-amber-600 text-white gap-1 text-xs">
+              <Clock className="size-3.5" />
+              Read-Only
+            </Badge>
+          ) : data.canComplete && (
             <Badge className="bg-emerald-600 text-white gap-1 text-xs">
               <CheckCircle2 className="size-3.5" />
               Ready for Report Submission
@@ -485,6 +576,18 @@ export const AuditorSelfiePage = () => {
           )}
         </div>
       </div>
+
+      {/* Read-Only Notice */}
+      {isReadOnly && (
+        <Card className="border-amber-200 bg-amber-50/70 shadow-xs">
+          <CardContent className="p-3.5 flex items-center gap-2.5">
+            <AlertCircle className="size-4 shrink-0 text-amber-700" />
+            <p className="text-xs text-amber-800">
+              This audit has been completed and is read-only. Uploading and modifying photos is disabled.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Audit Context Card */}
       <Card className="border shadow-sm">
@@ -547,7 +650,7 @@ export const AuditorSelfiePage = () => {
                 </div>
 
                 {/* Upload Button */}
-                {isAuditor && (
+                {canUpload && (
                   <div>
                     <input
                       ref={checkInInputRef}
@@ -594,7 +697,7 @@ export const AuditorSelfiePage = () => {
                 </div>
 
                 {/* Upload Button */}
-                {isAuditor && (
+                {canUpload && (
                   <div>
                     <input
                       ref={checkOutInputRef}

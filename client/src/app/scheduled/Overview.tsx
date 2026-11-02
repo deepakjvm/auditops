@@ -9,25 +9,13 @@ import {
   SearchInput,
 } from "@/components/admin";
 
-import { useCallback } from "react";
-import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router";
-import { Clock, UserPlus, X } from "lucide-react";
+import { useSearchParams } from "react-router";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarHeader,
-  SidebarProvider,
-} from "@/components/ui/sidebar";
 import { Aggregates } from "./Aggregates";
-import { AssignAuditors } from "./AssignAuditors";
 import { DateRangeInput } from "./DateRangeInput";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
-import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "./scheduledUtils";
+import { isTomorrowOrDayAfter } from "./scheduledUtils";
 import { Audit } from "../types";
 
 const overviewFilters = [
@@ -64,8 +52,6 @@ const overviewFilters = [
 ];
 
 export const Overview = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
@@ -83,17 +69,6 @@ export const Overview = () => {
       return undefined;
     }
   }, [filterParam]);
-
-  const match =
-    matchPath("/audits/unassigned/assignAuditors", location.pathname) ||
-    matchPath("/audits/unassigned/:id", location.pathname) ||
-    matchPath("/audits/scheduled/assignAuditors", location.pathname) ||
-    matchPath("/audits/scheduled/:id", location.pathname) ||
-    matchPath("audits/scheduled/:id", location.pathname);
-
-  const handleClose = useCallback(() => {
-    navigate(`/audits/unassigned?tab=overview`);
-  }, [navigate]);
 
   return (
     <div>
@@ -122,21 +97,7 @@ export const Overview = () => {
                   ? "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10] dark:hover:bg-amber-500/[0.16] transition-colors"
                   : undefined
               }
-              bulkActionButtons={
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      navigate("/audits/unassigned/assignAuditors?tab=overview");
-                    }}
-                    className="cursor-pointer"
-                  >
-                    <UserPlus />
-                    {"Assign auditors"}
-                  </Button>
-                  <BulkCancelButton type="audit" />
-                </div>
-              }
+              bulkActionButtons={<></>}
             >
               <DataTable.Col source="id" />
               <DataTable.Col label="Store" source="store.name" />
@@ -146,26 +107,7 @@ export const Overview = () => {
               <DataTable.Col
                 label="Audit date"
                 source="scheduledDate"
-                render={(record: Audit) => {
-                  const diff = getScheduledDaysDiff(record?.scheduledDate);
-                  if (diff === 1 || diff === 2) {
-                    return (
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-amber-900 dark:text-amber-200">
-                          {record.scheduledDate}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 text-[11px] font-medium gap-1 shrink-0"
-                        >
-                          <Clock className="size-3 text-amber-600 dark:text-amber-400" />
-                          <span>{diff === 1 ? "Tomorrow" : "Day after tomorrow"}</span>
-                        </Badge>
-                      </div>
-                    );
-                  }
-                  return <span>{record?.scheduledDate}</span>;
-                }}
+                render={(record: Audit) => <span>{record?.scheduledDate}</span>}
               />
               <DataTable.Col
                 label="Actions"
@@ -184,41 +126,6 @@ export const Overview = () => {
         </div>
       </List>
 
-      <SidebarProvider
-        open={!!match}
-        style={{
-          // @ts-ignore
-          "--sidebar-width": "25rem",
-          "--sidebar-width-mobile": "20rem",
-        }}
-        className="min-h-0 h-auto"
-      >
-        <Sidebar collapsible="offcanvas" variant="sidebar" side="right">
-          {!!match && (
-            <>
-              <SidebarHeader>
-                <h3 className="flex justify-between items-center text-lg font-semibold mb-1 ml-1">
-                  {"Assign auditors"}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={handleClose}
-                    className="cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </h3>
-              </SidebarHeader>
-              <SidebarContent className="px-4 pt-1 pb-4">
-                <AssignAuditors
-                  redirectLocation="overview"
-                  onCancel={handleClose}
-                />
-              </SidebarContent>
-            </>
-          )}
-        </Sidebar>
-      </SidebarProvider>
       <AuditDetailsSheet
         auditId={selectedAuditId}
         open={!!selectedAuditId}

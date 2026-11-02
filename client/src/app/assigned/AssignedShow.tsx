@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useListContext, useNotify } from "ra-core";
 import {
   AutocompleteInput,
   DataTable,
@@ -10,21 +9,10 @@ import {
   SearchInput,
   Show,
 } from "@/components/admin";
-import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { CalendarClock, UserCheck } from "lucide-react";
 import { useParams } from "react-router";
 import { DateRangeInput } from "./DateRangeInput";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { AssignAuditors, getReassignInitialValues } from "../scheduled/AssignAuditors";
-import { BulkRescheduleButton, RescheduleDialog } from "./RescheduleDialog";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
 import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 import {
   AuditorListCell,
@@ -76,71 +64,9 @@ const filters = [
   </ReferenceInput>,
 ];
 
-const BulkReassignButton = ({
-  onReassign,
-}: {
-  onReassign: (ids: (number | string)[], records: any[]) => void;
-}) => {
-  const { selectedIds, data } = useListContext();
-  const notify = useNotify();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="cursor-pointer"
-      onClick={() => {
-        const selectedRecords = (data || []).filter((r: any) =>
-          selectedIds.includes(r.id)
-        );
-        const futureRecords = selectedRecords.filter(
-          (r: any) =>
-            r.scheduledDate &&
-            differenceInCalendarDays(parseISO(r.scheduledDate), new Date()) > 0
-        );
-        if (futureRecords.length === 0) {
-          notify("Due audits cannot be reassigned. Please reschedule them first.", {
-            type: "warning",
-          });
-          return;
-        }
-        if (futureRecords.length < selectedRecords.length) {
-          notify(
-            `Due audits cannot be reassigned. Proceeding with ${futureRecords.length} future audit(s).`,
-            { type: "info" }
-          );
-        }
-        onReassign(
-          futureRecords.map((r: any) => r.id),
-          futureRecords
-        );
-      }}
-    >
-      <UserCheck className="h-4 w-4 mr-1" />
-      Reassign auditors
-    </Button>
-  );
-};
-
 export const AssignedShow = () => {
   const { clientId } = useParams();
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
-  const [reassignAuditIds, setReassignAuditIds] = useState<(number | string)[] | null>(null);
-  const [reassignInitialValues, setReassignInitialValues] = useState<any>(null);
-  const [rescheduleTarget, setRescheduleTarget] = useState<{
-    audit?: any;
-    auditIds?: (number | string)[];
-    audits?: any[];
-  } | null>(null);
-
-  const handleOpenReassign = (ids: (number | string)[], records?: any[]) => {
-    setReassignAuditIds(ids);
-    setReassignInitialValues(getReassignInitialValues(records || []));
-  };
-
-  const handleCloseReassign = () => {
-    setReassignAuditIds(null);
-    setReassignInitialValues(null);
-  };
 
   return (
     <div>
@@ -178,19 +104,7 @@ export const AssignedShow = () => {
                 setSelectedAuditId(id);
                 return false;
               }}
-              bulkActionButtons={
-                <div className="flex items-center gap-2">
-                  <BulkReassignButton
-                    onReassign={(ids, records) => handleOpenReassign(ids, records)}
-                  />
-                  <BulkRescheduleButton
-                    onReschedule={(ids, records) =>
-                      setRescheduleTarget({ auditIds: ids, audits: records })
-                    }
-                  />
-                  <BulkCancelButton type="audit" />
-                </div>
-              }
+              bulkActionButtons={<></>}
             >
               <DataTable.Col source="id" />
               <DataTable.Col source="store.name" label="Party name" />
@@ -248,43 +162,6 @@ export const AssignedShow = () => {
                   <AuditorListCell items={getAssignedVarItems(record)} />
                 )}
               />
-
-              <DataTable.Col
-                label="Actions"
-                className="text-right"
-                render={(record: any) => {
-                  const isFuture =
-                    record.scheduledDate &&
-                    differenceInCalendarDays(parseISO(record.scheduledDate), new Date()) > 0;
-                  return (
-                    <div
-                      className="flex items-center justify-end gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {isFuture && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="cursor-pointer h-7 text-xs px-2"
-                          onClick={() => handleOpenReassign([record.id], [record])}
-                        >
-                          <UserCheck className="h-3.5 w-3.5 mr-1" />
-                          Reassign
-                        </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="cursor-pointer h-7 text-xs px-2"
-                        onClick={() => setRescheduleTarget({ audit: record })}
-                      >
-                        <CalendarClock className="h-3.5 w-3.5 mr-1" />
-                        Reschedule
-                      </Button>
-                    </div>
-                  );
-                }}
-              />
             </DataTable>
             <ListPagination className="justify-start mt-2" />
         </div>
@@ -294,36 +171,6 @@ export const AssignedShow = () => {
         open={!!selectedAuditId}
         onClose={() => setSelectedAuditId(null)}
       />
-      <RescheduleDialog
-        open={!!rescheduleTarget}
-        onClose={() => setRescheduleTarget(null)}
-        audit={rescheduleTarget?.audit}
-        auditIds={rescheduleTarget?.auditIds}
-        audits={rescheduleTarget?.audits}
-      />
-      <Sheet
-        open={!!reassignAuditIds}
-        onOpenChange={(open) => {
-          if (!open) handleCloseReassign();
-        }}
-      >
-        <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">
-          <SheetHeader className="p-4 border-b">
-            <SheetTitle className="text-lg font-semibold">
-              Reassign auditors
-            </SheetTitle>
-          </SheetHeader>
-          <div className="p-4 flex-1 overflow-y-auto">
-            <AssignAuditors
-              resource="audits/assigned"
-              auditIds={reassignAuditIds}
-              initialValues={reassignInitialValues}
-              submitLabel="Reassign"
-              onCancel={handleCloseReassign}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 };

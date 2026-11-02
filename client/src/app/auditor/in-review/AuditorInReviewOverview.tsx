@@ -9,12 +9,14 @@ import {
 } from "@/components/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Clock, Eye } from "lucide-react";
+import { Clock, Eye, RotateCcw, XCircle } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { AuditorInReviewAggregates } from "./AuditorInReviewAggregates";
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
+import { AuditExecutionModal } from "../AuditExecutionModal";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code, client, city..." alwaysOn />,
@@ -47,6 +49,8 @@ const filters = [
 
 export const AuditorInReviewOverview = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
+  const [resubmitAudit, setResubmitAudit] = React.useState<any | null>(null);
+  const queryClient = useQueryClient();
 
   const formatDateDisplay = (val: string | undefined | null) => {
     if (!val) return "—";
@@ -97,15 +101,25 @@ export const AuditorInReviewOverview = () => {
             />
             <DataTable.Col
               label="Status"
-              render={() => (
-                <Badge
-                  variant="outline"
-                  className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 gap-1.5 font-medium"
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  Awaiting Approval
-                </Badge>
-              )}
+              render={(record: any) =>
+                record.completed?.status === "REJECTED" ? (
+                  <Badge
+                    variant="outline"
+                    className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 gap-1.5 font-medium"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Rejected
+                  </Badge>
+                ) : (
+                  <Badge
+                    variant="outline"
+                    className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 gap-1.5 font-medium"
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    Awaiting Approval
+                  </Badge>
+                )
+              }
             />
             <DataTable.Col
               label="Actions"
@@ -115,6 +129,21 @@ export const AuditorInReviewOverview = () => {
                   className="flex items-center justify-end gap-1"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {record.completed?.status === "REJECTED" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1.5 text-xs text-rose-700 border-rose-300 hover:bg-rose-50"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setResubmitAudit(record);
+                      }}
+                      title="Fix and resubmit report"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Fix & Resubmit
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="ghost"
@@ -141,6 +170,19 @@ export const AuditorInReviewOverview = () => {
         open={!!selectedAuditId}
         onClose={() => setSelectedAuditId(null)}
       />
+
+      {resubmitAudit && (
+        <AuditExecutionModal
+          audit={resubmitAudit}
+          isOpen={!!resubmitAudit}
+          onClose={() => setResubmitAudit(null)}
+          onCompleted={() => {
+            setResubmitAudit(null);
+            queryClient.invalidateQueries({ queryKey: ["auditor/in-review"] });
+            queryClient.invalidateQueries({ queryKey: ["audits"] });
+          }}
+        />
+      )}
     </>
   );
 };

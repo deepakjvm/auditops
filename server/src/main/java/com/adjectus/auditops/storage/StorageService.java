@@ -247,6 +247,14 @@ public class StorageService {
     }
   }
 
+  public String getPresignedUrl(String keyOrUrl) {
+    return generatePresignedUrl(keyOrUrl, null);
+  }
+
+  public String generatePresignedUrl(String keyOrUrl) {
+    return generatePresignedUrl(keyOrUrl, null);
+  }
+
   public byte[] download(String keyOrUrl) {
     String key = extractKey(keyOrUrl);
     if (inMemory) {

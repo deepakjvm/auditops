@@ -197,6 +197,10 @@ public class SecurityConfig {
                         "/api/auth/**",
                         "/api/proformas/audits-template",
                         "/api/audits/audits-template",
+                        "/api/proformas/*/document",
+                        "/api/proformas/*/invoice-document",
+                        "/api/proformas/*/purchase-order",
+                        "/api/proformas/*/purchase-order-document",
                         "/api/auditor/audits/*/variance-report",
                         "/api/audits/*/variance-report",
                         "/api/auditor/audits/*/sign-off-copy",
@@ -216,7 +220,8 @@ public class SecurityConfig {
                         "/v3/api-docs",
                         "/actuator/health",
                         "/actuator/health/**",
-                        "/actuator/info")
+                        "/actuator/info",
+                        "/api/public/**")
                     .permitAll()
                     .requestMatchers(HttpMethod.OPTIONS, "/**")
                     .permitAll()
@@ -230,7 +235,7 @@ public class SecurityConfig {
                         "/api/audits/*/qc-media")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/auditor", "/api/auditor/**")
-                    .hasAnyRole("AUDITOR", "PROJECT_MANAGER")
+                    .hasAnyRole("AUDITOR", "PROJECT_MANAGER", "BUSINESS_HEAD")
                     .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/internal-auditors/workload")

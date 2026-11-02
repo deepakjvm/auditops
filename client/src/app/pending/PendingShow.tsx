@@ -14,9 +14,7 @@ import { useParams } from "react-router";
 import { format } from "date-fns";
 
 import { DateRangeInput } from "./DateRangeInput";
-import { ScheduleButton } from "./ScheduleButton";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import { BulkCancelButton } from "../audits/BulkCancelButton";
 import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
 const filters = [
@@ -83,7 +81,7 @@ export const PendingShow = () => {
       >
         <div className="w-full min-w-0 max-w-full mb-4">
           <DataTable
-            bulkActionButtons={<BulkCancelButton type="audit" />}
+            bulkActionButtons={<></>}
             rowClick={(id) => {
               setSelectedAuditId(id);
               return false;
@@ -98,20 +96,6 @@ export const PendingShow = () => {
             <DataTable.Col source="store.city.name" label="City" />
             <DataTable.Col source="store.city.zone" label="Zone" />
             <DataTable.Col source="proforma.creationDate" label="Requested on" />
-            <DataTable.Col
-              disableSort
-              source="actions"
-              label="Actions"
-              className="text-right"
-              render={(record) => (
-                <div
-                  className="flex items-center justify-end"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <ScheduleButton id={Number(record.id)} />
-                </div>
-              )}
-            />
           </DataTable>
           <ListPagination className="justify-start mt-2" />
         </div>

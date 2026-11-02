@@ -32,7 +32,49 @@ public record AuditDetailResponse(
     List<AssignedEmployee> assignedEmps,
     List<AssignedVariable> assignedVars,
     List<AssignedFreelancer> assignedFreelancers,
-    List<AssignedVendor> assignedVendors) {
+    List<AssignedVendor> assignedVendors,
+    String externalAccessToken) {
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<AssignedVendor> assignedVendors) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        scheduledAt,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedVars,
+        assignedFreelancers,
+        assignedVendors,
+        null);
+  }
 
   public AuditDetailResponse(
       Long id,
@@ -67,6 +109,7 @@ public record AuditDetailResponse(
         assignedEmps,
         assignedVars,
         List.of(),
-        List.of());
+        List.of(),
+        null);
   }
 }

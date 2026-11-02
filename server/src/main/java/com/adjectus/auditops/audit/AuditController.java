@@ -963,4 +963,10 @@ public class AuditController {
         list.stream().map(AuditReschedulingResponse::from).toList();
     return ResponseEntity.ok(responses);
   }
+
+  @PostMapping("/api/audits/{id}/reset-activity")
+  public ResponseEntity<AuditDetailResponse> resetActivity(@PathVariable Long id) {
+    AuditDetailResponse response = svc.resetActivity(id);
+    return ResponseEntity.ok(response);
+  }
 }

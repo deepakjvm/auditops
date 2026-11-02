@@ -682,6 +682,20 @@ export const ImportAuditsPage = () => {
     setGridApi(params.api);
   };
 
+  const missingPiDocNumbers = useMemo<string[]>(() => {
+    if (!validationResult?.rows) return [];
+    const missingSet = new Set<string>();
+    for (const row of validationResult.rows) {
+      const norm = normalizeInvoiceNumber(row.proformaNum);
+      if (!norm) continue;
+      const hasExisting = Boolean(row.hasPiDocument);
+      if (!hasExisting && !piFiles[norm]) {
+        missingSet.add(row.proformaNum ? String(row.proformaNum).trim() : norm);
+      }
+    }
+    return Array.from(missingSet);
+  }, [validationResult, piFiles]);
+
   const rowData = useMemo(() => {
     if (!validationResult || !validationResult.rows) return [];
     if (!filterErrorsOnly) return validationResult.rows;
@@ -727,7 +741,7 @@ export const ImportAuditsPage = () => {
           },
         },
         {
-          headerName: "PI Document",
+          headerName: "PI Document*",
           field: "piDocument",
           minWidth: 165,
           sortable: false,
@@ -775,7 +789,7 @@ export const ImportAuditsPage = () => {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
+                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (norm) handleRemovePiFile(norm);
@@ -789,10 +803,10 @@ export const ImportAuditsPage = () => {
             }
 
             return (
-              <div className="flex items-center h-full">
-                <label className="inline-flex items-center gap-1 cursor-pointer text-xs font-medium text-muted-foreground hover:text-primary transition-colors">
+              <div className="flex items-center gap-1.5 h-full">
+                <label className="inline-flex items-center gap-1 cursor-pointer text-xs font-semibold text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 transition-colors bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 rounded border border-amber-500/40">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Attach PDF</span>
+                  <span>Attach PDF *</span>
                   <input
                     type="file"
                     accept=".pdf,.png,.jpg,.jpeg"
@@ -1049,7 +1063,7 @@ export const ImportAuditsPage = () => {
         },
       },
       {
-        headerName: "PI Document",
+        headerName: "PI Document*",
         field: "piDocument",
         minWidth: 165,
         sortable: false,
@@ -1108,13 +1122,13 @@ export const ImportAuditsPage = () => {
           }
 
           return (
-            <div className="flex items-center h-full">
+            <div className="flex items-center gap-1.5 h-full">
               <label
-                className="cursor-pointer inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 border border-dashed border-primary/40 rounded px-2 py-0.5 bg-primary/5 hover:bg-primary/10 transition-colors"
-                title={`Upload PI document for ${proformaNum || "this PI"}`}
+                className="cursor-pointer inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 border border-amber-500/50 rounded px-2 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 transition-colors"
+                title={`Upload mandatory PI document for ${proformaNum || "this PI"}`}
               >
                 <Upload className="w-3 h-3 shrink-0" />
-                <span>Upload PI</span>
+                <span>Attach PDF *</span>
                 <input
                   type="file"
                   accept=".pdf,image/*,.doc,.docx"
@@ -1405,6 +1419,14 @@ export const ImportAuditsPage = () => {
       notify("Please resolve all validation errors before importing.", {
         type: "warning",
       });
+      return;
+    }
+
+    if (missingPiDocNumbers.length > 0) {
+      notify(
+        `Uploading all PI documents is mandatory. Please attach documents for: ${missingPiDocNumbers.join(", ")}`,
+        { type: "warning" }
+      );
       return;
     }
 
@@ -1749,6 +1771,23 @@ export const ImportAuditsPage = () => {
             </div>
           </div>
 
+          {/* Missing PI Documents Alert */}
+          {missingPiDocNumbers.length > 0 && (
+            <div className="p-3.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 flex items-start gap-3 text-xs">
+              <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-semibold text-sm text-amber-800 dark:text-amber-300">
+                  PI Document Upload Required ({missingPiDocNumbers.length} proforma invoice{missingPiDocNumbers.length > 1 ? "s" : ""} pending upload)
+                </div>
+                <div>
+                  Uploading PI documents is mandatory for proforma invoices that do not already have one stored.
+                  Please attach documents in the <strong>PI Document*</strong> column for:{" "}
+                  <span className="font-mono font-medium">{missingPiDocNumbers.join(", ")}</span> before importing.
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* AG Grid validity preview */}
           <div className="rounded-xl border overflow-hidden shadow-xs bg-card">
             <style>{`
@@ -1977,8 +2016,13 @@ export const ImportAuditsPage = () => {
               <Button
                 variant="default"
                 onClick={handleImport}
-                disabled={!validationResult.valid || isImporting}
+                disabled={!validationResult.valid || isImporting || missingPiDocNumbers.length > 0}
                 className="gap-2 text-xs font-semibold px-6"
+                title={
+                  missingPiDocNumbers.length > 0
+                    ? `Please attach required PI documents for: ${missingPiDocNumbers.join(", ")}`
+                    : undefined
+                }
               >
                 {isImporting ? (
                   <>

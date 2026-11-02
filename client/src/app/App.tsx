@@ -7,6 +7,7 @@ import { authProvider } from "./authProvider";
 import { SetPasswordPage } from "./auth/SetPasswordPage";
 import { ResetPasswordPage } from "./auth/ResetPasswordPage";
 import { ForgotPasswordPage } from "./auth/ForgotPasswordPage";
+import { ExternalAuditPage } from "./external/ExternalAuditPage";
 
 import { proformas } from "./proformas2";
 import { audits } from "./audits2";
@@ -17,7 +18,6 @@ import { freelancers } from "./freelancers";
 import { cities } from "./cities";
 import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
-import { ProformaShow } from "./proformas/ProformaShow";
 import { ImportAuditsPage } from "./audits/ImportAuditsPage";
 import { RescheduledAuditsPage } from "./audits/RescheduledAuditsPage";
 import {
@@ -57,6 +57,9 @@ function App() {
         <Route path="/set-password" element={<SetPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/external/audit/:token" element={<ExternalAuditPage />} />
+        <Route path="/external/audit/:token/selfies" element={<AuditorSelfiePage />} />
+        <Route path="/external/audit/:token/qc-media" element={<AuditorQcMediaPage />} />
       </CustomRoutes>
       <CustomRoutes>
         <Route path="/audits/import" element={<ImportAuditsPage />} />
@@ -68,7 +71,6 @@ function App() {
         <Route path="/proformas2/create" element={<Navigate to="/audits/import" replace />} />
         <Route path="/proformas/create" element={<Navigate to="/audits/import" replace />} />
         <Route path="/proformas2/:proformaId/audits" element={<ProformaAuditsRedirect />} />
-        <Route path="/proformas2/forClient/:clientId" element={<Navigate to="/proformas/forClient/:clientId" replace />} />
         <Route path="/audits2" element={<Navigate to="/audits" replace />} />
         <Route path="/audits2/*" element={<Navigate to="/audits" replace />} />
 
@@ -103,7 +105,6 @@ function App() {
           return (
             <>
               <Resource {...proformas}>
-                <Route path="forClient/:clientId" element={<ProformaShow />} />
                 <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
               </Resource>
               <Resource {...audits}>
@@ -177,7 +178,6 @@ function App() {
         return (
           <>
             <Resource {...proformas}>
-              <Route path="forClient/:clientId" element={<ProformaShow />} />
               <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
             </Resource>
             <Resource {...audits}>

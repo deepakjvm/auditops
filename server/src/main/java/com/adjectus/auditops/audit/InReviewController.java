@@ -12,6 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.type.TypeReference;
@@ -209,5 +210,27 @@ public class InReviewController {
       @PathVariable Long id) {
     String approverEmail = authentication != null ? authentication.getName() : null;
     return ResponseEntity.ok(svc.approveAudit(id, approverEmail));
+  }
+
+  public record RejectAuditRequest(
+      String rejectionReason,
+      String reason,
+      String notes) {
+    public String effectiveReason() {
+      if (rejectionReason != null && !rejectionReason.isBlank()) return rejectionReason.trim();
+      if (reason != null && !reason.isBlank()) return reason.trim();
+      if (notes != null && !notes.isBlank()) return notes.trim();
+      return null;
+    }
+  }
+
+  @PostMapping({"/api/audits/in-review/{id}/reject", "/api/audits/{id}/reject"})
+  public ResponseEntity<AuditDetailResponse> rejectAudit(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestBody(required = false) RejectAuditRequest request) {
+    String rejectorEmail = authentication != null ? authentication.getName() : null;
+    String reason = request != null ? request.effectiveReason() : null;
+    return ResponseEntity.ok(svc.rejectAudit(id, reason, rejectorEmail));
   }
 }

@@ -3,6 +3,7 @@ package com.adjectus.auditops.audit;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -806,6 +807,8 @@ public interface AuditRepository
         AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
       """)
   List<Long> findClientIdsWithOngoingAudits();
+
+  Optional<Audit> findByExternalAccessToken(String externalAccessToken);
 
   default Page<PiAuditLi> findBy(Specification<Audit> spec, Pageable pageable) {
     return findBy(spec, q -> q.as(PiAuditLi.class).page(pageable));

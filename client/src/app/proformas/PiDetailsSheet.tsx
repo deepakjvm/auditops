@@ -1,6 +1,6 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, Link } from "react-router";
+import { useNavigate } from "react-router";
 import { format, parseISO } from "date-fns";
 import {
   FileSpreadsheet,
@@ -77,8 +77,26 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
   const gst = proforma.proformaGst ?? 0;
   const totalAmount = (amount || 0) + (gst || 0);
   const creationDate = fullDetails?.creationDate || proforma.creationDate;
-  const invoiceDocUrl = fullDetails?.invoiceDocumentUrl;
-  const poDocUrl = fullDetails?.purchaseOrderDocumentUrl;
+
+  const resolveDocHref = (rawUrl?: string, endpoint?: string) => {
+    if (!rawUrl || !endpoint) return undefined;
+    if (
+      rawUrl.startsWith("http") &&
+      (rawUrl.includes("X-Amz-Signature") || rawUrl.includes("X-Amz-Credential"))
+    ) {
+      return rawUrl;
+    }
+    return `${apiUrl}${endpoint}`;
+  };
+
+  const invoiceDocUrl = resolveDocHref(
+    fullDetails?.invoiceDocumentUrl || (proforma as any)?.invoiceDocumentUrl,
+    proformaId ? `/proformas/${proformaId}/invoice-document` : undefined
+  );
+  const poDocUrl = resolveDocHref(
+    fullDetails?.purchaseOrderDocumentUrl || (proforma as any)?.purchaseOrderDocumentUrl,
+    proformaId ? `/proformas/${proformaId}/purchase-order-document` : undefined
+  );
 
   const handleViewAudits = () => {
     onClose();
@@ -129,20 +147,9 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
             </h4>
             <div className="flex items-center justify-between">
               <div>
-                {proforma.clientId ? (
-                  <Link
-                    to={`/proformas/forClient/${proforma.clientId}`}
-                    onClick={onClose}
-                    className="font-semibold text-foreground hover:text-primary hover:underline text-sm flex items-center gap-1"
-                  >
-                    <span>{proforma.clientName || "-"}</span>
-                    <ExternalLink className="size-3 text-muted-foreground" />
-                  </Link>
-                ) : (
-                  <span className="font-semibold text-foreground text-sm">
-                    {proforma.clientName || "-"}
-                  </span>
-                )}
+                <span className="font-semibold text-foreground text-sm">
+                  {proforma.clientName || "-"}
+                </span>
               </div>
 
               <Badge variant="secondary" className="text-xs font-medium">

@@ -7,6 +7,7 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -568,7 +569,8 @@ public class AuditService {
     if (audit.getCancelled() != null) {
       status = "cancelled";
     } else if (audit.getCompleted() != null) {
-      if ("IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
+      if ("REJECTED".equalsIgnoreCase(audit.getCompleted().getStatus())
+          || "IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
           || audit.getCompleted().getApprovedAt() == null) {
         status = "in_review";
       } else {
@@ -583,7 +585,12 @@ public class AuditService {
     } else if (audit.getScheduledDate() == null) {
       status = "unscheduled";
     } else {
-      if (audit.getScheduledDate() != null && !audit.getScheduledDate().isAfter(LocalDate.now())) {
+      LocalDate today = LocalDate.now();
+      if (audit.getScheduledDate().isBefore(today)) {
+        status = "missed";
+      } else if (audit.getScheduledDate().isEqual(today)
+          && audit.getTimeFrom() != null
+          && !LocalTime.now().isBefore(audit.getTimeFrom())) {
         status = "missed";
       } else {
         status = "unassigned";
@@ -611,20 +618,13 @@ public class AuditService {
           }
         }
       }
-      completedDto =
-          new Completed(
-              orig.getId(),
-              orig.getDate(),
-              orig.getNotes(),
-              signUrl,
-              varUrl,
-              orig.getStatus(),
-              orig.getSubmittedAt(),
-              orig.getApprovedAt(),
-              orig.getApprovedById(),
-              orig.getApprovedByEmail(),
-              orig.getApprovedByName(),
-              orig.getInternalAuditor());
+      completedDto = new Completed(orig, signUrl, varUrl);
+    }
+
+    String token = audit.getExternalAccessToken();
+    if (audit.getId() != null && (audit.getExternalAccessToken() == null || audit.getExternalAccessToken().isBlank())) {
+      audit.setExternalAccessToken(token);
+      repo.save(audit);
     }
 
     return Optional.of(
@@ -646,7 +646,8 @@ public class AuditService {
             assignedEmps,
             assignedVars,
             assignedFreelancers,
-            assignedVendors));
+            assignedVendors,
+            token));
   }
 
   public void populateAssignments(List<Audit> audits) {
@@ -921,5 +922,95 @@ public class AuditService {
     for (Long id : ids) {
       deleteAudit(id);
     }
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public AuditDetailResponse resetActivity(Long auditId) {
+    Audit audit = repo.findById(auditId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    if (!SecurityUtils.isCurrentUserPm() && !SecurityUtils.isCurrentUserBusinessHead()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only PM or Business Head can reset activity content");
+    }
+
+    // 1. Delete all selfies
+    if (auditSelfieRepo != null) {
+      List<AuditSelfie> selfies = auditSelfieRepo.findByAuditIdOrderByCreatedAtAsc(auditId);
+      for (AuditSelfie selfie : selfies) {
+        if (storageService != null && selfie.getSelfieUrl() != null) {
+          try {
+            storageService.delete(selfie.getSelfieUrl());
+          } catch (Exception e) {
+            log.warn("Failed to delete selfie file: {}", selfie.getSelfieUrl(), e);
+          }
+        }
+      }
+      auditSelfieRepo.deleteAll(selfies);
+    }
+
+    // 2. Clear assigned employee and variable selfie fields
+    List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
+    for (AssignedEmployee ae : emps) {
+      ae.setReachedSelfieUrl(null);
+      ae.setReachedAt(null);
+      ae.setLeavingSelfieUrl(null);
+      ae.setLeavingAt(null);
+    }
+    assignedEmpRepo.saveAll(emps);
+
+    List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+    for (AssignedVariable av : vars) {
+      av.setReachedSelfieUrl(null);
+      av.setReachedAt(null);
+      av.setLeavingSelfieUrl(null);
+      av.setLeavingAt(null);
+    }
+    assignedVarRepo.saveAll(vars);
+
+    // 3. Delete all QC media
+    if (auditQcMediaRepo != null) {
+      List<AuditQcMedia> mediaList = auditQcMediaRepo.findByAuditIdOrderByCreatedAtAsc(auditId);
+      for (AuditQcMedia media : mediaList) {
+        if (storageService != null && media.getMediaUrl() != null) {
+          try {
+            storageService.delete(media.getMediaUrl());
+          } catch (Exception e) {
+            log.warn("Failed to delete QC media file: {}", media.getMediaUrl(), e);
+          }
+        }
+      }
+      auditQcMediaRepo.deleteAll(mediaList);
+    }
+
+    // 4. Delete Completed record & files if present
+    if (audit.getCompleted() != null) {
+      Completed completed = audit.getCompleted();
+      if (storageService != null) {
+        if (completed.getSignOffCopyUrl() != null) {
+          try {
+            storageService.delete(completed.getSignOffCopyUrl());
+          } catch (Exception e) {
+            log.warn("Failed to delete sign-off copy: {}", completed.getSignOffCopyUrl(), e);
+          }
+        }
+        if (completed.getVarianceReportUrl() != null) {
+          try {
+            storageService.delete(completed.getVarianceReportUrl());
+          } catch (Exception e) {
+            log.warn("Failed to delete variance report: {}", completed.getVarianceReportUrl(), e);
+          }
+        }
+      }
+      audit.setCompleted(null);
+      if (completedRepo != null) {
+        completedRepo.delete(completed);
+      }
+    }
+
+    // 5. Invalidate old external access token & generate new one
+    audit.regenerateExternalAccessToken();
+    repo.save(audit);
+
+    return getAuditDetails(auditId).orElseThrow();
   }
 }

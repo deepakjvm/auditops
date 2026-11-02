@@ -80,6 +80,22 @@ public class GlobalExceptionHandler {
         .body(Map.of("message", message, "error", message));
   }
 
+  @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<Map<String, Object>> handleMethodNotSupported(
+      org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+    log.warn("Method not supported: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+        .body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
+  }
+
+  @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+  public ResponseEntity<Map<String, Object>> handleNoResourceFound(
+      org.springframework.web.servlet.resource.NoResourceFoundException ex) {
+    log.warn("Resource not found: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex) throws Exception {
     if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {

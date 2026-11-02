@@ -244,11 +244,20 @@ public class AuditsTemplateVendorImportTest {
 
       long vendorCountBefore = vendorRepository.count();
 
+      MockMultipartFile piDoc1 =
+          new MockMultipartFile(
+              "piDoc_PIVENDOR01", "invoice1.pdf", "application/pdf", "Dummy PDF".getBytes());
+      MockMultipartFile piDoc2 =
+          new MockMultipartFile(
+              "piDoc_PIVENDOR02", "invoice2.pdf", "application/pdf", "Dummy PDF".getBytes());
+
       // Import
       mockMvc
           .perform(
               multipart("/api/audits/import")
                   .file(file)
+                  .file(piDoc1)
+                  .file(piDoc2)
                   .header("Authorization", "Bearer " + pmToken))
           .andExpect(status().isOk());
 
@@ -342,10 +351,15 @@ public class AuditsTemplateVendorImportTest {
                   .header("Authorization", "Bearer " + pmToken))
           .andExpect(status().isOk());
 
+      MockMultipartFile piDoc =
+          new MockMultipartFile(
+              "piDoc_PIVAR01", "invoice.pdf", "application/pdf", "Dummy PDF".getBytes());
+
       mockMvc
           .perform(
               multipart("/api/audits/import")
                   .file(file)
+                  .file(piDoc)
                   .header("Authorization", "Bearer " + pmToken))
           .andExpect(status().isOk());
 
@@ -507,10 +521,15 @@ public class AuditsTemplateVendorImportTest {
       String json = valResult.getResponse().getContentAsString();
       assertThat(json).contains("\"valid\":true");
 
+      MockMultipartFile piDoc =
+          new MockMultipartFile(
+              "piDoc_PIMULTIEXIST01", "invoice.pdf", "application/pdf", "Dummy PDF".getBytes());
+
       mockMvc
           .perform(
               multipart("/api/audits/import")
                   .file(file)
+                  .file(piDoc)
                   .header("Authorization", "Bearer " + pmToken))
           .andExpect(status().isOk());
 
@@ -589,10 +608,15 @@ public class AuditsTemplateVendorImportTest {
       String json = valResult.getResponse().getContentAsString();
       assertThat(json).contains("\"valid\":true");
 
+      MockMultipartFile piDoc =
+          new MockMultipartFile(
+              "piDoc_PIDIRECTNEW01", "invoice.pdf", "application/pdf", "Dummy PDF".getBytes());
+
       mockMvc
           .perform(
               multipart("/api/audits/import")
                   .file(file)
+                  .file(piDoc)
                   .header("Authorization", "Bearer " + pmToken))
           .andExpect(status().isOk());
 

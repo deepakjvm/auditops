@@ -2,6 +2,8 @@ package com.adjectus.auditops.proforma;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -12,6 +14,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Collection;
@@ -1379,8 +1382,8 @@ public class ProformaService {
         }
 
         // 10. Scheduled Date (optional)
+        LocalDate parsedDate = null;
         if (scheduledDateCell != null && !scheduledDateRaw.isBlank() && !scheduledDateRaw.equalsIgnoreCase("null") && !scheduledDateRaw.equalsIgnoreCase("n/a") && !scheduledDateRaw.equalsIgnoreCase("-")) {
-          LocalDate parsedDate = null;
           if (scheduledDateCell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(scheduledDateCell)) {
             parsedDate = scheduledDateCell.getLocalDateTimeCellValue().toLocalDate();
           } else {
@@ -1403,17 +1406,14 @@ public class ProformaService {
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "scheduledDate", "Scheduled Date", msg, scheduledDateRaw));
           } else {
             rowData.put("scheduledDate", parsedDate.toString());
-            if (!parsedDate.isAfter(LocalDate.now())) {
-              String msg = "Scheduled date must be after the current date (" + LocalDate.now() + ").";
-              rowErrors.put("scheduledDate", msg);
-              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "scheduledDate", "Scheduled Date", msg, scheduledDateRaw));
-            }
           }
         }
 
         // 10. From Time and To Time (optional, but only providing from or only providing to is invalid)
         boolean hasFrom = isValuePresent(fromTimeCell, fromTimeRaw);
         boolean hasTo = isValuePresent(toTimeCell, toTimeRaw);
+        LocalTime parsedFrom = null;
+        LocalTime parsedTo = null;
 
         if (hasFrom && !hasTo) {
           String msg = "To time is required when from time is provided";
@@ -1424,8 +1424,8 @@ public class ProformaService {
           rowErrors.put("fromTime", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, ""));
         } else if (hasFrom && hasTo) {
-          LocalTime parsedFrom = parseLocalTime(fromTimeCell, fromTimeRaw);
-          LocalTime parsedTo = parseLocalTime(toTimeCell, toTimeRaw);
+          parsedFrom = parseLocalTime(fromTimeCell, fromTimeRaw);
+          parsedTo = parseLocalTime(toTimeCell, toTimeRaw);
 
           if (parsedFrom == null) {
             String msg = "Invalid time format for from time '" + fromTimeRaw + "'. Expected format: HH:mm (e.g. 09:00).";
@@ -1447,6 +1447,28 @@ public class ProformaService {
             String msg = "Departure time cannot be the same as arrival time";
             rowErrors.put("toTime", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
+          }
+        }
+
+        // Validate scheduled date and time relative to current moment
+        if (parsedDate != null && !rowErrors.containsKey("scheduledDate")) {
+          LocalDate today = LocalDate.now();
+          if (parsedDate.isBefore(today)) {
+            String msg = "Scheduled date must be after the current date (" + today + ") or today with a future from time.";
+            rowErrors.put("scheduledDate", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "scheduledDate", "Scheduled Date", msg, scheduledDateRaw));
+          } else if (parsedDate.isEqual(today)) {
+            if (parsedFrom == null) {
+              if (!rowErrors.containsKey("fromTime")) {
+                String msg = "For audits scheduled today, a future from time is required.";
+                rowErrors.put("fromTime", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, fromTimeRaw != null ? fromTimeRaw : ""));
+              }
+            } else if (!parsedFrom.isAfter(LocalTime.now())) {
+              String msg = "For audits scheduled today, from time must be in the future (after " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ").";
+              rowErrors.put("fromTime", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, fromTimeRaw));
+            }
           }
         }
 
@@ -1821,6 +1843,35 @@ public class ProformaService {
           "Cannot import audits file because it contains "
               + validation.errorCount()
               + " error(s). Please review and correct the file.");
+    }
+
+    if (SecurityUtils.isCurrentUserPm() && validation.rows() != null) {
+      Set<String> missingPiDocs = new LinkedHashSet<>();
+      for (Map<String, Object> rowMap : validation.rows()) {
+        Object piNumObj = rowMap.get("proformaNum");
+        if (piNumObj == null) continue;
+        String rawPiNum = String.valueOf(piNumObj).trim();
+        String normalized = normalizeInvoiceNumber(rawPiNum);
+        if (normalized.isEmpty()) continue;
+
+        boolean hasExisting = Boolean.TRUE.equals(rowMap.get("hasPiDocument"));
+        if (!hasExisting) {
+          boolean provided =
+              piDocFiles != null
+                  && piDocFiles.containsKey(normalized)
+                  && piDocFiles.get(normalized) != null
+                  && !piDocFiles.get(normalized).isEmpty();
+          if (!provided) {
+            missingPiDocs.add(rawPiNum);
+          }
+        }
+      }
+      if (!missingPiDocs.isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Uploading PI documents is mandatory for proforma invoices without existing documents in storage: "
+                + String.join(", ", missingPiDocs));
+      }
     }
 
     Workbook workbook = WorkbookFactory.create(auditsFile.getInputStream());
@@ -2705,6 +2756,27 @@ public class ProformaService {
           "Departure time cannot be the same as arrival time at row " + (rowNum + 1) + ".");
     }
 
+    if (scheduledDate != null) {
+      LocalDate today = LocalDate.now();
+      if (scheduledDate.isBefore(today)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Scheduled date must be after the current date at row " + (rowNum + 1) + ".");
+      }
+      if (scheduledDate.isEqual(today)) {
+        if (fromTime == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "For audits scheduled today, a future from time is required at row " + (rowNum + 1) + ".");
+        }
+        if (!fromTime.isAfter(LocalTime.now())) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "For audits scheduled today, from time must be in the future at row " + (rowNum + 1) + ".");
+        }
+      }
+    }
+
     List<InternalAuditor> internalAuditors =
         resolveAuditors(
             mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null,
@@ -3473,9 +3545,7 @@ public class ProformaService {
     }
     if (cell.getCellType() == CellType.NUMERIC) {
       if (DateUtil.isCellDateFormatted(cell)) {
-        LocalDate date = cell.getLocalDateTimeCellValue().toLocalDate();
-        validateScheduledDateFuture(date, rowNum);
-        return date;
+        return cell.getLocalDateTimeCellValue().toLocalDate();
       }
     }
     String str = ssDataFormatter.formatCellValue(cell).trim();
@@ -3487,16 +3557,12 @@ public class ProformaService {
     }
     for (DateTimeFormatter formatter : DATE_FORMATTERS) {
       try {
-        LocalDate date = LocalDate.parse(str, formatter);
-        validateScheduledDateFuture(date, rowNum);
-        return date;
+        return LocalDate.parse(str, formatter);
       } catch (DateTimeParseException ignored) {
       }
     }
     try {
-      LocalDate date = LocalDateTime.parse(str, DateTimeFormatter.ISO_DATE_TIME).toLocalDate();
-      validateScheduledDateFuture(date, rowNum);
-      return date;
+      return LocalDateTime.parse(str, DateTimeFormatter.ISO_DATE_TIME).toLocalDate();
     } catch (Exception ignored) {
     }
 
@@ -3507,14 +3573,6 @@ public class ProformaService {
             + "' at row "
             + (rowNum + 1)
             + ". Expected format: YYYY-MM-DD or DD/MM/YYYY.");
-  }
-
-  private void validateScheduledDateFuture(LocalDate date, int rowNum) {
-    if (date != null && !date.isAfter(LocalDate.now())) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Scheduled date must be after the current date at row " + (rowNum + 1) + ".");
-    }
   }
 
   private static final List<DateTimeFormatter> TIME_FORMATTERS =
@@ -3746,36 +3804,112 @@ public class ProformaService {
     return repo.save(proforma);
   }
 
-  public ResponseEntity<byte[]> getInvoiceDocument(Long id) {
+  public ResponseEntity<?> getInvoiceDocument(Long id) {
     Optional<ProformaInvoice> optPi = repo.findById(id);
     if (optPi.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
     ProformaInvoice pi = optPi.get();
-    if (pi.getInvoiceDocumentUrl() == null || pi.getInvoiceDocumentUrl().isBlank()) {
+    String rawUrl = pi.getInvoiceDocumentUrl();
+    if (rawUrl == null || rawUrl.isBlank()) {
       return ResponseEntity.notFound().build();
     }
-    byte[] data = storageService.download(pi.getInvoiceDocumentUrl());
+    byte[] data;
+    try {
+      data = storageService.download(rawUrl);
+    } catch (Exception e) {
+      log.warn("Failed to download invoice document for proforma {}: {}", id, e.getMessage());
+      return ResponseEntity.notFound().build();
+    }
+    String contentType = determineDocumentContentType(rawUrl, data);
+    String filename = extractFilename(rawUrl, "proforma-invoice-document");
     return ResponseEntity.ok()
-        .contentType(MediaType.APPLICATION_OCTET_STREAM)
-        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+        .contentType(MediaType.parseMediaType(contentType))
         .body(data);
   }
 
-  public ResponseEntity<byte[]> getPurchaseOrderDocument(Long id) {
+  public ResponseEntity<?> getPurchaseOrderDocument(Long id) {
     Optional<ProformaInvoice> optPi = repo.findById(id);
     if (optPi.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
     ProformaInvoice pi = optPi.get();
-    if (pi.getPurchaseOrderDocumentUrl() == null || pi.getPurchaseOrderDocumentUrl().isBlank()) {
+    String rawUrl = pi.getPurchaseOrderDocumentUrl();
+    if (rawUrl == null || rawUrl.isBlank()) {
       return ResponseEntity.notFound().build();
     }
-    byte[] data = storageService.download(pi.getPurchaseOrderDocumentUrl());
+    byte[] data;
+    try {
+      data = storageService.download(rawUrl);
+    } catch (Exception e) {
+      log.warn("Failed to download purchase order document for proforma {}: {}", id, e.getMessage());
+      return ResponseEntity.notFound().build();
+    }
+    String contentType = determineDocumentContentType(rawUrl, data);
+    String filename = extractFilename(rawUrl, "purchase-order-document");
     return ResponseEntity.ok()
-        .contentType(MediaType.APPLICATION_OCTET_STREAM)
-        .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
+        .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
+        .contentType(MediaType.parseMediaType(contentType))
         .body(data);
+  }
+
+  private String determineDocumentContentType(String url, byte[] data) {
+    if (url != null) {
+      String lower = url.toLowerCase(Locale.ROOT);
+      if (lower.endsWith(".xlsx")) {
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      }
+      if (lower.endsWith(".xls")) {
+        return "application/vnd.ms-excel";
+      }
+      if (lower.endsWith(".pdf")) {
+        return "application/pdf";
+      }
+      if (lower.endsWith(".png")) {
+        return "image/png";
+      }
+      if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+        return "image/jpeg";
+      }
+      if (lower.endsWith(".webp")) {
+        return "image/webp";
+      }
+    }
+    if (data != null && data.length >= 4) {
+      if ((data[0] & 0xFF) == 0x50 && data[1] == 0x4B) {
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      }
+      if ((data[0] & 0xFF) == 0x25 && data[1] == 0x50 && data[2] == 0x44 && data[3] == 0x46) {
+        return "application/pdf";
+      }
+      if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8) {
+        return "image/jpeg";
+      }
+      if ((data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
+        return "image/png";
+      }
+    }
+    return "application/octet-stream";
+  }
+
+  private String extractFilename(String url, String fallbackBase) {
+    if (url != null && !url.isBlank()) {
+      int slashIdx = url.lastIndexOf('/');
+      if (slashIdx != -1 && slashIdx < url.length() - 1) {
+        String name = url.substring(slashIdx + 1);
+        int qIdx = name.indexOf('?');
+        if (qIdx != -1) {
+          name = name.substring(0, qIdx);
+        }
+        if (!name.isBlank()) {
+          return name;
+        }
+      }
+    }
+    return fallbackBase;
   }
 
   private void processLegacyRow(

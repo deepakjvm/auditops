@@ -38,6 +38,7 @@ import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.billing.BillingRequestRepository;
 import com.adjectus.auditops.billing.dto.BillingItemDto;
 import com.adjectus.auditops.billing.dto.BillingRequestDto;
+import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.billing.dto.BillingSummary;
 import com.adjectus.auditops.billing.dto.SubmitBillingRequest;
 import com.adjectus.auditops.client.Client;
@@ -1078,15 +1079,17 @@ public class AuditorService {
     List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
-        "EMPLOYEE".equals(identity.type())
-            ? emps.stream()
-                .anyMatch(
-                    ae ->
-                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
-            : vars.stream()
-                .anyMatch(
-                    av ->
-                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+        SecurityUtils.isCurrentUserPm()
+            || SecurityUtils.isCurrentUserBusinessHead()
+            || ("EMPLOYEE".equals(identity.type())
+                ? emps.stream()
+                    .anyMatch(
+                        ae ->
+                            ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+                : vars.stream()
+                    .anyMatch(
+                        av ->
+                            av.getVariable() != null && av.getVariable().getId().equals(identity.id())));
 
     if (!isAssigned) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not assigned to this audit");
@@ -1111,15 +1114,17 @@ public class AuditorService {
     List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
-        "EMPLOYEE".equals(identity.type())
-            ? emps.stream()
-                .anyMatch(
-                    ae ->
-                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
-            : vars.stream()
-                .anyMatch(
-                    av ->
-                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+        SecurityUtils.isCurrentUserPm()
+            || SecurityUtils.isCurrentUserBusinessHead()
+            || ("EMPLOYEE".equals(identity.type())
+                ? emps.stream()
+                    .anyMatch(
+                        ae ->
+                            ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+                : vars.stream()
+                    .anyMatch(
+                        av ->
+                            av.getVariable() != null && av.getVariable().getId().equals(identity.id())));
 
     if (!isAssigned) {
       throw new ResponseStatusException(
@@ -1151,15 +1156,17 @@ public class AuditorService {
     List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
-        "EMPLOYEE".equals(identity.type())
-            ? emps.stream()
-                .anyMatch(
-                    ae ->
-                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
-            : vars.stream()
-                .anyMatch(
-                    av ->
-                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+        SecurityUtils.isCurrentUserPm()
+            || SecurityUtils.isCurrentUserBusinessHead()
+            || ("EMPLOYEE".equals(identity.type())
+                ? emps.stream()
+                    .anyMatch(
+                        ae ->
+                            ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+                : vars.stream()
+                    .anyMatch(
+                        av ->
+                            av.getVariable() != null && av.getVariable().getId().equals(identity.id())));
 
     if (!isAssigned) {
       throw new ResponseStatusException(
@@ -1321,15 +1328,17 @@ public class AuditorService {
     List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
-        "EMPLOYEE".equals(identity.type())
-            ? emps.stream()
-                .anyMatch(
-                    ae ->
-                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
-            : vars.stream()
-                .anyMatch(
-                    av ->
-                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+        SecurityUtils.isCurrentUserPm()
+            || SecurityUtils.isCurrentUserBusinessHead()
+            || ("EMPLOYEE".equals(identity.type())
+                ? emps.stream()
+                    .anyMatch(
+                        ae ->
+                            ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+                : vars.stream()
+                    .anyMatch(
+                        av ->
+                            av.getVariable() != null && av.getVariable().getId().equals(identity.id())));
 
     if (!isAssigned) {
       throw new ResponseStatusException(
@@ -1538,15 +1547,17 @@ public class AuditorService {
     List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
-        "EMPLOYEE".equals(identity.type())
-            ? emps.stream()
-                .anyMatch(
-                    ae ->
-                        ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
-            : vars.stream()
-                .anyMatch(
-                    av ->
-                        av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+        SecurityUtils.isCurrentUserPm()
+            || SecurityUtils.isCurrentUserBusinessHead()
+            || ("EMPLOYEE".equals(identity.type())
+                ? emps.stream()
+                    .anyMatch(
+                        ae ->
+                            ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+                : vars.stream()
+                    .anyMatch(
+                        av ->
+                            av.getVariable() != null && av.getVariable().getId().equals(identity.id())));
 
     if (!isAssigned) {
       log.warn(
@@ -1565,8 +1576,17 @@ public class AuditorService {
     }
 
     if (audit.getCompleted() != null) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Audit has already been completed");
+      Completed existingCompleted = audit.getCompleted();
+      if ("APPROVED".equalsIgnoreCase(existingCompleted.getStatus())
+          && existingCompleted.getApprovedAt() != null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Audit has already been completed and approved");
+      }
+      if ("IN_REVIEW".equalsIgnoreCase(existingCompleted.getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Audit has already been submitted and is currently in review");
+      }
+      // If status is "REJECTED", allow re-submission
     }
 
     if (audit.getScheduledDate() == null) {
@@ -1617,13 +1637,24 @@ public class AuditorService {
           "At least one quality check media file (QC image or QC video) must be uploaded by the auditors before submitting the audit report");
     }
 
-    Completed completed = new Completed();
+    Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
     completed.setDate(audit.getScheduledDate());
-    completed.setNotes(request.notes());
+    if (request.notes() != null) {
+      completed.setNotes(request.notes());
+    }
     completed.setStatus("IN_REVIEW");
     completed.setSubmittedAt(LocalDateTime.now());
     completed.setApprovedAt(null);
     completed.setApprovedBy(null);
+    completed.setApprovedByEmail(null);
+    completed.setApprovedByName(null);
+    completed.setApprovedById(null);
+    completed.setRejectionReason(null);
+    completed.setRejectedAt(null);
+    completed.setRejectedById(null);
+    completed.setRejectedByEmail(null);
+    completed.setRejectedByName(null);
+    completed.setRejectedBy(null);
 
     if ("EMPLOYEE".equals(identity.type())) {
       InternalAuditor submittingEmp = employeeRepository.findById(identity.id()).orElse(null);
@@ -2179,7 +2210,9 @@ public class AuditorService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selfie does not belong to this audit");
     }
 
-    if (!selfie.getUploaderEmail().equalsIgnoreCase(email.trim())) {
+    if (!SecurityUtils.isCurrentUserPm()
+        && !SecurityUtils.isCurrentUserBusinessHead()
+        && !selfie.getUploaderEmail().equalsIgnoreCase(email.trim())) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "You can only delete your own selfies");
     }
@@ -2527,7 +2560,9 @@ public class AuditorService {
           HttpStatus.BAD_REQUEST, "Media does not belong to this audit");
     }
 
-    if (!media.getUploaderEmail().equalsIgnoreCase(email.trim())) {
+    if (!SecurityUtils.isCurrentUserPm()
+        && !SecurityUtils.isCurrentUserBusinessHead()
+        && !media.getUploaderEmail().equalsIgnoreCase(email.trim())) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "You can only delete your own uploaded media");
     }
@@ -2603,6 +2638,9 @@ public class AuditorService {
   }
 
   private void verifyAuditorAssigned(AuditorIdentity identity, Audit audit) {
+    if (SecurityUtils.isCurrentUserPm() || SecurityUtils.isCurrentUserBusinessHead()) {
+      return;
+    }
     boolean isAssigned;
     if ("EMPLOYEE".equals(identity.type())) {
       isAssigned =

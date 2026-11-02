@@ -12,7 +12,6 @@ import { format } from "date-fns";
 
 import { Aggregates } from "./Aggregates";
 import { DateRangeInput } from "./DateRangeInput";
-import { BulkResetToPendingButton } from "./BulkResetToPendingButton";
 import { ResetToPendingButton } from "./ResetToPendingButton";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 
@@ -85,7 +84,7 @@ export const Overview = () => {
               setSelectedAuditId(id);
               return false;
             }}
-            bulkActionButtons={<BulkResetToPendingButton />}
+            bulkActionButtons={<></>}
           >
             <DataTable.Col source="id" />
             <DataTable.Col source="store.name" label="Party name" />
