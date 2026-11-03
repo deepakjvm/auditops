@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useGetList } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
@@ -142,7 +142,35 @@ export const RescheduledAuditsPage = () => {
 
   const [gridApi, setGridApi] = useState<GridApi<AuditRescheduling> | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
+
+  const rawAuditId = searchParams.get("auditId");
+  const urlAuditId = useMemo(() => {
+    if (!rawAuditId) return null;
+    const parsed = Number(rawAuditId);
+    return !isNaN(parsed) ? parsed : null;
+  }, [rawAuditId]);
+
+  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(() => urlAuditId);
+
+  useEffect(() => {
+    if (urlAuditId) {
+      if (urlAuditId !== selectedAuditId) {
+        setSelectedAuditId(urlAuditId);
+      }
+    } else if (selectedAuditId !== null && !urlAuditId) {
+      setSelectedAuditId(null);
+    }
+  }, [urlAuditId]);
+
+  const openAuditDetails = useCallback((id: number | string) => {
+    const numId = Number(id);
+    setSelectedAuditId(numId);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("auditId", String(id));
+      return next;
+    });
+  }, [setSearchParams]);
 
   const reschedulingFilter = useMemo(() => {
     const f: Record<string, any> = {};
@@ -166,6 +194,16 @@ export const RescheduledAuditsPage = () => {
       filter: reschedulingFilter,
     }
   );
+
+  const closeAuditDetails = useCallback(() => {
+    setSelectedAuditId(null);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("auditId");
+      return next;
+    }, { replace: true });
+    refetch();
+  }, [setSearchParams, refetch]);
 
   const togglePendingFilter = useCallback(() => {
     const next = new URLSearchParams(searchParams);
@@ -198,10 +236,10 @@ export const RescheduledAuditsPage = () => {
   const onRowDoubleClicked = useCallback(
     (event: RowDoubleClickedEvent<AuditRescheduling>) => {
       if (event.data?.auditId) {
-        setSelectedAuditId(event.data.auditId);
+        openAuditDetails(event.data.auditId);
       }
     },
-    []
+    [openAuditDetails]
   );
 
   const exportCsv = useCallback(() => {
@@ -252,7 +290,7 @@ export const RescheduledAuditsPage = () => {
           return (
             <button
               type="button"
-              onClick={() => setSelectedAuditId(auditId)}
+              onClick={() => openAuditDetails(auditId)}
               className="text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer"
               title="Click to view audit details"
             >
@@ -389,7 +427,7 @@ export const RescheduledAuditsPage = () => {
               variant="ghost"
               size="sm"
               className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
-              onClick={() => setSelectedAuditId(auditId)}
+              onClick={() => openAuditDetails(auditId)}
               title="View Audit Details"
             >
               <Eye className="w-4 h-4" />
@@ -398,7 +436,7 @@ export const RescheduledAuditsPage = () => {
         },
       },
     ],
-    []
+    [openAuditDetails]
   );
 
   return (
@@ -530,7 +568,7 @@ export const RescheduledAuditsPage = () => {
       <AuditDetailsSheet
         auditId={selectedAuditId}
         open={selectedAuditId !== null}
-        onClose={() => setSelectedAuditId(null)}
+        onClose={closeAuditDetails}
       />
     </div>
   );

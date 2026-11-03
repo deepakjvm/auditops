@@ -712,7 +712,7 @@ public class AssignedAndCompletedControllerTest {
         null,
         null);
 
-    // Re-assign via bulk PUT /api/audits/assigned/bulk-assign adding emp2
+    // Re-assign via PUT /api/audits/assigned/{id} adding emp2
     Map<String, Object> reassignPayload =
         Map.of(
             "ids", List.of(audit.getId()),
@@ -724,7 +724,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/assigned/bulk-assign")
+            put("/api/audits/assigned/" + audit.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(reassignPayload)))
@@ -766,7 +766,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/bulk-assign")
+            put("/api/audits/scheduled/" + audit.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))
@@ -834,7 +834,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/bulk-assign")
+            put("/api/audits/scheduled/" + audit2.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))
@@ -890,7 +890,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/bulk-assign")
+            put("/api/audits/scheduled/" + audit2.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))
@@ -948,7 +948,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/bulk-assign")
+            put("/api/audits/scheduled/" + audit2.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))
@@ -1006,7 +1006,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/bulk-assign")
+            put("/api/audits/scheduled/" + audit2.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))
@@ -1072,7 +1072,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/bulk-assign")
+            put("/api/audits/scheduled/" + audit2.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))

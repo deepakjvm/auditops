@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useGetList } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -14,8 +14,8 @@ import {
 import {
   Calendar,
   CheckCircle2,
+  ClipboardCheck,
   Download,
-  ExternalLink,
   Eye,
   FileSpreadsheet,
   RefreshCw,
@@ -69,8 +69,17 @@ const formatDate = (val: string | null | undefined) => {
 
 export const ProformaList2 = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [gridApi, setGridApi] = useState<GridApi<ProformaItem> | null>(null);
 
+  const rawProformaId = searchParams.get("proformaId") || searchParams.get("piId") || searchParams.get("pi");
+  const urlProformaId = useMemo(() => {
+    if (!rawProformaId) return null;
+    const parsed = Number(rawProformaId);
+    return !isNaN(parsed) ? parsed : null;
+  }, [rawProformaId]);
+
+  const [selectedProformaId, setSelectedProformaId] = useState<number | null>(() => urlProformaId);
   const [selectedPi, setSelectedPi] = useState<ProformaItem | null>(null);
   const [selectedProformas, setSelectedProformas] = useState<ProformaItem[]>([]);
   const [quickFilter, setQuickFilter] = useState<"all" | "completed" | "today">("all");
@@ -88,6 +97,47 @@ export const ProformaList2 = () => {
     pagination: { page: 1, perPage: 50000 },
     sort: { field: "id", order: "DESC" },
   });
+
+  useEffect(() => {
+    if (urlProformaId) {
+      setSelectedProformaId(urlProformaId);
+      if (data) {
+        const found = data.find((p) => p.id === urlProformaId);
+        if (found) {
+          setSelectedPi(found);
+        }
+      }
+    } else if (selectedProformaId !== null && !urlProformaId) {
+      setSelectedProformaId(null);
+      setSelectedPi(null);
+    }
+  }, [urlProformaId, data]);
+
+  const openPiDetails = useCallback((item: ProformaItem | number | string) => {
+    const id = typeof item === "object" ? item.id : Number(item);
+    if (typeof item === "object") {
+      setSelectedPi(item);
+    }
+    setSelectedProformaId(id);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("proformaId", String(id));
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const closePiDetails = useCallback(() => {
+    setSelectedPi(null);
+    setSelectedProformaId(null);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("proformaId");
+      next.delete("piId");
+      next.delete("pi");
+      return next;
+    }, { replace: true });
+    refetch();
+  }, [setSearchParams, refetch]);
 
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
@@ -201,7 +251,7 @@ export const ProformaList2 = () => {
               className="font-medium text-primary hover:underline flex items-center gap-1.5 group h-full text-left cursor-pointer"
               onClick={(e) => {
                 e.stopPropagation();
-                setSelectedPi(params.data!);
+                openPiDetails(params.data!);
               }}
               title="Click to view PI details"
             >
@@ -340,8 +390,8 @@ export const ProformaList2 = () => {
       },
       {
         headerName: "Actions",
-        minWidth: 195,
-        flex: 1.1,
+        minWidth: 85,
+        width: 90,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -350,37 +400,39 @@ export const ProformaList2 = () => {
           return (
             <div className="flex items-center gap-1.5 h-full">
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs px-2 gap-1 text-primary hover:text-primary cursor-pointer"
+                className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelectedPi(params.data!);
+                  openPiDetails(params.data!);
                 }}
                 title="View PI details"
+                aria-label="View PI details"
               >
-                <Eye className="w-3 h-3" />
-                PI details
+                <Eye className="size-3.5" />
               </Button>
               <Button
+                type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs px-2 gap-1 cursor-pointer"
+                className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate(`/audits?proformaId=${params.data!.id}`);
                 }}
                 title="View Audits for this PI"
+                aria-label="View Audits for this PI"
               >
-                <ExternalLink className="w-3 h-3" />
-                Audits
+                <ClipboardCheck className="size-3.5" />
               </Button>
             </div>
           );
         },
       },
     ],
-    [navigate]
+    [navigate, openPiDetails]
   );
 
   return (
@@ -516,8 +568,9 @@ export const ProformaList2 = () => {
       {/* PI Details Sheet */}
       <PiDetailsSheet
         proforma={selectedPi}
-        open={Boolean(selectedPi)}
-        onClose={() => setSelectedPi(null)}
+        proformaId={selectedProformaId}
+        open={selectedProformaId !== null || selectedPi !== null}
+        onClose={closePiDetails}
       />
     </div>
   );

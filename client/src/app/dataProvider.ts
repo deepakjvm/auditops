@@ -131,18 +131,6 @@ export const dataProvider: DataProvider = {
     return baseDataProvider.update(res, params);
   },
   updateMany: (resource, params) => {
-    const res = normalizeResource(resource);
-    if (
-      (res === "audits/scheduled" ||
-        res === "audits/unassigned" ||
-        res === "audits/assigned") &&
-      !hasFile(params.data)
-    ) {
-      return httpClient(`${apiUrl}/${res}/bulk-assign`, {
-        method: "PUT",
-        body: JSON.stringify({ auditIds: params.ids, ids: params.ids, ...params.data }),
-      }).then(() => ({ data: params.ids }));
-    }
-    return baseDataProvider.updateMany(res, params);
+    return baseDataProvider.updateMany(normalizeResource(resource), params);
   },
 };

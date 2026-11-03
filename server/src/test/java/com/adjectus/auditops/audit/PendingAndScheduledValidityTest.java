@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -631,5 +632,168 @@ public class PendingAndScheduledValidityTest {
             get("/api/audits/unassigned/count")
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void testPmCanUpdateAuditorsUpToTimeTo() throws Exception {
+    String token = getPmToken();
+
+    InternalAuditor dedicatedEmp = new InternalAuditor();
+    dedicatedEmp.setName("Test PM Update Emp " + System.currentTimeMillis());
+    dedicatedEmp.setEmail("test.pm.update." + System.currentTimeMillis() + "@adjectus.com");
+    dedicatedEmp.setEmployeeCode("U" + (System.currentTimeMillis() % 1000000));
+    dedicatedEmp.setPhoneNum("9876543211");
+    dedicatedEmp.setLocation("Delhi NCR");
+    dedicatedEmp.setPassword("password");
+    dedicatedEmp.setRole("ROLE_AUDITOR");
+    dedicatedEmp = employeeRepo.save(dedicatedEmp);
+
+    var sampleStore = auditRepo.findAll().stream().map(Audit::getStore).filter(java.util.Objects::nonNull).findFirst().orElseThrow();
+
+    // 1. Audit scheduled for TODAY, with timeFrom 1 hour ago, but timeTo 2 hours from now
+    // PM MUST be allowed to assign/update auditors because timeTo has not arrived!
+    Audit todayAudit = new Audit();
+    todayAudit.setStore(sampleStore);
+    todayAudit.setScheduledDate(LocalDate.now());
+    todayAudit.setTimeFrom(java.time.LocalTime.now().minusHours(1).withNano(0));
+    todayAudit.setTimeTo(java.time.LocalTime.now().plusHours(2).withNano(0));
+    todayAudit = auditRepo.save(todayAudit);
+
+    Map<String, Object> assignReq =
+        Map.of("employeeIds", List.of(dedicatedEmp.getId()));
+
+    mockMvc
+        .perform(
+            put("/api/audits/" + todayAudit.getId() + "/assign")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignReq)))
+        .andExpect(status().isOk());
+
+    Audit updatedAudit = auditRepo.findById(todayAudit.getId()).orElseThrow();
+    assertThat(updatedAudit.getStatus()).isEqualTo("assigned");
+
+    // 2. Audit scheduled for TODAY, where timeTo has ALREADY passed (1 hour ago)
+    // PM MUST NOT be allowed to assign/update auditors
+    Audit passedAudit = new Audit();
+    passedAudit.setStore(sampleStore);
+    passedAudit.setScheduledDate(LocalDate.now());
+    passedAudit.setTimeFrom(java.time.LocalTime.now().minusHours(3).withNano(0));
+    passedAudit.setTimeTo(java.time.LocalTime.now().minusHours(1).withNano(0));
+    passedAudit = auditRepo.save(passedAudit);
+
+    mockMvc
+        .perform(
+            put("/api/audits/" + passedAudit.getId() + "/assign")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(assignReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Cannot assign auditors to an audit whose scheduled date has arrived or passed."));
+
+    assertThat(passedAudit.getStatus()).isEqualTo("missed");
+  }
+
+  @Test
+  void testBulkAssignAndBulkSetAuditDateEndpointsRemoved() throws Exception {
+    String token = getPmToken();
+    var emp = employeeRepo.findAll().stream().findFirst().orElseThrow();
+
+    Map<String, Object> req =
+        Map.of(
+            "auditIds", List.of(1L, 2L),
+            "employeeIds", List.of(emp.getId()));
+
+    // Verify /api/audits/scheduled/bulk-assign does not exist
+    mockMvc
+        .perform(
+            put("/api/audits/scheduled/bulk-assign")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+        .andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(404, 405));
+
+    // Verify /api/audits/assigned/bulk-assign does not exist
+    mockMvc
+        .perform(
+            put("/api/audits/assigned/bulk-assign")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+        .andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(404, 405));
+
+    // Verify /api/audits/bulk-assign does not exist
+    mockMvc
+        .perform(
+            put("/api/audits/bulk-assign")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+        .andExpect(result -> assertThat(result.getResponse().getStatus()).isIn(404, 405));
+  }
+
+  @Test
+  void testDeleteOnlyAllowedOnPendingAudits() throws Exception {
+    String token = getPmToken();
+    var sampleStore =
+        auditRepo.findAll().stream()
+            .map(Audit::getStore)
+            .filter(java.util.Objects::nonNull)
+            .findFirst()
+            .orElseThrow();
+
+    // 1. Create a pending audit (no scheduled date, not cancelled, not completed)
+    Audit pendingAudit = new Audit();
+    pendingAudit.setStore(sampleStore);
+    pendingAudit = auditRepo.save(pendingAudit);
+
+    assertThat(pendingAudit.getStatus()).isIn("pending", "unscheduled");
+
+    // Deleting the pending audit should succeed
+    mockMvc
+        .perform(
+            delete("/api/audits/" + pendingAudit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+
+    assertThat(auditRepo.findById(pendingAudit.getId())).isEmpty();
+
+    // 2. Create a scheduled audit
+    Audit scheduledAudit = new Audit();
+    scheduledAudit.setStore(sampleStore);
+    scheduledAudit.setScheduledDate(LocalDate.now().plusDays(5));
+    scheduledAudit = auditRepo.save(scheduledAudit);
+
+    assertThat(scheduledAudit.getStatus()).isIn("scheduled", "unassigned");
+
+    // Attempting to delete a scheduled audit should fail
+    mockMvc
+        .perform(
+            delete("/api/audits/" + scheduledAudit.getId())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Only pending audits can be deleted"));
+
+    // Attempting bulk delete on scheduled audit should also fail
+    mockMvc
+        .perform(
+            delete("/api/audits")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("ids", List.of(scheduledAudit.getId())))))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            result ->
+                assertThat(result.getResponse().getContentAsString())
+                    .contains("Only pending audits can be deleted"));
+
+    // Verify it still exists in the database
+    assertThat(auditRepo.findById(scheduledAudit.getId())).isPresent();
   }
 }

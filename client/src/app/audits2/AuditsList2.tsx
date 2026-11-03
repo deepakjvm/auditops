@@ -24,11 +24,9 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Eye,
   Filter,
-  Info,
-  Loader2,
   RefreshCw,
-  RotateCcw,
   Trash2,
   UserPlus,
   Users,
@@ -44,8 +42,6 @@ import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Command,
   CommandEmpty,
@@ -54,14 +50,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,7 +79,6 @@ import {
 } from "../audits/AuditorAndFreelancerCells";
 import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
-import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../scheduled/scheduledUtils";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../dataProvider";
@@ -121,13 +108,50 @@ const isMissedAudit = (audit: Audit): boolean => {
     return false;
   }
   if (!audit.scheduledDate) return false;
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  if (audit.scheduledDate < todayStr) return true;
-  if (audit.scheduledDate === todayStr && audit.timeFrom) {
-    const nowTimeStr = format(new Date(), "HH:mm:ss");
-    return nowTimeStr >= audit.timeFrom;
+  const now = new Date();
+  const todayStr = format(now, "yyyy-MM-dd");
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = format(yesterday, "yyyy-MM-dd");
+  const nowTimeStr = format(now, "HH:mm:ss");
+
+  const timeFrom = audit.timeFrom ? String(audit.timeFrom).trim() : null;
+  const timeTo = audit.timeTo ? String(audit.timeTo).trim() : null;
+  const normTime = (t: string) => (t.length === 5 ? `${t}:00` : t);
+  const normFrom = timeFrom ? normTime(timeFrom) : null;
+  const normTo = timeTo ? normTime(timeTo) : null;
+
+  const shift = audit.store?.shift;
+  const isNightShift =
+    normFrom && normTo
+      ? normTo < normFrom
+      : shift === "NIGHT_SHIFT" || (shift && String(shift).toLowerCase().includes("night"));
+
+  if (audit.scheduledDate > todayStr) {
+    return false;
   }
-  return s === "missed";
+
+  if (audit.scheduledDate === todayStr) {
+    if (normTo) {
+      if (isNightShift) {
+        return false;
+      }
+      return nowTimeStr >= normTo;
+    }
+    if (normFrom) {
+      return nowTimeStr >= normFrom;
+    }
+    return false;
+  }
+
+  if (audit.scheduledDate === yesterdayStr) {
+    if (isNightShift && normTo) {
+      return nowTimeStr >= normTo;
+    }
+    return true;
+  }
+
+  return true;
 };
 
 const isAuditUnassigned = (a: Audit): boolean => {
@@ -171,10 +195,15 @@ const isDueAudit = (audit: Audit): boolean => {
   return diff != null && diff <= 0;
 };
 
-const isPendingAudit = (audit?: Audit | { status?: string | null } | null): boolean => {
+const isPendingAudit = (
+  audit?: Audit | { status?: string | null; scheduledDate?: string | null; cancelled?: any; completed?: any } | null
+): boolean => {
   if (!audit) return false;
+  if ("cancelled" in audit && audit.cancelled) return false;
+  if ("completed" in audit && audit.completed) return false;
+  if ("scheduledDate" in audit && audit.scheduledDate) return false;
   const s = audit.status?.toLowerCase().trim();
-  return s === "pending" || s === "assigned";
+  return s === "pending" || s === "unscheduled" || !s;
 };
 
 const renderStatusBadge = (status?: string | null, isMissed?: boolean, completedStatus?: string | null) => {
@@ -297,26 +326,38 @@ export const AuditsList2 = () => {
   const [displayedRows, setDisplayedRows] = useState<Audit[] | null>(null);
 
   // Modal / Drawer states
-  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
+  const rawAuditId = searchParams.get("auditId");
+  const urlAuditId = useMemo(() => {
+    if (!rawAuditId) return null;
+    const parsed = Number(rawAuditId);
+    return !isNaN(parsed) ? parsed : null;
+  }, [rawAuditId]);
+
+  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(() => urlAuditId);
+
+  useEffect(() => {
+    if (urlAuditId) {
+      if (urlAuditId !== selectedAuditId) {
+        setSelectedAuditId(urlAuditId);
+      }
+    } else if (selectedAuditId !== null && !urlAuditId) {
+      setSelectedAuditId(null);
+    }
+  }, [urlAuditId]);
+
+  const openAuditDetails = useCallback((id: number | string) => {
+    const numId = Number(id);
+    setSelectedAuditId(numId);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("auditId", String(id));
+      return next;
+    });
+  }, [setSearchParams]);
 
   // Delete Dialog
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteAuditIds, setDeleteAuditIds] = useState<(number | string)[]>([]);
-
-  // Reset to Unscheduled Dialog
-  const [resetDialogOpen, setResetDialogOpen] = useState(false);
-  const [resetAuditIds, setResetAuditIds] = useState<(number | string)[]>([]);
-
-  // Approve Dialog
-  const [approveDialogOpen, setApproveDialogOpen] = useState(false);
-  const [approveAuditIds, setApproveAuditIds] = useState<(number | string)[]>([]);
-  const [isApproving, setIsApproving] = useState(false);
-
-  // Reject Dialog
-  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
-  const [rejectAudit, setRejectAudit] = useState<Audit | null>(null);
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [isRejecting, setIsRejecting] = useState(false);
 
   const { theme } = useTheme();
   const isDark =
@@ -369,6 +410,16 @@ export const AuditsList2 = () => {
     sort: { field: "id", order: "DESC" },
     filter: auditFilter,
   });
+
+  const closeAuditDetails = useCallback(() => {
+    setSelectedAuditId(null);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("auditId");
+      return next;
+    }, { replace: true });
+    refetch();
+  }, [setSearchParams, refetch]);
 
   const { data: projectManagersData = [] } = useGetList("project-managers", {
     pagination: { page: 1, perPage: 100 },
@@ -666,10 +717,10 @@ export const AuditsList2 = () => {
   const onRowDoubleClicked = useCallback(
     (event: RowDoubleClickedEvent<Audit>) => {
       if (event.data?.id) {
-        setSelectedAuditId(event.data.id);
+        openAuditDetails(event.data.id);
       }
     },
-    []
+    [openAuditDetails]
   );
 
   // Scope-filtered dataset (respects Proforma ID, PM, Date Ranges, but NOT status & NOT pagination)
@@ -1063,80 +1114,12 @@ export const AuditsList2 = () => {
     (urlFilter?.status && urlFilter.status.toLowerCase() !== "all")
   );
 
-  // Quick Action Handlers
-  const handleQuickApprove = (audit: Audit) => {
-    setApproveAuditIds([audit.id]);
-    setApproveDialogOpen(true);
-  };
-
-  const handleQuickReject = (audit: Audit) => {
-    setRejectAudit(audit);
-    setRejectionReason("");
-    setRejectDialogOpen(true);
-  };
-
-  const handleQuickReset = (audit: Audit) => {
-    setResetAuditIds([audit.id]);
-    setResetDialogOpen(true);
-  };
-
-  const handleQuickDelete = (audit: Audit) => {
-    if (!isPendingAudit(audit)) return;
-    setDeleteAuditIds([audit.id]);
+  // Bulk Delete Action Handler (pending audits only)
+  const handleBulkDelete = () => {
+    const pendingIds = selectedAudits.filter(isPendingAudit).map((a) => a.id);
+    if (pendingIds.length === 0) return;
+    setDeleteAuditIds(pendingIds);
     setDeleteDialogOpen(true);
-  };
-
-  const executeApproval = async () => {
-    if (approveAuditIds.length === 0) return;
-    setIsApproving(true);
-    try {
-      for (const id of approveAuditIds) {
-        await httpClient(`${apiUrl}/audits/in-review/${id}/approve`, {
-          method: "POST",
-        });
-      }
-      toast.success(
-        approveAuditIds.length === 1
-          ? `Audit #${approveAuditIds[0]} approved and moved to Completed.`
-          : `${approveAuditIds.length} audits approved and moved to Completed.`
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["audits"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/in-review"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/completed"] }),
-      ]);
-      refetch();
-      setApproveDialogOpen(false);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to approve audit(s)");
-    } finally {
-      setIsApproving(false);
-    }
-  };
-
-  const executeRejection = async () => {
-    if (!rejectAudit || !rejectionReason.trim()) return;
-    setIsRejecting(true);
-    try {
-      await httpClient(`${apiUrl}/audits/in-review/${rejectAudit.id}/reject`, {
-        method: "POST",
-        body: JSON.stringify({ rejectionReason: rejectionReason.trim() }),
-      });
-      toast.success(`Audit #${rejectAudit.id} submission rejected. Auditor will see the note to fix.`);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["audits"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/in-review"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/completed"] }),
-      ]);
-      refetch();
-      setRejectDialogOpen(false);
-      setRejectAudit(null);
-      setRejectionReason("");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to reject audit");
-    } finally {
-      setIsRejecting(false);
-    }
   };
 
   const defaultColDef = useMemo<ColDef>(
@@ -1521,97 +1504,31 @@ export const AuditsList2 = () => {
         },
         {
           headerName: "Actions",
-          minWidth: 185,
-          width: 195,
+          minWidth: 70,
+          width: 75,
           sortable: false,
           filter: false,
           pinned: "right",
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             if (!params.data) return null;
             const audit = params.data;
-            const s = audit.status?.toLowerCase();
-
-            let quickBtn = null;
-            if (s === "in_review" || s === "in-review" || s === "inreview") {
-              if (audit.completed?.status !== "REJECTED") {
-                quickBtn = (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-[11px] px-2 gap-1 text-emerald-700 hover:text-emerald-800 border-emerald-300"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleQuickApprove(audit);
-                      }}
-                    >
-                      <CheckCircle2 className="w-3 h-3" />
-                      Approve
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-[11px] px-2 gap-1 text-rose-700 hover:text-rose-800 border-rose-300"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleQuickReject(audit);
-                      }}
-                    >
-                      <XCircle className="w-3 h-3" />
-                      Reject
-                    </Button>
-                  </div>
-                );
-              }
-            } else if (s === "cancelled") {
-              quickBtn = (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-[11px] px-2 gap-1 text-muted-foreground hover:text-foreground"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleQuickReset(audit);
-                  }}
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset
-                </Button>
-              );
-            }
 
             return (
-              <div className="flex items-center gap-1 h-full">
-                {quickBtn}
+              <div className="flex items-center justify-center h-full">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 text-[11px] px-2 gap-1 text-primary hover:text-primary cursor-pointer"
+                  className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setSelectedAuditId(audit.id);
+                    openAuditDetails(audit.id);
                   }}
                   title="View audit details"
+                  aria-label="View audit details"
                 >
-                  <Info className="w-3 h-3" />
-                  Details
+                  <Eye className="size-3.5" />
                 </Button>
-                {isPendingAudit(audit) && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleQuickDelete(audit);
-                    }}
-                    title="Delete audit"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </Button>
-                )}
               </div>
             );
           },
@@ -1977,97 +1894,31 @@ export const AuditsList2 = () => {
       },
       {
         headerName: "Actions",
-        minWidth: 185,
-        width: 195,
+        minWidth: 70,
+        width: 75,
         sortable: false,
         filter: false,
         pinned: "right",
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           if (!params.data) return null;
           const audit = params.data;
-          const s = audit.status?.toLowerCase();
-
-          let quickBtn = null;
-          if (s === "in_review" || s === "in-review" || s === "inreview") {
-            if (audit.completed?.status !== "REJECTED") {
-              quickBtn = (
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-[11px] px-2 gap-1 text-emerald-700 hover:text-emerald-800 border-emerald-300"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleQuickApprove(audit);
-                    }}
-                  >
-                    <CheckCircle2 className="w-3 h-3" />
-                    Approve
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-[11px] px-2 gap-1 text-rose-700 hover:text-rose-800 border-rose-300"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleQuickReject(audit);
-                    }}
-                  >
-                    <XCircle className="w-3 h-3" />
-                    Reject
-                  </Button>
-                </div>
-              );
-            }
-          } else if (s === "cancelled") {
-            quickBtn = (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-[11px] px-2 gap-1 text-muted-foreground hover:text-foreground"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleQuickReset(audit);
-                }}
-              >
-                <RotateCcw className="w-3 h-3" />
-                Reset
-              </Button>
-            );
-          }
 
           return (
-            <div className="flex items-center gap-1 h-full">
-              {quickBtn}
+            <div className="flex items-center justify-center h-full">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 text-[11px] px-2 gap-1 text-primary hover:text-primary cursor-pointer"
+                className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelectedAuditId(audit.id);
+                  openAuditDetails(audit.id);
                 }}
                 title="View audit details"
+                aria-label="View audit details"
               >
-                <Info className="w-3 h-3" />
-                Details
+                <Eye className="size-3.5" />
               </Button>
-              {isPendingAudit(audit) && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-[11px] px-2 gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleQuickDelete(audit);
-                  }}
-                  title="Delete audit"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </Button>
-              )}
             </div>
           );
         },
@@ -2085,7 +1936,7 @@ export const AuditsList2 = () => {
     updatingAuditId,
     handleUpdateAuditDate,
     updatingDateAuditId,
-    handleQuickDelete,
+    openAuditDetails,
   ]
   );
 
@@ -2618,12 +2469,34 @@ export const AuditsList2 = () => {
                 <Badge variant="default" className="font-semibold text-xs">
                   {selectedAudits.length} Selected
                 </Badge>
-                <span className="text-xs text-muted-foreground hidden sm:inline">
-                  Selected audits for manual comparison and focus
-                </span>
+                {selectedAudits.some(isPendingAudit) ? (
+                  <span className="text-xs text-muted-foreground hidden sm:inline">
+                    {selectedAudits.filter(isPendingAudit).length} pending audit(s) eligible for deletion
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground hidden sm:inline">
+                    Selected audits for manual comparison and focus
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="h-8 text-xs gap-1.5 cursor-pointer"
+                  disabled={!selectedAudits.some(isPendingAudit)}
+                  onClick={handleBulkDelete}
+                  title={
+                    selectedAudits.some(isPendingAudit)
+                      ? `Delete ${selectedAudits.filter(isPendingAudit).length} selected pending audit(s)`
+                      : "Delete is only available for pending audits"
+                  }
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete {selectedAudits.filter(isPendingAudit).length > 0 ? `(${selectedAudits.filter(isPendingAudit).length})` : ""}
+                </Button>
+
                 <Button
                   variant="ghost"
                   size="sm"
@@ -2677,125 +2550,8 @@ export const AuditsList2 = () => {
       <AuditDetailsSheet
         auditId={selectedAuditId}
         open={selectedAuditId !== null}
-        onClose={() => {
-          setSelectedAuditId(null);
-          refetch();
-        }}
+        onClose={closeAuditDetails}
       />
-
-      {/* Reset to Unscheduled Dialog */}
-      <ResetToPendingDialog
-        open={resetDialogOpen}
-        onClose={() => setResetDialogOpen(false)}
-        auditIds={resetAuditIds}
-        onSuccess={() => {
-          setResetDialogOpen(false);
-          refetch();
-        }}
-      />
-
-      {/* Approve In-Review Confirmation Dialog */}
-      <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Approve In-Review Audit(s)</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to approve{" "}
-              {approveAuditIds.length === 1
-                ? `audit #${approveAuditIds[0]}`
-                : `${approveAuditIds.length} audits`}
-              ? Once approved, they will be moved to Completed status.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              variant="outline"
-              onClick={() => setApproveDialogOpen(false)}
-              disabled={isApproving}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={executeApproval}
-              disabled={isApproving}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
-            >
-              {isApproving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Confirm Approval
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Reject In-Review Dialog */}
-      <Dialog
-        open={rejectDialogOpen}
-        onOpenChange={(isOpen) => {
-          if (!isOpen) {
-            setRejectDialogOpen(false);
-            setRejectAudit(null);
-            setRejectionReason("");
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-rose-700">
-              <XCircle className="h-5 w-5" />
-              Reject Audit Submission
-            </DialogTitle>
-            <DialogDescription>
-              {rejectAudit
-                ? `Reject submission for Audit #${rejectAudit.id} (${rejectAudit.store?.name || ""}). Provide a note explaining what needs to be fixed.`
-                : "Provide a note explaining why this submission is being rejected."}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 py-2">
-            <Label htmlFor="quickRejectionReason" className="text-xs font-semibold">
-              Rejection Note / Feedback <span className="text-destructive">*</span>
-            </Label>
-            <Textarea
-              id="quickRejectionReason"
-              rows={4}
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="Explain what is incorrect or missing (e.g. store manager sign-off is illegible, stock count discrepancy)..."
-              className="text-xs resize-none"
-            />
-          </div>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setRejectDialogOpen(false);
-                setRejectAudit(null);
-                setRejectionReason("");
-              }}
-              disabled={isRejecting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={executeRejection}
-              disabled={isRejecting || !rejectionReason.trim()}
-              className="gap-1.5"
-            >
-              {isRejecting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Rejecting...
-                </>
-              ) : (
-                <>
-                  <XCircle className="w-3.5 h-3.5" />
-                  Confirm Rejection
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Assign / Update Vendor Agents Dialog */}
       <AssignVendorAgentsDialog
@@ -2817,6 +2573,7 @@ export const AuditsList2 = () => {
         ids={deleteAuditIds}
         onSuccess={() => {
           setDeleteDialogOpen(false);
+          clearSelection();
           refetch();
         }}
       />

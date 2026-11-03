@@ -34,6 +34,7 @@ import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.notification.NotificationService;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.store.Shift;
 
 @Slf4j
 @Service
@@ -586,12 +587,38 @@ public class AuditService {
       status = "unscheduled";
     } else {
       LocalDate today = LocalDate.now();
+      LocalTime now = LocalTime.now();
+      boolean isNightShift =
+          (audit.getTimeFrom() != null && audit.getTimeTo() != null)
+              ? audit.getTimeTo().isBefore(audit.getTimeFrom())
+              : (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT);
+
       if (audit.getScheduledDate().isBefore(today)) {
-        status = "missed";
-      } else if (audit.getScheduledDate().isEqual(today)
-          && audit.getTimeFrom() != null
-          && !LocalTime.now().isBefore(audit.getTimeFrom())) {
-        status = "missed";
+        if (isNightShift && audit.getScheduledDate().isEqual(today.minusDays(1))) {
+          if (audit.getTimeTo() != null && !now.isBefore(audit.getTimeTo())) {
+            status = "missed";
+          } else {
+            status = "unassigned";
+          }
+        } else {
+          status = "missed";
+        }
+      } else if (audit.getScheduledDate().isEqual(today)) {
+        if (audit.getTimeTo() != null) {
+          if (!isNightShift && !now.isBefore(audit.getTimeTo())) {
+            status = "missed";
+          } else {
+            status = "unassigned";
+          }
+        } else if (audit.getTimeFrom() != null) {
+          if (!now.isBefore(audit.getTimeFrom())) {
+            status = "missed";
+          } else {
+            status = "unassigned";
+          }
+        } else {
+          status = "unassigned";
+        }
       } else {
         status = "unassigned";
       }
@@ -879,6 +906,12 @@ public class AuditService {
     Audit audit = repo.findById(id).orElse(null);
     if (audit == null) {
       return;
+    }
+
+    if (audit.getScheduledDate() != null || audit.getCancelled() != null || audit.getCompleted() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Only pending audits can be deleted (Audit ID: " + audit.getId() + " is " + audit.getStatus() + ").");
     }
 
     if (assignedEmpRepo != null) assignedEmpRepo.deleteByAudit(audit);

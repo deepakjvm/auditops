@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useGetIdentity } from "ra-core";
+import { format } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Command,
@@ -31,20 +32,51 @@ export const isAuditEditable = (record?: any | null) => {
     return false;
   }
   try {
-    const parts = String(record.scheduledDate).split("-");
-    if (parts.length === 3) {
-      const year = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
-      const scheduled = new Date(year, month, day);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      return scheduled.getTime() > today.getTime();
+    const scheduledDateStr = String(record.scheduledDate).slice(0, 10);
+    const now = new Date();
+    const todayStr = format(now, "yyyy-MM-dd");
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = format(yesterday, "yyyy-MM-dd");
+    const nowTimeStr = format(now, "HH:mm:ss");
+
+    const timeFrom = record.timeFrom ? String(record.timeFrom).trim() : null;
+    const timeTo = record.timeTo ? String(record.timeTo).trim() : null;
+    const normTime = (t: string) => (t.length === 5 ? `${t}:00` : t);
+    const normFrom = timeFrom ? normTime(timeFrom) : null;
+    const normTo = timeTo ? normTime(timeTo) : null;
+
+    const shift = record.store?.shift;
+    const isNightShift =
+      normFrom && normTo
+        ? normTo < normFrom
+        : shift === "NIGHT_SHIFT" || (shift && String(shift).toLowerCase().includes("night"));
+
+    if (scheduledDateStr > todayStr) {
+      return true;
     }
-    const auditDate = new Date(record.scheduledDate);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return auditDate.getTime() > today.getTime();
+
+    if (scheduledDateStr === todayStr) {
+      if (normTo) {
+        if (isNightShift) {
+          return true;
+        }
+        return nowTimeStr <= normTo;
+      }
+      if (normFrom) {
+        return nowTimeStr <= normFrom;
+      }
+      return true;
+    }
+
+    if (scheduledDateStr === yesterdayStr) {
+      if (isNightShift && normTo) {
+        return nowTimeStr <= normTo;
+      }
+      return false;
+    }
+
+    return false;
   } catch {
     return false;
   }

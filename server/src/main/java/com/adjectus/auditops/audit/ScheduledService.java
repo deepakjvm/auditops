@@ -255,6 +255,46 @@ public class ScheduledService {
     return false;
   }
 
+  private boolean isAuditPastTimeTo(Audit audit) {
+    if (audit == null || audit.getScheduledDate() == null) {
+      return false;
+    }
+    LocalDate today = LocalDate.now();
+    LocalDate auditDate = audit.getScheduledDate();
+    if (auditDate.isAfter(today)) {
+      return false;
+    }
+    LocalTime now = LocalTime.now();
+    LocalTime from = audit.getTimeFrom();
+    LocalTime to = audit.getTimeTo();
+    boolean isNightShift =
+        (from != null && to != null)
+            ? to.isBefore(from)
+            : (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT);
+
+    if (auditDate.isEqual(today)) {
+      if (to != null) {
+        if (isNightShift) {
+          return false;
+        }
+        return !now.isBefore(to);
+      }
+      if (from != null) {
+        return !now.isBefore(from);
+      }
+      return false;
+    }
+
+    if (auditDate.isEqual(today.minusDays(1))) {
+      if (isNightShift && to != null) {
+        return !now.isBefore(to);
+      }
+      return true;
+    }
+
+    return true;
+  }
+
   public List<InternalAuditor> getFreeEmployees() {
     return getFreeEmployees(null, null);
   }
@@ -581,6 +621,10 @@ public class ScheduledService {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Please provide at least one audit to assign.");
     }
+    if (distinctAuditIds.size() > 1) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Bulk assigning auditors is not supported. Please assign auditors to audits individually.");
+    }
 
     List<Audit> targetAudits = new ArrayList<>();
     for (Long auditId : distinctAuditIds) {
@@ -604,7 +648,7 @@ public class ScheduledService {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Audit does not have a scheduled date.");
       }
-      if (!audit.getScheduledDate().isAfter(LocalDate.now())) {
+      if (isAuditPastTimeTo(audit)) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Cannot assign auditors to an audit whose scheduled date has arrived or passed.");
@@ -1176,6 +1220,14 @@ public class ScheduledService {
     }
 
     List<Long> distinctIds = auditIds.stream().filter(Objects::nonNull).distinct().toList();
+    if (distinctIds.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Please provide at least one audit to reschedule.");
+    }
+    if (distinctIds.size() > 1) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Bulk setting audit date is not supported. Please set audit dates individually.");
+    }
     List<Audit> audits = repo.findAllById(distinctIds);
     if (audits.isEmpty()) {
       throw new ResponseStatusException(

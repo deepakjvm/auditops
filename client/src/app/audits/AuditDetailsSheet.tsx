@@ -739,9 +739,20 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       <span className="text-xs text-muted-foreground block">
                         PI Number
                       </span>
-                      <span className="font-medium">
-                        {audit.proforma?.number || "-"}
-                      </span>
+                      {audit.proforma?.id ? (
+                        <Link
+                          to={`/proformas?proformaId=${audit.proforma.id}`}
+                          className="font-medium text-primary hover:underline inline-flex items-center gap-1"
+                          title="View Proforma Invoice details"
+                        >
+                          <span>{audit.proforma.number || "-"}</span>
+                          <ExternalLink className="h-3 w-3 text-muted-foreground" />
+                        </Link>
+                      ) : (
+                        <span className="font-medium">
+                          {audit.proforma?.number || "-"}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="text-xs text-muted-foreground block">
@@ -927,7 +938,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                               </div>
                               <AuditorPresenceLinks
                                 auditId={audit.id}
-                                onNavigate={onClose}
                               />
                             </div>
                           ))}
@@ -970,7 +980,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                               </div>
                               <AuditorPresenceLinks
                                 auditId={audit.id}
-                                onNavigate={onClose}
                               />
                             </div>
                           ))}
@@ -1013,7 +1022,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                               </div>
                               <AuditorPresenceLinks
                                 auditId={audit.id}
-                                onNavigate={onClose}
                               />
                             </div>
                           ))}
@@ -1116,7 +1124,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       className="h-9 justify-between text-xs font-medium text-emerald-700 dark:text-emerald-400 border-emerald-200/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
                       asChild
                     >
-                      <Link to={`/audits/${audit.id}/selfies?type=checkin`} onClick={onClose}>
+                      <Link to={`/audits/${audit.id}/selfies?type=checkin`}>
                         <span className="flex items-center gap-1.5 truncate">
                           <Camera className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">Check-in Selfies</span>
@@ -1131,7 +1139,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       className="h-9 justify-between text-xs font-medium text-purple-700 dark:text-purple-400 border-purple-200/80 hover:bg-purple-50 dark:hover:bg-purple-950/30"
                       asChild
                     >
-                      <Link to={`/audits/${audit.id}/selfies?type=checkout`} onClick={onClose}>
+                      <Link to={`/audits/${audit.id}/selfies?type=checkout`}>
                         <span className="flex items-center gap-1.5 truncate">
                           <Camera className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">Check-out Selfies</span>
@@ -1146,7 +1154,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       className="h-9 justify-between text-xs font-medium text-blue-700 dark:text-blue-400 border-blue-200/80 hover:bg-blue-50 dark:hover:bg-blue-950/30"
                       asChild
                     >
-                      <Link to={`/audits/${audit.id}/qc-media`} onClick={onClose}>
+                      <Link to={`/audits/${audit.id}/qc-media`}>
                         <span className="flex items-center gap-1.5 truncate">
                           <Video className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">QC Media Page</span>
@@ -1314,7 +1322,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       <ReceiptText className="h-4 w-4" />
                       <span>Billing Details</span>
                     </div>
-                    {isAuditor && (
+                    {isAuditor ? (
                       <Button
                         size="sm"
                         variant="outline"
@@ -1324,6 +1332,18 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                         <Link to={`/auditor/billing/${audit.id}`}>
                           <ExternalLink className="h-3 w-3" />
                           <span>View Billing</span>
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs gap-1 text-purple-700 hover:text-purple-800 border-purple-300 hover:bg-purple-50"
+                        asChild
+                      >
+                        <Link to={`/audits/billing/${audit.id}`}>
+                          <ExternalLink className="h-3 w-3" />
+                          <span>Review Billing</span>
                         </Link>
                       </Button>
                     )}

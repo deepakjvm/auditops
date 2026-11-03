@@ -188,63 +188,6 @@ public class AuditReschedulingTest {
   }
 
   @Test
-  void testBulkReschedulingRequiresReasonAndRecordsHistory() throws Exception {
-    String pmToken = getPmToken();
-    List<Audit> futureAudits =
-        auditRepository.findAll().stream()
-            .filter(
-                a ->
-                    a.getScheduledDate() != null
-                        && a.getScheduledDate().isAfter(LocalDate.now())
-                        && a.getCancelled() == null
-                        && a.getCompleted() == null)
-            .limit(2)
-            .toList();
-    assertThat(futureAudits).hasSizeGreaterThanOrEqualTo(2);
-
-    List<Long> ids = futureAudits.stream().map(Audit::getId).toList();
-    LocalDate newBulkDate = LocalDate.now().plusDays(25);
-
-    // Bulk reschedule without reason -> 400
-    mockMvc
-        .perform(
-            put("/api/audits/scheduled/bulk")
-                .header("Authorization", "Bearer " + pmToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    objectMapper.writeValueAsString(
-                        Map.of("ids", ids, "scheduledDate", newBulkDate.toString()))))
-        .andExpect(status().isBadRequest())
-        .andExpect(
-            result ->
-                assertThat(result.getResponse().getContentAsString())
-                    .contains("Reason for rescheduling is required"));
-
-    // Bulk reschedule with reason -> 200 and records history for each
-    String bulkReason = "Regional holiday declared, rescheduled all audits";
-    mockMvc
-        .perform(
-            put("/api/audits/scheduled/bulk")
-                .header("Authorization", "Bearer " + pmToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    objectMapper.writeValueAsString(
-                        Map.of(
-                            "ids", ids,
-                            "scheduledDate", newBulkDate.toString(),
-                            "reason", bulkReason))))
-        .andExpect(status().isOk());
-
-    for (Long id : ids) {
-      List<AuditRescheduling> entries =
-          reschedulingRepository.findByAuditIdOrderByRescheduledAtDesc(id);
-      assertThat(entries).isNotEmpty();
-      assertThat(entries.get(0).getReason()).isEqualTo(bulkReason);
-      assertThat(entries.get(0).getNewDate()).isEqualTo(newBulkDate);
-    }
-  }
-
-  @Test
   void testBusinessHeadCanAccessReschedulingsEndpoint() throws Exception {
     String bhToken = getBhToken();
     String pmToken = getPmToken();

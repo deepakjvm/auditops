@@ -563,7 +563,7 @@ public class AuditController {
     return ResponseEntity.ok(svc.resetToPendingBulk(auditIds));
   }
 
-  @PutMapping({"/api/audits/{id}/assign", "/api/audits/{id}"})
+  @PutMapping({"/api/audits/{id:[0-9]+}/assign", "/api/audits/{id:[0-9]+}"})
   public ResponseEntity<Audit> assignAuditors(
       @PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (Boolean.TRUE.equals(reqBody.get("unassign"))) {
@@ -609,51 +609,6 @@ public class AuditController {
             vendorIds,
             varIds,
             freelancerIds,
-            assignReq.getParsedTimeFrom(),
-            assignReq.getParsedTimeTo());
-    return ResponseEntity.ok(updated);
-  }
-
-  @PutMapping({"/api/audits/bulk-assign", "/api/audits/assign"})
-  public ResponseEntity<List<Audit>> assignAuditorsBulk(@RequestBody Map<String, Object> reqBody) {
-    List<Long> auditIds = new ArrayList<>();
-    if (reqBody.containsKey("auditIds")) {
-      auditIds.addAll(RaQueryParser.parseLongList(mapper.valueToTree(reqBody.get("auditIds"))));
-    }
-    if (reqBody.containsKey("ids")) {
-      auditIds.addAll(RaQueryParser.parseLongList(mapper.valueToTree(reqBody.get("ids"))));
-    }
-    auditIds = auditIds.stream().distinct().toList();
-
-    if (Boolean.TRUE.equals(reqBody.get("unassign"))) {
-      List<Audit> unassigned = auditIds.stream().map(scheduledService::unassignAudit).toList();
-      return ResponseEntity.ok(unassigned);
-    }
-
-    if (reqBody.containsKey("scheduledDate")
-        && !reqBody.containsKey("employeeIds")
-        && !reqBody.containsKey("vendorId")
-        && !reqBody.containsKey("vendorIds")
-        && !reqBody.containsKey("variableIds")
-        && !reqBody.containsKey("freelancerIds")) {
-      Object dateVal = reqBody.get("scheduledDate");
-      LocalDate date =
-          (dateVal != null && !dateVal.toString().isBlank())
-              ? LocalDate.parse(dateVal.toString())
-              : null;
-      String reason =
-          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
-      return ResponseEntity.ok(scheduledService.rescheduleAuditsBulk(auditIds, date, reason));
-    }
-
-    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
-    List<Audit> updated =
-        scheduledService.assignAuditorsBulk(
-            auditIds,
-            assignReq.employeeIds(),
-            assignReq.getEffectiveVendorIds(),
-            assignReq.variableIds(),
-            assignReq.freelancerIds(),
             assignReq.getParsedTimeFrom(),
             assignReq.getParsedTimeTo());
     return ResponseEntity.ok(updated);

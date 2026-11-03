@@ -29,7 +29,8 @@ import { apiUrl, httpClient } from "../dataProvider";
 import type { ProformaItem } from "../proformas2/ProformaList2";
 
 interface PiDetailsSheetProps {
-  proforma: ProformaItem | null;
+  proforma?: ProformaItem | null;
+  proformaId?: number | string | null;
   open: boolean;
   onClose: () => void;
 }
@@ -54,11 +55,12 @@ const formatDate = (val: string | null | undefined) => {
 
 export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
   proforma,
+  proformaId: proformaIdProp,
   open,
   onClose,
 }) => {
   const navigate = useNavigate();
-  const proformaId = proforma?.id;
+  const proformaId = proforma?.id ?? (proformaIdProp ? Number(proformaIdProp) : null);
 
   const { data: fullDetails, isPending } = useQuery({
     queryKey: ["proforma-details", proformaId],
@@ -70,13 +72,17 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
     enabled: !!proformaId && open,
   });
 
-  if (!proforma) return null;
+  if (!open || (!proforma && !proformaId)) return null;
 
-  const piNumber = fullDetails?.number || proforma.proformaNum || "-";
-  const amount = fullDetails?.amount ?? proforma.proformaAmt;
-  const gst = proforma.proformaGst ?? 0;
+  const piNumber = fullDetails?.number || proforma?.proformaNum || "-";
+  const amount = fullDetails?.amount ?? proforma?.proformaAmt;
+  const gst = proforma?.proformaGst ?? (fullDetails?.gst || 0);
   const totalAmount = (amount || 0) + (gst || 0);
-  const creationDate = fullDetails?.creationDate || proforma.creationDate;
+  const creationDate = fullDetails?.creationDate || proforma?.creationDate;
+  const clientName = fullDetails?.client?.name || fullDetails?.clientName || proforma?.clientName || "-";
+  const auditsCnt = fullDetails?.audits?.length ?? fullDetails?.auditsCnt ?? proforma?.auditsCnt ?? 0;
+  const brands: string[] = fullDetails?.brands || proforma?.brands || [];
+  const auditTypes: string[] = fullDetails?.auditTypes || proforma?.auditTypes || [];
 
   const resolveDocHref = (rawUrl?: string, endpoint?: string) => {
     if (!rawUrl || typeof rawUrl !== "string" || !rawUrl.trim()) return undefined;
@@ -105,8 +111,9 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
   );
 
   const handleViewAudits = () => {
-    onClose();
-    navigate(`/audits?proformaId=${proforma.id}`);
+    if (proformaId) {
+      navigate(`/audits?proformaId=${proformaId}`);
+    }
   };
 
   return (
@@ -154,12 +161,12 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
             <div className="flex items-center justify-between">
               <div>
                 <span className="font-semibold text-foreground text-sm">
-                  {proforma.clientName || "-"}
+                  {clientName}
                 </span>
               </div>
 
               <Badge variant="secondary" className="text-xs font-medium">
-                {proforma.auditsCnt ?? 0} Audits
+                {auditsCnt} Audits
               </Badge>
             </div>
           </div>
@@ -200,8 +207,8 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
             <div className="space-y-1.5">
               <span className="text-xs text-muted-foreground">Brands</span>
               <div className="flex flex-wrap gap-1.5">
-                {proforma.brands && proforma.brands.length > 0 ? (
-                  proforma.brands.map((b, i) => (
+                {brands && brands.length > 0 ? (
+                  brands.map((b, i) => (
                     <Badge key={i} variant="outline" className="text-xs font-normal">
                       <Tag className="size-2.5 mr-1 text-muted-foreground" />
                       {b}
@@ -217,8 +224,8 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
             <div className="space-y-1.5 pt-1">
               <span className="text-xs text-muted-foreground">Audit Types</span>
               <div className="flex flex-wrap gap-1.5">
-                {proforma.auditTypes && proforma.auditTypes.length > 0 ? (
-                  proforma.auditTypes.map((t, i) => (
+                {auditTypes && auditTypes.length > 0 ? (
+                  auditTypes.map((t, i) => (
                     <Badge key={i} variant="secondary" className="text-xs font-normal">
                       {t}
                     </Badge>
@@ -308,7 +315,7 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
             className="h-9 text-xs gap-1.5"
           >
             <ExternalLink className="size-3.5" />
-            View {proforma.auditsCnt ?? 0} Audits
+            View {auditsCnt} Audits
           </Button>
         </SheetFooter>
       </SheetContent>

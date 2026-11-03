@@ -96,6 +96,15 @@ public class GlobalExceptionHandler {
         .body(Map.of("message", ex.getMessage(), "error", ex.getMessage()));
   }
 
+  @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+  public ResponseEntity<Map<String, Object>> handleMethodArgumentTypeMismatch(
+      org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
+    log.warn("Method argument type mismatch: {}", ex.getMessage());
+    String message = "Invalid parameter: " + ex.getName();
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("message", message, "error", message));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex) throws Exception {
     if (ex instanceof AccessDeniedException || ex instanceof AuthenticationException) {

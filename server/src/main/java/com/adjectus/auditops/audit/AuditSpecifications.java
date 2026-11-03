@@ -1,5 +1,6 @@
 package com.adjectus.auditops.audit;
 
+import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import java.time.DayOfWeek;
@@ -448,17 +449,45 @@ public class AuditSpecifications {
 
   public static Specification<Audit> isScheduledMissed() {
     LocalDate today = LocalDate.now();
+    LocalDate yesterday = today.minusDays(1);
     LocalTime now = LocalTime.now();
     Specification<Audit> hasPassed =
-        (root, query, cb) ->
-            cb.and(
-                cb.isNotNull(root.get("scheduledDate")),
-                cb.or(
-                    cb.lessThan(root.get("scheduledDate"), today),
-                    cb.and(
-                        cb.equal(root.get("scheduledDate"), today),
-                        cb.isNotNull(root.get("timeFrom")),
-                        cb.lessThanOrEqualTo(root.get("timeFrom"), now))));
+        (root, query, cb) -> {
+          Predicate hasTimes =
+              cb.and(cb.isNotNull(root.get("timeFrom")), cb.isNotNull(root.get("timeTo")));
+          Predicate isNightShift =
+              cb.or(
+                  cb.and(hasTimes, cb.lessThan(root.get("timeTo"), root.get("timeFrom"))),
+                  cb.and(cb.not(hasTimes), cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT)));
+
+          Predicate beforeYesterday = cb.lessThan(root.get("scheduledDate"), yesterday);
+
+          Predicate scheduledYesterday =
+              cb.and(
+                  cb.equal(root.get("scheduledDate"), yesterday),
+                  cb.or(
+                      cb.not(isNightShift),
+                      cb.and(
+                          cb.isNotNull(root.get("timeTo")),
+                          cb.lessThanOrEqualTo(root.get("timeTo"), now))));
+
+          Predicate scheduledToday =
+              cb.and(
+                  cb.equal(root.get("scheduledDate"), today),
+                  cb.or(
+                      cb.and(
+                          cb.isNotNull(root.get("timeTo")),
+                          cb.not(isNightShift),
+                          cb.lessThanOrEqualTo(root.get("timeTo"), now)),
+                      cb.and(
+                          cb.isNull(root.get("timeTo")),
+                          cb.isNotNull(root.get("timeFrom")),
+                          cb.lessThanOrEqualTo(root.get("timeFrom"), now))));
+
+          return cb.and(
+              cb.isNotNull(root.get("scheduledDate")),
+              cb.or(beforeYesterday, scheduledYesterday, scheduledToday));
+        };
     return isUnassigned().and(hasPassed);
   }
 

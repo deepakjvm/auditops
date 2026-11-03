@@ -25,6 +25,7 @@ import lombok.Setter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.proforma.ProformaInvoice;
+import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.vendor.Vendor;
 
@@ -184,12 +185,29 @@ public class Audit {
     }
     if (this.scheduledDate != null) {
       LocalDate today = LocalDate.now();
+      LocalTime now = LocalTime.now();
+      boolean isNightShift =
+          (this.timeFrom != null && this.timeTo != null)
+              ? this.timeTo.isBefore(this.timeFrom)
+              : (this.store != null && this.store.getShift() == Shift.NIGHT_SHIFT);
+
       if (this.scheduledDate.isBefore(today)) {
-        return "missed";
-      }
-      if (this.scheduledDate.isEqual(today) && this.timeFrom != null) {
-        if (!LocalTime.now().isBefore(this.timeFrom)) {
+        if (isNightShift && this.scheduledDate.isEqual(today.minusDays(1))) {
+          if (this.timeTo != null && !now.isBefore(this.timeTo)) {
+            return "missed";
+          }
+        } else {
           return "missed";
+        }
+      } else if (this.scheduledDate.isEqual(today)) {
+        if (this.timeTo != null) {
+          if (!isNightShift && !now.isBefore(this.timeTo)) {
+            return "missed";
+          }
+        } else if (this.timeFrom != null) {
+          if (!now.isBefore(this.timeFrom)) {
+            return "missed";
+          }
         }
       }
       return "unassigned";

@@ -201,7 +201,7 @@ public class AllocatedController {
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
-  @PutMapping("/api/audits/assigned/{id}")
+  @PutMapping("/api/audits/assigned/{id:[0-9]+}")
   public Audit reassignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (reqBody.containsKey("scheduledDate")
         && !reqBody.containsKey("employeeIds")
@@ -226,73 +226,5 @@ public class AllocatedController {
         assignReq.freelancerIds(),
         assignReq.getParsedTimeFrom(),
         assignReq.getParsedTimeTo());
-  }
-
-  @PutMapping({
-    "/api/audits/assigned/bulk-assign",
-    "/api/audits/assigned/bulk",
-    "/api/audits/assigned"
-  })
-  public List<Audit> reassignAuditorsBulk(@RequestBody Map<String, Object> reqBody) {
-    List<Long> auditIds = new ArrayList<>();
-    if (reqBody.containsKey("auditIds")) {
-      auditIds.addAll(parseLongList(mapper.valueToTree(reqBody.get("auditIds"))));
-    }
-    if (reqBody.containsKey("ids")) {
-      auditIds.addAll(parseLongList(mapper.valueToTree(reqBody.get("ids"))));
-    }
-    auditIds = auditIds.stream().distinct().toList();
-    if (reqBody.containsKey("scheduledDate")
-        && !reqBody.containsKey("employeeIds")
-        && !reqBody.containsKey("vendorId")
-        && !reqBody.containsKey("vendorIds")
-        && !reqBody.containsKey("freelancerIds")) {
-      Object dateVal = reqBody.get("scheduledDate");
-      LocalDate date =
-          (dateVal != null && !dateVal.toString().isBlank())
-              ? LocalDate.parse(dateVal.toString())
-              : null;
-      String reason =
-          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
-      return scheduledService.rescheduleAuditsBulk(auditIds, date, reason);
-    }
-    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
-    return scheduledService.assignAuditorsBulk(
-        auditIds,
-        assignReq.employeeIds(),
-        assignReq.getEffectiveVendorIds(),
-        assignReq.variableIds(),
-        assignReq.freelancerIds(),
-        assignReq.getParsedTimeFrom(),
-        assignReq.getParsedTimeTo());
-  }
-
-  private List<Long> parseLongList(JsonNode node) {
-    List<Long> list = new ArrayList<>();
-    if (node == null || node.isNull()) return list;
-    if (node.isArray()) {
-      for (JsonNode item : node) {
-        if (item.isNumber()) {
-          list.add(item.asLong());
-        } else if (item.isTextual() && !item.asText().isBlank()) {
-          try {
-            list.add(Long.parseLong(item.asText().trim()));
-          } catch (NumberFormatException ignored) {
-          }
-        }
-      }
-    } else if (node.isNumber()) {
-      list.add(node.asLong());
-    } else if (node.isTextual() && !node.asText().isBlank()) {
-      for (String s : node.asText().split(",")) {
-        if (!s.isBlank()) {
-          try {
-            list.add(Long.parseLong(s.trim()));
-          } catch (NumberFormatException ignored) {
-          }
-        }
-      }
-    }
-    return list;
   }
 }

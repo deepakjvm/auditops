@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { ListBase, useGetList, useListContext } from "ra-core";
 import type { RaRecord } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
@@ -519,7 +520,45 @@ const AuditsOverviewGrid = ({
 };
 
 export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
-  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawAuditId = searchParams.get("auditId");
+  const urlAuditId = useMemo(() => {
+    if (!rawAuditId) return null;
+    const parsed = Number(rawAuditId);
+    return !isNaN(parsed) ? parsed : null;
+  }, [rawAuditId]);
+
+  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(() => urlAuditId);
+
+  useEffect(() => {
+    if (urlAuditId) {
+      if (urlAuditId !== selectedAuditId) {
+        setSelectedAuditId(urlAuditId);
+      }
+    } else if (selectedAuditId !== null && !urlAuditId) {
+      setSelectedAuditId(null);
+    }
+  }, [urlAuditId]);
+
+  const openAuditDetails = useCallback((id: number | string | null) => {
+    if (id == null) return;
+    const numId = Number(id);
+    setSelectedAuditId(numId);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("auditId", String(id));
+      return next;
+    });
+  }, [setSearchParams]);
+
+  const closeAuditDetails = useCallback(() => {
+    setSelectedAuditId(null);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("auditId");
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
 
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
@@ -548,13 +587,13 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
           sort={{ field: "scheduledDate", order: "ASC" }}
         >
           <AuditsHeader dateRange={dateRange} />
-          <AuditsOverviewGrid onSelectAudit={setSelectedAuditId} />
+          <AuditsOverviewGrid onSelectAudit={openAuditDetails} />
         </ListBase>
       </CardContent>
       <AuditDetailsSheet
         auditId={selectedAuditId}
         open={!!selectedAuditId}
-        onClose={() => setSelectedAuditId(null)}
+        onClose={closeAuditDetails}
       />
     </Card>
   );

@@ -231,29 +231,25 @@ public class NotificationControllerTest {
 
     com.fasterxml.jackson.databind.JsonNode root =
         objectMapper.readTree(scheduledResult.getResponse().getContentAsString());
-    assertThat(root.size()).isGreaterThanOrEqualTo(3);
+    assertThat(root.size()).isGreaterThanOrEqualTo(1);
 
-    java.util.List<Long> auditIds =
-        java.util.List.of(
-            root.get(0).get("id").asLong(),
-            root.get(1).get("id").asLong(),
-            root.get(2).get("id").asLong());
+    Long auditId = root.get(0).get("id").asLong();
 
     Long auditorEmpId =
         employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow().getId();
-    Map<String, Object> bulkAssignPayload =
-        Map.of("auditIds", auditIds, "employeeIds", java.util.List.of(auditorEmpId));
+    Map<String, Object> assignPayload =
+        Map.of("employeeIds", java.util.List.of(auditorEmpId));
 
     mockMvc
         .perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
-                    "/api/audits/scheduled/bulk-assign")
+                    "/api/audits/scheduled/" + auditId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(bulkAssignPayload))
+                .content(objectMapper.writeValueAsString(assignPayload))
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
 
-    // Verify auditor received ONLY 1 notification indicating 3 audits
+    // Verify auditor received notification for the assigned audit
     MvcResult notificationsResult =
         mockMvc
             .perform(
@@ -269,8 +265,7 @@ public class NotificationControllerTest {
 
     com.fasterxml.jackson.databind.JsonNode singleNotif = notifs.get(0);
     assertThat(singleNotif.path("type").asText()).isEqualTo("AUDIT");
-    assertThat(singleNotif.path("title").asText()).isEqualTo("New Audits Assigned");
-    assertThat(singleNotif.path("message").asText()).contains("3 audits");
+    assertThat(singleNotif.path("title").asText()).isEqualTo("New Audit Assigned");
     assertThat(singleNotif.path("link").asText()).isEqualTo("/auditor/upcoming");
   }
 
