@@ -4715,7 +4715,33 @@ public class ProformaService {
   }
 
   public PiShow getPi(Long id) {
-    return repo.findProjectedById(id);
+    PiShow pi = repo.findProjectedById(id);
+    if (pi == null) {
+      return null;
+    }
+    String invoiceUrl = pi.getInvoiceDocumentUrl();
+    String poUrl = pi.getPurchaseOrderDocumentUrl();
+    if (storageService != null) {
+      if (invoiceUrl != null && !invoiceUrl.isBlank()) {
+        String presigned = storageService.generatePresignedUrl(invoiceUrl, Duration.ofHours(24));
+        if (presigned != null) {
+          invoiceUrl = presigned;
+        }
+      }
+      if (poUrl != null && !poUrl.isBlank()) {
+        String presigned = storageService.generatePresignedUrl(poUrl, Duration.ofHours(24));
+        if (presigned != null) {
+          poUrl = presigned;
+        }
+      }
+    }
+    return new com.adjectus.auditops.proforma.dto.PiDetailsDto(
+        pi.getId(),
+        pi.getNumber(),
+        pi.getAmount(),
+        pi.getCreationDate(),
+        invoiceUrl,
+        poUrl);
   }
 
   @Transactional(rollbackFor = Exception.class)

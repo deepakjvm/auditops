@@ -177,11 +177,11 @@ public class ProformaAuditsControllerTest {
     String poUrl = jsonNode.get("purchaseOrderDocumentUrl").asText();
     assertThat(poUrl).contains("proforma-invoices/purchase-orders/");
 
-    // Verify GET /api/proformas/{id} includes purchaseOrderDocumentUrl
+    // Verify GET /api/proformas/{id} includes purchaseOrderDocumentUrl (presigned S3 URL)
     mockMvc
         .perform(get("/api/proformas/" + createdId).header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.purchaseOrderDocumentUrl").value(poUrl));
+        .andExpect(jsonPath("$.purchaseOrderDocumentUrl").value(org.hamcrest.Matchers.containsString("proforma-invoices/purchase-orders/")));
 
     // Verify GET /api/proformas/{id}/purchase-order-document returns binary content
     mockMvc

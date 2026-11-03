@@ -79,14 +79,20 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
   const creationDate = fullDetails?.creationDate || proforma.creationDate;
 
   const resolveDocHref = (rawUrl?: string, endpoint?: string) => {
-    if (!rawUrl || !endpoint) return undefined;
+    if (!rawUrl || typeof rawUrl !== "string" || !rawUrl.trim()) return undefined;
+    const trimmed = rawUrl.trim();
     if (
-      rawUrl.startsWith("http") &&
-      (rawUrl.includes("X-Amz-Signature") || rawUrl.includes("X-Amz-Credential"))
+      trimmed.startsWith("http") &&
+      (trimmed.includes("X-Amz-Signature") || trimmed.includes("X-Amz-Credential"))
     ) {
-      return rawUrl;
+      return trimmed;
     }
-    return `${apiUrl}${endpoint}`;
+    if (endpoint) {
+      const token = localStorage.getItem("token");
+      const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
+      return `${apiUrl}${endpoint}${tokenQuery}`;
+    }
+    return trimmed;
   };
 
   const invoiceDocUrl = resolveDocHref(
