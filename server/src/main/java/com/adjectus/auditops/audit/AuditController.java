@@ -768,10 +768,12 @@ public class AuditController {
   public AuditsValidationResponse validateImport(
       @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
       @RequestParam(value = "file", required = false) MultipartFile fileFallback,
-      @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson) {
+      @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson,
+      @RequestParam(value = "auditorOverrides", required = false) String auditorOverridesJson) {
     MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
-    Map<Integer, String> cityOverrides = parseCityOverrides(cityOverridesJson);
-    return proformaService.validateAuditsFile(file, null, null, null, null, cityOverrides);
+    Map<Integer, String> cityOverrides = parseOverrides(cityOverridesJson);
+    Map<Integer, String> auditorOverrides = parseOverrides(auditorOverridesJson);
+    return proformaService.validateAuditsFile(file, null, null, null, null, cityOverrides, auditorOverrides);
   }
 
   @PostMapping(value = "/api/audits/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -779,14 +781,19 @@ public class AuditController {
       @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
       @RequestParam(value = "file", required = false) MultipartFile fileFallback,
       @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson,
+      @RequestParam(value = "auditorOverrides", required = false) String auditorOverridesJson,
       MultipartHttpServletRequest request)
       throws IOException {
     MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
-    Map<Integer, String> cityOverrides = parseCityOverrides(cityOverridesJson);
+    Map<Integer, String> cityOverrides = parseOverrides(cityOverridesJson);
+    Map<Integer, String> auditorOverrides = parseOverrides(auditorOverridesJson);
     Map<String, MultipartFile> piDocFiles = new HashMap<>();
+    MultipartFile commonDoc = null;
     for (Map.Entry<String, MultipartFile> entry : request.getFileMap().entrySet()) {
       String key = entry.getKey();
-      if (key.startsWith("piDoc_") || key.startsWith("piDocument_") || key.startsWith("piFile_")) {
+      if (key.equalsIgnoreCase("commonPiDoc") || key.equalsIgnoreCase("commonPiDocument") || key.equalsIgnoreCase("commonPiFile")) {
+        commonDoc = entry.getValue();
+      } else if (key.startsWith("piDoc_") || key.startsWith("piDocument_") || key.startsWith("piFile_")) {
         String rawPiNum = key.replaceFirst("^pi(Doc|Document|File)_", "");
         String normalized = ProformaService.normalizeInvoiceNumber(rawPiNum);
         if (!normalized.isEmpty()) {
@@ -794,11 +801,11 @@ public class AuditController {
         }
       }
     }
-    Map<String, Object> result = proformaService.importAudits(file, piDocFiles, cityOverrides);
+    Map<String, Object> result = proformaService.importAudits(file, piDocFiles, cityOverrides, auditorOverrides, commonDoc);
     return ResponseEntity.ok(result);
   }
 
-  private static Map<Integer, String> parseCityOverrides(String json) {
+  private static Map<Integer, String> parseOverrides(String json) {
     if (json == null || json.isBlank()) {
       return Collections.emptyMap();
     }

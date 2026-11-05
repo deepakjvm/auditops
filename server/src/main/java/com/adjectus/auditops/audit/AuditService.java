@@ -334,9 +334,10 @@ public class AuditService {
                   return new Upcoming(
                       aud.getId(),
                       aud.getScheduledDate(),
-                      aud.getStore().getName(),
-                      aud.getStore().getCity().getName(),
-                      aud.getStore().getBrand().getClient().getName(),
+                      aud.getStore() != null ? aud.getStore().getCode() : null,
+                      aud.getStore() != null ? aud.getStore().getName() : null,
+                      aud.getStore() != null && aud.getStore().getCity() != null ? aud.getStore().getCity().getName() : null,
+                      aud.getStore() != null && aud.getStore().getBrand() != null && aud.getStore().getBrand().getClient() != null ? aud.getStore().getBrand().getClient().getName() : null,
                       auditors,
                       employeeIds,
                       vendorName,

@@ -173,7 +173,6 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
           <input
             type="file"
             accept="image/*"
-            capture="user"
             ref={fileInputRef}
             onChange={handleFileChange}
             className="hidden"

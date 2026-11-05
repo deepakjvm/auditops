@@ -6,6 +6,7 @@ import java.util.List;
 public record Upcoming(
     Long id,
     LocalDate scheduledDate,
+    String storeCode,
     String store,
     String city,
     String client,
@@ -22,6 +23,47 @@ public record Upcoming(
     String freelancer,
     List<String> freelancers,
     List<Long> freelancerIds) {
+
+  public Upcoming(
+      Long id,
+      LocalDate scheduledDate,
+      String store,
+      String city,
+      String client,
+      List<String> internalEmployees,
+      List<Long> employeeIds,
+      String vendor,
+      String status,
+      Long vendorId,
+      List<Long> vendorIds,
+      List<String> vendors,
+      String agent,
+      Long agentId,
+      List<Long> agentIds,
+      String freelancer,
+      List<String> freelancers,
+      List<Long> freelancerIds) {
+    this(
+        id,
+        scheduledDate,
+        null,
+        store,
+        city,
+        client,
+        internalEmployees,
+        employeeIds,
+        vendor,
+        status,
+        vendorId,
+        vendorIds,
+        vendors,
+        agent,
+        agentId,
+        agentIds,
+        freelancer,
+        freelancers,
+        freelancerIds);
+  }
 
   public Upcoming(
       Long id,

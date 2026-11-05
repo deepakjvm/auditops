@@ -118,8 +118,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "PI Amount",
     requirement: "conditional",
     format: "Number (INR)",
-    description: "Total invoice base amount before taxes.",
-    notes: "Required only for new PIs. Optional if this PI was already uploaded.",
+    description: "Total invoice base amount without GST (base taxable amount).",
+    notes: "The PI amount is meant to be the amount without GST. Required only for new PIs.",
   },
   {
     header: "Party Code",
@@ -284,8 +284,8 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "PI Amount",
     requirement: "conditional",
     format: "Number (INR)",
-    description: "Total invoice base amount before taxes.",
-    notes: "Required only for new PIs. Optional if this PI was already uploaded.",
+    description: "Total invoice base amount without GST (base taxable amount).",
+    notes: "The PI amount is meant to be the amount without GST. Required only for new PIs.",
   },
   {
     header: "Code*",
@@ -461,6 +461,8 @@ export const ImportAuditsPage = () => {
     );
 
   const [piFiles, setPiFiles] = useState<Record<string, File>>({});
+  const [selectedRowsCount, setSelectedRowsCount] = useState(0);
+  const [auditorOverrides, setAuditorOverrides] = useState<Record<number, string>>({});
   const [isImporting, setIsImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [filterErrorsOnly, setFilterErrorsOnly] = useState(false);
@@ -553,6 +555,7 @@ export const ImportAuditsPage = () => {
     if (selected) {
       setFile(selected);
       setCityOverrides({});
+      setAuditorOverrides({});
       handleValidateFile(selected);
     }
   };
@@ -563,6 +566,8 @@ export const ImportAuditsPage = () => {
     setValidationError(null);
     setPiFiles({});
     setCityOverrides({});
+    setAuditorOverrides({});
+    setSelectedRowsCount(0);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -654,6 +659,92 @@ export const ImportAuditsPage = () => {
     [gridApi, notify]
   );
 
+  const handleApplyAuditorCorrection = useCallback(
+    (rowNumber: number, selectedAuditor: string) => {
+      setAuditorOverrides((prev) => ({ ...prev, [rowNumber]: selectedAuditor }));
+
+      setValidationResult((prev) => {
+        if (!prev) return null;
+
+        const updatedRows = prev.rows.map((r) => {
+          if (r._rowNumber === rowNumber) {
+            const originalVal =
+              r._modifications?.internalTeam?.originalValue || r.internalTeam || "";
+            const nextErrors = { ...r._errors };
+            delete nextErrors.internalTeam;
+            const hasError = Object.keys(nextErrors).length > 0;
+
+            const nextModifications = {
+              ...r._modifications,
+              internalTeam: {
+                originalValue: originalVal,
+                modifiedValue: selectedAuditor,
+                reason: `Selected auditor suggestion (${selectedAuditor})`,
+              },
+            };
+
+            return {
+              ...r,
+              internalTeam: selectedAuditor,
+              _errors: nextErrors,
+              _hasError: hasError,
+              _modifications: nextModifications,
+            };
+          }
+          return r;
+        });
+
+        const updatedErrors = prev.errors.filter(
+          (e) => !(e.rowNumber === rowNumber && e.field === "internalTeam")
+        );
+
+        const existingModIdx = (prev.modifications || []).findIndex(
+          (m) => m.rowNumber === rowNumber && m.field === "internalTeam"
+        );
+        const originalVal =
+          prev.errors.find((e) => e.rowNumber === rowNumber && e.field === "internalTeam")
+            ?.rawValue || "";
+
+        const newMod: AuditModification = {
+          rowIndex: rowNumber - 2,
+          rowNumber,
+          field: "internalTeam",
+          columnHeader: "Internal Team",
+          originalValue: originalVal,
+          modifiedValue: selectedAuditor,
+          reason: `Selected auditor suggestion (${selectedAuditor})`,
+        };
+
+        const updatedModifications = [...(prev.modifications || [])];
+        if (existingModIdx >= 0) {
+          updatedModifications[existingModIdx] = newMod;
+        } else {
+          updatedModifications.push(newMod);
+        }
+
+        const valid = updatedErrors.length === 0 && prev.fileErrors.length === 0;
+
+        return {
+          ...prev,
+          rows: updatedRows,
+          errors: updatedErrors,
+          errorCount: updatedErrors.length,
+          modifications: updatedModifications,
+          valid,
+        };
+      });
+
+      notify(`Row ${rowNumber}: Internal Auditor updated to "${selectedAuditor}"`, {
+        type: "info",
+      });
+
+      setTimeout(() => {
+        gridApi?.refreshCells({ force: true });
+      }, 50);
+    },
+    [gridApi, notify]
+  );
+
   const handlePiFileSelect = useCallback((proformaNum: string, piFile: File) => {
     const norm = normalizeInvoiceNumber(proformaNum);
     if (!norm) return;
@@ -665,6 +756,62 @@ export const ImportAuditsPage = () => {
       gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
     }, 50);
   }, [gridApi]);
+
+  const handleApplyPiDocToSelectedAudits = useCallback(
+    (piFile: File) => {
+      const selectedNodes = gridApi?.getSelectedNodes() || [];
+      if (selectedNodes.length === 0) {
+        notify("Please select one or more audits to attach this PI document.", {
+          type: "warning",
+        });
+        return;
+      }
+
+      const affectedPiNums = new Set<string>();
+      const updatedPiFiles: Record<string, File> = {};
+
+      selectedNodes.forEach((node) => {
+        const rawPi = node.data?.proformaNum;
+        const norm = normalizeInvoiceNumber(rawPi);
+        if (norm) {
+          updatedPiFiles[norm] = piFile;
+          affectedPiNums.add(rawPi ? String(rawPi).trim() : norm);
+        }
+      });
+
+      setPiFiles((prev) => ({ ...prev, ...updatedPiFiles }));
+      notify(
+        `Attached PI document "${piFile.name}" to ${selectedNodes.length} selected audit(s) across ${affectedPiNums.size} PI(s)!`,
+        { type: "info" }
+      );
+
+      setTimeout(() => {
+        gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
+      }, 50);
+    },
+    [gridApi, notify]
+  );
+
+  const handleApplyPiDocToAll = useCallback(
+    (piFile: File) => {
+      if (!validationResult?.rows) return;
+      const updatedPiFiles: Record<string, File> = {};
+      for (const row of validationResult.rows) {
+        const norm = normalizeInvoiceNumber(row.proformaNum);
+        if (norm) {
+          updatedPiFiles[norm] = piFile;
+        }
+      }
+      setPiFiles(updatedPiFiles);
+      notify(`Applied PI document "${piFile.name}" to all proforma invoices!`, {
+        type: "info",
+      });
+      setTimeout(() => {
+        gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
+      }, 50);
+    },
+    [gridApi, validationResult, notify]
+  );
 
   const handleRemovePiFile = useCallback((proformaNum: string) => {
     const norm = normalizeInvoiceNumber(proformaNum);
@@ -681,6 +828,11 @@ export const ImportAuditsPage = () => {
   const onGridReady = (params: GridReadyEvent) => {
     setGridApi(params.api);
   };
+
+  const onSelectionChanged = useCallback(() => {
+    const selectedCount = gridApi?.getSelectedNodes().length || 0;
+    setSelectedRowsCount(selectedCount);
+  }, [gridApi]);
 
   const missingPiDocNumbers = useMemo<string[]>(() => {
     if (!validationResult?.rows) return [];
@@ -786,10 +938,21 @@ export const ImportAuditsPage = () => {
                   >
                     {selectedFile.name}
                   </Badge>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleApplyPiDocToAll(selectedFile);
+                    }}
+                    className="inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer shrink-0"
+                    title="Apply this same document to all proforma invoices in this import"
+                  >
+                    Apply to all
+                  </button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
+                    className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (norm) handleRemovePiFile(norm);
@@ -955,7 +1118,71 @@ export const ImportAuditsPage = () => {
         {
           headerName: "Internal Auditor(s)",
           field: "internalTeam",
-          minWidth: 160,
+          minWidth: 180,
+          cellRenderer: (params: ICellRendererParams) => {
+            const err = params.data?._errors?.internalTeam;
+            const mod = params.data?._modifications?.internalTeam;
+            const val = params.value != null ? String(params.value) : "";
+            const rowNum = params.data?._rowNumber;
+
+            if (err) {
+              const cellErr = validationResult?.errors?.find(
+                (e) => e.rowNumber === rowNum && e.field === "internalTeam"
+              );
+              const suggestions = cellErr?.suggestions || [];
+
+              return (
+                <div className="flex items-center justify-between w-full h-full gap-1 overflow-hidden">
+                  <span
+                    className="truncate text-destructive font-medium line-through text-xs"
+                    title={err}
+                  >
+                    {val !== "" ? val : "—"}
+                  </span>
+                  {suggestions.length > 0 ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {suggestions.slice(0, 2).map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleApplyAuditorCorrection(rowNum, s);
+                          }}
+                          className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary border border-primary/30 transition-colors cursor-pointer"
+                          title={`Click to set internal auditor for Row ${rowNum} to "${s}"`}
+                        >
+                          Use {s}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-destructive" />
+                  )}
+                </div>
+              );
+            }
+
+            if (mod) {
+              return (
+                <div
+                  className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
+                  title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
+                >
+                  <span className="truncate font-medium text-foreground">{val}</span>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
+                  >
+                    <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                    <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                  </Badge>
+                </div>
+              );
+            }
+
+            return <span className="truncate">{val}</span>;
+          },
         },
         {
           headerName: "Vendor(s)",
@@ -1109,6 +1336,17 @@ export const ImportAuditsPage = () => {
                   <Paperclip className="w-3 h-3 mr-1 shrink-0" />
                   {selectedFile.name}
                 </Badge>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleApplyPiDocToAll(selectedFile);
+                  }}
+                  className="inline-flex items-center px-1 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/10 hover:bg-emerald-500 hover:text-white text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 transition-colors cursor-pointer shrink-0"
+                  title="Apply this same document to all proforma invoices in this import"
+                >
+                  Apply to all
+                </button>
                 <button
                   type="button"
                   onClick={() => handleRemovePiFile(proformaNum)}
@@ -1277,7 +1515,71 @@ export const ImportAuditsPage = () => {
       {
         headerName: "Internal Team",
         field: "internalTeam",
-        minWidth: 160,
+        minWidth: 180,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.internalTeam;
+          const mod = params.data?._modifications?.internalTeam;
+          const val = params.value != null ? String(params.value) : "";
+          const rowNum = params.data?._rowNumber;
+
+          if (err) {
+            const cellErr = validationResult?.errors?.find(
+              (e) => e.rowNumber === rowNum && e.field === "internalTeam"
+            );
+            const suggestions = cellErr?.suggestions || [];
+
+            return (
+              <div className="flex items-center justify-between w-full h-full gap-1 overflow-hidden">
+                <span
+                  className="truncate text-destructive font-medium line-through text-xs"
+                  title={err}
+                >
+                  {val !== "" ? val : "—"}
+                </span>
+                {suggestions.length > 0 ? (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {suggestions.slice(0, 2).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleApplyAuditorCorrection(rowNum, s);
+                        }}
+                        className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary border border-primary/30 transition-colors cursor-pointer"
+                        title={`Click to set internal auditor for Row ${rowNum} to "${s}"`}
+                      >
+                        Use {s}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-destructive" />
+                )}
+              </div>
+            );
+          }
+
+          if (mod) {
+            return (
+              <div
+                className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
+                title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
+              >
+                <span className="truncate font-medium text-foreground">{val}</span>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
+                >
+                  <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                  <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                </Badge>
+              </div>
+            );
+          }
+
+          return <span className="truncate">{val}</span>;
+        },
       },
       {
         headerName: "Shift*",
@@ -1336,7 +1638,9 @@ export const ImportAuditsPage = () => {
     validationResult,
     handlePiFileSelect,
     handleRemovePiFile,
+    handleApplyPiDocToAll,
     handleApplyCityCorrection,
+    handleApplyAuditorCorrection,
   ]);
 
   const defaultColDef = useMemo<ColDef>(() => {
@@ -1443,6 +1747,10 @@ export const ImportAuditsPage = () => {
 
       if (Object.keys(cityOverrides).length > 0) {
         formData.append("cityOverrides", JSON.stringify(cityOverrides));
+      }
+
+      if (Object.keys(auditorOverrides).length > 0) {
+        formData.append("auditorOverrides", JSON.stringify(auditorOverrides));
       }
 
       // Append any uploaded PI documents
@@ -1773,17 +2081,61 @@ export const ImportAuditsPage = () => {
 
           {/* Missing PI Documents Alert */}
           {missingPiDocNumbers.length > 0 && (
-            <div className="p-3.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 flex items-start gap-3 text-xs">
-              <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <div className="font-semibold text-sm text-amber-800 dark:text-amber-300">
-                  PI Document Upload Required ({missingPiDocNumbers.length} proforma invoice{missingPiDocNumbers.length > 1 ? "s" : ""} pending upload)
+            <div className="p-3.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm text-amber-800 dark:text-amber-300">
+                    PI Document Upload Required ({missingPiDocNumbers.length} proforma invoice{missingPiDocNumbers.length > 1 ? "s" : ""} pending upload)
+                  </div>
+                  <div>
+                    Uploading PI documents is mandatory for proforma invoices that do not already have one stored.
+                    Please select audits to attach a PI document, or attach individually in the <strong>PI Document*</strong> column for:{" "}
+                    <span className="font-mono font-medium">{missingPiDocNumbers.join(", ")}</span> before importing.
+                  </div>
                 </div>
-                <div>
-                  Uploading PI documents is mandatory for proforma invoices that do not already have one stored.
-                  Please attach documents in the <strong>PI Document*</strong> column for:{" "}
-                  <span className="font-mono font-medium">{missingPiDocNumbers.join(", ")}</span> before importing.
-                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Batch PI Document Toolbar for Selected Audits */}
+          {selectedRowsCount > 0 && (
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-2.5 px-4 bg-primary/10 border border-primary/30 rounded-lg shadow-sm gap-3">
+              <div className="flex items-center gap-2">
+                <Badge variant="default" className="font-semibold text-xs">
+                  {selectedRowsCount} Audit{selectedRowsCount > 1 ? "s" : ""} Selected
+                </Badge>
+                <span className="text-xs text-muted-foreground hidden sm:inline">
+                  Select audits and upload a single PI document to assign to all of them together.
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs transition-colors">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Attach PI Doc to Selected ({selectedRowsCount})</span>
+                  <input
+                    type="file"
+                    accept=".pdf,image/*,.doc,.docx"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        handleApplyPiDocToSelectedAudits(f);
+                        e.target.value = "";
+                      }
+                    }}
+                  />
+                </label>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  onClick={() => gridApi?.deselectAll()}
+                >
+                  <X className="w-3.5 h-3.5 mr-1" />
+                  Deselect
+                </Button>
               </div>
             </div>
           )}
@@ -1818,10 +2170,12 @@ export const ImportAuditsPage = () => {
                 paginationPageSize={50}
                 paginationPageSizeSelector={[25, 50, 100, 200]}
                 rowSelection={{
-                  mode: "singleRow",
-                  checkboxes: false,
+                  mode: "multiRow",
+                  headerCheckbox: true,
+                  checkboxes: true,
                   enableClickSelection: false,
                 }}
+                onSelectionChanged={onSelectionChanged}
               />
             </div>
           </div>
@@ -1977,6 +2331,22 @@ export const ImportAuditsPage = () => {
                                   }
                                   className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-primary/40 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary transition-colors cursor-pointer"
                                   title={`Click to set city for Row ${err.rowNumber} to "${suggestion}"`}
+                                >
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  <span>Use {suggestion}</span>
+                                </button>
+                              ) : err.field === "internalTeam" ? (
+                                <button
+                                  key={sIdx}
+                                  type="button"
+                                  onClick={() =>
+                                    handleApplyAuditorCorrection(
+                                      err.rowNumber,
+                                      suggestion
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-primary/40 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary transition-colors cursor-pointer"
+                                  title={`Click to set internal auditor for Row ${err.rowNumber} to "${suggestion}"`}
                                 >
                                   <CheckCircle2 className="w-3 h-3 shrink-0" />
                                   <span>Use {suggestion}</span>

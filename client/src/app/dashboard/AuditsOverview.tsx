@@ -35,6 +35,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface UpcomingAudit extends RaRecord {
   scheduledDate?: string;
+  storeCode?: string;
   store?: string;
   city?: string;
   client?: string;
@@ -198,6 +199,13 @@ const AuditsOverviewGrid = ({
             return String(params.value);
           }
         },
+      },
+      {
+        headerName: "Party Code",
+        field: "storeCode",
+        minWidth: 120,
+        flex: 0.8,
+        valueGetter: (params) => params.data?.storeCode || "-",
       },
       {
         headerName: "Party name",

@@ -656,7 +656,6 @@ export const AuditorSelfiePage = () => {
                       ref={checkInInputRef}
                       type="file"
                       accept="image/*"
-                      capture="user"
                       disabled={uploading || compressing}
                       className="hidden"
                       onChange={(e) => handleFileSelected(e, "checkin")}
@@ -703,7 +702,6 @@ export const AuditorSelfiePage = () => {
                       ref={checkOutInputRef}
                       type="file"
                       accept="image/*"
-                      capture="user"
                       disabled={uploading || compressing}
                       className="hidden"
                       onChange={(e) => handleFileSelected(e, "checkout")}
@@ -777,7 +775,7 @@ export const AuditorSelfiePage = () => {
               className="cursor-pointer gap-1.5"
             >
               <RotateCcw className="size-3.5" />
-              Retake Photo
+              Change Photo
             </Button>
             <Button
               type="button"

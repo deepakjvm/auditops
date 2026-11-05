@@ -103,14 +103,13 @@ public class CityController {
     if (canonical != null) {
       name = canonical;
     }
-    City created =
-        svc.create(
-            new City(
-                null,
-                name,
-                req.state(),
-                req.zone(),
-                req.isMetro() != null ? req.isMetro() : false));
+    City city = new City();
+    city.setName(name);
+    city.setState(req.state());
+    city.setZone(req.zone());
+    city.setIsMetro(req.isMetro() != null ? req.isMetro() : false);
+    city.setIsState(CityFuzzySearchService.isStateName(name));
+    City created = svc.create(city);
     return ResponseEntity.created(new URI("/api/cities/" + created.getId())).body(created);
   }
 

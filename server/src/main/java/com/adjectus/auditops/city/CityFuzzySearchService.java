@@ -24,6 +24,7 @@ public class CityFuzzySearchService {
   private final JaroWinklerSimilarity jaroWinklerSimilarity;
   private static final Map<String, List<String>> KNOWN_ALIASES = new HashMap<>();
   private static final Map<String, String> HISTORICAL_NAME_TO_CURRENT = new HashMap<>();
+  private static final Map<String, String> CANONICAL_STATES = new HashMap<>();
 
   static {
     // Explicit user requested examples
@@ -131,6 +132,87 @@ public class CityFuzzySearchService {
     addAlias("prayagraj", "Allahabad");
     addAlias("orissa", "Odisha");
     addAlias("odisha", "Orissa");
+
+    // Canonical Indian State and UT names
+    registerState("Andhra Pradesh");
+    registerState("Arunachal Pradesh");
+    registerState("Assam");
+    registerState("Bihar");
+    registerState("Chhattisgarh");
+    registerState("Goa");
+    registerState("Gujarat");
+    registerState("Haryana");
+    registerState("Himachal Pradesh");
+    registerState("Jharkhand");
+    registerState("Karnataka");
+    registerState("Kerala");
+    registerState("Madhya Pradesh");
+    registerState("Maharashtra");
+    registerState("Manipur");
+    registerState("Meghalaya");
+    registerState("Mizoram");
+    registerState("Nagaland");
+    registerState("Odisha");
+    addStateAlias("orissa", "Odisha");
+    registerState("Punjab");
+    registerState("Rajasthan");
+    registerState("Sikkim");
+    registerState("Tamil Nadu");
+    registerState("Telangana");
+    registerState("Tripura");
+    registerState("Uttar Pradesh");
+    registerState("Uttarakhand");
+    registerState("West Bengal");
+    registerState("Delhi");
+    addStateAlias("nct of delhi", "Delhi");
+    addStateAlias("national capital territory of delhi", "Delhi");
+    registerState("Andaman and Nicobar Islands");
+    addStateAlias("andaman and nicobar", "Andaman and Nicobar Islands");
+    registerState("Chandigarh");
+    registerState("Dadra and Nagar Haveli and Daman and Diu");
+    addStateAlias("daman and diu", "Dadra and Nagar Haveli and Daman and Diu");
+    addStateAlias("dadra and nagar haveli", "Dadra and Nagar Haveli and Daman and Diu");
+    registerState("Jammu and Kashmir");
+    addStateAlias("jammu & kashmir", "Jammu and Kashmir");
+    registerState("Ladakh");
+    registerState("Lakshadweep");
+    registerState("Puducherry");
+    addStateAlias("pondicherry", "Puducherry");
+  }
+
+  private static void registerState(String stateName) {
+    CANONICAL_STATES.put(stateName.toLowerCase(Locale.ROOT).trim(), stateName);
+  }
+
+  private static void addStateAlias(String alias, String canonicalState) {
+    CANONICAL_STATES.put(alias.toLowerCase(Locale.ROOT).trim(), canonicalState);
+  }
+
+  public static String resolveStateName(String name) {
+    if (name == null || name.isBlank()) {
+      return null;
+    }
+    String normalized = name.trim().toLowerCase(Locale.ROOT);
+    String direct = CANONICAL_STATES.get(normalized);
+    if (direct != null) {
+      return direct;
+    }
+    String collapsed = normalized.replaceAll("\\s+", " ").trim();
+    String matchCollapsed = CANONICAL_STATES.get(collapsed);
+    if (matchCollapsed != null) {
+      return matchCollapsed;
+    }
+    // Fuzzy match against Indian states (similarity >= 85)
+    for (Map.Entry<String, String> entry : CANONICAL_STATES.entrySet()) {
+      if (FuzzySearch.ratio(collapsed, entry.getKey()) >= 85) {
+        return entry.getValue();
+      }
+    }
+    return null;
+  }
+
+  public static boolean isStateName(String name) {
+    return resolveStateName(name) != null;
   }
 
   private static void addHistoricalName(String from, String to) {
@@ -160,7 +242,12 @@ public class CityFuzzySearchService {
     }
     // Try collapsed whitespace
     String collapsed = normalized.replaceAll("\\s+", " ").trim();
-    return HISTORICAL_NAME_TO_CURRENT.get(collapsed);
+    String matchCollapsed = HISTORICAL_NAME_TO_CURRENT.get(collapsed);
+    if (matchCollapsed != null) {
+      return matchCollapsed;
+    }
+    // Check if the input is an Indian state name
+    return resolveStateName(collapsed);
   }
 
   public static boolean isHistoricalName(String cityName) {

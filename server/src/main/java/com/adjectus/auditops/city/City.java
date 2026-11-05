@@ -25,4 +25,14 @@ public class City {
   private String state;
   private String zone;
   private Boolean isMetro;
+  private Boolean isState;
+
+  public City(Long id, String name, String state, String zone, Boolean isMetro) {
+    this.id = id;
+    this.name = name;
+    this.state = state;
+    this.zone = zone;
+    this.isMetro = isMetro;
+    this.isState = false;
+  }
 }

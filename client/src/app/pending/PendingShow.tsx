@@ -88,8 +88,8 @@ export const PendingShow = () => {
             }}
           >
             <DataTable.Col source="id" />
+            <DataTable.Col source="store.code" label="Party code" />
             <DataTable.Col source="store.name" label="Party name" />
-            <DataTable.Col source="store.code" />
             <DataTable.Col label="Brand" source="store.brand.name" />
             <DataTable.Col source="store.phoneNum" label="Phone no." />
             <DataTable.Col source="stockQty" label="Soh" />

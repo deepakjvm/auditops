@@ -73,36 +73,6 @@ interface AuditDetailsSheetProps {
   canReschedule?: boolean;
 }
 
-const AuditorPresenceLinks: React.FC<{
-  auditId?: number | string | null;
-  onNavigate?: () => void;
-}> = ({ auditId, onNavigate }) => {
-  if (!auditId) return null;
-  return (
-    <div className="mt-2 pt-2 border-t border-muted/60 flex items-center justify-between text-[11px] gap-2">
-      <Link
-        to={`/audits/${auditId}/selfies?type=checkin`}
-        onClick={onNavigate}
-        className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
-        title="View Check-in Selfies"
-      >
-        <Camera className="h-3 w-3" />
-        <span>Check-in Selfies</span>
-        <ExternalLink className="h-2.5 w-2.5 opacity-60" />
-      </Link>
-      <Link
-        to={`/audits/${auditId}/selfies?type=checkout`}
-        onClick={onNavigate}
-        className="inline-flex items-center gap-1 text-purple-700 dark:text-purple-400 hover:underline font-medium"
-        title="View Check-out Selfies"
-      >
-        <Camera className="h-3 w-3" />
-        <span>Check-out Selfies</span>
-        <ExternalLink className="h-2.5 w-2.5 opacity-60" />
-      </Link>
-    </div>
-  );
-};
 
 export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   auditId,
@@ -258,14 +228,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     return fromStr || toStr;
   };
 
-  const formatDateTime = (dateTimeStr?: string | null) => {
-    if (!dateTimeStr) return "-";
-    try {
-      return format(parseISO(dateTimeStr), "dd MMM yyyy, hh:mm a");
-    } catch {
-      return dateTimeStr;
-    }
-  };
 
   const formatCurrency = (amount?: number | null) => {
     if (amount === undefined || amount === null) return "-";
@@ -844,37 +806,63 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                 </div>
                 <Separator />
                 <div className="space-y-3 text-sm">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <span className="text-xs text-muted-foreground block">
-                        Audit Date & Time
+                  <div>
+                    <span className="text-xs text-muted-foreground block">
+                      Audit Date & Time
+                    </span>
+                    <span className="font-medium flex items-center gap-1 text-sm">
+                      <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                      {formatDate(audit.scheduledDate)}
+                    </span>
+                    {formatTimeRange(audit.timeFrom, audit.timeTo) && (
+                      <span className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <Clock className="h-3 w-3" />
+                        {formatTimeRange(audit.timeFrom, audit.timeTo)}
                       </span>
-                      <span className="font-medium flex items-center gap-1 text-sm">
-                        <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                        {formatDate(audit.scheduledDate)}
+                    )}
+                  </div>
+
+                  {/* Internal Employees */}
+                  <div>
+                    <span className="text-xs font-medium text-muted-foreground block mb-1">
+                      Internal Auditors ({audit.assignedEmps?.length || 0})
+                    </span>
+                    {audit.assignedEmps && audit.assignedEmps.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {audit.assignedEmps.map((ae: any, idx: number) => (
+                          <div
+                            key={ae.id || ae.employee?.id || idx}
+                            className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                          >
+                            <div>
+                              <span className="font-semibold">
+                                {ae.employee?.name || `Auditor #${ae.employee?.id}`}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span>{ae.employee?.email || "—"}</span>
+                              {ae.employee?.phoneNum && (
+                                <span className="flex items-center gap-1">
+                                  <Phone className="h-3 w-3" />
+                                  {ae.employee.phoneNum}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">
+                        No internal auditors assigned.
                       </span>
-                      {formatTimeRange(audit.timeFrom, audit.timeTo) && (
-                        <span className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                          <Clock className="h-3 w-3" />
-                          {formatTimeRange(audit.timeFrom, audit.timeTo)}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <span className="text-xs text-muted-foreground block">
-                        Assigned Timestamp
-                      </span>
-                      <span className="font-medium text-xs">
-                        {formatDateTime(audit.assignedAt)}
-                      </span>
-                    </div>
+                    )}
                   </div>
 
                   {/* Vendor Details */}
                   {((audit.assignedVendors && audit.assignedVendors.length > 0) || audit.vendor) ? (
                     <div className="space-y-1.5">
                       <span className="text-xs font-medium text-muted-foreground block">
-                        Vendor Partners ({(audit.assignedVendors?.length || (audit.vendor ? 1 : 0))})
+                        Vendors ({(audit.assignedVendors?.length || (audit.vendor ? 1 : 0))})
                       </span>
                       {(audit.assignedVendors && audit.assignedVendors.length > 0
                         ? audit.assignedVendors.map((av: any) => av.vendor ?? av)
@@ -907,215 +895,150 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                     </div>
                   )}
 
-                    {/* Internal Employees */}
-                    <div>
-                      <span className="text-xs font-medium text-muted-foreground block mb-1">
-                        Internal Auditors ({audit.assignedEmps?.length || 0})
-                      </span>
-                      {audit.assignedEmps && audit.assignedEmps.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {audit.assignedEmps.map((ae: any, idx: number) => (
-                            <div
-                              key={ae.id || ae.employee?.id || idx}
-                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-semibold">
-                                  {ae.employee?.name || `Auditor #${ae.employee?.id}`}
-                                </span>
-                                <Badge variant="outline" className="text-[10px] bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/40 dark:text-sky-400">
-                                  Internal Auditor
-                                </Badge>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                <span>{ae.employee?.email || "—"}</span>
-                                {ae.employee?.phoneNum && (
-                                  <span className="flex items-center gap-1">
-                                    <Phone className="h-3 w-3" />
-                                    {ae.employee.phoneNum}
-                                  </span>
-                                )}
-                              </div>
-                              <AuditorPresenceLinks
-                                auditId={audit.id}
-                              />
+                  {/* Vendor Agents */}
+                  <div>
+                    <span className="text-xs font-medium text-muted-foreground block mb-1">
+                      Vendor Agents ({audit.assignedVars?.length || 0})
+                    </span>
+                    {audit.assignedVars && audit.assignedVars.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {audit.assignedVars.map((av: any, idx: number) => (
+                          <div
+                            key={av.id || av.variable?.id || idx}
+                            className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                          >
+                            <div>
+                              <span className="font-semibold">
+                                {av.variable?.name || `Vendor Agent #${av.variable?.id}`}
+                              </span>
                             </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground italic">
-                          No internal auditors assigned.
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Freelance Auditors */}
-                    <div>
-                      <span className="text-xs font-medium text-muted-foreground block mb-1">
-                        Freelance Auditors ({audit.assignedFreelancers?.length || 0})
-                      </span>
-                      {audit.assignedFreelancers && audit.assignedFreelancers.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {audit.assignedFreelancers.map((af: any, idx: number) => (
-                            <div
-                              key={af.id || af.freelancer?.id || idx}
-                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-semibold">
-                                  {af.freelancer?.name || `Freelancer #${af.freelancer?.id}`}
+                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span>{av.variable?.email || "—"}</span>
+                              {av.variable?.phoneNum && (
+                                <span className="flex items-center gap-1">
+                                  <Phone className="h-3 w-3" />
+                                  {av.variable.phoneNum}
                                 </span>
-                                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400">
-                                  Freelancer
-                                </Badge>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                <span>{af.freelancer?.email || "—"}</span>
-                                {af.freelancer?.phoneNum && (
-                                  <span className="flex items-center gap-1">
-                                    <Phone className="h-3 w-3" />
-                                    {af.freelancer.phoneNum}
-                                  </span>
-                                )}
-                              </div>
-                              <AuditorPresenceLinks
-                                auditId={audit.id}
-                              />
+                              )}
                             </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground italic">
-                          No freelancers assigned.
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Vendor Agents */}
-                    <div>
-                      <span className="text-xs font-medium text-muted-foreground block mb-1">
-                        Vendor Agents ({audit.assignedVars?.length || 0})
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">
+                        No vendor agents assigned.
                       </span>
-                      {audit.assignedVars && audit.assignedVars.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {audit.assignedVars.map((av: any, idx: number) => (
-                            <div
-                              key={av.id || av.variable?.id || idx}
-                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
-                            >
-                              <div className="flex items-center justify-between">
-                                <span className="font-semibold">
-                                  {av.variable?.name || `Vendor Agent #${av.variable?.id}`}
-                                </span>
-                                <Badge variant="outline" className="text-[10px] bg-purple-50 text-purple-700 border-purple-300 dark:bg-purple-950/40 dark:text-purple-400">
-                                  Vendor Agent
-                                </Badge>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                <span>{av.variable?.email || "—"}</span>
-                                {av.variable?.phoneNum && (
-                                  <span className="flex items-center gap-1">
-                                    <Phone className="h-3 w-3" />
-                                    {av.variable.phoneNum}
-                                  </span>
-                                )}
-                              </div>
-                              <AuditorPresenceLinks
-                                auditId={audit.id}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground italic">
-                          No vendor agents assigned.
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section: External Auditor Access (Vendors & Freelancers - No Login Required) */}
-                {audit.externalAccessToken && (
-                  <div className="rounded-lg border bg-card p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-                        <Share2 className="h-4 w-4" />
-                        <span>External Auditor Link (Vendors & Freelancers)</span>
-                      </div>
-                      <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
-                        No Login Required
-                      </Badge>
-                    </div>
-                    <Separator />
-                    <p className="text-xs text-muted-foreground">
-                      Share this link with vendor agents or freelancers. They can upload check-in/out selfies, QC media, variance report, and sign-off copy without an account.
-                    </p>
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                      <div className="flex-1 bg-muted/60 px-3 py-2 rounded-md text-xs font-mono truncate border select-all">
-                        {externalLink}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={copyExternalLink}
-                          className="cursor-pointer gap-1.5 text-xs h-8"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          Copy Link
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          asChild
-                          className="cursor-pointer gap-1.5 text-xs h-8"
-                        >
-                          <a href={externalLink} target="_blank" rel="noreferrer">
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Open
-                          </a>
-                        </Button>
-                      </div>
-                    </div>
-                    {canManage && (
-                      <div className="pt-1 flex items-center justify-between border-t border-dashed">
-                        <span className="text-[11px] text-muted-foreground">
-                          Suspect misuse or bad actor submissions?
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setResetActivityOpen(true)}
-                          className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
-                        >
-                          <RefreshCw className="h-3 w-3" />
-                          Reset Activity Content
-                        </Button>
-                      </div>
                     )}
                   </div>
-                )}
 
-                {/* Section: Field Selfies & QC Verification */}
+                  {/* Freelance Auditors */}
+                  <div>
+                    <span className="text-xs font-medium text-muted-foreground block mb-1">
+                      Freelance Auditors ({audit.assignedFreelancers?.length || 0})
+                    </span>
+                    {audit.assignedFreelancers && audit.assignedFreelancers.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {audit.assignedFreelancers.map((af: any, idx: number) => (
+                          <div
+                            key={af.id || af.freelancer?.id || idx}
+                            className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                          >
+                            <div>
+                              <span className="font-semibold">
+                                {af.freelancer?.name || `Freelancer #${af.freelancer?.id}`}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span>{af.freelancer?.email || "—"}</span>
+                              {af.freelancer?.phoneNum && (
+                                <span className="flex items-center gap-1">
+                                  <Phone className="h-3 w-3" />
+                                  {af.freelancer.phoneNum}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">
+                        No freelancers assigned.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Section: External Auditor Access */}
+              {audit.externalAccessToken && (
                 <div className="rounded-lg border bg-card p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-                      <Camera className="h-4 w-4" />
-                      <span>Field Verification & QC Media</span>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    <Share2 className="h-4 w-4" />
+                    <span>External Auditor Link</span>
+                  </div>
+                  <Separator />
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <div className="flex-1 bg-muted/60 px-3 py-2 rounded-md text-xs font-mono truncate border select-all">
+                      {externalLink}
                     </div>
-                    {canManage && (
+                    <div className="flex items-center gap-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setExecutionModalOpen(true)}
-                        className="h-7 text-xs gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50 cursor-pointer"
+                        onClick={copyExternalLink}
+                        className="cursor-pointer gap-1.5 text-xs h-8"
                       >
-                        <Upload className="h-3 w-3" />
-                        Upload Documents
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy Link
                       </Button>
-                    )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        asChild
+                        className="cursor-pointer gap-1.5 text-xs h-8"
+                      >
+                        <a href={externalLink} target="_blank" rel="noreferrer">
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open
+                        </a>
+                      </Button>
+                    </div>
                   </div>
+                  {canManage && (
+                    <div className="pt-1 flex items-center justify-end border-t border-dashed">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setResetActivityOpen(true)}
+                        className="h-7 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        Reset Activity Content
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Section: Field Verification */}
+              <div className="rounded-lg border bg-card p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    <Camera className="h-4 w-4" />
+                    <span>Field Verification</span>
+                  </div>
+                  {canManage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setExecutionModalOpen(true)}
+                      className="h-7 text-xs gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50 cursor-pointer"
+                    >
+                      <Upload className="h-3 w-3" />
+                      Upload Reports
+                    </Button>
+                  )}
+                </div>
                   <Separator />
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <Button

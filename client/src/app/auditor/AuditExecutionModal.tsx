@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { usePermissions } from "ra-core";
 import {
@@ -26,6 +26,7 @@ import {
   Upload,
   User,
   Video,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -33,6 +34,11 @@ import {
   isPdfFile,
   MAX_FILE_UPLOAD_SIZE_BYTES,
 } from "@/lib/imageCompression";
+import {
+  clearExecutionDraft,
+  loadExecutionDraft,
+  saveExecutionDraft,
+} from "@/lib/auditDraftStorage";
 
 interface AuditExecutionModalProps {
   audit: any | null;
@@ -56,14 +62,53 @@ export const AuditExecutionModal = ({
   const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isRejected = audit?.completed?.status === "REJECTED";
+  const [isRejected] = useState(audit?.completed?.status === "REJECTED");
 
-  // Keep notes synchronized when audit prop changes
-  useState(() => {
+  // Load draft from IndexedDB when modal opens or audit changes
+  useEffect(() => {
+    let isMounted = true;
+    if (audit?.id && isOpen) {
+      loadExecutionDraft(audit.id).then((draft) => {
+        if (!isMounted || !draft) return;
+        if (draft.varianceReportFile) {
+          setVarianceReportFile(draft.varianceReportFile);
+        }
+        if (draft.signOffFile) {
+          setSignOffFile(draft.signOffFile);
+        }
+        if (draft.notes && !audit?.completed?.notes) {
+          setNotes(draft.notes);
+        }
+      });
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [audit?.id, isOpen]);
+
+  // Keep notes synchronized if audit prop provides completed notes
+  useEffect(() => {
     if (audit?.completed?.notes) {
       setNotes(audit.completed.notes);
     }
-  });
+  }, [audit?.completed?.notes]);
+
+  const persistDraft = (
+    vFile: File | null,
+    sFile: File | null,
+    nStr: string
+  ) => {
+    if (!audit?.id) return;
+    if (vFile || sFile || nStr.trim()) {
+      saveExecutionDraft(audit.id, {
+        varianceReportFile: vFile,
+        signOffFile: sFile,
+        notes: nStr,
+      });
+    } else {
+      clearExecutionDraft(audit.id);
+    }
+  };
 
   const { permissions } = usePermissions();
   const isManager =
@@ -122,6 +167,8 @@ export const AuditExecutionModal = ({
         method: "POST",
         body: formData,
       });
+
+      await clearExecutionDraft(audit.id);
 
       setSubmitting(false);
       onCompleted();
@@ -326,7 +373,7 @@ export const AuditExecutionModal = ({
               id="varianceReport"
               type="file"
               accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-              required={!audit?.completed?.varianceReportUrl}
+              required={!audit?.completed?.varianceReportUrl && !varianceReportFile}
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
@@ -340,16 +387,42 @@ export const AuditExecutionModal = ({
                     );
                     e.target.value = "";
                     setVarianceReportFile(null);
+                    persistDraft(null, signOffFile, notes);
                     return;
                   }
                   setError(null);
                   setVarianceReportFile(file);
+                  persistDraft(file, signOffFile, notes);
                 } else {
                   setVarianceReportFile(null);
+                  persistDraft(null, signOffFile, notes);
                 }
               }}
               className="cursor-pointer text-xs"
             />
+            {varianceReportFile && (
+              <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border">
+                <span className="text-muted-foreground truncate">
+                  Draft saved: <strong className="text-foreground">{varianceReportFile.name}</strong> (
+                  {(varianceReportFile.size / 1024).toFixed(1)} KB)
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setVarianceReportFile(null);
+                    persistDraft(null, signOffFile, notes);
+                    const el = document.getElementById("varianceReport") as HTMLInputElement;
+                    if (el) el.value = "";
+                  }}
+                  className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
+                >
+                  <X className="h-3 w-3" />
+                  Remove
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -377,7 +450,7 @@ export const AuditExecutionModal = ({
               id="signOffCopy"
               type="file"
               accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
-              required={!audit?.completed?.signOffCopyUrl}
+              required={!audit?.completed?.signOffCopyUrl && !signOffFile}
               onChange={async (e) => {
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
@@ -394,6 +467,7 @@ export const AuditExecutionModal = ({
                     );
                     e.target.value = "";
                     setSignOffFile(null);
+                    persistDraft(varianceReportFile, null, notes);
                     return;
                   }
                   setError(null);
@@ -401,11 +475,13 @@ export const AuditExecutionModal = ({
                   try {
                     const processed = await compressImageIfNeeded(file);
                     setSignOffFile(processed);
+                    persistDraft(varianceReportFile, processed, notes);
                   } finally {
                     setCompressing(false);
                   }
                 } else {
                   setSignOffFile(null);
+                  persistDraft(varianceReportFile, null, notes);
                 }
               }}
               className="cursor-pointer text-xs"
@@ -417,10 +493,27 @@ export const AuditExecutionModal = ({
               </p>
             )}
             {signOffFile && !compressing && (
-              <p className="text-[11px] text-muted-foreground">
-                Selected: {signOffFile.name} (
-                {(signOffFile.size / 1024).toFixed(1)} KB)
-              </p>
+              <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border">
+                <span className="text-muted-foreground truncate">
+                  Draft saved: <strong className="text-foreground">{signOffFile.name}</strong> (
+                  {(signOffFile.size / 1024).toFixed(1)} KB)
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSignOffFile(null);
+                    persistDraft(varianceReportFile, null, notes);
+                    const el = document.getElementById("signOffCopy") as HTMLInputElement;
+                    if (el) el.value = "";
+                  }}
+                  className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
+                >
+                  <X className="h-3 w-3" />
+                  Remove
+                </Button>
+              </div>
             )}
           </div>
 
@@ -432,7 +525,10 @@ export const AuditExecutionModal = ({
               id="notes"
               rows={3}
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                persistDraft(varianceReportFile, signOffFile, e.target.value);
+              }}
             />
           </div>
 

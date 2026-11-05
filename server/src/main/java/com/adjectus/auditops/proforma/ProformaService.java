@@ -186,15 +186,74 @@ public class ProformaService {
       return Collections.emptyList();
     }
     String normalizedQuery = query.toLowerCase(Locale.ROOT).trim();
+    String queryFirst = extractFirstName(query);
+    record ScoredAuditor(String name, int score) {}
+
     return candidateNames.stream()
         .filter(Objects::nonNull)
         .map(String::trim)
         .filter(s -> !s.isBlank())
         .distinct()
-        .filter(candidate -> FuzzySearch.tokenSetRatio(normalizedQuery, candidate.toLowerCase(Locale.ROOT)) >= 70)
-        .sorted(Comparator.comparingInt(candidate -> -FuzzySearch.tokenSetRatio(normalizedQuery, candidate.toLowerCase(Locale.ROOT))))
+        .map(candidate -> {
+          String candLower = candidate.toLowerCase(Locale.ROOT);
+          String candFirst = extractFirstName(candidate);
+          int fullRatio = FuzzySearch.ratio(normalizedQuery, candLower);
+          int tokenRatio = FuzzySearch.tokenSetRatio(normalizedQuery, candLower);
+          int firstRatio = (!queryFirst.isEmpty() && !candFirst.isEmpty()) ? FuzzySearch.ratio(queryFirst, candFirst) : 0;
+          int maxScore = Math.max(Math.max(fullRatio, tokenRatio), firstRatio);
+          return new ScoredAuditor(candidate, maxScore);
+        })
+        .filter(entry -> entry.score() >= 65)
+        .sorted((a, b) -> Integer.compare(b.score(), a.score()))
+        .map(ScoredAuditor::name)
         .limit(3)
         .toList();
+  }
+
+  private List<InternalAuditor> findCloseAuditorMatches(String query, Collection<InternalAuditor> candidateAuditors) {
+    if (query == null || query.isBlank() || candidateAuditors == null || candidateAuditors.isEmpty()) {
+      return Collections.emptyList();
+    }
+    String qTrim = query.trim().toLowerCase(Locale.ROOT);
+    String qFirst = extractFirstName(query);
+
+    int bestScore = 0;
+    List<InternalAuditor> matches = new ArrayList<>();
+
+    for (InternalAuditor auditor : candidateAuditors) {
+      if (auditor == null || auditor.getName() == null || auditor.getName().isBlank()) {
+        continue;
+      }
+      String aName = auditor.getName().trim().toLowerCase(Locale.ROOT);
+      String aFirst = extractFirstName(auditor.getName());
+
+      int fullRatio = FuzzySearch.ratio(qTrim, aName);
+      int tokenSet = FuzzySearch.tokenSetRatio(qTrim, aName);
+      int firstRatio = (!qFirst.isEmpty() && !aFirst.isEmpty()) ? FuzzySearch.ratio(qFirst, aFirst) : 0;
+
+      int score = Math.max(Math.max(fullRatio, tokenSet), firstRatio);
+
+      boolean isClose = false;
+      if (fullRatio >= 85 || tokenSet >= 88) {
+        isClose = true;
+      } else if (qTrim.split("\\s+").length == 1 && firstRatio >= 85) {
+        isClose = true;
+      }
+
+      if (isClose) {
+        if (score > bestScore) {
+          bestScore = score;
+          matches.clear();
+          matches.add(auditor);
+        } else if (score == bestScore) {
+          if (matches.stream().noneMatch(m -> m.getName().equalsIgnoreCase(auditor.getName()))) {
+            matches.add(auditor);
+          }
+        }
+      }
+    }
+
+    return matches;
   }
 
   public Page<ProformaClientLi> getProformaLis(String clientQry, Pageable pageable) {
@@ -359,6 +418,18 @@ public class ProformaService {
       String regionalBizMgr,
       String rbmNum,
       Map<Integer, String> cityOverrides) {
+    return validateAuditsFile(
+        auditsFile, clientId, clientName, regionalBizMgr, rbmNum, cityOverrides, Collections.emptyMap());
+  }
+
+  public AuditsValidationResponse validateAuditsFile(
+      MultipartFile auditsFile,
+      Long clientId,
+      String clientName,
+      String regionalBizMgr,
+      String rbmNum,
+      Map<Integer, String> cityOverrides,
+      Map<Integer, String> auditorOverrides) {
     if (auditsFile == null || auditsFile.isEmpty()) {
       return new AuditsValidationResponse(
           false, 0, 1, List.of("Audits file must be provided"), List.of(), List.of(), List.of());
@@ -821,6 +892,10 @@ public class ProformaService {
             String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
             if (historicalSub != null && validCityNames.contains(historicalSub.toLowerCase(Locale.ROOT))) {
               rowData.put("city", historicalSub);
+              boolean isState = CityFuzzySearchService.isStateName(trimmedCity);
+              String reason = isState
+                  ? "Recognized Indian State name (" + historicalSub + ")"
+                  : "Substituted historical name with current name (" + historicalSub + ")";
               AuditModification mod =
                   new AuditModification(
                       dataRowIndex,
@@ -829,14 +904,14 @@ public class ProformaService {
                       "City*",
                       trimmedCity,
                       historicalSub,
-                      "Substituted historical name with current name (" + historicalSub + ")");
+                      reason);
               modifications.add(mod);
               rowModifications.put(
                   "city",
                   Map.of(
                       "originalValue", trimmedCity,
                       "modifiedValue", historicalSub,
-                      "reason", "Substituted historical name with current name (" + historicalSub + ")"));
+                      "reason", reason));
             } else if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
               Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
               if (closeMatch.isPresent()) {
@@ -899,10 +974,12 @@ public class ProformaService {
             flPhoneRaw,
             flFeeCell,
             flFeeRaw,
+            allAuditors,
             auditorByName,
             auditorsByFirstName,
             distinctAuditorNames,
             auditorSuggestionsCache,
+            auditorOverrides,
             existingVendorsForValidation,
             existingVariablesForValidation,
             existingFreelancersForValidation,
@@ -949,6 +1026,10 @@ public class ProformaService {
           String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
           if (historicalSub != null && validCityNames.contains(historicalSub.toLowerCase(Locale.ROOT))) {
             rowData.put("city", historicalSub);
+            boolean isState = CityFuzzySearchService.isStateName(trimmedCity);
+            String reason = isState
+                ? "Recognized Indian State name (" + historicalSub + ")"
+                : "Substituted historical name with current name (" + historicalSub + ")";
             AuditModification mod =
                 new AuditModification(
                     dataRowIndex,
@@ -957,14 +1038,14 @@ public class ProformaService {
                     "City",
                     trimmedCity,
                     historicalSub,
-                    "Substituted historical name with current name (" + historicalSub + ")");
+                    reason);
             modifications.add(mod);
             rowModifications.put(
                 "city",
                 Map.of(
                     "originalValue", trimmedCity,
                     "modifiedValue", historicalSub,
-                    "reason", "Substituted historical name with current name (" + historicalSub + ")"));
+                    "reason", reason));
           } else if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
             Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
             if (closeMatch.isPresent()) {
@@ -1224,6 +1305,10 @@ public class ProformaService {
             String historicalSub = CityFuzzySearchService.resolveHistoricalName(trimmedCity);
             if (historicalSub != null && validCityNames.contains(historicalSub.toLowerCase(Locale.ROOT))) {
               rowData.put("city", historicalSub);
+              boolean isState = CityFuzzySearchService.isStateName(trimmedCity);
+              String reason = isState
+                  ? "Recognized Indian State name (" + historicalSub + ")"
+                  : "Substituted historical name with current name (" + historicalSub + ")";
               AuditModification mod =
                   new AuditModification(
                       dataRowIndex,
@@ -1232,14 +1317,14 @@ public class ProformaService {
                       "City*",
                       trimmedCity,
                       historicalSub,
-                      "Substituted historical name with current name (" + historicalSub + ")");
+                      reason);
               modifications.add(mod);
               rowModifications.put(
                   "city",
                   Map.of(
                       "originalValue", trimmedCity,
                       "modifiedValue", historicalSub,
-                      "reason", "Substituted historical name with current name (" + historicalSub + ")"));
+                      "reason", reason));
             } else if (!validCityNames.contains(trimmedCity.toLowerCase(Locale.ROOT))) {
               Optional<City> closeMatch = cityFuzzySearchService.findCloseCityMatch(trimmedCity, allCities);
               if (closeMatch.isPresent()) {
@@ -1511,6 +1596,20 @@ public class ProformaService {
             if (trimmed.isEmpty()) {
               continue;
             }
+
+            // Check if user manually overrode this auditor
+            if (auditorOverrides != null && auditorOverrides.containsKey(displayRowNum)) {
+              String overrideName = auditorOverrides.get(displayRowNum);
+              if (overrideName != null && !overrideName.isBlank()) {
+                String overrideNorm = normalizeAuditorName(overrideName);
+                if (auditorByName.containsKey(overrideNorm)) {
+                  resolvedAuditorNames.add(auditorByName.get(overrideNorm).getName());
+                  anyNameModified = true;
+                  continue;
+                }
+              }
+            }
+
             String normalized = normalizeAuditorName(trimmed);
 
             // 1. Exact match against full name in database
@@ -1528,6 +1627,7 @@ public class ProformaService {
               String fullName = firstNameMatches.get(0).getName();
               resolvedAuditorNames.add(fullName);
               anyNameModified = true;
+              continue;
             } else if (firstNameMatches != null && firstNameMatches.size() > 1) {
               // Multiple auditors with the same first name -> don't modify! Keep invalid
               String msg = "Multiple internal auditors found with first name '" + trimmed + "': "
@@ -1545,10 +1645,24 @@ public class ProformaService {
                       internalTeamRaw,
                       matchNames));
               invalidAuditors.add(trimmed);
-            } else {
-              // Not found in database
-              invalidAuditors.add(trimmed);
-              if (firstAuditorSuggestions.isEmpty()) {
+              continue;
+            }
+
+            // 3. Fuzzy check against full and first names
+            List<InternalAuditor> fuzzyMatches = findCloseAuditorMatches(trimmed, allAuditors);
+            if (fuzzyMatches.size() == 1) {
+              String fullName = fuzzyMatches.get(0).getName();
+              resolvedAuditorNames.add(fullName);
+              anyNameModified = true;
+              continue;
+            }
+
+            // Not found in database or ambiguous
+            invalidAuditors.add(trimmed);
+            if (firstAuditorSuggestions.isEmpty()) {
+              if (fuzzyMatches.size() > 1) {
+                firstAuditorSuggestions = fuzzyMatches.stream().map(InternalAuditor::getName).toList();
+              } else {
                 firstAuditorSuggestions =
                     auditorSuggestionsCache.computeIfAbsent(
                         normalized,
@@ -1822,7 +1936,7 @@ public class ProformaService {
   @Transactional(rollbackFor = Exception.class)
   public Map<String, Object> importAudits(
       MultipartFile auditsFile, Map<String, MultipartFile> piDocFiles) throws IOException {
-    return importAudits(auditsFile, piDocFiles, Collections.emptyMap());
+    return importAudits(auditsFile, piDocFiles, Collections.emptyMap(), Collections.emptyMap(), null);
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -1831,18 +1945,34 @@ public class ProformaService {
       Map<String, MultipartFile> piDocFiles,
       Map<Integer, String> cityOverrides)
       throws IOException {
+    return importAudits(auditsFile, piDocFiles, cityOverrides, Collections.emptyMap(), null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Map<String, Object> importAudits(
+      MultipartFile auditsFile,
+      Map<String, MultipartFile> piDocFiles,
+      Map<Integer, String> cityOverrides,
+      Map<Integer, String> auditorOverrides,
+      MultipartFile commonPiDoc)
+      throws IOException {
     if (auditsFile == null || auditsFile.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audits file is required");
     }
 
     AuditsValidationResponse validation =
-        validateAuditsFile(auditsFile, null, null, null, null, cityOverrides);
+        validateAuditsFile(auditsFile, null, null, null, null, cityOverrides, auditorOverrides);
     if (!validation.valid()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           "Cannot import audits file because it contains "
               + validation.errorCount()
               + " error(s). Please review and correct the file.");
+    }
+
+    String commonPiDocUrl = null;
+    if (commonPiDoc != null && !commonPiDoc.isEmpty()) {
+      commonPiDocUrl = storageService.upload(commonPiDoc, "invoices");
     }
 
     if (SecurityUtils.isCurrentUserPm() && validation.rows() != null) {
@@ -1857,10 +1987,11 @@ public class ProformaService {
         boolean hasExisting = Boolean.TRUE.equals(rowMap.get("hasPiDocument"));
         if (!hasExisting) {
           boolean provided =
-              piDocFiles != null
-                  && piDocFiles.containsKey(normalized)
-                  && piDocFiles.get(normalized) != null
-                  && !piDocFiles.get(normalized).isEmpty();
+              (commonPiDocUrl != null)
+                  || (piDocFiles != null
+                      && piDocFiles.containsKey(normalized)
+                      && piDocFiles.get(normalized) != null
+                      && !piDocFiles.get(normalized).isEmpty());
           if (!provided) {
             missingPiDocs.add(rawPiNum);
           }
@@ -1968,13 +2099,13 @@ public class ProformaService {
           Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
           if (existing.isPresent()) {
             proforma = existing.get();
-            if ((proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank())
-                && piDocFiles != null
-                && piDocFiles.containsKey(normalizedPiNum)) {
-              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
-              if (piDoc != null && !piDoc.isEmpty()) {
-                String url = storageService.upload(piDoc, "invoices");
+            if (proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank()) {
+              if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
+                String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
                 proforma.setInvoiceDocumentUrl(url);
+                proforma = repo.save(proforma);
+              } else if (commonPiDocUrl != null) {
+                proforma.setInvoiceDocumentUrl(commonPiDocUrl);
                 proforma = repo.save(proforma);
               }
             }
@@ -1992,12 +2123,11 @@ public class ProformaService {
             } else {
               findOyoPm().ifPresent(newPi::setProjectManager);
             }
-            if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum)) {
-              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
-              if (piDoc != null && !piDoc.isEmpty()) {
-                String url = storageService.upload(piDoc, "invoices");
-                newPi.setInvoiceDocumentUrl(url);
-              }
+            if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
+              String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
+              newPi.setInvoiceDocumentUrl(url);
+            } else if (commonPiDocUrl != null) {
+              newPi.setInvoiceDocumentUrl(commonPiDocUrl);
             }
             proforma = repo.save(newPi);
           }
@@ -2011,13 +2141,15 @@ public class ProformaService {
                 oyoClient,
                 oyoBrand,
                 oyoStoreType,
+                allAuditors,
                 auditorByName,
                 auditorsByFirstName,
                 allCities,
                 existingVendors,
                 existingVariables,
                 existingFreelancers,
-                cityOverrides);
+                cityOverrides,
+                auditorOverrides);
         Store store = parsedRow.store();
         storesToSave.add(store);
 
@@ -2119,13 +2251,13 @@ public class ProformaService {
           Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
           if (existing.isPresent()) {
             proforma = existing.get();
-            if ((proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank())
-                && piDocFiles != null
-                && piDocFiles.containsKey(normalizedPiNum)) {
-              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
-              if (piDoc != null && !piDoc.isEmpty()) {
-                String url = storageService.upload(piDoc, "invoices");
+            if (proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank()) {
+              if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
+                String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
                 proforma.setInvoiceDocumentUrl(url);
+                proforma = repo.save(proforma);
+              } else if (commonPiDocUrl != null) {
+                proforma.setInvoiceDocumentUrl(commonPiDocUrl);
                 proforma = repo.save(proforma);
               }
             }
@@ -2141,12 +2273,11 @@ public class ProformaService {
                   .flatMap(projectMgrRepo::findByEmailIgnoreCase)
                   .ifPresent(newPi::setProjectManager);
             }
-            if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum)) {
-              MultipartFile piDoc = piDocFiles.get(normalizedPiNum);
-              if (piDoc != null && !piDoc.isEmpty()) {
-                String url = storageService.upload(piDoc, "invoices");
-                newPi.setInvoiceDocumentUrl(url);
-              }
+            if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
+              String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
+              newPi.setInvoiceDocumentUrl(url);
+            } else if (commonPiDocUrl != null) {
+              newPi.setInvoiceDocumentUrl(commonPiDocUrl);
             }
             proforma = repo.save(newPi);
           }
@@ -2158,13 +2289,15 @@ public class ProformaService {
                 row,
                 mapping,
                 client,
+                allAuditors,
                 auditorByName,
                 auditorsByFirstName,
                 allCities,
                 existingVendors,
                 existingVariables,
                 existingFreelancers,
-                cityOverrides);
+                cityOverrides,
+                auditorOverrides);
         Store store = parsedRow.store();
         storesToSave.add(store);
 
@@ -2414,12 +2547,14 @@ public class ProformaService {
                 row,
                 mapping,
                 client,
+                allAuditors,
                 auditorByName,
                 auditorsByFirstName,
                 allCities,
                 existingVendors,
                 existingVariables,
                 existingFreelancers,
+                Collections.emptyMap(),
                 Collections.emptyMap());
         parsedRows.add(parsedRow);
       }
@@ -2577,13 +2712,15 @@ public class ProformaService {
       Row row,
       ColumnMapping mapping,
       Client client,
+      List<InternalAuditor> allAuditors,
       Map<String, InternalAuditor> auditorByName,
       Map<String, List<InternalAuditor>> auditorsByFirstName,
       List<City> allCities,
       List<Vendor> existingVendors,
       List<Variable> existingVariables,
       List<Freelancer> existingFreelancers,
-      Map<Integer, String> cityOverrides) {
+      Map<Integer, String> cityOverrides,
+      Map<Integer, String> auditorOverrides) {
     int rowNum = row.getRowNum();
 
     String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : null;
@@ -2780,8 +2917,10 @@ public class ProformaService {
     List<InternalAuditor> internalAuditors =
         resolveAuditors(
             mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null,
+            allAuditors,
             auditorByName,
             auditorsByFirstName,
+            auditorOverrides,
             rowNum);
 
     List<ResolvedVendorAssignment> resolvedVendors =
@@ -2840,13 +2979,15 @@ public class ProformaService {
       Client client,
       Brand brand,
       StoreType storeType,
+      List<InternalAuditor> allAuditors,
       Map<String, InternalAuditor> auditorByName,
       Map<String, List<InternalAuditor>> auditorsByFirstName,
       List<City> allCities,
       List<Vendor> existingVendors,
       List<Variable> existingVariables,
       List<Freelancer> existingFreelancers,
-      Map<Integer, String> cityOverrides) {
+      Map<Integer, String> cityOverrides,
+      Map<Integer, String> auditorOverrides) {
     int rowNum = row.getRowNum();
 
     String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
@@ -2911,8 +3052,10 @@ public class ProformaService {
     List<InternalAuditor> internalAuditors =
         resolveAuditors(
             mapping.internalTeamCol != -1 ? row.getCell(mapping.internalTeamCol) : null,
+            allAuditors,
             auditorByName,
             auditorsByFirstName,
+            auditorOverrides,
             rowNum);
 
     List<ResolvedVendorAssignment> resolvedVendors =
@@ -2955,10 +3098,13 @@ public class ProformaService {
 
   private List<InternalAuditor> resolveAuditors(
       Cell cell,
+      List<InternalAuditor> allAuditors,
       Map<String, InternalAuditor> auditorByName,
       Map<String, List<InternalAuditor>> auditorsByFirstName,
+      Map<Integer, String> auditorOverrides,
       int rowNum) {
     List<InternalAuditor> internalAuditors = new ArrayList<>();
+    int displayRowNum = rowNum + 1;
     if (cell != null) {
       String internalTeamStr = getString(cell);
       if (internalTeamStr != null
@@ -2973,6 +3119,22 @@ public class ProformaService {
           if (trimmed.isEmpty()) {
             continue;
           }
+
+          // Check if overridden
+          if (auditorOverrides != null && auditorOverrides.containsKey(displayRowNum)) {
+            String overrideName = auditorOverrides.get(displayRowNum);
+            if (overrideName != null && !overrideName.isBlank()) {
+              String overrideNorm = normalizeAuditorName(overrideName);
+              if (auditorByName.containsKey(overrideNorm)) {
+                InternalAuditor auditor = auditorByName.get(overrideNorm);
+                if (seenIds.add(auditor.getId())) {
+                  internalAuditors.add(auditor);
+                }
+                continue;
+              }
+            }
+          }
+
           String normalized = normalizeAuditorName(trimmed);
           InternalAuditor auditor = auditorByName.get(normalized);
           if (auditor == null) {
@@ -2984,13 +3146,18 @@ public class ProformaService {
               throw new ResponseStatusException(
                   HttpStatus.BAD_REQUEST,
                   "Multiple internal auditors found with first name '" + trimmed + "' at row "
-                      + (rowNum + 1) + ": "
+                      + displayRowNum + ": "
                       + firstNameMatches.stream().map(InternalAuditor::getName).collect(Collectors.joining(", "))
                       + ". Please specify the full name.");
             } else {
-              throw new ResponseStatusException(
-                  HttpStatus.BAD_REQUEST,
-                  "Internal auditor '" + trimmed + "' at row " + (rowNum + 1) + " does not exist in the database.");
+              List<InternalAuditor> fuzzyMatches = findCloseAuditorMatches(trimmed, allAuditors);
+              if (fuzzyMatches.size() == 1) {
+                auditor = fuzzyMatches.get(0);
+              } else {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Internal auditor '" + trimmed + "' at row " + displayRowNum + " does not exist in the database.");
+              }
             }
           }
           if (seenIds.add(auditor.getId())) {
@@ -3198,10 +3365,12 @@ public class ProformaService {
       String flPhoneRaw,
       Cell flFeeCell,
       String flFeeRaw,
+      List<InternalAuditor> allAuditors,
       Map<String, InternalAuditor> auditorByName,
       Map<String, List<InternalAuditor>> auditorsByFirstName,
       List<String> distinctAuditorNames,
       Map<String, List<String>> auditorSuggestionsCache,
+      Map<Integer, String> auditorOverrides,
       List<Vendor> existingVendorsForValidation,
       List<Variable> existingVariablesForValidation,
       List<Freelancer> existingFreelancersForValidation,
@@ -3229,6 +3398,20 @@ public class ProformaService {
         if (trimmed.isEmpty()) {
           continue;
         }
+
+        // Check if user manually overrode this auditor
+        if (auditorOverrides != null && auditorOverrides.containsKey(displayRowNum)) {
+          String overrideName = auditorOverrides.get(displayRowNum);
+          if (overrideName != null && !overrideName.isBlank()) {
+            String overrideNorm = normalizeAuditorName(overrideName);
+            if (auditorByName.containsKey(overrideNorm)) {
+              resolvedAuditorNames.add(auditorByName.get(overrideNorm).getName());
+              anyNameModified = true;
+              continue;
+            }
+          }
+        }
+
         String normalized = normalizeAuditorName(trimmed);
 
         if (auditorByName.containsKey(normalized)) {
@@ -3243,6 +3426,7 @@ public class ProformaService {
           String fullName = firstNameMatches.get(0).getName();
           resolvedAuditorNames.add(fullName);
           anyNameModified = true;
+          continue;
         } else if (firstNameMatches != null && firstNameMatches.size() > 1) {
           String msg =
               "Multiple internal auditors found with first name '"
@@ -3262,9 +3446,23 @@ public class ProformaService {
                   internalTeamRaw,
                   matchNames));
           invalidAuditors.add(trimmed);
-        } else {
-          invalidAuditors.add(trimmed);
-          if (firstAuditorSuggestions.isEmpty()) {
+          continue;
+        }
+
+        // Fuzzy check
+        List<InternalAuditor> fuzzyMatches = findCloseAuditorMatches(trimmed, allAuditors);
+        if (fuzzyMatches.size() == 1) {
+          String fullName = fuzzyMatches.get(0).getName();
+          resolvedAuditorNames.add(fullName);
+          anyNameModified = true;
+          continue;
+        }
+
+        invalidAuditors.add(trimmed);
+        if (firstAuditorSuggestions.isEmpty()) {
+          if (fuzzyMatches.size() > 1) {
+            firstAuditorSuggestions = fuzzyMatches.stream().map(InternalAuditor::getName).toList();
+          } else {
             firstAuditorSuggestions =
                 auditorSuggestionsCache.computeIfAbsent(
                     normalized,
