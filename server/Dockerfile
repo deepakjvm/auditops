@@ -1,8 +1,8 @@
 # =============================================================================
 # Stage 1: Build the Spring Boot Application
 # =============================================================================
-ARG BUILDER_IMAGE=maven:3.9.9-eclipse-temurin-21-alpine
-ARG RUNTIME_IMAGE=eclipse-temurin:21-jre-alpine
+ARG BUILDER_IMAGE=maven:3-eclipse-temurin-25-alpine
+ARG RUNTIME_IMAGE=eclipse-temurin:25-jre-alpine
 
 FROM ${BUILDER_IMAGE} AS builder
 

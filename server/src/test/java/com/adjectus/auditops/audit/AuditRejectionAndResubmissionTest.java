@@ -98,6 +98,11 @@ public class AuditRejectionAndResubmissionTest {
     Audit audit = inReviewAudits.get(0);
     Long auditId = audit.getId();
 
+    // Ensure audit is eligible for completion regardless of test runner time of day or timezone
+    audit.setTimeFrom(null);
+    audit.setScheduledDate(LocalDate.now());
+    audit = auditRepository.save(audit);
+
     // Ensure auditor is assigned so they can resubmit
     boolean isAssigned = assignedEmpRepository.findByAuditIn(List.of(audit)).stream()
         .anyMatch(ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(auditor.getId()));
