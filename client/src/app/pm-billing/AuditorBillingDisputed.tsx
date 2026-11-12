@@ -20,7 +20,7 @@ import { format } from "date-fns";
 import { useNavigate } from "react-router";
 
 import { AuditorBillingAggregates } from "./AuditorBillingAggregates";
-import { DateRangeInput } from "../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 
 const filters = [
   <SearchInput source="q" placeholder="Search party or client" alwaysOn key="q" />,

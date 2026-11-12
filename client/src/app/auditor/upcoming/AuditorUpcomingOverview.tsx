@@ -20,7 +20,7 @@ import {
 } from "ag-grid-community";
 
 import { AuditorUpcomingAggregates } from "./AuditorUpcomingAggregates";
-import { DateRangeInput } from "../../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 
 ModuleRegistry.registerModules([AllCommunityModule]);

@@ -25,7 +25,7 @@ import {
 
 import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
 import { isDueToday } from "./dueUtils";
-import { DateRangeInput } from "../../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
 

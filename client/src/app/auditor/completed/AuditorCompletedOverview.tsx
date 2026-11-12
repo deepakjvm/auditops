@@ -22,7 +22,7 @@ import {
 } from "ag-grid-community";
 
 import { AuditorCompletedAggregates } from "./AuditorCompletedAggregates";
-import { DateRangeInput } from "../../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 
 ModuleRegistry.registerModules([AllCommunityModule]);

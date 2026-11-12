@@ -30,7 +30,7 @@ import {
 } from "ag-grid-community";
 
 import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
-import { DateRangeInput } from "../../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 

@@ -22,7 +22,7 @@ import {
 } from "ag-grid-community";
 
 import { AuditorInReviewAggregates } from "./AuditorInReviewAggregates";
-import { DateRangeInput } from "../../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
 

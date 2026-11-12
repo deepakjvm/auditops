@@ -24,7 +24,7 @@ import {
 } from "ag-grid-community";
 
 import { AuditorBillingAggregates } from "./AuditorBillingAggregates";
-import { DateRangeInput } from "../../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 

@@ -17,7 +17,7 @@ import { format } from "date-fns";
 import { useNavigate } from "react-router";
 
 import { CompletedBillingAggregates } from "./CompletedBillingAggregates";
-import { DateRangeInput } from "../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code..." alwaysOn key="q" />,

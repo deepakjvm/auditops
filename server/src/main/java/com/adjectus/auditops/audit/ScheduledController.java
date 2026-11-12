@@ -21,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.audit.dto.AllocatedFilters;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
 import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
+import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.audit.dto.ScheduledFilters;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.common.util.RaQueryParser;
@@ -611,5 +613,179 @@ public class ScheduledController {
       }
     }
     return svc.getScheduledWithin2Days(targetPmId);
+  }
+
+  // --- Assigned / Allocated Audits Endpoints ---
+
+  @GetMapping("/api/audits/assigned")
+  public ResponseEntity<List<AuditWithAuditors>> getAllAssigned(
+      @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
+      throws Exception {
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Sort sorting = RaQueryParser.parseSort(sort);
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+
+    AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
+    Page<AuditWithAuditors> page = svc.getAllocated(filters, pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long end =
+        page.getNumberOfElements() > 0
+            ? (rangeValues[0] + page.getNumberOfElements() - 1)
+            : rangeValues[0];
+    headers.add(
+        "Content-Range",
+        "assignedAudits " + rangeValues[0] + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/api/audits/assigned/groupedByClient")
+  public ResponseEntity<List<ClientListItem>> getAllAssignedGroupedByClient(
+      @RequestParam String range, @RequestParam String sort, @RequestParam String filter)
+      throws Exception {
+    Map<String, String> fieldMap =
+        Map.of(
+            "id", "a.store.brand.client.id",
+            "clientName", "a.store.brand.client.name",
+            "auditsCnt", "Count(*)",
+            "totalAmount", "Sum(a.proforma.amount)",
+            "latestAssignedAt", "Max(a.assignedAt)");
+    Sort sorting = getSorting(sort, fieldMap);
+
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Pageable pageable = getPageable(rangeValues, sorting);
+
+    Map<String, String> filterMap = mapper.readValue(filter, new TypeReference<>() {});
+    Page<ClientListItem> page = svc.getAllocatedClientLi(filterMap.get("q"), pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.add(
+        "Content-Range",
+        "clientsWithAssignedAudits "
+            + rangeValues[0]
+            + "-"
+            + page.getNumberOfElements()
+            + "/"
+            + page.getTotalElements());
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping({"/api/audits/assigned/forClient", "/api/audits/assigned/forClient/{clientId}"})
+  public ResponseEntity<List<AuditWithAuditors>> getAssignedForClient(
+      @PathVariable(required = false) Long clientId,
+      @RequestParam String range,
+      @RequestParam String sort,
+      @RequestParam String filter)
+      throws Exception {
+    String[] parsedSort = RaQueryParser.parseSort2(sort);
+    Sort sorting =
+        parsedSort[1].equals("ASC")
+            ? Sort.by(parsedSort[0]).ascending()
+            : Sort.by(parsedSort[0]).descending();
+
+    long[] rangeValues = RaQueryParser.parseRange(range);
+    Pageable pageable = getPageable(rangeValues, sorting);
+
+    AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
+    Long targetClientId =
+        clientId != null ? clientId : (filters != null ? filters.clientId() : null);
+    Page<AuditWithAuditors> page =
+        targetClientId != null
+            ? svc.getAllocatedForClient(targetClientId, filters, pageable)
+            : svc.getAllocated(filters, pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.add(
+        "Content-Range",
+        "assignedAudits "
+            + rangeValues[0]
+            + "-"
+            + page.getNumberOfElements()
+            + "/"
+            + page.getTotalElements());
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/api/audits/assigned/count")
+  public Long getAssignedCount(
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId) {
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        AllocatedFilters filters = mapper.readValue(filter, AllocatedFilters.class);
+        if (pmId != null && filters.pmId() == null) {
+          filters =
+              new AllocatedFilters(
+                  filters.clientId(),
+                  filters.q(),
+                  filters.cityId(),
+                  filters.scheduledDateRange(),
+                  filters.vendorId(),
+                  filters.employeeId(),
+                  filters.freelancerId(),
+                  filters.variableId(),
+                  filters.brandId(),
+                  filters.dateRange(),
+                  filters.status(),
+                  pmId);
+        }
+        return svc.getAllocatedAggregates(filters).auditsCount();
+      } catch (Exception ignored) {
+      }
+    }
+    return svc.getAllocatedCount(pmId);
+  }
+
+  @GetMapping({"/api/audits/assigned/aggregates", "/api/audits/assigned/summary"})
+  public ResponseEntity<AuditSummaryResponse> getAssignedAggregates(
+      @RequestParam(required = false) String filter) {
+    AllocatedFilters filters = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        filters = mapper.readValue(filter, AllocatedFilters.class);
+      } catch (Exception ignored) {
+      }
+    }
+    return ResponseEntity.ok(svc.getAllocatedAggregates(filters));
+  }
+
+  @GetMapping("/api/audits/assigned/{id}")
+  public ResponseEntity<AuditDetailResponse> getOneAssigned(@PathVariable Long id) {
+    return auditService
+        .getAuditDetails(id)
+        .map(ResponseEntity::ok)
+        .orElseGet(() -> ResponseEntity.notFound().build());
+  }
+
+  @PutMapping("/api/audits/assigned/{id:[0-9]+}")
+  public Audit reassignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
+    if (reqBody.containsKey("scheduledDate")
+        && !reqBody.containsKey("employeeIds")
+        && !reqBody.containsKey("vendorId")
+        && !reqBody.containsKey("vendorIds")
+        && !reqBody.containsKey("freelancerIds")) {
+      Object dateVal = reqBody.get("scheduledDate");
+      LocalDate date =
+          (dateVal != null && !dateVal.toString().isBlank())
+              ? LocalDate.parse(dateVal.toString())
+              : null;
+      String reason =
+          reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
+      return svc.setScheduledDate(id, date, reason);
+    }
+    AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
+    return svc.assignAuditors(
+        id,
+        assignReq.employeeIds(),
+        assignReq.getEffectiveVendorIds(),
+        assignReq.variableIds(),
+        assignReq.freelancerIds(),
+        assignReq.getParsedTimeFrom(),
+        assignReq.getParsedTimeTo());
   }
 }

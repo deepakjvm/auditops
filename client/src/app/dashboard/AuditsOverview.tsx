@@ -21,7 +21,7 @@ import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { apiUrl, httpClient } from "../dataProvider";
 import { toast } from "sonner";
 import type { Audit } from "../types";
-import { isTomorrowOrDayAfter } from "../scheduled/scheduledUtils";
+import { isTomorrowOrDayAfter } from "../audits/scheduledUtils";
 import { isMissedAudit, useAuditColumnDefs } from "../audits2/useAuditColumnDefs";
 
 ModuleRegistry.registerModules([AllCommunityModule]);

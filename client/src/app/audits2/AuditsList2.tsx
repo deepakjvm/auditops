@@ -66,7 +66,7 @@ import {
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
-import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../scheduled/scheduledUtils";
+import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../audits/scheduledUtils";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../dataProvider";
 import type { Audit } from "../types";

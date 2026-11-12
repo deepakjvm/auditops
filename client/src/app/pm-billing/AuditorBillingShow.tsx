@@ -22,7 +22,7 @@ import { useNavigate, useParams } from "react-router";
 import { format } from "date-fns";
 import { ClientAuditBreadcrumb } from "../audits/ClientAuditBreadcrumb";
 
-import { DateRangeInput } from "../assigned/DateRangeInput";
+import { DateRangeInput } from "@/components/admin";
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code..." alwaysOn key="q" />,
