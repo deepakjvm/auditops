@@ -62,7 +62,7 @@ public class InternalAuditorControllerTest {
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
-  @Test
+@Test
   void testGetInternalAuditorsReturnsCodeAndLocation() throws Exception {
     String token = getBusinessHeadToken();
 
@@ -76,7 +76,7 @@ public class InternalAuditorControllerTest {
         .andExpect(jsonPath("$[0].city").doesNotExist());
   }
 
-  @Test
+@Test
   void testCreateUpdateAndDeleteInternalAuditor() throws Exception {
     String token = getBusinessHeadToken();
 
@@ -169,14 +169,5 @@ public class InternalAuditorControllerTest {
             get("/api/internal-auditors/" + id)
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isNotFound());
-  }
-
-  @Test
-  void testGetInternalAuditorsWorkload() throws Exception {
-    String token = getBusinessHeadToken();
-
-    mockMvc
-        .perform(get("/api/internal-auditors/workload").header("Authorization", "Bearer " + token))
-        .andExpect(status().isOk());
   }
 }

@@ -22,7 +22,7 @@ import { apiUrl } from "@/app/dataProvider";
 /**
  * Login page displayed when authentication is enabled and the user is not authenticated.
  *
- * Supports Project Manager, Auditor (Internal Employee & Vendor Agent), and Admin logins.
+ * Supports Project Manager, Auditor (Internal Employee), and Admin logins.
  * Includes "Password not set" on-login detection and "Forgot password" flow.
  */
 export const LoginPage = (props: { redirectTo?: string }) => {
@@ -253,7 +253,7 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                 <ClipboardCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-semibold text-white">Auditor Portal:</span>{" "}
-                  Dedicated login for field auditors to view assigned stores, verify
+                  Dedicated login for internal staff auditors to view assigned stores, verify
                   physical stock counts, and report completions directly to PMs.
                 </div>
               </div>

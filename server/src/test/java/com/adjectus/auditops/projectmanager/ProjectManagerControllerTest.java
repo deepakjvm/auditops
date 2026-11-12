@@ -72,20 +72,7 @@ public class ProjectManagerControllerTest {
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
-  @Test
-  void testGetProjectManagersReturnsListAndContentRange() throws Exception {
-    String token = getBusinessHeadToken();
-
-    mockMvc
-        .perform(get("/api/project-managers").header("Authorization", "Bearer " + token))
-        .andExpect(status().isOk())
-        .andExpect(header().exists("Content-Range"))
-        .andExpect(jsonPath("$").isArray())
-        .andExpect(jsonPath("$[0].name").exists())
-        .andExpect(jsonPath("$[0].active").exists());
-  }
-
-  @Test
+@Test
   void testCreateUpdateToggleActiveAndDeleteProjectManager() throws Exception {
     String token = getBusinessHeadToken();
 

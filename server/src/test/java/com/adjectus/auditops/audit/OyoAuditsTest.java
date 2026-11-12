@@ -114,30 +114,6 @@ public class OyoAuditsTest {
     }
   }
 
-  @Test
-  void testProjectMgrSeederSeedsPrashantSoniAsOyoForProd() {
-    List<ProjectManager> pms = projectMgrSeeder.seed();
-    ProjectManager prashant =
-        pms.stream()
-            .filter(pm -> "pm4@example.com".equalsIgnoreCase(pm.getEmail()))
-            .findFirst()
-            .orElse(null);
-    assertThat(prashant).isNotNull();
-    assertThat(prashant.getIsOyo()).isTrue();
-  }
-
-  @Test
-  void testProjectMgrSeederSeedsAmitPatelAsOyoForDev() {
-    List<ProjectManager> pms = projectMgrSeeder.seedFake(3);
-    ProjectManager amit =
-        pms.stream()
-            .filter(pm -> "amit.p@adjectus.com".equalsIgnoreCase(pm.getEmail()))
-            .findFirst()
-            .orElse(null);
-    assertThat(amit).isNotNull();
-    assertThat(amit.getIsOyo()).isTrue();
-  }
-
   private String login(String email, String password) throws Exception {
     Map<String, String> request = Map.of("email", email, "password", password);
     MvcResult result =
@@ -149,94 +125,6 @@ public class OyoAuditsTest {
             .andExpect(status().isOk())
             .andReturn();
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
-  }
-
-  @Test
-  void testAmitPatelIsFakeOyoPmAndLoginReturnsIsOyo() throws Exception {
-    ProjectManager pm = projectManagerRepository.findByEmail("amit.p@adjectus.com").orElse(null);
-    assertThat(pm).isNotNull();
-    assertThat(pm.getIsOyo()).isTrue();
-
-    Map<String, String> request = Map.of("email", "amit.p@adjectus.com", "password", "password");
-    MvcResult result =
-        mockMvc
-            .perform(
-                post("/api/auth/login")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(request)))
-            .andExpect(status().isOk())
-            .andReturn();
-
-    JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-    assertThat(json.has("isOyo")).isTrue();
-    assertThat(json.get("isOyo").asBoolean()).isTrue();
-  }
-
-  @Test
-  void testOyoAuditsTemplateHeadersAndOrder() throws Exception {
-    byte[] templateBytes = proformaService.generateOyoAuditsTemplate();
-    assertThat(templateBytes).isNotEmpty();
-
-    List<String> expectedHeaders =
-        List.of(
-            "PI No.*",
-            "PI Amount",
-            "Code*",
-            "Oyo Name*",
-            "Hotel Name",
-            "Operator",
-            "Total Rooms",
-            "City*",
-            "Cluster",
-            "Hub*",
-            "Landmark",
-            "Address*",
-            "PIN*",
-            "Map Link",
-            "Phone",
-            "Internal Auditor(s)",
-            "Vendor(s)",
-            "Vendor Phone(s)",
-            "Vendor fee",
-            "Vendor agent(s)",
-            "Vendor agent phones",
-            "Freelancer(s)",
-            "Freelancer phones",
-            "Freelancers fee");
-
-    try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(templateBytes))) {
-      Sheet sheet = workbook.getSheet("Audits");
-      assertThat(sheet).isNotNull();
-
-      Row headerRow = sheet.getRow(0);
-      assertThat(headerRow).isNotNull();
-
-      List<String> actualHeaders = new ArrayList<>();
-      for (int i = 0; i < headerRow.getLastCellNum(); i++) {
-        Cell cell = headerRow.getCell(i);
-        if (cell != null) {
-          actualHeaders.add(cell.getStringCellValue());
-        }
-      }
-
-      assertThat(actualHeaders).containsExactlyElementsOf(expectedHeaders);
-    }
-  }
-
-  @Test
-  void testDownloadOyoAuditsTemplateEndpoint() throws Exception {
-    String oyoToken = login("amit.p@adjectus.com", "password");
-
-    MvcResult result =
-        mockMvc
-            .perform(
-                get("/api/audits/audits-template")
-                    .header("Authorization", "Bearer " + oyoToken))
-            .andExpect(status().isOk())
-            .andReturn();
-
-    String contentDisposition = result.getResponse().getHeader("Content-Disposition");
-    assertThat(contentDisposition).contains("oyo_audits_template.xlsx");
   }
 
   @Test

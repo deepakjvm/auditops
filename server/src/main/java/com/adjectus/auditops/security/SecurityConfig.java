@@ -29,7 +29,6 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.adjectus.auditops.auth.BusinessHeadRepository;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
-import com.adjectus.auditops.vendor.VariableRepository;
 
 @Configuration
 @EnableWebSecurity
@@ -40,8 +39,7 @@ public class SecurityConfig {
   public UserDetailsService userDetailsService(
       BusinessHeadRepository businessHeadRepository,
       ProjectMgrRepository projectMgrRepository,
-      InternalAuditorRepository internalAuditorRepository,
-      VariableRepository variableRepository) {
+      InternalAuditorRepository internalAuditorRepository) {
     return username -> {
       String cleanEmail = username.toLowerCase().trim();
       var businessHeadOpt = businessHeadRepository.findByEmailIgnoreCase(cleanEmail);
@@ -90,23 +88,6 @@ public class SecurityConfig {
                     new SimpleGrantedAuthority(
                         emp.getRole() != null && !emp.getRole().isBlank()
                             ? emp.getRole()
-                            : "ROLE_AUDITOR")))
-            .build();
-      }
-      var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
-      if (varOpt.isPresent()) {
-        var variable = varOpt.get();
-        boolean disabled =
-            variable.getVendor() != null && Boolean.FALSE.equals(variable.getVendor().getActive());
-        return User.builder()
-            .username(variable.getEmail())
-            .password(variable.getPassword() != null ? variable.getPassword() : "")
-            .disabled(disabled)
-            .authorities(
-                List.of(
-                    new SimpleGrantedAuthority(
-                        variable.getRole() != null && !variable.getRole().isBlank()
-                            ? variable.getRole()
                             : "ROLE_AUDITOR")))
             .build();
       }

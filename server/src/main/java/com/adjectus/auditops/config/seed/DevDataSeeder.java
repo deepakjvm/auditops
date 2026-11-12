@@ -104,13 +104,13 @@ public class DevDataSeeder implements CommandLineRunner {
     List<Cancelled> cancelleds = cancelledSeeder.seed(9);
     List<Vendor> vendors = vendorSeeder.seed(25);
 
-    // 2. Vendor Agent record for developer
+    // 2. Vendor Agent record for developer (external auditor, no login credentials)
     Variable developerVar = new Variable();
     developerVar.setName("Deepak Chauhan");
     developerVar.setPhoneNum("9014816328");
     developerVar.setEmail("deepak.var@adjectus.com");
-    developerVar.setPassword(defaultPassword);
-    developerVar.setRole("ROLE_AUDITOR");
+    developerVar.setPassword(null);
+    developerVar.setRole(null);
     developerVar.setLocation("Delhi NCR");
     if (!vendors.isEmpty()) {
       developerVar.setVendor(vendors.get(0));

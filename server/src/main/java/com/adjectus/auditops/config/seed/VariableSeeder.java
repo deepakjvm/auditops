@@ -34,7 +34,7 @@ public class VariableSeeder {
         Variable variable = new Variable();
         variable.setVendor(vendors.get(i));
         variable.setPassword(null);
-        variable.setRole("ROLE_AUDITOR");
+        variable.setRole(null);
 
         if (globalCount == 1) {
           variable.setName("Keerti Naik");

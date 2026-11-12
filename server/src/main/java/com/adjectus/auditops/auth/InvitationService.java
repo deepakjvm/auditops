@@ -16,8 +16,6 @@ import com.adjectus.auditops.auth.dto.InvitationVerifyResponse;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.mail.EmailService;
-import com.adjectus.auditops.vendor.Variable;
-import com.adjectus.auditops.vendor.VariableRepository;
 
 @Slf4j
 @Service
@@ -28,7 +26,6 @@ public class InvitationService {
   private final BusinessHeadRepository businessHeadRepo;
   private final ProjectMgrRepository projectMgrRepo;
   private final InternalAuditorRepository internalAuditorRepo;
-  private final VariableRepository variableRepo;
   private final PasswordEncoder passwordEncoder;
   private final EmailService emailService;
 
@@ -75,22 +72,6 @@ public class InvitationService {
               a.getRole() != null ? a.getRole() : "ROLE_AUDITOR",
               a.getPassword() != null && !a.getPassword().isBlank(),
               a.getActive() == null || a.getActive()));
-    }
-
-    var varOpt = variableRepo.findByEmailIgnoreCase(clean);
-    if (varOpt.isPresent()) {
-      Variable v = varOpt.get();
-      boolean active =
-          v.getVendor() == null
-              || v.getVendor().getActive() == null
-              || v.getVendor().getActive();
-      return Optional.of(
-          new UserInfo(
-              v.getEmail(),
-              v.getName(),
-              v.getRole() != null ? v.getRole() : "ROLE_AUDITOR",
-              v.getPassword() != null && !v.getPassword().isBlank(),
-              active));
     }
 
     return Optional.empty();
@@ -264,16 +245,6 @@ public class InvitationService {
         InternalAuditor emp = empOpt.get();
         emp.setPassword(encodedPassword);
         internalAuditorRepo.save(emp);
-        updated = true;
-      }
-    }
-
-    if (!updated) {
-      var varOpt = variableRepo.findByEmailIgnoreCase(cleanEmail);
-      if (varOpt.isPresent()) {
-        Variable v = varOpt.get();
-        v.setPassword(encodedPassword);
-        variableRepo.save(v);
         updated = true;
       }
     }

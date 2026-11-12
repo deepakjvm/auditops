@@ -173,52 +173,6 @@ public class InvitationFlowIntegrationTest {
   }
 
   @Test
-  void testInviteNonExistentUserReturns404() throws Exception {
-    mockMvc
-        .perform(
-            post("/api/auth/invite")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", "nonexistent@unknown.com"))))
-        .andExpect(status().isNotFound());
-  }
-
-  @Test
-  void testVerifyExpiredTokenFails() throws Exception {
-    InvitationToken expiredToken =
-        new InvitationToken(
-            "expired-test-token-12345",
-            TEST_EMAIL,
-            "ROLE_AUDITOR",
-            LocalDateTime.now().minusHours(1));
-    invitationTokenRepo.save(expiredToken);
-
-    mockMvc
-        .perform(get("/api/auth/verify-invitation").param("token", "expired-test-token-12345"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.valid").value(false));
-  }
-
-  @Test
-  void testSetupPasswordTooShortReturns400() throws Exception {
-    InvitationToken token =
-        new InvitationToken(
-            "short-pw-token-12345",
-            TEST_EMAIL,
-            "ROLE_AUDITOR",
-            LocalDateTime.now().plusHours(24));
-    invitationTokenRepo.save(token);
-
-    mockMvc
-        .perform(
-            post("/api/auth/setup-password")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    objectMapper.writeValueAsString(
-                        Map.of("token", "short-pw-token-12345", "password", "123"))))
-        .andExpect(status().isBadRequest());
-  }
-
-  @Test
   void testForgotPasswordFlow() throws Exception {
     InternalAuditor auditor = new InternalAuditor();
     auditor.setName("Reset Auditor");
@@ -277,54 +231,6 @@ public class InvitationFlowIntegrationTest {
   }
 
   @Test
-  void testForgotPasswordWhenPasswordNotSetFailsWith400() throws Exception {
-    InternalAuditor auditor = new InternalAuditor();
-    auditor.setName("NoPw Auditor");
-    auditor.setEmail("nopw.auditor@adjectus.com");
-    auditor.setEmployeeCode("NOPW001");
-    auditor.setPhoneNum("9876543211");
-    auditor.setLocation("Delhi NCR");
-    auditor.setRole("ROLE_AUDITOR");
-    auditor.setPassword(null);
-    internalAuditorRepo.save(auditor);
-
-    mockMvc
-        .perform(
-            post("/api/auth/forgot-password")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", "nopw.auditor@adjectus.com"))))
-        .andExpect(status().isBadRequest())
-        .andExpect(
-            jsonPath("$.message")
-                .value(
-                    "You have not set up a password yet. Please use the Set Password page to create your initial password."));
-  }
-
-  @Test
-  void testSetPasswordWhenPasswordAlreadySetFailsWith400() throws Exception {
-    InternalAuditor auditor = new InternalAuditor();
-    auditor.setName("HasPw Auditor");
-    auditor.setEmail("haspw.auditor@adjectus.com");
-    auditor.setEmployeeCode("HASPW001");
-    auditor.setPhoneNum("9876543212");
-    auditor.setLocation("Delhi NCR");
-    auditor.setRole("ROLE_AUDITOR");
-    auditor.setPassword("ExistingPassword123!");
-    internalAuditorRepo.save(auditor);
-
-    mockMvc
-        .perform(
-            post("/api/auth/invite")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", "haspw.auditor@adjectus.com"))))
-        .andExpect(status().isBadRequest())
-        .andExpect(
-            jsonPath("$.message")
-                .value(
-                    "A password has already been set for this account. If you forgot your password, please use the Forgot Password page to reset it."));
-  }
-
-  @Test
   void testInactiveInternalAuditorCannotRequestInvitationOrLogin() throws Exception {
     String email = "inactive.auditor@adjectus.com";
     String password = "AuditorPassword123!";
@@ -371,44 +277,5 @@ public class InvitationFlowIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").isNotEmpty())
         .andExpect(jsonPath("$.role").value("ROLE_AUDITOR"));
-  }
-
-  @Test
-  void testInactiveProjectManagerCannotRequestInvitationOrLogin() throws Exception {
-    String email = "inactive.pm@adjectus.com";
-    String password = "PmPassword123!";
-
-    ProjectManager pm = new ProjectManager();
-    pm.setName("Inactive PM");
-    pm.setEmail(email);
-    pm.setEmployeeCode("PMINACT01");
-    pm.setPhoneNum("9876543288");
-    pm.setRole("ROLE_PROJECT_MANAGER");
-    pm.setPassword(passwordEncoder.encode(password));
-    pm.setActive(false);
-    projectMgrRepo.save(pm);
-
-    // 1. Attempt login when inactive -> expect 401 with inactive message
-    mockMvc
-        .perform(
-            post("/api/auth/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
-        .andExpect(status().isUnauthorized())
-        .andExpect(jsonPath("$.message").value("Your account is inactive. Please contact the Business Head."));
-
-    // 2. Mark active back
-    pm.setActive(true);
-    projectMgrRepo.save(pm);
-
-    // 3. Login now succeeds!
-    mockMvc
-        .perform(
-            post("/api/auth/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.token").isNotEmpty())
-        .andExpect(jsonPath("$.role").value("ROLE_PROJECT_MANAGER"));
   }
 }

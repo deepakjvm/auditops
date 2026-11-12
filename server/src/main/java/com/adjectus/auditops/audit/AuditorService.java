@@ -99,22 +99,6 @@ public class AuditorService {
           null);
     }
 
-    var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
-    if (varOpt.isPresent()) {
-      Variable v = varOpt.get();
-      Long vendorId = v.getVendor() != null ? v.getVendor().getId() : null;
-      String vendorName = v.getVendor() != null ? v.getVendor().getName() : null;
-      return new AuditorIdentity(
-          v.getId(),
-          v.getName(),
-          v.getEmail(),
-          v.getPhoneNum(),
-          "VARIABLE",
-          vendorId,
-          vendorName,
-          v.getAvatar());
-    }
-
     if (projectMgrRepository != null && internalAuditorService != null) {
       var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
       if (pmOpt.isPresent()) {

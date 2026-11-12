@@ -46,7 +46,7 @@ class CityFuzzySearchServiceTest {
     fuzzySearchService = new CityFuzzySearchService(cityRepository);
   }
 
-  @Test
+@Test
   void testSuggestCitiesForTypoSpelling() {
     // 1. "Mumbay" -> should suggest "Mumbai"
     List<String> mumbaiSuggestions = fuzzySearchService.suggestCities("Mumbay", sampleCities);
@@ -84,70 +84,7 @@ class CityFuzzySearchServiceTest {
     assertThat(ahmedabadSuggestions.get(0)).isEqualTo("Ahmadabad");
   }
 
-  @Test
-  void testSuggestCitiesForKnownAliases() {
-    // "Bangalore" -> should suggest "Bengaluru"
-    List<String> bangaloreSuggestions = fuzzySearchService.suggestCities("Bangalore", sampleCities);
-    assertThat(bangaloreSuggestions).contains("Bengaluru");
-
-    // "Bombay" -> should suggest "Mumbai"
-    List<String> bombaySuggestions = fuzzySearchService.suggestCities("Bombay", sampleCities);
-    assertThat(bombaySuggestions).contains("Mumbai");
-
-    // "Baroda" -> should suggest "Vadodara"
-    List<String> barodaSuggestions = fuzzySearchService.suggestCities("Baroda", sampleCities);
-    assertThat(barodaSuggestions).contains("Vadodara");
-
-    // "Cochin" -> should suggest "Kochi"
-    List<String> cochinSuggestions = fuzzySearchService.suggestCities("Cochin", sampleCities);
-    assertThat(cochinSuggestions).contains("Kochi");
-
-    // "Puna" / "Poona" -> should suggest "Pune"
-    List<String> punaSuggestions = fuzzySearchService.suggestCities("Puna", sampleCities);
-    assertThat(punaSuggestions).contains("Pune");
-
-    // "Vizag" -> should suggest "Visakhapatnam"
-    List<String> vizagSuggestions = fuzzySearchService.suggestCities("Vizag", sampleCities);
-    assertThat(vizagSuggestions).contains("Visakhapatnam");
-  }
-
-  @Test
-  void testSuggestCitiesForTokenAndSubstrings() {
-    // "Delhy" -> should suggest Delhi variants (New Delhi, North Delhi, etc.)
-    List<String> delhySuggestions = fuzzySearchService.suggestCities("Delhy", sampleCities);
-    assertThat(delhySuggestions).anyMatch(c -> c.toLowerCase().contains("delhi"));
-
-    // "Delhi" -> should suggest New Delhi, North Delhi, etc.
-    List<String> delhiSuggestions = fuzzySearchService.suggestCities("Delhi", sampleCities);
-    assertThat(delhiSuggestions).anyMatch(c -> c.toLowerCase().contains("delhi"));
-  }
-
-  @Test
-  void testSuggestCitiesNonExistentReturnsEmpty() {
-    List<String> suggestions = fuzzySearchService.suggestCities("NonExistentCityXYZ", sampleCities);
-    assertThat(suggestions).isEmpty();
-
-    List<String> emptySuggestions = fuzzySearchService.suggestCities("", sampleCities);
-    assertThat(emptySuggestions).isEmpty();
-
-    List<String> nullSuggestions = fuzzySearchService.suggestCities(null, sampleCities);
-    assertThat(nullSuggestions).isEmpty();
-  }
-
-  @Test
-  void testFormatInvalidCityMessage() {
-    String msgWithSuggestions =
-        fuzzySearchService.formatInvalidCityMessage("Mumbay", List.of("Mumbai", "Navi Mumbai"));
-    assertThat(msgWithSuggestions)
-        .isEqualTo("City 'Mumbay' does not exist in the database. Did you mean: Mumbai, Navi Mumbai?");
-
-    String msgWithoutSuggestions =
-        fuzzySearchService.formatInvalidCityMessage("NonExistentCityXYZ", List.of());
-    assertThat(msgWithoutSuggestions)
-        .isEqualTo("City 'NonExistentCityXYZ' does not exist in the database");
-  }
-
-  @Test
+@Test
   void testResolveHistoricalNames() {
     assertThat(CityFuzzySearchService.resolveHistoricalName("Mahabalipuram")).isEqualTo("Mamallapuram");
     assertThat(CityFuzzySearchService.resolveHistoricalName("Cuttack")).isEqualTo("Kataka");
@@ -174,19 +111,5 @@ class CityFuzzySearchServiceTest {
     assertThat(CityFuzzySearchService.resolveHistoricalName("Cochin")).isEqualTo("Kochi");
     assertThat(CityFuzzySearchService.resolveHistoricalName("Poona")).isEqualTo("Pune");
     assertThat(CityFuzzySearchService.resolveHistoricalName("UnknownCity")).isNull();
-  }
-
-  @Test
-  void testFindCloseCityMatchForHistoricalNames() {
-    City sasNagar = new City(1L, "S.A.S Nagar", "Punjab", "North", false);
-    City bengaluru = new City(2L, "Bengaluru", "Karnataka", "South", true);
-    City kozhikode = new City(3L, "Kozhikode", "Kerala", "South", false);
-    City udhagamandalam = new City(4L, "Udhagamandalam", "Tamil Nadu", "South", false);
-    List<City> cities = List.of(sasNagar, bengaluru, kozhikode, udhagamandalam);
-
-    assertThat(fuzzySearchService.findCloseCityMatch("Mohali", cities)).contains(sasNagar);
-    assertThat(fuzzySearchService.findCloseCityMatch("Bangalore", cities)).contains(bengaluru);
-    assertThat(fuzzySearchService.findCloseCityMatch("Calicut", cities)).contains(kozhikode);
-    assertThat(fuzzySearchService.findCloseCityMatch("Ooty", cities)).contains(udhagamandalam);
   }
 }

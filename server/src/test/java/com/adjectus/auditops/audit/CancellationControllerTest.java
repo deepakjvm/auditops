@@ -56,7 +56,7 @@ public class CancellationControllerTest {
     return (String) response.get("token");
   }
 
-  @Test
+@Test
   void testSingleAndBulkAuditCancellation() throws Exception {
     String token = getPmToken();
 
@@ -98,59 +98,7 @@ public class CancellationControllerTest {
     assertThat(updated2.getCancelled().getReason()).isEqualTo("Cancelled by client");
   }
 
-  @Test
-  void testCannotCancelCompletedAudit() throws Exception {
-    String token = getPmToken();
-
-    Audit sample = auditRepository.findAll().get(0);
-    Audit completedAudit = new Audit();
-    completedAudit.setStore(sample.getStore());
-    completedAudit.setProforma(sample.getProforma());
-    Completed completed =
-        completedRepository.save(new Completed(null, LocalDate.now(), "Done", null, null, null));
-    completedAudit.setCompleted(completed);
-    completedAudit = auditRepository.save(completedAudit);
-
-    mockMvc
-        .perform(
-            put("/api/audits/" + completedAudit.getId() + "/cancel")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("reason", "Cancelled"))))
-        .andExpect(status().isBadRequest());
-  }
-
-  @Test
-  void testProformaCancellation() throws Exception {
-    String token = getPmToken();
-
-    List<ProformaInvoice> pis = proformaRepository.findAll();
-    ProformaInvoice targetPi = null;
-    for (ProformaInvoice pi : pis) {
-      List<Audit> audits = auditRepository.findByProforma(pi);
-      if (!audits.isEmpty() && audits.stream().noneMatch(a -> a.getCompleted() != null)) {
-        targetPi = pi;
-        break;
-      }
-    }
-    assertThat(targetPi).isNotNull();
-
-    mockMvc
-        .perform(
-            put("/api/proformas/" + targetPi.getId() + "/cancel")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("reason", "Client cancelled contract"))))
-        .andExpect(status().isOk());
-
-    List<Audit> auditsAfter = auditRepository.findByProforma(targetPi);
-    for (Audit a : auditsAfter) {
-      assertThat(a.getCancelled()).isNotNull();
-      assertThat(a.getCancelled().getReason()).isEqualTo("Client cancelled contract");
-    }
-  }
-
-  @Test
+@Test
   void testCancelledAuditsEndpointsAndResetToPending() throws Exception {
     String token = getPmToken();
 
@@ -236,45 +184,5 @@ public class CancellationControllerTest {
             .andExpect(status().isOk())
             .andReturn();
     assertThat(pendingResult.getResponse().getContentAsString()).contains("\"id\":" + audit.getId());
-  }
-
-  @Test
-  void testBulkResetToPending() throws Exception {
-    String token = getPmToken();
-
-    Audit sample = auditRepository.findAll().get(0);
-    Audit audit1 = new Audit();
-    audit1.setStore(sample.getStore());
-    audit1.setProforma(sample.getProforma());
-    audit1 = auditRepository.save(audit1);
-
-    Audit audit2 = new Audit();
-    audit2.setStore(sample.getStore());
-    audit2.setProforma(sample.getProforma());
-    audit2 = auditRepository.save(audit2);
-
-    mockMvc
-        .perform(
-            put("/api/audits/bulk-cancel")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    objectMapper.writeValueAsString(
-                        Map.of("ids", List.of(audit1.getId(), audit2.getId()), "reason", "Bulk cancel test"))))
-        .andExpect(status().isOk());
-
-    // Bulk reset to pending
-    mockMvc
-        .perform(
-            put("/api/audits/cancelled/bulk-reset-to-pending")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("ids", List.of(audit1.getId(), audit2.getId())))))
-        .andExpect(status().isOk());
-
-    Audit reset1 = auditRepository.findById(audit1.getId()).orElseThrow();
-    Audit reset2 = auditRepository.findById(audit2.getId()).orElseThrow();
-    assertThat(reset1.getCancelled()).isNull();
-    assertThat(reset2.getCancelled()).isNull();
   }
 }

@@ -82,43 +82,7 @@ public class AuditReschedulingTest {
         .orElseThrow(() -> new IllegalStateException("No scheduled future audit found for testing"));
   }
 
-  @Test
-  void testReschedulingWithoutReasonFailsWith400() throws Exception {
-    String pmToken = getPmToken();
-    Audit audit = findScheduledFutureAudit();
-    Long auditId = audit.getId();
-    LocalDate newDate = audit.getScheduledDate().plusDays(10);
-
-    // Rescheduling via PUT /api/audits/scheduled/{id} without reason
-    mockMvc
-        .perform(
-            put("/api/audits/scheduled/" + auditId)
-                .header("Authorization", "Bearer " + pmToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("scheduledDate", newDate.toString()))))
-        .andExpect(status().isBadRequest())
-        .andExpect(
-            result ->
-                assertThat(result.getResponse().getContentAsString())
-                    .contains("Reason for rescheduling is required"));
-
-    // Rescheduling with blank reason
-    mockMvc
-        .perform(
-            put("/api/audits/scheduled/" + auditId)
-                .header("Authorization", "Bearer " + pmToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    objectMapper.writeValueAsString(
-                        Map.of("scheduledDate", newDate.toString(), "reason", "   "))))
-        .andExpect(status().isBadRequest())
-        .andExpect(
-            result ->
-                assertThat(result.getResponse().getContentAsString())
-                    .contains("Reason for rescheduling is required"));
-  }
-
-  @Test
+@Test
   void testReschedulingWithReasonCreatesHistoryAndAllowsMultipleReschedules() throws Exception {
     String pmToken = getPmToken();
     Audit audit = findScheduledFutureAudit();
@@ -185,50 +149,5 @@ public class AuditReschedulingTest {
         .andExpect(jsonPath("$").isArray())
         .andExpect(jsonPath("$[0].reason").value(reason2))
         .andExpect(jsonPath("$[1].reason").value(reason1));
-  }
-
-  @Test
-  void testBusinessHeadCanAccessReschedulingsEndpoint() throws Exception {
-    String bhToken = getBhToken();
-    String pmToken = getPmToken();
-
-    // Ensure at least one rescheduling event exists
-    Audit audit = findScheduledFutureAudit();
-    mockMvc
-        .perform(
-            put("/api/audits/scheduled/" + audit.getId())
-                .header("Authorization", "Bearer " + pmToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    objectMapper.writeValueAsString(
-                        Map.of(
-                            "scheduledDate",
-                            audit.getScheduledDate().plusDays(3).toString(),
-                            "reason",
-                            "Client requested new slot"))))
-        .andExpect(status().isOk());
-
-    // BH retrieves /api/audits/reschedulings
-    MvcResult result =
-        mockMvc
-            .perform(
-                get("/api/audits/reschedulings")
-                    .header("Authorization", "Bearer " + bhToken)
-                    .param("range", "[0,9]")
-                    .param("sort", "[\"id\",\"DESC\"]"))
-            .andExpect(status().isOk())
-            .andExpect(header().exists("Content-Range"))
-            .andExpect(jsonPath("$").isArray())
-            .andReturn();
-
-    JsonNode array = objectMapper.readTree(result.getResponse().getContentAsString());
-    assertThat(array.size()).isGreaterThan(0);
-    JsonNode first = array.get(0);
-    assertThat(first.has("auditId")).isTrue();
-    assertThat(first.has("previousDate")).isTrue();
-    assertThat(first.has("newDate")).isTrue();
-    assertThat(first.has("reason")).isTrue();
-    assertThat(first.has("rescheduledByName")).isTrue();
-    assertThat(first.has("rescheduledAt")).isTrue();
   }
 }

@@ -28,8 +28,6 @@ import com.adjectus.auditops.auth.dto.SetupPasswordRequest;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.security.JwtService;
-import com.adjectus.auditops.vendor.Variable;
-import com.adjectus.auditops.vendor.VariableRepository;
 
 @Slf4j
 @RestController
@@ -42,7 +40,6 @@ public class AuthController {
   private final BusinessHeadRepository businessHeadRepository;
   private final ProjectMgrRepository projectMgrRepository;
   private final InternalAuditorRepository internalAuditorRepository;
-  private final VariableRepository variableRepository;
   private final UserDetailsService userDetailsService;
   private final InvitationService invitationService;
 
@@ -161,44 +158,6 @@ public class AuthController {
               emp.getPhoneNum()));
     }
 
-    // 4. Check Auditor (Vendor Agent)
-    var varOpt = variableRepository.findByEmailIgnoreCase(cleanEmail);
-    if (varOpt.isPresent()) {
-      Variable variable = varOpt.get();
-      String role =
-          variable.getRole() != null && !variable.getRole().isBlank()
-              ? variable.getRole()
-              : "ROLE_AUDITOR";
-      Long vendorId = variable.getVendor() != null ? variable.getVendor().getId() : null;
-      String vendorName = variable.getVendor() != null ? variable.getVendor().getName() : null;
-      Map<String, Object> claims = new HashMap<>();
-      claims.put("id", variable.getId());
-      claims.put("name", variable.getName() != null ? variable.getName() : "");
-      claims.put("role", role);
-      claims.put("auditorType", "VARIABLE");
-      if (vendorId != null) {
-        claims.put("vendorId", vendorId);
-      }
-      String token = jwtService.generateToken(userDetails, claims);
-      log.info(
-          "User '{}' logged in successfully as VENDOR AGENT (ID: {}, Vendor ID: {})",
-          cleanEmail,
-          variable.getId(),
-          vendorId);
-      return ResponseEntity.ok(
-          new AuthResponse(
-              token,
-              variable.getId(),
-              variable.getName(),
-              variable.getEmail(),
-              role,
-              variable.getAvatar(),
-              "VARIABLE",
-              vendorId,
-              vendorName,
-              variable.getPhoneNum()));
-    }
-
     log.warn(
         "Login rejected: user '{}' authenticated credentials but has no matching profile entity in database",
         cleanEmail);
@@ -260,27 +219,6 @@ public class AuthController {
               null,
               null,
               emp.getPhoneNum()));
-    }
-
-    var varOpt = variableRepository.findByEmailIgnoreCase(email);
-    if (varOpt.isPresent()) {
-      Variable variable = varOpt.get();
-      Long vendorId = variable.getVendor() != null ? variable.getVendor().getId() : null;
-      String vendorName = variable.getVendor() != null ? variable.getVendor().getName() : null;
-      return ResponseEntity.ok(
-          new AuthResponse(
-              null,
-              variable.getId(),
-              variable.getName(),
-              variable.getEmail(),
-              variable.getRole() != null && !variable.getRole().isBlank()
-                  ? variable.getRole()
-                  : "ROLE_AUDITOR",
-              variable.getAvatar(),
-              "VARIABLE",
-              vendorId,
-              vendorName,
-              variable.getPhoneNum()));
     }
 
     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");

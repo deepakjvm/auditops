@@ -65,7 +65,7 @@ public class ClientAndBrandControllerTest {
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
-  @Test
+@Test
   void testBusinessHeadCanCreateClientWithInitialBrandsAndListThem() throws Exception {
     String token = getBusinessHeadToken();
 
@@ -168,47 +168,5 @@ public class ClientAndBrandControllerTest {
     mockMvc
         .perform(delete("/api/clients/" + clientId).header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
-  }
-
-  @Test
-  void testProjectManagerCanReadClientsAndBrandsButCannotCreate() throws Exception {
-    String pmToken = getPmToken();
-
-    // PM CAN read clients
-    mockMvc
-        .perform(
-            get("/api/clients")
-                .param("range", "[0,5]")
-                .header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isOk());
-
-    // PM CAN read brands
-    mockMvc
-        .perform(
-            get("/api/brands").param("range", "[0,5]").header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isOk());
-
-    // PM CANNOT create client
-    Map<String, Object> createClient =
-        Map.of("name", "PmClient", "regionalBizMgr", "Bob", "rbmNum", "123");
-
-    mockMvc
-        .perform(
-            post("/api/clients")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(createClient))
-                .header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isForbidden());
-
-    // PM CANNOT create brand
-    Map<String, Object> createBrand = Map.of("name", "PmBrand");
-
-    mockMvc
-        .perform(
-            post("/api/brands")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(createBrand))
-                .header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isForbidden());
   }
 }

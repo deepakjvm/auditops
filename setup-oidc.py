@@ -22,7 +22,7 @@ def get_git_repo() -> str:
             return match.group(1)
     except Exception:
         pass
-    return "MidStein/audit-ops"
+    return "deepakjvm/auditops"
 
 
 def main():

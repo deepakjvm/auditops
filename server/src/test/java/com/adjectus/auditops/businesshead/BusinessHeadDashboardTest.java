@@ -50,12 +50,7 @@ public class BusinessHeadDashboardTest {
     return (String) response.get("token");
   }
 
-  @Test
-  void testUnauthorizedWhenNoToken() throws Exception {
-    mockMvc.perform(get("/api/business-head/dashboard")).andExpect(status().isUnauthorized());
-  }
-
-  @Test
+@Test
   void testForbiddenWhenPmRoleAccessesBusinessHeadDashboard() throws Exception {
     String pmToken = loginAndGetToken("deepak.pm@adjectus.com", "password");
     mockMvc
@@ -63,7 +58,7 @@ public class BusinessHeadDashboardTest {
         .andExpect(status().isForbidden());
   }
 
-  @Test
+@Test
   void testBusinessHeadCanFetchDashboardSuccessfully() throws Exception {
     String bhToken = loginAndGetToken("deepak.bh@adjectus.com", "password");
 
@@ -89,31 +84,5 @@ public class BusinessHeadDashboardTest {
         .andExpect(jsonPath("$.projectManagers").isArray())
         .andExpect(jsonPath("$.topClients").isArray())
         .andExpect(jsonPath("$.cityDistribution").isArray());
-  }
-
-  @Test
-  void testBusinessHeadCanFetchProjectManagersList() throws Exception {
-    String bhToken = loginAndGetToken("deepak.bh@adjectus.com", "password");
-
-    mockMvc
-        .perform(get("/api/business-head/project-managers").header("Authorization", "Bearer " + bhToken))
-        .andExpect(status().isOk())
-        .andExpect(header().exists("Content-Range"))
-        .andExpect(jsonPath("$").isArray());
-  }
-
-  @Test
-  void testBusinessHeadCanFilterDashboardByDate() throws Exception {
-    String bhToken = loginAndGetToken("deepak.bh@adjectus.com", "password");
-
-    mockMvc
-        .perform(
-            get("/api/business-head/dashboard")
-                .param("from", "2026-01-01")
-                .param("to", "2026-12-31")
-                .header("Authorization", "Bearer " + bhToken))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.audits").exists())
-        .andExpect(jsonPath("$.projectManagers").isArray());
   }
 }

@@ -19,7 +19,6 @@ import { isDueToday } from "./due/dueUtils";
 import { addDays, format } from "date-fns";
 import {
   AlertCircle,
-  Briefcase,
   Calendar,
   CalendarClock,
   CheckCircle2,
@@ -109,17 +108,10 @@ export const AuditorDashboard = () => {
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
                 {profile?.name ? `Welcome back, ${profile.name}` : "Auditor Portal"}
               </h1>
-              {profile?.auditorType === "EMPLOYEE" ? (
                 <Badge className="bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-300 gap-1">
                   <ShieldCheck className="h-3 w-3" />
                   Internal Auditor
                 </Badge>
-              ) : (
-                <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-purple-300 gap-1">
-                  <Briefcase className="h-3 w-3" />
-                  Vendor Agent: {profile?.vendorName || "Partner"}
-                </Badge>
-              )}
             </div>
             <p className="text-sm text-muted-foreground flex items-center gap-3 flex-wrap">
               {profile?.email && (
