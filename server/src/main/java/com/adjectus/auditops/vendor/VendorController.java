@@ -271,6 +271,18 @@ public class VendorController {
       }
     }
 
+    boolean selfAlreadyInVariables =
+        createdVendor.getVariables().stream()
+            .anyMatch(
+                v -> v.getName() != null && v.getName().trim().equalsIgnoreCase(createdVendor.getName().trim()));
+    if (!selfAlreadyInVariables) {
+      Variable selfVar =
+          new Variable(null, createdVendor.getName(), createdVendor.getPhoneNum(), createdVendor);
+      selfVar.setLocation("Vendor");
+      variableRepo.save(selfVar);
+      createdVendor.getVariables().add(selfVar);
+    }
+
     return ResponseEntity.created(new URI("/api/vendors/" + createdVendor.getId()))
         .body(createdVendor);
   }
@@ -324,6 +336,18 @@ public class VendorController {
           createdVendor.getVariables().add(variable);
         }
       }
+    }
+
+    boolean selfAlreadyInVariables =
+        createdVendor.getVariables().stream()
+            .anyMatch(
+                v -> v.getName() != null && v.getName().trim().equalsIgnoreCase(createdVendor.getName().trim()));
+    if (!selfAlreadyInVariables) {
+      Variable selfVar =
+          new Variable(null, createdVendor.getName(), createdVendor.getPhoneNum(), createdVendor);
+      selfVar.setLocation("Vendor");
+      variableRepo.save(selfVar);
+      createdVendor.getVariables().add(selfVar);
     }
 
     return ResponseEntity.created(new URI("/api/vendors/" + createdVendor.getId()))

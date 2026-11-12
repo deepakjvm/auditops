@@ -113,15 +113,6 @@ export const AssignVendorAgentsDialog = ({
   const handleAddVendor = (vendorId: number) => {
     if (!selectedVendorIds.includes(vendorId)) {
       setSelectedVendorIds((prev) => [...prev, vendorId]);
-
-      // If this vendor has only 1 registered agent, automatically select it
-      const vendorAgents = variables.filter(
-        (v) => (v.vendor?.id ?? v.vendorId) === vendorId
-      );
-      if (vendorAgents.length === 1) {
-        const agId = vendorAgents[0].id;
-        setSelectedVariableIds((prev) => (prev.includes(agId) ? prev : [...prev, agId]));
-      }
     }
     setAddVendorOpen(false);
   };
@@ -393,7 +384,20 @@ export const AssignVendorAgentsDialog = ({
                                   {isChecked && <Check className="size-3 stroke-[3]" />}
                                 </div>
                                 <div className="flex flex-col truncate">
-                                  <span className="truncate">{ag.name}</span>
+                                  <div className="flex items-center gap-1.5 truncate">
+                                    <span className="truncate">{ag.name}</span>
+                                    {(ag.isSelf ||
+                                      (vendor.name &&
+                                        ag.name?.trim().toLowerCase() ===
+                                          vendor.name?.trim().toLowerCase())) && (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-[9px] py-0 px-1 bg-primary/10 text-primary border-primary/30 shrink-0"
+                                      >
+                                        Self
+                                      </Badge>
+                                    )}
+                                  </div>
                                   {ag.phoneNum && (
                                     <span className="text-[10px] text-muted-foreground">{ag.phoneNum}</span>
                                   )}
@@ -410,12 +414,12 @@ export const AssignVendorAgentsDialog = ({
             </div>
           )}
 
-          {/* Warning banner if any vendor has 0 agents */}
+          {/* Warning banner if any vendor has no chosen agents */}
           {selectedVendorIds.length > 0 && !allVendorsValid && (
             <div className="flex items-center gap-2 p-2.5 rounded-md bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-300 text-xs border border-amber-300 dark:border-amber-800">
               <AlertCircle className="size-4 shrink-0" />
               <span>
-                Vendors cannot be assigned on their own. Please select at least one agent for each vendor before saving.
+                Please select at least one agent for each assigned vendor before saving.
               </span>
             </div>
           )}

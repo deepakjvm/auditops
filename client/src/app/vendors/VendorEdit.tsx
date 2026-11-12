@@ -10,7 +10,7 @@ import {
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { Link, useParams, useNavigate } from "react-router";
-import { required, useRecordContext, useDataProvider, useNotify, usePermissions } from "ra-core";
+import { required, useRecordContext, useDataProvider, useNotify, usePermissions, useGetOne } from "ra-core";
 import { phoneNumber } from "@/lib/validators";
 import { VariableManager } from "./VariableManager";
 import { FileText, ExternalLink, Trash2, Ban } from "lucide-react";
@@ -261,6 +261,7 @@ const VendorEditForm = () => {
 
 export const VendorEdit = () => {
   const { id } = useParams();
+  const { data: vendorRecord } = useGetOne("vendors", { id: id! }, { enabled: !!id });
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -280,7 +281,13 @@ export const VendorEdit = () => {
         <VendorEditForm />
       </Edit>
 
-      {id && <VariableManager vendorId={id} />}
+      {id && (
+        <VariableManager
+          vendorId={id}
+          vendorName={vendorRecord?.name}
+          vendorPhone={vendorRecord?.phoneNum}
+        />
+      )}
     </div>
   );
 };

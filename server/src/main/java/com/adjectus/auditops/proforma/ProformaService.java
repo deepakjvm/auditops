@@ -3351,6 +3351,7 @@ public class ProformaService {
         }
       }
     }
+
     return resolvedVariables;
   }
 

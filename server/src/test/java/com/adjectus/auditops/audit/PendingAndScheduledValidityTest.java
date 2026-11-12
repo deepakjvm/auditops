@@ -236,7 +236,7 @@ public class PendingAndScheduledValidityTest {
                 assertThat(result.getResponse().getContentAsString())
                     .contains("Either internal employees or a vendor"));
 
-    // 4. Vendor without variables
+    // 4. Vendor without variables (vendors not self-assigned if no agent provided)
     Vendor vendor = vendorRepo.findAll().get(0);
     AssignAuditorsRequest vendorWithoutVar =
         new AssignAuditorsRequest(

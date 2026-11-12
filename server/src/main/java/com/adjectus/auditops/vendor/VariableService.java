@@ -11,9 +11,61 @@ import org.springframework.stereotype.Service;
 @Service
 public class VariableService {
   private final VariableRepository repo;
+  private final VendorRepository vendorRepo;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public VariableService(
+      VariableRepository variableRepository,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          VendorRepository vendorRepository) {
+    this.repo = variableRepository;
+    this.vendorRepo = vendorRepository;
+  }
 
   public VariableService(VariableRepository variableRepository) {
-    this.repo = variableRepository;
+    this(variableRepository, null);
+  }
+
+  public synchronized Variable ensureVariableForVendor(Vendor vendor) {
+    if (vendor == null) {
+      return null;
+    }
+    String vendorName = vendor.getName() != null ? vendor.getName().trim() : "";
+    if (vendorName.isBlank()) {
+      return null;
+    }
+    String vendorPhone = vendor.getPhoneNum() != null ? vendor.getPhoneNum().trim() : "";
+    if (vendor.getId() != null) {
+      List<Variable> existingVars = repo.findByVendorId(vendor.getId());
+      for (Variable var : existingVars) {
+        boolean nameMatches =
+            var.getName() != null && var.getName().trim().equalsIgnoreCase(vendorName);
+        boolean phoneMatches =
+            !vendorPhone.isBlank()
+                && var.getPhoneNum() != null
+                && var.getPhoneNum().trim().equals(vendorPhone);
+        if (nameMatches || phoneMatches) {
+          boolean changed = false;
+          if (!vendorName.equals(var.getName())) {
+            var.setName(vendorName);
+            changed = true;
+          }
+          if (!vendorPhone.isBlank() && !vendorPhone.equals(var.getPhoneNum())) {
+            var.setPhoneNum(vendorPhone);
+            changed = true;
+          }
+          return changed ? repo.save(var) : var;
+        }
+      }
+    }
+
+    Variable selfAgent = new Variable();
+    selfAgent.setName(vendorName);
+    selfAgent.setPhoneNum(!vendorPhone.isBlank() ? vendorPhone : "0000000000");
+    selfAgent.setVendor(vendor);
+    selfAgent.setRole("ROLE_AUDITOR");
+    selfAgent.setLocation("Vendor");
+    return repo.save(selfAgent);
   }
 
   public List<Variable> getAll() {
@@ -25,10 +77,16 @@ public class VariableService {
   }
 
   public List<Variable> getByVendorId(Long vendorId) {
+    if (vendorId != null && vendorRepo != null) {
+      vendorRepo.findById(vendorId).ifPresent(this::ensureVariableForVendor);
+    }
     return repo.findByVendorId(vendorId);
   }
 
   public Page<Variable> getAllWithFilters(Long vendorId, String q, Pageable pageable) {
+    if (vendorId != null && vendorRepo != null) {
+      vendorRepo.findById(vendorId).ifPresent(this::ensureVariableForVendor);
+    }
     Specification<Variable> spec =
         (root, query, cb) -> {
           List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();

@@ -192,7 +192,11 @@ const VendorShowContent = () => {
         </CardContent>
       </Card>
 
-      <VariableManager vendorId={record.id} vendorName={record.name} />
+      <VariableManager
+        vendorId={record.id}
+        vendorName={record.name}
+        vendorPhone={record.phoneNum}
+      />
     </div>
   );
 };

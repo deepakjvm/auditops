@@ -38,11 +38,13 @@ interface VariableItem {
 interface VariableManagerProps {
   vendorId: number | string;
   vendorName?: string;
+  vendorPhone?: string;
 }
 
 export const VariableManager = ({
   vendorId,
   vendorName,
+  vendorPhone,
 }: VariableManagerProps) => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
@@ -239,7 +241,12 @@ export const VariableManager = ({
             />
           </div>
           <div className="flex justify-end">
-            <Button type="submit" disabled={isAdding || !newName.trim() || !newPhone.trim()} size="sm" className="h-8 text-xs">
+            <Button
+              type="submit"
+              disabled={isAdding || !newName.trim() || !newPhone.trim()}
+              size="sm"
+              className="h-8 text-xs cursor-pointer"
+            >
               <Plus className="w-3.5 h-3.5 mr-1" />
               Add Vendor Agent
             </Button>
@@ -302,7 +309,21 @@ export const VariableManager = ({
                           }}
                         />
                       ) : (
-                        <span className="font-medium text-xs">{v.name}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium text-xs">{v.name}</span>
+                          {((vendorName &&
+                            v.name?.trim().toLowerCase() === vendorName.trim().toLowerCase()) ||
+                            (vendorPhone &&
+                              v.phoneNum?.replace(/\D/g, "") ===
+                                vendorPhone.replace(/\D/g, ""))) && (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] py-0 px-1 bg-primary/10 text-primary border-primary/30"
+                            >
+                              Vendor (Self)
+                            </Badge>
+                          )}
+                        </div>
                       )}
                     </TableCell>
                     <TableCell>

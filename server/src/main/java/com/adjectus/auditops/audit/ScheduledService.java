@@ -63,6 +63,7 @@ public class ScheduledService {
   private final ProjectMgrRepository projectMgrRepo;
   private final BusinessHeadRepository businessHeadRepo;
   private final AuditReschedulingRepository auditReschedulingRepo;
+  private final com.adjectus.auditops.vendor.VariableService variableService;
 
   @org.springframework.beans.factory.annotation.Autowired
   public ScheduledService(
@@ -84,7 +85,9 @@ public class ScheduledService {
       @org.springframework.beans.factory.annotation.Autowired(required = false)
           BusinessHeadRepository businessHeadRepo,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
-          AuditReschedulingRepository auditReschedulingRepo) {
+          AuditReschedulingRepository auditReschedulingRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          com.adjectus.auditops.vendor.VariableService variableService) {
     this.repo = auditRepository;
     this.employeeRepo = employeeRepository;
     this.assignedEmpRepo = assignedEmpRepository;
@@ -100,6 +103,7 @@ public class ScheduledService {
     this.projectMgrRepo = projectMgrRepo;
     this.businessHeadRepo = businessHeadRepo;
     this.auditReschedulingRepo = auditReschedulingRepo;
+    this.variableService = variableService;
   }
 
   public ScheduledService(
@@ -126,6 +130,7 @@ public class ScheduledService {
         assignedVendorRepository,
         auditService,
         notificationService,
+        null,
         null,
         null,
         null,
@@ -428,6 +433,12 @@ public class ScheduledService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor with given id not found.");
     }
 
+    if (variableService != null) {
+      for (Vendor v : vendors) {
+        variableService.ensureVariableForVendor(v);
+      }
+    }
+
     Set<LocalDate> targetDates = resolveTargetDates(targetAuditIds, targetDate);
     Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
@@ -678,8 +689,8 @@ public class ScheduledService {
 
     List<Long> distinctVariableIds =
         variableIds != null
-            ? variableIds.stream().filter(Objects::nonNull).distinct().toList()
-            : List.of();
+            ? new ArrayList<>(variableIds.stream().filter(Objects::nonNull).distinct().toList())
+            : new ArrayList<>();
 
     if (distinctVendorIds.isEmpty() && !distinctVariableIds.isEmpty()) {
       throw new ResponseStatusException(
@@ -739,24 +750,27 @@ public class ScheduledService {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Some vendors not found");
       }
 
-      variables = variableRepo.findByIdIn(distinctVariableIds);
-      if (variables.size() < distinctVariableIds.size()) {
+      List<Variable> resolvedVariables =
+          new ArrayList<>(
+              distinctVariableIds.isEmpty() ? List.of() : variableRepo.findByIdIn(distinctVariableIds));
+      if (resolvedVariables.size() < distinctVariableIds.size()) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Some of these variables do not exist.");
       }
 
       Set<Long> vendorIdSet = new HashSet<>(distinctVendorIds);
-      if (!variables.stream()
+      if (!resolvedVariables.stream()
           .allMatch((vari) -> vari.getVendor() != null && vendorIdSet.contains(vari.getVendor().getId()))) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "At least one of these variables does not belong to the selected vendor(s).");
       }
 
-      Set<Long> representedVendorIds = variables.stream()
-          .map(v -> v.getVendor() != null ? v.getVendor().getId() : null)
-          .filter(Objects::nonNull)
-          .collect(Collectors.toSet());
+      Set<Long> representedVendorIds =
+          resolvedVariables.stream()
+              .map(v -> v.getVendor() != null ? v.getVendor().getId() : null)
+              .filter(Objects::nonNull)
+              .collect(Collectors.toSet());
 
       for (Long vId : distinctVendorIds) {
         if (!representedVendorIds.contains(vId)) {
@@ -765,6 +779,8 @@ public class ScheduledService {
               "Please select at least one employee for each selected vendor.");
         }
       }
+
+      variables = resolvedVariables;
     }
 
     if (timeFrom != null && timeTo != null) {
