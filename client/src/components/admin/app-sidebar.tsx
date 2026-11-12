@@ -227,14 +227,16 @@ export const ResourceMenuItem = ({
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           )}
-          <SidebarMenuSubItem>
-            <SidebarMenuSubButton asChild isActive={!!importMatch}>
-              <LinkBase to="/audits/import" onClick={onClick}>
-                <Upload className="!size-3.5" />
-                <span>Import audits</span>
-              </LinkBase>
-            </SidebarMenuSubButton>
-          </SidebarMenuSubItem>
+          {!isBusinessHead && (
+            <SidebarMenuSubItem>
+              <SidebarMenuSubButton asChild isActive={!!importMatch}>
+                <LinkBase to="/audits/import" onClick={onClick}>
+                  <Upload className="!size-3.5" />
+                  <span>Import audits</span>
+                </LinkBase>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+          )}
         </SidebarMenuSub>
       </SidebarMenuItem>
     );

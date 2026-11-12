@@ -186,6 +186,13 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Physical street address of the audit location.",
   },
   {
+    header: "Commercial*",
+    requirement: "required",
+    format: "Stock-based | Fixed | Fixed+Stock | Mandays",
+    description: "Commercial pricing terms for the audit.",
+    notes: "Mandatory. Must be one of Stock-based, Fixed, Fixed+Stock, or Mandays.",
+  },
+  {
     header: "SOH",
     requirement: "optional",
     format: "Integer number",
@@ -198,10 +205,10 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Total monetary stock value at the store.",
   },
   {
-    header: "Super/Sub-stockist (Warehouse)",
+    header: "Sub/Super-stockist (Distributor)",
     requirement: "optional",
     format: "Text",
-    description: "Warehouse classification (Warehouse, Super-stockist, Sub-stockist).",
+    description: "Distributor classification (Distributor, Super-stockist, Sub-stockist).",
   },
   {
     header: "Internal Team",
@@ -1498,6 +1505,23 @@ export const ImportAuditsPage = () => {
         minWidth: 180,
       },
       {
+        headerName: "Commercial",
+        field: "commercial",
+        minWidth: 130,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.commercial;
+          const val = params.value != null ? String(params.value) : "";
+          if (err) {
+            return (
+              <span className="truncate text-destructive font-medium text-xs" title={err}>
+                {val || "Missing Commercial"}
+              </span>
+            );
+          }
+          return <span className="truncate">{val}</span>;
+        },
+      },
+      {
         headerName: "SOH",
         field: "soh",
         minWidth: 100,
@@ -1508,7 +1532,7 @@ export const ImportAuditsPage = () => {
         minWidth: 120,
       },
       {
-        headerName: "Super/Sub-stockist (Warehouse)",
+        headerName: "Sub/Super-stockist (Distributor)",
         field: "stockistType",
         minWidth: 140,
       },

@@ -82,10 +82,13 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 }) => {
   const { permissions } = usePermissions();
   const isAuditor = permissions === "ROLE_AUDITOR";
+  const isBusinessHead =
+    permissions === "ROLE_BUSINESS_HEAD" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
   const canReschedule =
     canRescheduleProp !== undefined
       ? canRescheduleProp
-      : !isAuditor && (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_BUSINESS_HEAD");
+      : !isAuditor && !isBusinessHead && permissions === "ROLE_PROJECT_MANAGER";
 
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
@@ -100,8 +103,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const [resettingActivity, setResettingActivity] = React.useState(false);
   const canManage =
     !isAuditor &&
-    (permissions === "ROLE_PROJECT_MANAGER" ||
-      permissions === "ROLE_BUSINESS_HEAD");
+    !isBusinessHead &&
+    permissions === "ROLE_PROJECT_MANAGER";
   const queryClient = useQueryClient();
   const {
     data: audit,
@@ -291,6 +294,16 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             In Review
           </Badge>
         );
+      case "running":
+        return (
+          <Badge
+            variant="outline"
+            className="bg-blue-100/80 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800 gap-1.5 font-medium"
+          >
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+            Running
+          </Badge>
+        );
       case "completed":
         return (
           <Badge
@@ -428,6 +441,25 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       {formatTimeRange(audit.timeFrom, audit.timeTo)}
                     </span>
                   )}
+                </div>
+                <div>
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                    Commercial
+                  </span>
+                  <span className="text-base font-semibold">
+                    {audit.commercial || "-"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-medium text-muted-foreground uppercase block">
+                    Mandays
+                  </span>
+                  <span className="text-base font-semibold font-mono">
+                    {audit.mandays ??
+                      ((audit.assignedEmps?.length || 0) +
+                        (audit.assignedVars?.length || 0) +
+                        (audit.assignedFreelancers?.length || 0))}
+                  </span>
                 </div>
                 {!isAuditor ? (
                   <div>

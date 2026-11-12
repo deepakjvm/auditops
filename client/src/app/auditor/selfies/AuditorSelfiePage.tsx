@@ -91,7 +91,7 @@ export const AuditorSelfiePage = () => {
   const isAuditor = permissions === "ROLE_AUDITOR";
   const isPM = permissions === "ROLE_PROJECT_MANAGER";
   const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
-  const hasUploadPermission = isExternal || isAuditor || isPM || isBusinessHead;
+  const hasUploadPermission = (isExternal || isAuditor || isPM) && !isBusinessHead;
 
   const initialTab =
     searchParams.get("type") === "checkout" || searchParams.get("type") === "leaving"

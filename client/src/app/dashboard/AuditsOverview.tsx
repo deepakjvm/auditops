@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ListBase, useGetList, useListContext } from "ra-core";
-import type { RaRecord } from "ra-core";
+import { ListBase, useGetIdentity, useGetList, useListContext, usePermissions } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -9,73 +8,31 @@ import {
   CellClickedEvent,
   CellDoubleClickedEvent,
   ColDef,
-  ICellRendererParams,
   ModuleRegistry,
 } from "ag-grid-community";
 import { useTheme } from "@/components/admin/use-theme";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Calendar, Info, Users } from "lucide-react";
+import { Calendar } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { DateRange } from "react-day-picker";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
-import {
-  InternalAuditorCell,
-  FreelancerCell,
-  isAuditEditable,
-  stopCellEvent,
-} from "../audits/AuditorAndFreelancerCells";
 import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { apiUrl, httpClient } from "../dataProvider";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
+import type { Audit } from "../types";
+import { isTomorrowOrDayAfter } from "../scheduled/scheduledUtils";
+import { isMissedAudit, useAuditColumnDefs } from "../audits2/useAuditColumnDefs";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-interface UpcomingAudit extends RaRecord {
-  scheduledDate?: string;
-  storeCode?: string;
-  store?: string;
-  city?: string;
-  client?: string;
-  internalEmployees?: string[];
-  employees?: string[];
-  vendor?: string | null;
-  vendorId?: number | null;
-  vendorIds?: number[];
-  vendors?: string[];
-  agent?: string | null;
-  agentId?: number | null;
-  agentIds?: number[];
-  freelancer?: string | null;
-  freelancers?: string[];
-  freelancerIds?: number[];
-  status?: string;
-}
 
 interface AuditsOverviewProps {
   dateRange?: DateRange;
   pmId?: number;
 }
 
-const isAuditUnassigned = (record?: UpcomingAudit | null) => {
-  if (!record) return false;
-  if (record.status === "scheduled" || record.status === "unassigned") return true;
-  if (record.status === "completed") return false;
-  const hasEmployees =
-    (Array.isArray(record.internalEmployees) && record.internalEmployees.length > 0) ||
-    (Array.isArray(record.employees) && record.employees.length > 0);
-  const hasVendor = typeof record.vendor === "string" && record.vendor.trim() !== "";
-  const hasFreelancer =
-    (Array.isArray(record.freelancers) && record.freelancers.length > 0) ||
-    (typeof record.freelancer === "string" && record.freelancer.trim() !== "");
-  const hasAgent = typeof record.agent === "string" && record.agent.trim() !== "";
-  return !hasEmployees && !hasVendor && !hasFreelancer && !hasAgent;
-};
-
 const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
-  const { total, isPending } = useListContext();
+  const { total, isPending } = useListContext<Audit>();
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -110,12 +67,22 @@ const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
 const AuditsOverviewGrid = ({
   onSelectAudit,
 }: {
-  onSelectAudit: (id: number) => void;
+  onSelectAudit: (id: number | string) => void;
 }) => {
-  const { data, isPending } = useListContext<UpcomingAudit>();
+  const { data, isPending, refetch } = useListContext<Audit>();
   const queryClient = useQueryClient();
+  const { data: identity } = useGetIdentity();
+  const { permissions } = usePermissions();
+
+  const isBusinessHead =
+    permissions === "ROLE_BUSINESS_HEAD" ||
+    identity?.role === "ROLE_BUSINESS_HEAD" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
+  const isOyo = Boolean(identity?.isOyo);
+
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
-  const [assigningAudit, setAssigningAudit] = useState<UpcomingAudit | null>(null);
+  const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
+  const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
 
   const { data: vendorsData = [] } = useGetList("vendors", {
     pagination: { page: 1, perPage: 1000 },
@@ -137,8 +104,12 @@ const AuditsOverviewGrid = ({
     sort: { field: "name", order: "ASC" },
   });
 
-  const handleAssign = useCallback(
+  const handleAssignAudit = useCallback(
     async (auditId: number, payload: any) => {
+      if (isBusinessHead) {
+        toast.error("Business Heads have view-only access to audits");
+        return;
+      }
       setUpdatingAuditId(auditId);
       try {
         await httpClient(`${apiUrl}/audits/${auditId}/assign`, {
@@ -147,13 +118,16 @@ const AuditsOverviewGrid = ({
         });
         toast.success("Audit assignment updated successfully");
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
           queryClient.invalidateQueries({ queryKey: ["audits"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
           queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
           queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
+          queryClient.invalidateQueries({ queryKey: ["pendingCnt"] }),
         ]);
+        refetch?.();
       } catch (error: any) {
         const msg =
           error?.body?.message ||
@@ -164,8 +138,63 @@ const AuditsOverviewGrid = ({
         setUpdatingAuditId(null);
       }
     },
-    [queryClient]
+    [queryClient, refetch]
   );
+
+  const handleUpdateAuditDate = useCallback(
+    async (auditId: number, dateStr: string, reason?: string) => {
+      if (isBusinessHead) {
+        toast.error("Business Heads have view-only access to audits");
+        return;
+      }
+      setUpdatingDateAuditId(auditId);
+      try {
+        await httpClient(`${apiUrl}/audits/${auditId}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            scheduledDate: dateStr,
+            ...(reason ? { reason: reason.trim() } : {}),
+          }),
+        });
+        toast.success(`Audit date updated to ${format(parseISO(dateStr), "dd MMM yyyy")}`);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["audits"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
+          queryClient.invalidateQueries({ queryKey: ["audits/reschedulings"] }),
+          queryClient.invalidateQueries({ queryKey: ["reschedulings"] }),
+          queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
+          queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
+          queryClient.invalidateQueries({ queryKey: ["pendingCnt"] }),
+        ]);
+        refetch?.();
+      } catch (error: any) {
+        const msg =
+          error?.body?.message ||
+          error?.message ||
+          "Failed to update audit date";
+        toast.error(msg);
+      } finally {
+        setUpdatingDateAuditId(null);
+      }
+    },
+    [queryClient, refetch]
+  );
+
+  const columnDefs = useAuditColumnDefs({
+    isOyo,
+    isBusinessHead,
+    internalAuditorsData,
+    freelancersData,
+    handleAssignAudit,
+    updatingAuditId,
+    handleUpdateAuditDate,
+    updatingDateAuditId,
+    setAssigningVendorAudit,
+    openAuditDetails: onSelectAudit,
+  });
 
   const { theme } = useTheme();
   const isDark =
@@ -184,303 +213,34 @@ const AuditsOverviewGrid = ({
     []
   );
 
-  const columnDefs = useMemo<ColDef<UpcomingAudit>[]>(
-    () => [
-      {
-        headerName: "Audit Date",
-        field: "scheduledDate",
-        minWidth: 125,
-        flex: 0.8,
-        valueFormatter: (params) => {
-          if (!params.value) return "-";
-          try {
-            return format(new Date(params.value), "MMM dd, yyyy");
-          } catch {
-            return String(params.value);
-          }
-        },
-      },
-      {
-        headerName: "Party Code",
-        field: "storeCode",
-        minWidth: 120,
-        flex: 0.8,
-        valueGetter: (params) => params.data?.storeCode || "-",
-      },
-      {
-        headerName: "Party name",
-        field: "store",
-        minWidth: 160,
-        flex: 1.1,
-        cellClass: "font-medium",
-      },
-      {
-        headerName: "City",
-        field: "city",
-        minWidth: 100,
-        flex: 0.7,
-      },
-      {
-        headerName: "Client",
-        field: "client",
-        minWidth: 110,
-        flex: 0.8,
-      },
-      {
-        headerName: "Auditor",
-        field: "internalEmployees",
-        colId: "auditor",
-        minWidth: 150,
-        flex: 1.0,
-        valueGetter: (params) => {
-          const record = params.data;
-          if (!record) return "-";
-          const emps =
-            record.internalEmployees?.join(", ") ||
-            record.employees?.join(", ");
-          if (emps) return emps;
-          if (record.status === "completed") return "Completed";
-          return "-";
-        },
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => (
-          <InternalAuditorCell
-            record={params.data}
-            auditors={internalAuditorsData}
-            onAssign={handleAssign}
-            isUpdating={updatingAuditId === params.data?.id}
-          />
-        ),
-      },
-      {
-        headerName: "Vendor",
-        field: "vendor",
-        colId: "vendor",
-        minWidth: 140,
-        flex: 0.9,
-        valueGetter: (params) => params.data?.vendor || "-",
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => {
-          const vendorStr = params.data?.vendor;
-          if (!vendorStr) return <span className="text-muted-foreground">-</span>;
-          return <span className="truncate" title={vendorStr}>{vendorStr}</span>;
-        },
-      },
-      {
-        headerName: "Vendor agents",
-        field: "agent",
-        colId: "agent",
-        minWidth: 140,
-        flex: 0.9,
-        valueGetter: (params) => params.data?.agent || "-",
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => {
-          const agentStr = params.data?.agent;
-          if (!agentStr) return <span className="text-muted-foreground">-</span>;
-          return <span className="truncate" title={agentStr}>{agentStr}</span>;
-        },
-      },
-      {
-        headerName: "Freelancers",
-        field: "freelancer",
-        colId: "freelancer",
-        minWidth: 150,
-        flex: 1.0,
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => (
-          <FreelancerCell
-            record={params.data}
-            freelancers={freelancersData}
-            onAssign={handleAssign}
-            isUpdating={updatingAuditId === params.data?.id}
-          />
-        ),
-      },
-      {
-        headerName: "Status",
-        field: "status",
-        minWidth: 110,
-        flex: 0.7,
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => {
-          const record = params.data;
-          if (!record) return null;
-          if (record.status === "completed") {
-            return (
-              <div className="flex items-center h-full">
-                <Badge
-                  variant="outline"
-                  className="bg-emerald-100/80 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 text-[11px] font-medium px-1.5 py-0"
-                >
-                  Completed
-                </Badge>
-              </div>
-            );
-          }
-          if (
-            record.status === "assigned" ||
-            (!isAuditUnassigned(record) && record.status !== "scheduled" && record.status !== "unassigned")
-          ) {
-            return (
-              <div className="flex items-center h-full">
-                <Badge
-                  variant="outline"
-                  className="bg-indigo-100/80 text-indigo-800 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 text-[11px] font-medium px-1.5 py-0"
-                >
-                  Assigned
-                </Badge>
-              </div>
-            );
-          }
-          if (record.status === "pending") {
-            return (
-              <div className="flex items-center h-full">
-                <Badge
-                  variant="outline"
-                  className="bg-yellow-50 text-yellow-800 border-yellow-300 dark:bg-yellow-950/40 dark:text-yellow-400 text-[11px] font-medium px-1.5 py-0"
-                >
-                  Unscheduled
-                </Badge>
-              </div>
-            );
-          }
-          return (
-            <div className="flex items-center h-full">
-              <Badge
-                variant="outline"
-                className="bg-amber-100/80 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800 text-[11px] font-medium px-1.5 py-0"
-              >
-                Unassigned
-              </Badge>
-            </div>
-          );
-        },
-      },
-      {
-        headerName: "Select vendor agents",
-        colId: "selectVendorAgents",
-        minWidth: 195,
-        flex: 1.1,
-        sortable: false,
-        filter: false,
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => {
-          const record = params.data;
-          const editable = isAuditEditable(record);
-          const hasVendorsOrAgents = Boolean(
-            record?.vendor ||
-            record?.agent ||
-            (record?.vendorIds && record.vendorIds.length > 0) ||
-            (record?.agentIds && record.agentIds.length > 0)
-          );
-          return (
-            <div
-              className="flex items-center h-full"
-              onClick={stopCellEvent}
-              onDoubleClick={stopCellEvent}
-              onMouseDown={stopCellEvent}
-              onPointerDown={stopCellEvent}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!editable}
-                onClick={(e) => {
-                  stopCellEvent(e);
-                  if (record) {
-                    setAssigningAudit(record);
-                  }
-                }}
-                className={cn(
-                  "h-7 px-2.5 text-xs font-normal transition-colors cursor-pointer",
-                  hasVendorsOrAgents
-                    ? "bg-primary/5 hover:bg-primary/15 border-primary/40 text-primary font-medium"
-                    : "hover:bg-muted text-muted-foreground"
-                )}
-                title={
-                  !editable
-                    ? "Completed, cancelled, or past audits cannot be assigned"
-                    : "Update vendors and vendor agents"
-                }
-              >
-                <Users className="size-3 mr-1.5" />
-                {hasVendorsOrAgents ? "Update vendor agents" : "Select vendor agents"}
-              </Button>
-            </div>
-          );
-        },
-      },
-      {
-        headerName: "Actions",
-        colId: "actions",
-        minWidth: 120,
-        width: 130,
-        sortable: false,
-        filter: false,
-        pinned: "right",
-        cellRenderer: (params: ICellRendererParams<UpcomingAudit>) => {
-          if (!params.data?.id) return null;
-          const auditId = Number(params.data.id);
-          return (
-            <div
-              className="flex items-center h-full"
-              onClick={stopCellEvent}
-              onDoubleClick={stopCellEvent}
-              onMouseDown={stopCellEvent}
-              onPointerDown={stopCellEvent}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={(e) => {
-                  stopCellEvent(e);
-                  onSelectAudit(auditId);
-                }}
-                className="h-7 px-2.5 text-xs font-normal gap-1.5 text-primary hover:text-primary cursor-pointer"
-                title="View audit details"
-              >
-                <Info className="size-3.5" />
-                Details
-              </Button>
-            </div>
-          );
-        },
-      },
-    ],
-    [
-      freelancersData,
-      internalAuditorsData,
-      handleAssign,
-      updatingAuditId,
-      onSelectAudit,
-    ]
-  );
-
   const rowClassRules = useMemo(
     () => ({
-      "bg-amber-50/70 hover:bg-amber-100/70 dark:bg-amber-950/30 dark:hover:bg-amber-950/50 border-l-4 border-l-amber-500 font-medium cursor-pointer":
-        (params: { data?: UpcomingAudit }) => isAuditUnassigned(params.data),
-      "hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 border-l-4 border-l-emerald-500 cursor-pointer":
-        (params: { data?: UpcomingAudit }) => params.data?.status === "completed",
-      "hover:bg-muted/50 border-l-4 border-l-indigo-400 cursor-pointer":
-        (params: { data?: UpcomingAudit }) =>
-          Boolean(params.data && params.data.status !== "completed" && !isAuditUnassigned(params.data)),
+      "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10]": (params: { data?: Audit }) =>
+        isTomorrowOrDayAfter(params.data?.scheduledDate),
+      "bg-rose-500/[0.08] hover:bg-rose-500/[0.14] dark:bg-rose-500/[0.10]": (params: { data?: Audit }) =>
+        Boolean(params.data && isMissedAudit(params.data)),
     }),
     []
   );
 
   const handleCellClick = useCallback(
-    (event: CellClickedEvent<UpcomingAudit> | CellDoubleClickedEvent<UpcomingAudit>) => {
+    (event: CellClickedEvent<Audit> | CellDoubleClickedEvent<Audit>) => {
       const colId = event.column?.getColId() || event.colDef?.field;
       if (
         colId === "actions" ||
         colId === "selectVendorAgents" ||
+        colId === "vendorAgents" ||
         colId === "freelancer" ||
         colId === "auditor" ||
-        colId === "internalEmployees"
+        colId === "internalEmployees" ||
+        colId === "scheduledDate"
       ) {
         return;
       }
       const target = event.event?.target as HTMLElement | null;
       if (
         target?.closest(
-          'button, [role="combobox"], [data-slot="popover"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [data-slot="command"], [data-slot="dialog"], input, [tabindex]'
+          'button, [role="combobox"], [data-slot="popover"], [data-slot="popover-content"], [data-radix-popper-content-wrapper], [data-slot="command"], [data-slot="dialog"], input, [tabindex], a'
         )
       ) {
         return;
@@ -495,7 +255,7 @@ const AuditsOverviewGrid = ({
   return (
     <>
       <div className={`w-full h-[400px] rounded-md border shadow-xs ${gridThemeClass}`}>
-        <AgGridReact<UpcomingAudit>
+        <AgGridReact<Audit>
           rowData={data || []}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
@@ -513,15 +273,15 @@ const AuditsOverviewGrid = ({
       </div>
 
       <AssignVendorAgentsDialog
-        audit={assigningAudit}
-        open={!!assigningAudit}
-        onClose={() => setAssigningAudit(null)}
+        audit={assigningVendorAudit}
+        open={!!assigningVendorAudit}
+        onClose={() => setAssigningVendorAudit(null)}
         vendors={vendorsData}
         variables={variablesData}
         internalAuditors={internalAuditorsData}
         freelancers={freelancersData}
-        onAssign={handleAssign}
-        isSaving={updatingAuditId === assigningAudit?.id}
+        onAssign={handleAssignAudit}
+        isSaving={updatingAuditId === assigningVendorAudit?.id}
       />
     </>
   );
@@ -546,30 +306,38 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
     } else if (selectedAuditId !== null && !urlAuditId) {
       setSelectedAuditId(null);
     }
-  }, [urlAuditId]);
+  }, [urlAuditId, selectedAuditId]);
 
-  const openAuditDetails = useCallback((id: number | string | null) => {
-    if (id == null) return;
-    const numId = Number(id);
-    setSelectedAuditId(numId);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set("auditId", String(id));
-      return next;
-    });
-  }, [setSearchParams]);
+  const openAuditDetails = useCallback(
+    (id: number | string | null) => {
+      if (id == null) return;
+      const numId = Number(id);
+      setSelectedAuditId(numId);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("auditId", String(id));
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
 
   const closeAuditDetails = useCallback(() => {
     setSelectedAuditId(null);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.delete("auditId");
-      return next;
-    }, { replace: true });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("auditId");
+        return next;
+      },
+      { replace: true }
+    );
   }, [setSearchParams]);
 
   const filter = useMemo(() => {
-    const filterObj: Record<string, unknown> = {};
+    const filterObj: Record<string, unknown> = {
+      status: "pending",
+    };
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -579,7 +347,7 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
     if (pmId) {
       filterObj.pmId = pmId;
     }
-    return Object.keys(filterObj).length > 0 ? filterObj : undefined;
+    return filterObj;
   }, [dateRange, pmId]);
 
   return (
@@ -587,7 +355,7 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
       <CardContent>
         <ListBase
           key={filter ? JSON.stringify(filter) : "pending-audits"}
-          resource="audits/pending-audits"
+          resource="audits"
           filter={filter}
           disableSyncWithLocation
           storeKey={false}

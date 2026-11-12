@@ -21,12 +21,13 @@ public class ProdDataSeeder implements CommandLineRunner {
   @Transactional
   @Override
   public void run(String... args) {
+    businessHeadSeeder.seed();
+
     if (projectMgrRepo.count() != 0) {
       projectMgrSeeder.seed();
       return;
     }
 
-    businessHeadSeeder.seed();
     citySeeder.seed();
     storeTypeSeeder.seed();
     internalAuditorSeeder.seed(15);

@@ -137,6 +137,7 @@ interface InternalAuditorCellProps {
   auditors: any[];
   onAssign: (auditId: number, payload: any) => Promise<void>;
   isUpdating?: boolean;
+  disabled?: boolean;
 }
 
 export const InternalAuditorCell = ({
@@ -144,6 +145,7 @@ export const InternalAuditorCell = ({
   auditors,
   onAssign,
   isUpdating,
+  disabled,
 }: InternalAuditorCellProps) => {
   const [open, setOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -224,7 +226,7 @@ export const InternalAuditorCell = ({
 
   if (!record) return null;
 
-  if (!editable) {
+  if (disabled || !editable) {
     return (
       <div className="flex items-center h-full">
         <span
@@ -443,6 +445,7 @@ interface FreelancerCellProps {
   freelancers: any[];
   onAssign: (auditId: number, payload: any) => Promise<void>;
   isUpdating?: boolean;
+  disabled?: boolean;
 }
 
 export const FreelancerCell = ({
@@ -450,6 +453,7 @@ export const FreelancerCell = ({
   freelancers,
   onAssign,
   isUpdating,
+  disabled,
 }: FreelancerCellProps) => {
   const [open, setOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -498,7 +502,7 @@ export const FreelancerCell = ({
 
   if (!record) return null;
 
-  if (!editable) {
+  if (disabled || !editable) {
     return (
       <div className="flex items-center h-full">
         <span

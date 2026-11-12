@@ -234,8 +234,10 @@ public class SecurityConfig {
                         "/api/audits/*/selfies",
                         "/api/audits/*/qc-media")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
-                    .requestMatchers("/api/auditor", "/api/auditor/**")
+                    .requestMatchers(HttpMethod.GET, "/api/auditor", "/api/auditor/**")
                     .hasAnyRole("AUDITOR", "PROJECT_MANAGER", "BUSINESS_HEAD")
+                    .requestMatchers("/api/auditor", "/api/auditor/**")
+                    .hasAnyRole("AUDITOR", "PROJECT_MANAGER")
                     .requestMatchers(HttpMethod.GET, "/api/audits/{id}")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers("/api/internal-auditors/workload")
@@ -267,8 +269,22 @@ public class SecurityConfig {
                         "/api/brands/**")
                     .hasRole("BUSINESS_HEAD")
                     .requestMatchers(
-                        "/api/audits", "/api/audits/**", "/api/proformas", "/api/proformas/**")
+                        HttpMethod.GET,
+                        "/api/audits",
+                        "/api/audits/**",
+                        "/api/proformas",
+                        "/api/proformas/**",
+                        "/api/reschedulings",
+                        "/api/reschedulings/**")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
+                    .requestMatchers(
+                        "/api/audits",
+                        "/api/audits/**",
+                        "/api/proformas",
+                        "/api/proformas/**",
+                        "/api/reschedulings",
+                        "/api/reschedulings/**")
+                    .hasRole("PROJECT_MANAGER")
                     .requestMatchers("/api/**")
                     .authenticated()
                     .anyRequest()

@@ -108,7 +108,6 @@ function App() {
                 <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
               </Resource>
               <Resource {...audits}>
-                <Route path="import" element={<ImportAuditsPage />} />
                 <Route path="rescheduling" element={<RescheduledAuditsPage />} />
                 <Route path="rescheduled" element={<RescheduledAuditsPage />} />
               </Resource>

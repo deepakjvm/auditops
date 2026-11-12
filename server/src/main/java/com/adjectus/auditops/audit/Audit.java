@@ -48,6 +48,9 @@ public class Audit {
   private LocalDateTime scheduledAt;
   private LocalDateTime assignedAt;
 
+  @Column(name = "commercial")
+  private String commercial;
+
   @Column(name = "external_access_token")
   private String externalAccessToken;
 
@@ -160,6 +163,21 @@ public class Audit {
     return null;
   }
 
+  @com.fasterxml.jackson.annotation.JsonProperty("mandays")
+  public Integer getMandays() {
+    int count = 0;
+    if (assignedEmps != null) {
+      count += assignedEmps.size();
+    }
+    if (assignedVars != null) {
+      count += assignedVars.size();
+    }
+    if (assignedFreelancers != null) {
+      count += assignedFreelancers.size();
+    }
+    return count;
+  }
+
   @com.fasterxml.jackson.annotation.JsonProperty("isRescheduled")
   public boolean isRescheduled() {
     return rescheduledCount != null && rescheduledCount > 0;
@@ -178,11 +196,12 @@ public class Audit {
       }
       return "completed";
     }
-    if (this.vendor != null
-        || this.assignedAt != null
-        || (this.assignedCount != null && this.assignedCount > 0)) {
-      return "assigned";
-    }
+
+    boolean isAssigned =
+        this.vendor != null
+            || this.assignedAt != null
+            || (this.assignedCount != null && this.assignedCount > 0);
+
     if (this.scheduledDate != null) {
       LocalDate today = LocalDate.now();
       LocalTime now = LocalTime.now();
@@ -190,6 +209,34 @@ public class Audit {
           (this.timeFrom != null && this.timeTo != null)
               ? this.timeTo.isBefore(this.timeFrom)
               : (this.store != null && this.store.getShift() == Shift.NIGHT_SHIFT);
+
+      boolean isCurrentlyRunning = false;
+      if (this.scheduledDate.isEqual(today)) {
+        if (this.timeFrom != null && this.timeTo != null) {
+          isCurrentlyRunning =
+              isNightShift
+                  ? !now.isBefore(this.timeFrom)
+                  : (!now.isBefore(this.timeFrom) && now.isBefore(this.timeTo));
+        } else if (this.timeTo != null) {
+          isCurrentlyRunning = now.isBefore(this.timeTo);
+        } else if (this.timeFrom != null) {
+          isCurrentlyRunning = !now.isBefore(this.timeFrom);
+        } else {
+          isCurrentlyRunning = true;
+        }
+      } else if (isNightShift && this.scheduledDate.isEqual(today.minusDays(1))) {
+        if (this.timeTo != null) {
+          isCurrentlyRunning = now.isBefore(this.timeTo);
+        }
+      }
+
+      if (isCurrentlyRunning) {
+        return "running";
+      }
+
+      if (isAssigned) {
+        return "assigned";
+      }
 
       if (this.scheduledDate.isBefore(today)) {
         if (isNightShift && this.scheduledDate.isEqual(today.minusDays(1))) {
@@ -211,6 +258,10 @@ public class Audit {
         }
       }
       return "unassigned";
+    }
+
+    if (isAssigned) {
+      return "assigned";
     }
     return "unscheduled";
   }

@@ -671,7 +671,7 @@ public class PendingAndScheduledValidityTest {
         .andExpect(status().isOk());
 
     Audit updatedAudit = auditRepo.findById(todayAudit.getId()).orElseThrow();
-    assertThat(updatedAudit.getStatus()).isEqualTo("assigned");
+    assertThat(updatedAudit.getStatus()).isIn("assigned", "running");
 
     // 2. Audit scheduled for TODAY, where timeTo has ALREADY passed (1 hour ago)
     // PM MUST NOT be allowed to assign/update auditors

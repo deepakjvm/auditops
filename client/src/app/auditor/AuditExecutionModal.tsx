@@ -111,9 +111,7 @@ export const AuditExecutionModal = ({
   };
 
   const { permissions } = usePermissions();
-  const isManager =
-    permissions === "ROLE_PROJECT_MANAGER" ||
-    permissions === "ROLE_BUSINESS_HEAD";
+  const isManager = permissions === "ROLE_PROJECT_MANAGER";
 
   if (!audit) return null;
 

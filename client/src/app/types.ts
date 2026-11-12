@@ -231,7 +231,7 @@ export interface ProformaInvoice extends RaRecord {
   projectManager?: ProjectManager;
 }
 
-export type AuditStatus = "pending" | "unscheduled" | "unassigned" | "scheduled" | "assigned" | "completed" | "cancelled" | "missed" | "in_review";
+export type AuditStatus = "pending" | "unscheduled" | "unassigned" | "scheduled" | "assigned" | "running" | "completed" | "cancelled" | "missed" | "in_review";
 
 export interface Audit extends RaRecord {
   id: number;
@@ -245,6 +245,8 @@ export interface Audit extends RaRecord {
   stockQty?: number;
   stockValue?: number;
   auditType?: string;
+  commercial?: string;
+  mandays?: number;
   status?: AuditStatus;
   vendor?: Vendor | null;
   assignedEmps?: AssignedEmployee[];
@@ -281,6 +283,8 @@ export interface AuditDetailResponse {
   assignedAt?: string;
   stockQty?: number;
   stockValue?: number;
+  commercial?: string;
+  mandays?: number;
   vendor?: Vendor | null;
   assignedEmps?: AssignedEmployee[];
   assignedVars?: AssignedVariable[];

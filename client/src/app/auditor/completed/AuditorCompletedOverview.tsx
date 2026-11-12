@@ -1,21 +1,31 @@
 import * as React from "react";
+import { useMemo } from "react";
 import {
   AutocompleteInput,
-  DataTable,
   List,
-  ListPagination,
   ReferenceInput,
   SearchInput,
 } from "@/components/admin";
+import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Eye, FileText, Mail, ReceiptText } from "lucide-react";
-import { format } from "date-fns";
-import { Link } from "react-router";
+import { CheckCircle2, Eye, FileText, Mail } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import { useListContext } from "ra-core";
+import { useSearchParams } from "react-router";
+import { AgGridReact } from "ag-grid-react";
+import {
+  AllCommunityModule,
+  ColDef,
+  ICellRendererParams,
+  ModuleRegistry,
+} from "ag-grid-community";
 
 import { AuditorCompletedAggregates } from "./AuditorCompletedAggregates";
 import { DateRangeInput } from "../../assigned/DateRangeInput";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
+
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 const filters = [
   <SearchInput source="q" placeholder="Search store, code, client, city..." alwaysOn />,
@@ -46,151 +56,286 @@ const filters = [
   />,
 ];
 
+const formatCurrency = (val: number | null | undefined) => {
+  if (val === null || val === undefined) return "—";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(val);
+};
+
+const formatDateDisplay = (val: string | undefined | null) => {
+  if (!val) return "—";
+  try {
+    return format(parseISO(val), "dd MMM yyyy");
+  } catch {
+    return String(val);
+  }
+};
+
+interface AuditorCompletedGridProps {
+  onSelectAudit: (id: number | string) => void;
+}
+
+const AuditorCompletedGrid = ({ onSelectAudit }: AuditorCompletedGridProps) => {
+  const { data = [], isPending } = useListContext<any>();
+  const { theme } = useTheme();
+  const isDark =
+    theme === "dark" ||
+    (theme === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: true,
+      filter: true,
+      resizable: true,
+    }),
+    []
+  );
+
+  const columnDefs = useMemo<ColDef<any>[]>(
+    () => [
+      {
+        headerName: "Audit #",
+        field: "id",
+        minWidth: 95,
+        width: 100,
+        type: "numericColumn",
+        filter: "agNumberColumnFilter",
+        cellRenderer: (params: ICellRendererParams) => (
+          <span className="font-mono text-xs">#{params.value}</span>
+        ),
+      },
+      {
+        headerName: "Status",
+        field: "status",
+        minWidth: 120,
+        width: 130,
+        filter: "agTextColumnFilter",
+        cellRenderer: () => (
+          <Badge
+            variant="outline"
+            className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium"
+          >
+            <CheckCircle2 className="size-3 mr-1 inline" />
+            Completed
+          </Badge>
+        ),
+      },
+      {
+        headerName: "Completed date",
+        field: "completed.date",
+        minWidth: 130,
+        flex: 0.9,
+        filter: "agDateColumnFilter",
+        valueGetter: (params) => params.data?.completed?.date || null,
+        valueFormatter: (params) => formatDateDisplay(params.value),
+      },
+      {
+        headerName: "Store",
+        field: "store.name",
+        minWidth: 160,
+        flex: 1.2,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.store?.name || "-",
+        cellRenderer: (params: ICellRendererParams) => (
+          <span className="font-medium text-foreground truncate">{params.value}</span>
+        ),
+      },
+      {
+        headerName: "Party Code",
+        field: "store.code",
+        minWidth: 110,
+        flex: 0.8,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.store?.code || "-",
+      },
+      {
+        headerName: "City",
+        field: "store.city.name",
+        minWidth: 110,
+        flex: 0.8,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.store?.city?.name || "-",
+      },
+      {
+        headerName: "Client",
+        field: "store.brand.client.name",
+        minWidth: 130,
+        flex: 0.9,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.store?.brand?.client?.name || "-",
+      },
+      {
+        headerName: "Brand",
+        field: "store.brand.name",
+        minWidth: 120,
+        flex: 0.8,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.store?.brand?.name || "-",
+      },
+      {
+        headerName: "Auditor Remarks",
+        field: "completed.notes",
+        minWidth: 160,
+        flex: 1.1,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.completed?.notes || "",
+        cellRenderer: (params: ICellRendererParams) => {
+          const notes = params.value;
+          if (!notes) return <span className="text-xs text-muted-foreground italic">None</span>;
+          return (
+            <span
+              className="text-xs text-muted-foreground truncate flex items-center h-full"
+              title={notes}
+            >
+              <FileText className="size-3 inline mr-1 text-muted-foreground shrink-0" />
+              <span className="truncate">{notes}</span>
+            </span>
+          );
+        },
+      },
+      {
+        headerName: "Billing",
+        field: "billing.totalAmount",
+        minWidth: 140,
+        flex: 1.0,
+        filter: "agTextColumnFilter",
+        cellRenderer: (params: ICellRendererParams) => {
+          const billing = params.data?.billing;
+          if (!billing) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
+          return (
+            <Badge
+              variant="outline"
+              className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium text-xs whitespace-nowrap"
+            >
+              <CheckCircle2 className="size-3 mr-1 inline" />
+              {billing.totalAmount === 0
+                ? "No Claim (₹0)"
+                : `Approved (${formatCurrency(billing.totalAmount)})`}
+            </Badge>
+          );
+        },
+      },
+      {
+        headerName: "Project Manager",
+        field: "projectManager.name",
+        minWidth: 150,
+        flex: 1.0,
+        filter: "agTextColumnFilter",
+        valueGetter: (params) => params.data?.projectManager?.name || "-",
+        cellRenderer: (params: ICellRendererParams) => {
+          const pm = params.data?.projectManager;
+          if (!pm?.name) return <span className="text-muted-foreground">—</span>;
+          return (
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground truncate h-full">
+              <span className="truncate">{pm.name}</span>
+              {pm.email && (
+                <a
+                  href={`mailto:${pm.email}`}
+                  className="text-primary hover:underline inline-flex items-center shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                  title={pm.email}
+                >
+                  <Mail className="size-3" />
+                </a>
+              )}
+            </span>
+          );
+        },
+      },
+      {
+        headerName: "Actions",
+        minWidth: 70,
+        width: 75,
+        sortable: false,
+        filter: false,
+        pinned: "right",
+        cellRenderer: (params: ICellRendererParams) => {
+          const record = params.data;
+          if (!record) return null;
+          return (
+            <div
+              className="flex items-center justify-center h-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                onClick={() => onSelectAudit(record.id)}
+                title="View audit details"
+                aria-label="View audit details"
+              >
+                <Eye className="size-3.5" />
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [onSelectAudit]
+  );
+
+  return (
+    <div
+      className={`w-full rounded-lg border border-border shadow-2xs overflow-hidden mb-4 ${gridThemeClass}`}
+      style={{ height: "600px" }}
+    >
+      <AgGridReact
+        rowData={data}
+        columnDefs={columnDefs}
+        defaultColDef={defaultColDef}
+        suppressCellFocus={true}
+        pagination={true}
+        paginationPageSize={25}
+        paginationPageSizeSelector={[10, 25, 50, 100]}
+        enableCellTextSelection={true}
+        animateRows={true}
+        loading={isPending}
+        onRowDoubleClicked={(e) => {
+          if (e.data?.id) onSelectAudit(e.data.id);
+        }}
+      />
+    </div>
+  );
+};
+
 export const AuditorCompletedOverview = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
-
-  const formatCurrency = (val: number | null | undefined) => {
-    if (val === null || val === undefined) return "—";
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
+  const [searchParams] = useSearchParams();
+  const filterParam = searchParams.get("filter");
+  const filterDefaultValues = React.useMemo(() => {
+    if (!filterParam) return undefined;
+    try {
+      return JSON.parse(filterParam);
+    } catch {
+      return undefined;
+    }
+  }, [filterParam]);
 
   return (
     <>
       <List
+        key={filterParam || "default"}
         resource="auditor/completed"
         disableBreadcrumb
-        perPage={25}
+        perPage={50000}
         sort={{ field: "scheduledDate", order: "DESC" }}
         pagination={false}
         disableSyncWithLocation
         filters={filters}
+        filterDefaultValues={filterDefaultValues}
         title="Completed audits"
       >
         <AuditorCompletedAggregates />
-
-        <div className="w-full min-w-0 max-w-full mb-4">
-          <DataTable
-            rowClick={(id) => {
-              setSelectedAuditId(id);
-              return false;
-            }}
-            hasBulkActions={false}
-          >
-            <DataTable.Col source="id" label="Audit #" />
-
-            <DataTable.Col
-              label="Status"
-              source="status"
-              render={() => (
-                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium">
-                  <CheckCircle2 className="size-3 mr-1 inline" />
-                  Completed
-                </Badge>
-              )}
-            />
-
-            <DataTable.Col source="completed.date" label="Completed date" />
-            <DataTable.Col label="Store" source="store.name" className="font-medium" />
-            <DataTable.Col label="Party Code" source="store.code" />
-            <DataTable.Col label="City" source="store.city.name" />
-            <DataTable.Col label="Client" source="store.brand.client.name" />
-            <DataTable.Col label="Brand" source="store.brand.name" />
-
-
-            <DataTable.Col
-              label="Auditor Remarks"
-              source="completed.notes"
-              render={(record: any) =>
-                record.completed?.notes ? (
-                  <span className="text-xs text-muted-foreground line-clamp-1 max-w-[200px]" title={record.completed.notes}>
-                    <FileText className="size-3 inline mr-1 text-muted-foreground" />
-                    {record.completed.notes}
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground italic">None</span>
-                )
-              }
-            />
-
-            <DataTable.Col
-              label="Billing"
-              source="billing.totalAmount"
-              render={(record: any) => {
-                const billing = record.billing;
-                if (!billing) {
-                  return <span className="text-xs text-muted-foreground">—</span>;
-                }
-                return (
-                  <Badge
-                    variant="outline"
-                    className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium text-xs whitespace-nowrap"
-                  >
-                    <CheckCircle2 className="size-3 mr-1 inline" />
-                    {billing.totalAmount === 0 ? "No Claim (₹0)" : `Approved (${formatCurrency(billing.totalAmount)})`}
-                  </Badge>
-                );
-              }}
-            />
-
-            <DataTable.Col
-              label="Project Manager"
-              source="projectManager.name"
-              render={(record: any) =>
-                record.projectManager ? (
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <span>{record.projectManager.name}</span>
-                    {record.projectManager.email && (
-                      <a
-                        href={`mailto:${record.projectManager.email}`}
-                        className="text-primary hover:underline inline-flex items-center"
-                        onClick={(e) => e.stopPropagation()}
-                        title={record.projectManager.email}
-                      >
-                        <Mail className="size-3" />
-                      </a>
-                    )}
-                  </span>
-                ) : (
-                  "—"
-                )
-              }
-            />
-
-            <DataTable.Col
-              label="Actions"
-              source="id"
-              render={(record: any) => (
-                <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 gap-1 text-xs"
-                    onClick={() => setSelectedAuditId(record.id)}
-                  >
-                    <Eye className="size-3.5" />
-                    <span>Details</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 gap-1 text-xs text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 border-emerald-200 hover:bg-emerald-50"
-                    asChild
-                  >
-                    <Link to={`/auditor/billing/${record.id}`}>
-                      <ReceiptText className="size-3.5" />
-                      <span>Billing</span>
-                    </Link>
-                  </Button>
-                </div>
-              )}
-            />
-          </DataTable>
-          <ListPagination className="justify-start mt-2" />
-        </div>
+        <AuditorCompletedGrid onSelectAudit={setSelectedAuditId} />
       </List>
 
       <AuditDetailsSheet

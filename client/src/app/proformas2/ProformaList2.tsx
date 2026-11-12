@@ -18,10 +18,11 @@ import {
   Download,
   Eye,
   FileSpreadsheet,
+  IndianRupee,
   RefreshCw,
   X,
 } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -58,14 +59,7 @@ const formatCurrency = (val: number | null | undefined) => {
   }).format(val);
 };
 
-const formatDate = (val: string | null | undefined) => {
-  if (!val) return "-";
-  try {
-    return format(parseISO(val), "dd MMM yyyy");
-  } catch {
-    return String(val);
-  }
-};
+
 
 export const ProformaList2 = () => {
   const navigate = useNavigate();
@@ -179,6 +173,10 @@ export const ProformaList2 = () => {
 
   const totalPiCount = useMemo(() => {
     return activeRows.length;
+  }, [activeRows]);
+
+  const totalPiAmount = useMemo(() => {
+    return activeRows.reduce((sum, p) => sum + (p.proformaAmt || 0), 0);
   }, [activeRows]);
 
   const completedPiCount = useMemo(() => {
@@ -381,14 +379,6 @@ export const ProformaList2 = () => {
         },
       },
       {
-        headerName: "Created Date",
-        field: "creationDate",
-        minWidth: 140,
-        flex: 1,
-        filter: "agDateColumnFilter",
-        valueFormatter: (params) => formatDate(params.value),
-      },
-      {
         headerName: "Actions",
         minWidth: 85,
         width: 90,
@@ -469,7 +459,7 @@ export const ProformaList2 = () => {
       </div>
 
       {/* PI KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <CardWithIcon
           to="#"
           onClick={() => setQuickFilter("all")}
@@ -482,6 +472,15 @@ export const ProformaList2 = () => {
             "hover:border-blue-400 dark:hover:border-blue-600 border-t-2 border-t-blue-500 cursor-pointer",
             quickFilter === "all" ? "ring-2 ring-blue-500/30" : ""
           )}
+        />
+        <CardWithIcon
+          to="#"
+          icon={IndianRupee}
+          title="Total PI Amount"
+          subtitle={formatCurrency(totalPiAmount)}
+          iconBgClass="bg-amber-100 dark:bg-amber-950/60"
+          iconColorClass="text-amber-600 dark:text-amber-400"
+          borderAccentClass="border-t-2 border-t-amber-500"
         />
         <CardWithIcon
           to="#"

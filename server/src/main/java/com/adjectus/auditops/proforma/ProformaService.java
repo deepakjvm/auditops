@@ -371,7 +371,8 @@ public class ProformaService {
         "Address",
         "SOH",
         "Stock Value",
-        "Super/Sub-stockist (Warehouse)",
+        "Commercial*",
+        "Sub/Super-stockist (Distributor)",
         "Internal Team",
         "Shift*",
         "Type (Warehouse, Store, ...)*",
@@ -1101,6 +1102,7 @@ public class ProformaService {
         String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : "";
         String email = mapping.emailCol != -1 ? getString(row.getCell(mapping.emailCol)) : "";
         String stockistTypeStr = mapping.stockistTypeCol != -1 ? getString(row.getCell(mapping.stockistTypeCol)) : "";
+        String commercialStr = mapping.commercialCol != -1 ? getString(row.getCell(mapping.commercialCol)) : "";
         String address = mapping.addressCol != -1 ? getString(row.getCell(mapping.addressCol)) : null;
         Cell sohCell = mapping.sohCol != -1 ? row.getCell(mapping.sohCol) : null;
         Cell stockValueCell = mapping.stockValueCol != -1 ? row.getCell(mapping.stockValueCol) : null;
@@ -1218,6 +1220,7 @@ public class ProformaService {
         rowData.put("phone", phone != null ? phone : "");
         rowData.put("email", email != null ? email : "");
         rowData.put("stockistType", stockistTypeStr != null ? stockistTypeStr : "");
+        rowData.put("commercial", commercialStr != null ? commercialStr : "");
         rowData.put("address", address != null ? address : "");
 
         String sohRaw = sohCell != null ? ssDataFormatter.formatCellValue(sohCell).trim() : "";
@@ -1423,6 +1426,34 @@ public class ProformaService {
             String msg = "Stockist type should be one of 'Super stockist' or 'Sub stockist'";
             rowErrors.put("stockistType", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "stockistType", "Super/Sub-stockist", msg, stockistTypeStr));
+          }
+        }
+
+        // 6b. Commercial (Stock-based / Fixed / Fixed+Stock / Mandays)
+        if (mapping.commercialCol != -1) {
+          if (commercialStr == null || commercialStr.isBlank()) {
+            String msg = "Commercial is required and must be one of: Stock-based, Fixed, Fixed+Stock, Mandays";
+            rowErrors.put("commercial", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "commercial", "Commercial*", msg, ""));
+          } else {
+            String norm = commercialStr.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT).replace("-", "").replace("_", "");
+            String canonical = null;
+            if ("stockbased".equals(norm) || "stock".equals(norm)) {
+              canonical = "Stock-based";
+            } else if ("fixed".equals(norm)) {
+              canonical = "Fixed";
+            } else if ("fixedstock".equals(norm) || "fixed+stock".equals(norm) || "fixedandstock".equals(norm)) {
+              canonical = "Fixed+Stock";
+            } else if ("mandays".equals(norm) || "manday".equals(norm)) {
+              canonical = "Mandays";
+            }
+            if (canonical == null) {
+              String msg = "Commercial must be one of: Stock-based, Fixed, Fixed+Stock, Mandays";
+              rowErrors.put("commercial", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "commercial", "Commercial*", msg, commercialStr));
+            } else {
+              rowData.put("commercial", canonical);
+            }
           }
         }
 
@@ -2158,6 +2189,7 @@ public class ProformaService {
         audit.setProforma(proforma);
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(null);
+        audit.setCommercial(parsedRow.commercial());
         if (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty()) {
           audit.setVendor(parsedRow.vendors().get(0).vendor());
         } else if (parsedRow.variables() != null
@@ -2306,6 +2338,7 @@ public class ProformaService {
         audit.setProforma(proforma);
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(parsedRow.stockValue());
+        audit.setCommercial(parsedRow.commercial());
         audit.setTimeFrom(parsedRow.timeFrom());
         audit.setTimeTo(parsedRow.timeTo());
         if (parsedRow.scheduledDate() != null) {
@@ -2528,7 +2561,7 @@ public class ProformaService {
       for (Store s : legacyStores) {
         parsedRows.add(
             new ParsedAuditRow(
-                s, null, null, null, null, null, List.of(), List.of(), List.of(), List.of()));
+                s, null, null, null, null, null, List.of(), List.of(), List.of(), List.of(), null));
       }
     } else {
       validateRequiredHeaders(mapping);
@@ -2578,6 +2611,7 @@ public class ProformaService {
       audit.setProforma(proforma);
       audit.setStockQty(p.stockQty());
       audit.setStockValue(p.stockValue());
+      audit.setCommercial(p.commercial());
       audit.setTimeFrom(p.timeFrom());
       audit.setTimeTo(p.timeTo());
       if (p.scheduledDate() != null) {
@@ -2960,6 +2994,25 @@ public class ProformaService {
           "Scheduled date is required when auditors (vendors, agents, or freelancers) are assigned at row " + (rowNum + 1) + ".");
     }
 
+    String commercial = null;
+    if (mapping.commercialCol != -1) {
+      String rawComm = getString(row.getCell(mapping.commercialCol));
+      if (rawComm != null && !rawComm.isBlank()) {
+        String norm = rawComm.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT).replace("-", "").replace("_", "");
+        if ("stockbased".equals(norm) || "stock".equals(norm)) {
+          commercial = "Stock-based";
+        } else if ("fixed".equals(norm)) {
+          commercial = "Fixed";
+        } else if ("fixedstock".equals(norm) || "fixed+stock".equals(norm) || "fixedandstock".equals(norm)) {
+          commercial = "Fixed+Stock";
+        } else if ("mandays".equals(norm) || "manday".equals(norm)) {
+          commercial = "Mandays";
+        } else {
+          commercial = rawComm.trim();
+        }
+      }
+    }
+
     return new ParsedAuditRow(
         store,
         soh,
@@ -2970,7 +3023,8 @@ public class ProformaService {
         internalAuditors,
         resolvedVendors,
         resolvedVariables,
-        resolvedFreelancers);
+        resolvedFreelancers,
+        commercial);
   }
 
   private ParsedAuditRow processOyoRow(
@@ -3083,6 +3137,25 @@ public class ProformaService {
             existingFreelancers,
             rowNum);
 
+    String commercial = null;
+    if (mapping.commercialCol != -1) {
+      String rawComm = getString(row.getCell(mapping.commercialCol));
+      if (rawComm != null && !rawComm.isBlank()) {
+        String norm = rawComm.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT).replace("-", "").replace("_", "");
+        if ("stockbased".equals(norm) || "stock".equals(norm)) {
+          commercial = "Stock-based";
+        } else if ("fixed".equals(norm)) {
+          commercial = "Fixed";
+        } else if ("fixedstock".equals(norm) || "fixed+stock".equals(norm) || "fixedandstock".equals(norm)) {
+          commercial = "Fixed+Stock";
+        } else if ("mandays".equals(norm) || "manday".equals(norm)) {
+          commercial = "Mandays";
+        } else {
+          commercial = rawComm.trim();
+        }
+      }
+    }
+
     return new ParsedAuditRow(
         store,
         totalRooms,
@@ -3093,7 +3166,8 @@ public class ProformaService {
         internalAuditors,
         resolvedVendors,
         resolvedVariables,
-        resolvedFreelancers);
+        resolvedFreelancers,
+        commercial);
   }
 
   private List<InternalAuditor> resolveAuditors(
@@ -4298,7 +4372,8 @@ public class ProformaService {
       List<InternalAuditor> internalAuditors,
       List<ResolvedVendorAssignment> vendors,
       List<Variable> variables,
-      List<ResolvedFreelancerAssignment> freelancers) {}
+      List<ResolvedFreelancerAssignment> freelancers,
+      String commercial) {}
 
   private static List<String> splitCommaSeparated(String raw) {
     if (raw == null || raw.isBlank() || "-".equals(raw.trim()) || "n/a".equalsIgnoreCase(raw.trim()) || "null".equalsIgnoreCase(raw.trim())) {
@@ -4476,6 +4551,7 @@ public class ProformaService {
     int phoneCol = -1;
     int emailCol = -1;
     int stockistTypeCol = -1;
+    int commercialCol = -1;
     int storeTypeCol = -1;
     int shiftCol = -1;
     int addressCol = -1;
@@ -4623,10 +4699,20 @@ public class ProformaService {
             if (mapping.storeTypeCol == -1) mapping.storeTypeCol = i;
             break;
           case "supersubstockistwarehouse":
+          case "supersubstockistdistributor":
+          case "subsuperstockistdistributor":
+          case "subsuperstockistwarehouse":
           case "supersubstockist":
+          case "subsuperstockist":
           case "stockisttype":
           case "stockist":
             if (mapping.stockistTypeCol == -1) mapping.stockistTypeCol = i;
+            break;
+          case "commercial":
+          case "commercialtype":
+          case "commercialterms":
+          case "commercialstockbasedfixedfixedstockmandays":
+            if (mapping.commercialCol == -1) mapping.commercialCol = i;
             break;
           case "shift":
             if (mapping.shiftCol == -1) mapping.shiftCol = i;
@@ -4740,7 +4826,9 @@ public class ProformaService {
           default:
             if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousestore"))) {
               mapping.storeTypeCol = i;
-            } else if (mapping.stockistTypeCol == -1 && (val.contains("stockist") || val.contains("substockist") || val.contains("superstockist"))) {
+            } else if (mapping.commercialCol == -1 && val.contains("commercial")) {
+              mapping.commercialCol = i;
+            } else if (mapping.stockistTypeCol == -1 && (val.contains("stockist") || val.contains("substockist") || val.contains("superstockist") || val.contains("distributor"))) {
               mapping.stockistTypeCol = i;
             } else if (mapping.proformaNumCol == -1 && (val.contains("proforma") && (val.contains("no") || val.contains("num")))) {
               mapping.proformaNumCol = i;

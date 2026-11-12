@@ -111,7 +111,7 @@ export const AuditorQcMediaPage: React.FC = () => {
   const isAuditor = permissions === "ROLE_AUDITOR";
   const isPM = permissions === "ROLE_PROJECT_MANAGER";
   const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
-  const hasUploadPermission = isExternal || isAuditor || isPM || isBusinessHead;
+  const hasUploadPermission = (isExternal || isAuditor || isPM) && !isBusinessHead;
 
   const [activeTab, setActiveTab] = useState<string>("photos");
   const [uploadingImage, setUploadingImage] = useState<boolean>(false);
