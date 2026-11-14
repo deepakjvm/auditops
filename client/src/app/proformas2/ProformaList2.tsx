@@ -543,6 +543,7 @@ export const ProformaList2 = () => {
           defaultColDef={defaultColDef}
           suppressCellFocus={true}
           rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+          selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
           pagination={true}
           paginationPageSize={20}
           paginationPageSizeSelector={[10, 20, 50, 100]}

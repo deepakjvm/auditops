@@ -323,7 +323,8 @@ public class ProformaService {
         "Vendor agent phones",
         "Freelancer(s)",
         "Freelancer phones",
-        "Freelancers fee"
+        "Freelancers fee",
+        "Note"
       };
 
       for (int i = 0; i < headers.length; i++) {
@@ -362,6 +363,7 @@ public class ProformaService {
         "Party Code",
         "Party Name",
         "Audit Date",
+        "Shift*",
         "From Time",
         "To Time",
         "Brand*",
@@ -369,13 +371,12 @@ public class ProformaService {
         "Phone",
         "Email",
         "Address",
+        "Type (Warehouse, Store, ...)*",
         "SOH",
         "Stock Value",
         "Commercial*",
         "Sub/Super-stockist (Distributor)",
         "Internal Team",
-        "Shift*",
-        "Type (Warehouse, Store, ...)*",
         "Vendor",
         "Vendor Phone No.s",
         "Vendor Fee",
@@ -383,7 +384,8 @@ public class ProformaService {
         "Vendor Agent Phone No.s",
         "Freelancers",
         "Freelancers Phone No.s",
-        "Freelancers Fee"
+        "Freelancers Fee",
+        "Note"
       };
 
       for (int i = 0; i < headers.length; i++) {
@@ -698,6 +700,7 @@ public class ProformaService {
         Cell flCell = mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null;
         Cell flPhoneCell = mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null;
         Cell flFeeCell = mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null;
+        Cell noteCell = mapping.noteCol != -1 ? row.getCell(mapping.noteCol) : null;
 
         String internalTeamRaw = internalTeamCell != null ? ssDataFormatter.formatCellValue(internalTeamCell).trim() : "";
         String vendorRaw = vendorCell != null ? ssDataFormatter.formatCellValue(vendorCell).trim() : "";
@@ -708,6 +711,7 @@ public class ProformaService {
         String flRaw = flCell != null ? ssDataFormatter.formatCellValue(flCell).trim() : "";
         String flPhoneRaw = flPhoneCell != null ? ssDataFormatter.formatCellValue(flPhoneCell).trim() : "";
         String flFeeRaw = flFeeCell != null ? ssDataFormatter.formatCellValue(flFeeCell).trim() : "";
+        String noteRaw = noteCell != null ? ssDataFormatter.formatCellValue(noteCell).trim() : "";
 
         rowData.put("proformaNum", proformaNumVal != null ? proformaNumVal : "");
         rowData.put("proformaAmount", proformaAmountRaw);
@@ -733,6 +737,7 @@ public class ProformaService {
         rowData.put("freelancers", flRaw);
         rowData.put("freelancersPhone", flPhoneRaw);
         rowData.put("freelancersFee", flFeeRaw);
+        rowData.put("note", noteRaw);
 
         if (proformaNumVal == null || proformaNumVal.isBlank()) {
           String msg = "PI number is required";
@@ -1012,6 +1017,7 @@ public class ProformaService {
         rowData.put("clientRbmNum", rbmN != null ? rbmN : "");
         rowData.put("clientName", clientN != null ? clientN : "");
         rowData.put("address", address != null ? address : "");
+        rowData.put("note", "");
 
         if (storeCode == null || storeCode.isBlank()) {
           String msg = "Store code is required";
@@ -1118,6 +1124,7 @@ public class ProformaService {
         Cell flCell = mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null;
         Cell flPhoneCell = mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null;
         Cell flFeeCell = mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null;
+        Cell noteCell = mapping.noteCol != -1 ? row.getCell(mapping.noteCol) : null;
 
         if (hasImportHeaders) {
           String clientVal = mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
@@ -1264,6 +1271,9 @@ public class ProformaService {
 
         String flFeeRaw = flFeeCell != null ? ssDataFormatter.formatCellValue(flFeeCell).trim() : "";
         rowData.put("freelancersFee", flFeeRaw);
+
+        String noteRaw = noteCell != null ? ssDataFormatter.formatCellValue(noteCell).trim() : "";
+        rowData.put("note", noteRaw);
 
         // 1. Store Type
         if (storeTypeStr == null || storeTypeStr.isBlank()) {
@@ -2190,6 +2200,7 @@ public class ProformaService {
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(null);
         audit.setCommercial(parsedRow.commercial());
+        audit.setNote(parsedRow.note());
         if (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty()) {
           audit.setVendor(parsedRow.vendors().get(0).vendor());
         } else if (parsedRow.variables() != null
@@ -2339,6 +2350,7 @@ public class ProformaService {
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(parsedRow.stockValue());
         audit.setCommercial(parsedRow.commercial());
+        audit.setNote(parsedRow.note());
         audit.setTimeFrom(parsedRow.timeFrom());
         audit.setTimeTo(parsedRow.timeTo());
         if (parsedRow.scheduledDate() != null) {
@@ -2561,7 +2573,7 @@ public class ProformaService {
       for (Store s : legacyStores) {
         parsedRows.add(
             new ParsedAuditRow(
-                s, null, null, null, null, null, List.of(), List.of(), List.of(), List.of(), null));
+                s, null, null, null, null, null, List.of(), List.of(), List.of(), List.of(), null, null));
       }
     } else {
       validateRequiredHeaders(mapping);
@@ -2612,6 +2624,7 @@ public class ProformaService {
       audit.setStockQty(p.stockQty());
       audit.setStockValue(p.stockValue());
       audit.setCommercial(p.commercial());
+      audit.setNote(p.note());
       audit.setTimeFrom(p.timeFrom());
       audit.setTimeTo(p.timeTo());
       if (p.scheduledDate() != null) {
@@ -3013,6 +3026,14 @@ public class ProformaService {
       }
     }
 
+    String note = null;
+    if (mapping.noteCol != -1) {
+      String rawNote = getString(row.getCell(mapping.noteCol));
+      if (rawNote != null && !rawNote.isBlank()) {
+        note = rawNote.trim();
+      }
+    }
+
     return new ParsedAuditRow(
         store,
         soh,
@@ -3024,7 +3045,8 @@ public class ProformaService {
         resolvedVendors,
         resolvedVariables,
         resolvedFreelancers,
-        commercial);
+        commercial,
+        note);
   }
 
   private ParsedAuditRow processOyoRow(
@@ -3156,6 +3178,14 @@ public class ProformaService {
       }
     }
 
+    String note = null;
+    if (mapping.noteCol != -1) {
+      String rawNote = getString(row.getCell(mapping.noteCol));
+      if (rawNote != null && !rawNote.isBlank()) {
+        note = rawNote.trim();
+      }
+    }
+
     return new ParsedAuditRow(
         store,
         totalRooms,
@@ -3167,7 +3197,8 @@ public class ProformaService {
         resolvedVendors,
         resolvedVariables,
         resolvedFreelancers,
-        commercial);
+        commercial,
+        note);
   }
 
   private List<InternalAuditor> resolveAuditors(
@@ -4374,7 +4405,8 @@ public class ProformaService {
       List<ResolvedVendorAssignment> vendors,
       List<Variable> variables,
       List<ResolvedFreelancerAssignment> freelancers,
-      String commercial) {}
+      String commercial,
+      String note) {}
 
   private static List<String> splitCommaSeparated(String raw) {
     if (raw == null || raw.isBlank() || "-".equals(raw.trim()) || "n/a".equalsIgnoreCase(raw.trim()) || "null".equalsIgnoreCase(raw.trim())) {
@@ -4572,6 +4604,7 @@ public class ProformaService {
     int freelancerCol = -1;
     int freelancerPhoneCol = -1;
     int freelancerFeeCol = -1;
+    int noteCol = -1;
 
     static ColumnMapping fromHeaderRow(Row headerRow, DataFormatter formatter) {
       ColumnMapping mapping = new ColumnMapping();
@@ -4824,6 +4857,14 @@ public class ProformaService {
           case "freelancerfees":
             if (mapping.freelancerFeeCol == -1) mapping.freelancerFeeCol = i;
             break;
+          case "note":
+          case "notes":
+          case "remark":
+          case "remarks":
+          case "auditnote":
+          case "auditnotes":
+            if (mapping.noteCol == -1) mapping.noteCol = i;
+            break;
           default:
             if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousestore"))) {
               mapping.storeTypeCol = i;
@@ -4857,6 +4898,8 @@ public class ProformaService {
               mapping.freelancerFeeCol = i;
             } else if (mapping.freelancerCol == -1 && val.contains("freelancer")) {
               mapping.freelancerCol = i;
+            } else if (mapping.noteCol == -1 && (val.contains("note") || val.contains("remark"))) {
+              mapping.noteCol = i;
             }
             break;
         }

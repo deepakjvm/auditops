@@ -142,6 +142,12 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     notes: "If left blank, audit is created in Unscheduled status.",
   },
   {
+    header: "Shift*",
+    requirement: "required",
+    format: "Text",
+    description: "Audit shift (Morning, Day, Night, Shift 1, etc.).",
+  },
+  {
     header: "From Time",
     requirement: "optional",
     format: "HH:MM or HH:MM AM/PM",
@@ -186,6 +192,12 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Physical street address of the audit location.",
   },
   {
+    header: "Type (Warehouse, Store, ...)*",
+    requirement: "required",
+    format: "Text",
+    description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
+  },
+  {
     header: "Commercial*",
     requirement: "required",
     format: "Stock-based | Fixed | Fixed+Stock | Mandays",
@@ -216,18 +228,6 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     format: "Comma-separated text",
     description: "Names or email addresses of internal auditors.",
     notes: "Requires an Audit Date to be specified if assigned.",
-  },
-  {
-    header: "Shift*",
-    requirement: "required",
-    format: "Text",
-    description: "Audit shift (Morning, Day, Night, Shift 1, etc.).",
-  },
-  {
-    header: "Type (Warehouse, Store, ...)*",
-    requirement: "required",
-    format: "Text",
-    description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
   },
   {
     header: "Vendor",
@@ -276,6 +276,12 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "optional",
     format: "Comma-separated numbers",
     description: "Agreed fee for each freelancer.",
+  },
+  {
+    header: "Note",
+    requirement: "optional",
+    format: "Text",
+    description: "Special remarks, instructions, or notes for the audit.",
   },
 ];
 
@@ -427,6 +433,12 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "optional",
     format: "Comma-separated numbers",
     description: "Agreed fee for each freelancer.",
+  },
+  {
+    header: "Note",
+    requirement: "optional",
+    format: "Text",
+    description: "Special remarks, instructions, or notes for the audit.",
   },
 ];
 
@@ -1231,6 +1243,11 @@ export const ImportAuditsPage = () => {
           field: "freelancersFee",
           minWidth: 130,
         },
+        {
+          headerName: "Note",
+          field: "note",
+          minWidth: 160,
+        },
       ];
     }
     return [
@@ -1406,6 +1423,11 @@ export const ImportAuditsPage = () => {
         minWidth: 140,
       },
       {
+        headerName: "Shift*",
+        field: "shift",
+        minWidth: 110,
+      },
+      {
         headerName: "From Time",
         field: "fromTime",
         minWidth: 120,
@@ -1503,6 +1525,11 @@ export const ImportAuditsPage = () => {
         headerName: "Address",
         field: "address",
         minWidth: 180,
+      },
+      {
+        headerName: "Type (Warehouse, Store, ...)*",
+        field: "storeType",
+        minWidth: 130,
       },
       {
         headerName: "Commercial",
@@ -1606,16 +1633,6 @@ export const ImportAuditsPage = () => {
         },
       },
       {
-        headerName: "Shift*",
-        field: "shift",
-        minWidth: 110,
-      },
-      {
-        headerName: "Type (Warehouse, Store, ...)*",
-        field: "storeType",
-        minWidth: 130,
-      },
-      {
         headerName: "Vendor",
         field: "vendor",
         minWidth: 140,
@@ -1654,6 +1671,11 @@ export const ImportAuditsPage = () => {
         headerName: "Freelancers Fee",
         field: "freelancersFee",
         minWidth: 130,
+      },
+      {
+        headerName: "Note",
+        field: "note",
+        minWidth: 160,
       },
     ];
   }, [
@@ -1839,8 +1861,8 @@ export const ImportAuditsPage = () => {
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {isOyo
-              ? "Download the Oyo audit format Excel file, fill in the hotel details and auditor assignments, and upload below."
-              : "Download the audit format Excel file, fill in the audit schedules and proforma invoice details, and upload below."}
+              ? "Download the Oyo audits import template, fill in the hotel details and auditor assignments, and upload below."
+              : "Download the audits import template, fill in the audit schedules and proforma invoice details, and upload below."}
           </p>
         </div>
 
@@ -1867,7 +1889,7 @@ export const ImportAuditsPage = () => {
             ) : (
               <Download className="h-4 w-4 text-primary" />
             )}
-            {isOyo ? "Download Oyo audits format excel file" : "Download audits format excel file"}
+            {isOyo ? "Download Oyo audits import template" : "Download audits import template"}
           </Button>
         </div>
       </div>
@@ -1884,8 +1906,8 @@ export const ImportAuditsPage = () => {
                 </CardTitle>
                 <CardDescription className="text-xs mt-0.5">
                   {isOyo
-                    ? "Complete guide for all 24 Oyo template headers, expected formats, and validation rules."
-                    : "Complete guide for all 29 template headers, expected formats, and validation rules."}
+                    ? "Complete guide for all 25 Oyo template headers, expected formats, and validation rules."
+                    : "Complete guide for all 30 template headers, expected formats, and validation rules."}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -2199,6 +2221,7 @@ export const ImportAuditsPage = () => {
                   checkboxes: true,
                   enableClickSelection: false,
                 }}
+                selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
                 onSelectionChanged={onSelectionChanged}
               />
             </div>

@@ -199,10 +199,11 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       {
         headerName: "Audit #",
         field: "id",
-        minWidth: 90,
-        width: 90,
+        minWidth: 95,
+        width: 100,
         type: "numericColumn",
         filter: "agNumberColumnFilter",
+        pinned: "left",
         cellRenderer: (params: ICellRendererParams<BillingAuditItem>) => (
           <span className="font-semibold font-mono text-xs">#{params.value}</span>
         ),
@@ -505,6 +506,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
               defaultColDef={defaultColDef}
               suppressCellFocus={true}
               rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+              selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
               pagination={true}
               paginationPageSize={20}
               paginationPageSizeSelector={[10, 20, 50, 100]}

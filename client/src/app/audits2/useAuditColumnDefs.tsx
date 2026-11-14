@@ -215,12 +215,13 @@ export const useAuditColumnDefs = ({
     if (isOyo) {
       return [
         {
-          headerName: "ID",
+          headerName: "Audit ID",
           field: "id",
-          minWidth: 80,
-          width: 80,
+          minWidth: 95,
+          width: 95,
           type: "numericColumn",
           filter: "agNumberColumnFilter",
+          pinned: "left",
         },
         {
           headerName: "PI No.",
@@ -743,12 +744,13 @@ export const useAuditColumnDefs = ({
 
     return [
       {
-        headerName: "ID",
+        headerName: "Audit ID",
         field: "id",
-        minWidth: 85,
-        width: 85,
+        minWidth: 95,
+        width: 95,
         type: "numericColumn",
         filter: "agNumberColumnFilter",
+        pinned: "left",
       },
       {
         headerName: "Party Code",

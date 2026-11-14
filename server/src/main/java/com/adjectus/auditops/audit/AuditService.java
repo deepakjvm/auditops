@@ -6,8 +6,11 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -262,17 +265,12 @@ public class AuditService {
                 (aud) -> {
                   List<String> auditors = new ArrayList<>();
                   List<Long> employeeIds = new ArrayList<>();
-                  if (aud.getCompleted() != null && aud.getCompleted().getEmployee() != null) {
-                    auditors.add(aud.getCompleted().getEmployee().getName());
-                    employeeIds.add(aud.getCompleted().getEmployee().getId());
-                  } else {
-                    assignedEmps.stream()
-                        .filter((ae) -> ae.getAudit().getId().equals(aud.getId()) && ae.getEmployee() != null)
-                        .forEach(ae -> {
-                          auditors.add(ae.getEmployee().getName());
-                          employeeIds.add(ae.getEmployee().getId());
-                        });
-                  }
+                  assignedEmps.stream()
+                      .filter((ae) -> ae.getAudit().getId().equals(aud.getId()) && ae.getEmployee() != null)
+                      .forEach(ae -> {
+                        auditors.add(ae.getEmployee().getName());
+                        employeeIds.add(ae.getEmployee().getId());
+                      });
 
                   List<com.adjectus.auditops.vendor.Variable> vars =
                       assignedVars.stream()
@@ -655,6 +653,8 @@ public class AuditService {
       repo.save(audit);
     }
 
+    boolean canReject = canRejectFieldActivity(audit);
+
     return Optional.of(
         new AuditDetailResponse(
             audit.getId(),
@@ -675,7 +675,9 @@ public class AuditService {
             assignedVars,
             assignedFreelancers,
             assignedVendors,
-            token));
+            token,
+            canReject,
+            audit.getNote()));
   }
 
   public void populateAssignments(List<Audit> audits) {
@@ -710,12 +712,6 @@ public class AuditService {
       audit.setAssignedVars(varsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
       audit.setAssignedFreelancers(freeByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
       audit.setAssignedVendors(vendorsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
-      if (audit.getCompleted() != null && audit.getCompleted().getInternalAuditor() != null) {
-        try {
-          org.hibernate.Hibernate.initialize(audit.getCompleted().getInternalAuditor());
-        } catch (Exception ignored) {
-        }
-      }
     }
   }
 
@@ -1043,6 +1039,165 @@ public class AuditService {
 
     // 5. Invalidate old external access token & generate new one
     audit.regenerateExternalAccessToken();
+    repo.save(audit);
+
+    return getAuditDetails(auditId).orElseThrow();
+  }
+
+  public boolean canRejectFieldActivity(Audit audit) {
+    if (audit == null) return false;
+
+    String pmEmail = (audit.getProforma() != null && audit.getProforma().getProjectManager() != null)
+        ? audit.getProforma().getProjectManager().getEmail()
+        : null;
+
+    if (auditSelfieRepo != null) {
+      List<AuditSelfie> selfies = auditSelfieRepo.findByAuditOrderByCreatedAtAsc(audit);
+      boolean hasAuditorSelfie = selfies.stream().anyMatch(s -> {
+        if ("PM".equalsIgnoreCase(s.getUploaderType())) return false;
+        if (pmEmail != null && pmEmail.equalsIgnoreCase(s.getUploaderEmail())) return false;
+        return true;
+      });
+      if (hasAuditorSelfie) return true;
+    }
+
+    if (auditQcMediaRepo != null) {
+      List<AuditQcMedia> qcMedia = auditQcMediaRepo.findByAuditOrderByCreatedAtAsc(audit);
+      boolean hasAuditorQc = qcMedia.stream().anyMatch(q -> {
+        if ("PM".equalsIgnoreCase(q.getUploaderType())) return false;
+        if (pmEmail != null && pmEmail.equalsIgnoreCase(q.getUploaderEmail())) return false;
+        return true;
+      });
+      if (hasAuditorQc) return true;
+    }
+
+    Completed c = audit.getCompleted();
+    if (c != null) {
+      if (Boolean.TRUE.equals(c.getVarianceReportUploadedByAuditor())) return true;
+      if (Boolean.TRUE.equals(c.getSignOffCopyUploadedByAuditor())) return true;
+      if (c.getSubmittedAt() != null && c.getApprovedAt() == null
+          && c.getVarianceReportUploadedByAuditor() == null
+          && c.getSignOffCopyUploadedByAuditor() == null) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  @Transactional
+  public AuditDetailResponse uploadVarianceReport(Long auditId, MultipartFile file, String email) throws IOException {
+    Audit audit = repo.findById(auditId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
+
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot upload documents to a cancelled audit");
+    }
+
+    boolean isPmOrAdmin = SecurityUtils.isCurrentUserPm()
+        || SecurityUtils.isCurrentUserBusinessHead();
+
+    boolean isAuditor = !isPmOrAdmin;
+
+    if (isAuditor) {
+      List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
+      List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+      List<AssignedFreelancer> freelancers = assignedFreelancerRepo.findByAuditIn(List.of(audit));
+      boolean isAssigned = (email != null) && (
+          emps.stream().anyMatch(ae -> ae.getEmployee() != null && email.equalsIgnoreCase(ae.getEmployee().getEmail()))
+          || vars.stream().anyMatch(av -> av.getVariable() != null && email.equalsIgnoreCase(av.getVariable().getEmail()))
+          || freelancers.stream().anyMatch(af -> af.getFreelancer() != null && email.equalsIgnoreCase(af.getFreelancer().getEmail()))
+      );
+      if (!isAssigned) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to upload documents for this audit");
+      }
+    }
+
+    if (file == null || file.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file provided");
+    }
+
+    String varianceUrl = storageService != null ? storageService.upload(file, "variance-reports") : "variance-reports/" + file.getOriginalFilename();
+
+    Completed completed = audit.getCompleted();
+    if (completed == null) {
+      completed = new Completed();
+      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
+      completed.setSubmittedAt(LocalDateTime.now());
+      completed.setStatus("IN_REVIEW");
+    } else {
+      if (!"APPROVED".equalsIgnoreCase(completed.getStatus())) {
+        completed.setStatus("IN_REVIEW");
+      }
+    }
+
+    completed.setVarianceReportUrl(varianceUrl);
+    completed.setVarianceReportUploadedAt(LocalDateTime.now());
+    completed.setVarianceReportUploadedByAuditor(isAuditor);
+
+    if (completedRepo != null) {
+      completed = completedRepo.save(completed);
+    }
+    audit.setCompleted(completed);
+    repo.save(audit);
+
+    return getAuditDetails(auditId).orElseThrow();
+  }
+
+  @Transactional
+  public AuditDetailResponse uploadSignOffCopy(Long auditId, MultipartFile file, String email) throws IOException {
+    Audit audit = repo.findById(auditId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
+
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot upload documents to a cancelled audit");
+    }
+
+    boolean isPmOrAdmin = SecurityUtils.isCurrentUserPm()
+        || SecurityUtils.isCurrentUserBusinessHead();
+
+    boolean isAuditor = !isPmOrAdmin;
+
+    if (isAuditor) {
+      List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
+      List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+      List<AssignedFreelancer> freelancers = assignedFreelancerRepo.findByAuditIn(List.of(audit));
+      boolean isAssigned = (email != null) && (
+          emps.stream().anyMatch(ae -> ae.getEmployee() != null && email.equalsIgnoreCase(ae.getEmployee().getEmail()))
+          || vars.stream().anyMatch(av -> av.getVariable() != null && email.equalsIgnoreCase(av.getVariable().getEmail()))
+          || freelancers.stream().anyMatch(af -> af.getFreelancer() != null && email.equalsIgnoreCase(af.getFreelancer().getEmail()))
+      );
+      if (!isAssigned) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to upload documents for this audit");
+      }
+    }
+
+    if (file == null || file.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No file provided");
+    }
+
+    String signOffUrl = storageService != null ? storageService.upload(file, "sign-offs") : "sign-offs/" + file.getOriginalFilename();
+
+    Completed completed = audit.getCompleted();
+    if (completed == null) {
+      completed = new Completed();
+      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
+      completed.setSubmittedAt(LocalDateTime.now());
+      completed.setStatus("IN_REVIEW");
+    } else {
+      if (!"APPROVED".equalsIgnoreCase(completed.getStatus())) {
+        completed.setStatus("IN_REVIEW");
+      }
+    }
+
+    completed.setSignOffCopyUrl(signOffUrl);
+    completed.setSignOffCopyUploadedAt(LocalDateTime.now());
+    completed.setSignOffCopyUploadedByAuditor(isAuditor);
+
+    if (completedRepo != null) {
+      completed = completedRepo.save(completed);
+    }
+    audit.setCompleted(completed);
     repo.save(audit);
 
     return getAuditDetails(auditId).orElseThrow();

@@ -1,21 +1,12 @@
-import { createElement } from "react";
-import {
-  useCanAccess,
-  useCreatePath,
-  useGetResourceLabel,
-  useHasDashboard,
-  usePermissions,
-  useResourceDefinitions,
-  useTranslate,
-  LinkBase,
-  useMatch,
-} from "ra-core";
+import { Link, useLocation } from "react-router";
+import { useGetIdentity, usePermissions } from "ra-core";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -23,47 +14,53 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
-import { House, List, Shell, Upload, CalendarClock } from "lucide-react";
-
-const HIDDEN_PM_SIDEBAR_LABELS = new Set([
-  "Pending audits",
-  "Scheduled audits",
-  "Unscheduled audits",
-  "Unassigned audits",
-  "Assigned audits",
-  "In-Review audits",
-  "Completed audits",
-  "Cancelled audits",
-  "Auditor billing",
-  "Completed billing",
-]);
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Briefcase,
+  Building2,
+  CalendarClock,
+  CircleCheck,
+  ClipboardCheck,
+  Clock,
+  FileSpreadsheet,
+  House,
+  Receipt,
+  ReceiptText,
+  ShieldCheck,
+  Store,
+  Upload,
+  UserCheck,
+  Users,
+} from "lucide-react";
 
 /**
- * Navigation sidebar displaying menu items, allowing users to navigate between different sections of the application.
+ * Standard Shadcn UI navigation sidebar.
  *
- * The sidebar can collapse to an icon-only view and renders as a collapsible drawer on mobile devices.
- * It automatically includes links to the dashboard (if defined) and all list views defined in Resource components.
- *
- * Included in the default Layout component
- *
- * @see {@link https://marmelab.com/shadcn-admin-kit/docs/appsidebar AppSidebar documentation}
- * @see {@link https://ui.shadcn.com/docs/components/sidebar shadcn/ui Sidebar component}
- * @see layout.tsx
+ * Provides organized, role-aware navigation for Business Heads, Project Managers,
+ * and Field Auditors with collapsible icon-only mode and mobile drawer support.
  */
 export function AppSidebar() {
-  const hasDashboard = useHasDashboard();
-  const resources = useResourceDefinitions();
-  const getResourceLabel = useGetResourceLabel();
   const { permissions } = usePermissions();
+  const { data: identity } = useGetIdentity();
   const { isMobile, setOpenMobile } = useSidebar();
+  const location = useLocation();
+  const pathname = location.pathname;
 
-  const isPM =
-    permissions === "ROLE_PROJECT_MANAGER" ||
-    (!permissions?.includes("ROLE_BUSINESS_HEAD") &&
-      !permissions?.includes("ROLE_AUDITOR"));
+  const isBusinessHead =
+    permissions === "ROLE_BUSINESS_HEAD" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
+  const isAuditor =
+    permissions === "ROLE_AUDITOR" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_AUDITOR"));
+
+  const roleLabel = isBusinessHead
+    ? "Business Head"
+    : isAuditor
+      ? "Auditor"
+      : "Project Manager";
 
   const handleClick = () => {
     if (isMobile) {
@@ -71,189 +68,452 @@ export function AppSidebar() {
     }
   };
 
+  const initials = identity?.fullName
+    ? identity.fullName
+        .split(" ")
+        .map((n: string) => n[0])
+        .filter(Boolean)
+        .slice(0, 2)
+        .join("")
+        .toUpperCase()
+    : (identity?.email?.[0] || "U").toUpperCase();
+
+  // Active route matching
+  const isDashboardActive = pathname === "/" || pathname === "";
+  const isImportActive = pathname === "/audits/import";
+  const isRescheduledActive =
+    pathname.startsWith("/audits/rescheduled") ||
+    pathname.startsWith("/audits/rescheduling");
+  const isAuditsActive =
+    pathname.startsWith("/audits") && !isImportActive && !isRescheduledActive;
+  const isProformasActive = pathname.startsWith("/proformas");
+  const isBillingActive =
+    pathname.startsWith("/billing") || pathname.startsWith("/audits/billing");
+
+  // Masters
+  const isProjectManagersActive = pathname.startsWith("/project-managers");
+  const isInternalAuditorsActive = pathname.startsWith("/internal-auditors");
+  const isVendorsActive = pathname.startsWith("/vendors");
+  const isFreelancersActive = pathname.startsWith("/freelancers");
+  const isClientsActive = pathname.startsWith("/clients");
+  const isCitiesActive = pathname.startsWith("/cities");
+
+  // Auditor routes
+  const isDueActive = pathname.startsWith("/auditor/due");
+  const isUpcomingActive = pathname.startsWith("/auditor/upcoming");
+  const isInReviewActive = pathname.startsWith("/auditor/in-review");
+  const isCompletedActive = pathname.startsWith("/auditor/completed");
+  const isAuditorBillingActive = pathname.startsWith("/auditor/billing");
+
   return (
     <Sidebar variant="floating" collapsible="icon">
-      <SidebarHeader>
+      {/* Brand Header */}
+      <SidebarHeader className="border-b border-sidebar-border px-3 py-2.5">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
+              size="lg"
               asChild
-              className="data-[slot=sidebar-menu-button]:!p-1.5"
+              className="hover:bg-sidebar-accent/50 transition-colors"
             >
-              <LinkBase to="/">
-                <Shell className="!size-5" />
-                <span className="text-base font-semibold">Audit Management</span>
-              </LinkBase>
+              <Link to="/" onClick={handleClick}>
+                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                  <ShieldCheck className="size-4" />
+                </div>
+                <div className="flex flex-col gap-0.5 leading-none">
+                  <span className="font-semibold text-sm tracking-tight text-foreground">
+                    AuditOps
+                  </span>
+                  <span className="text-[11px] text-muted-foreground font-medium">
+                    {roleLabel}
+                  </span>
+                </div>
+              </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {hasDashboard ? (
-                <DashboardMenuItem onClick={handleClick} />
-              ) : null}
-              {Object.keys(resources)
-                .filter((name) => {
-                  const res = resources[name];
-                  if (!res?.hasList) return false;
-                  if (res?.options?.hideFromSidebar) return false;
-                  if (
-                    isPM &&
-                    HIDDEN_PM_SIDEBAR_LABELS.has(getResourceLabel(name, 2))
-                  ) {
-                    return false;
-                  }
-                  return true;
-                })
-                .map((name) => (
-                  <ResourceMenuItem
-                    key={name}
-                    name={name}
-                    onClick={handleClick}
-                  />
-                ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+
+      {/* Navigation Content */}
+      <SidebarContent className="px-2 py-2">
+        {isAuditor ? (
+          /* ================= Auditor Navigation ================= */
+          <>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isDashboardActive}
+                      tooltip="Dashboard"
+                    >
+                      <Link to="/" state={{ _scrollToTop: true }} onClick={handleClick}>
+                        <House />
+                        <span>Dashboard</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarGroup>
+              <SidebarGroupLabel>Audit Execution</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isDueActive}
+                      tooltip="Due Audits"
+                    >
+                      <Link
+                        to="/auditor/due"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Clock />
+                        <span>Due Audits</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isUpcomingActive}
+                      tooltip="Upcoming Audits"
+                    >
+                      <Link
+                        to="/auditor/upcoming"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <CalendarClock />
+                        <span>Upcoming Audits</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isInReviewActive}
+                      tooltip="In-Review Audits"
+                    >
+                      <Link
+                        to="/auditor/in-review"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <ClipboardCheck />
+                        <span>In-Review Audits</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isCompletedActive}
+                      tooltip="Completed Audits"
+                    >
+                      <Link
+                        to="/auditor/completed"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <CircleCheck />
+                        <span>Completed Audits</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isAuditorBillingActive}
+                      tooltip="Billing"
+                    >
+                      <Link
+                        to="/auditor/billing"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <ReceiptText />
+                        <span>Billing</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        ) : (
+          /* ================= PM & Business Head Navigation ================= */
+          <>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isDashboardActive}
+                      tooltip="Dashboard"
+                    >
+                      <Link to="/" state={{ _scrollToTop: true }} onClick={handleClick}>
+                        <House />
+                        <span>Dashboard</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarGroup>
+              <SidebarGroupLabel>Operations</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isAuditsActive}
+                      tooltip="Audits"
+                    >
+                      <Link
+                        to="/audits"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <ClipboardCheck />
+                        <span>Audits</span>
+                      </Link>
+                    </SidebarMenuButton>
+
+                    <SidebarMenuSub>
+                      {isBusinessHead && (
+                        <SidebarMenuSubItem>
+                          <SidebarMenuSubButton
+                            asChild
+                            isActive={isRescheduledActive}
+                          >
+                            <Link
+                              to="/audits/rescheduled"
+                              state={{ _scrollToTop: true }}
+                              onClick={handleClick}
+                            >
+                              <CalendarClock className="!size-3.5" />
+                              <span>Rescheduled</span>
+                            </Link>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      )}
+                      {!isBusinessHead && (
+                        <SidebarMenuSubItem>
+                          <SidebarMenuSubButton
+                            asChild
+                            isActive={isImportActive}
+                          >
+                            <Link
+                              to="/audits/import"
+                              state={{ _scrollToTop: true }}
+                              onClick={handleClick}
+                            >
+                              <Upload className="!size-3.5" />
+                              <span>Import audits</span>
+                            </Link>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      )}
+                    </SidebarMenuSub>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isProformasActive}
+                      tooltip="Proforma Invoices"
+                    >
+                      <Link
+                        to="/proformas"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <FileSpreadsheet />
+                        <span>Proforma Invoices</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isBillingActive}
+                      tooltip="Billing"
+                    >
+                      <Link
+                        to="/billing"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Receipt />
+                        <span>Billing</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarGroup>
+              <SidebarGroupLabel>
+                {isBusinessHead ? "Directory & Management" : "Directory & Masters"}
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {isBusinessHead && (
+                    <>
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          asChild
+                          isActive={isProjectManagersActive}
+                          tooltip="Project Managers"
+                        >
+                          <Link
+                            to="/project-managers"
+                            state={{ _scrollToTop: true }}
+                            onClick={handleClick}
+                          >
+                            <Briefcase />
+                            <span>Project Managers</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+
+                      <SidebarMenuItem>
+                        <SidebarMenuButton
+                          asChild
+                          isActive={isInternalAuditorsActive}
+                          tooltip="Internal Auditors"
+                        >
+                          <Link
+                            to="/internal-auditors"
+                            state={{ _scrollToTop: true }}
+                            onClick={handleClick}
+                          >
+                            <Users />
+                            <span>Internal Auditors</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    </>
+                  )}
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isVendorsActive}
+                      tooltip="Vendors"
+                    >
+                      <Link
+                        to="/vendors"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Store />
+                        <span>Vendors</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isFreelancersActive}
+                      tooltip="Freelancers"
+                    >
+                      <Link
+                        to="/freelancers"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <UserCheck />
+                        <span>Freelancers</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isClientsActive}
+                      tooltip="Clients"
+                    >
+                      <Link
+                        to="/clients"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Briefcase />
+                        <span>Clients</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isCitiesActive}
+                      tooltip="Cities"
+                    >
+                      <Link
+                        to="/cities"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Building2 />
+                        <span>Cities</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        )}
       </SidebarContent>
-      <SidebarFooter />
+
+      {/* User Footer Profile */}
+      <SidebarFooter className="border-t border-sidebar-border p-2">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="lg"
+              className="hover:bg-sidebar-accent/60 transition-colors cursor-default"
+              tooltip={identity?.fullName || "User Profile"}
+            >
+              <Avatar className="h-8 w-8 rounded-lg border border-sidebar-border">
+                <AvatarImage src={identity?.avatar} alt={identity?.fullName} />
+                <AvatarFallback className="rounded-lg bg-primary/10 text-primary text-xs font-semibold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="grid flex-1 text-left text-sm leading-tight min-w-0">
+                <span className="truncate font-semibold text-xs text-foreground">
+                  {identity?.fullName || identity?.email || "User"}
+                </span>
+                <span className="truncate text-[10px] text-muted-foreground">
+                  {identity?.email || roleLabel}
+                </span>
+              </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+
+      <SidebarRail />
     </Sidebar>
   );
 }
-
-/**
- * Menu item for the dashboard link in the sidebar.
- *
- * This component renders a sidebar menu item that links to the dashboard page.
- * It displays as active when the user is on the dashboard route.
- *
- * @example
- * <DashboardMenuItem onClick={handleClick} />
- */
-export const DashboardMenuItem = ({ onClick }: { onClick?: () => void }) => {
-  const translate = useTranslate();
-  const label = translate("ra.page.dashboard", {
-    _: "Dashboard",
-  });
-  const match = useMatch({ path: "/", end: true });
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={!!match}>
-        <LinkBase to="/" onClick={onClick}>
-          <House />
-          {label}
-        </LinkBase>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-};
-
-/**
- * Menu item for a resource link in the sidebar.
- *
- * This component renders a sidebar menu item for a specific resource, linking to its list view.
- * It automatically fetches the resource's label and icon from the resource definitions.
- * It checks permissions and displays a skeleton placeholder while permissions are loading.
- *
- * @example
- * <ResourceMenuItem name="posts" onClick={handleClick} />
- */
-export const ResourceMenuItem = ({
-  name,
-  onClick,
-}: {
-  name: string;
-  onClick?: () => void;
-}) => {
-  const { canAccess, isPending } = useCanAccess({
-    resource: name,
-    action: "list",
-  });
-  const resources = useResourceDefinitions();
-  const getResourceLabel = useGetResourceLabel();
-  const { permissions } = usePermissions();
-  const isBusinessHead =
-    permissions === "ROLE_BUSINESS_HEAD" ||
-    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
-  const createPath = useCreatePath();
-  const to = createPath({
-    resource: name,
-    type: "list",
-  });
-  const match = useMatch({ path: to, end: false });
-  const importMatch = useMatch({ path: "/audits/import", end: true });
-  const reschedulingMatch = useMatch({ path: "/audits/rescheduling", end: true });
-  const rescheduledMatch = useMatch({ path: "/audits/rescheduled", end: true });
-
-  if (isPending) {
-    return <Skeleton className="h-8 w-full" />;
-  }
-
-  if (
-    !resources ||
-    !resources[name] ||
-    !canAccess ||
-    resources[name].options?.hideFromSidebar
-  )
-    return null;
-
-  if (name === "audits") {
-    const isReschedulingActive = !!reschedulingMatch || !!rescheduledMatch;
-    const isAuditsActive =
-      !!match && !importMatch && !isReschedulingActive;
-    return (
-      <SidebarMenuItem>
-        <SidebarMenuButton asChild isActive={isAuditsActive}>
-          <LinkBase to={to} state={{ _scrollToTop: true }} onClick={onClick}>
-            {resources[name].icon ? (
-              createElement(resources[name].icon)
-            ) : (
-              <List />
-            )}
-            {getResourceLabel(name, 2)}
-          </LinkBase>
-        </SidebarMenuButton>
-        <SidebarMenuSub>
-          {isBusinessHead && (
-            <SidebarMenuSubItem>
-              <SidebarMenuSubButton asChild isActive={isReschedulingActive}>
-                <LinkBase to="/audits/rescheduled" onClick={onClick}>
-                  <CalendarClock className="!size-3.5" />
-                  <span>Rescheduled</span>
-                </LinkBase>
-              </SidebarMenuSubButton>
-            </SidebarMenuSubItem>
-          )}
-          {!isBusinessHead && (
-            <SidebarMenuSubItem>
-              <SidebarMenuSubButton asChild isActive={!!importMatch}>
-                <LinkBase to="/audits/import" onClick={onClick}>
-                  <Upload className="!size-3.5" />
-                  <span>Import audits</span>
-                </LinkBase>
-              </SidebarMenuSubButton>
-            </SidebarMenuSubItem>
-          )}
-        </SidebarMenuSub>
-      </SidebarMenuItem>
-    );
-  }
-
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={!!match}>
-        <LinkBase to={to} state={{ _scrollToTop: true }} onClick={onClick}>
-          {resources[name].icon ? (
-            createElement(resources[name].icon)
-          ) : (
-            <List />
-          )}
-          {getResourceLabel(name, 2)}
-        </LinkBase>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
-};

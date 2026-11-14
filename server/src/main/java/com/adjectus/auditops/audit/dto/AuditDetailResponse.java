@@ -33,7 +33,98 @@ public record AuditDetailResponse(
     List<AssignedVariable> assignedVars,
     List<AssignedFreelancer> assignedFreelancers,
     List<AssignedVendor> assignedVendors,
-    String externalAccessToken) {
+    String externalAccessToken,
+    Boolean canRejectFieldActivity,
+    String note) {
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<AssignedVendor> assignedVendors,
+      String externalAccessToken,
+      Boolean canRejectFieldActivity) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        scheduledAt,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedVars,
+        assignedFreelancers,
+        assignedVendors,
+        externalAccessToken,
+        canRejectFieldActivity,
+        null);
+  }
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<AssignedVendor> assignedVendors,
+      String externalAccessToken) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        scheduledAt,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedVars,
+        assignedFreelancers,
+        assignedVendors,
+        externalAccessToken,
+        false,
+        null);
+  }
 
   public AuditDetailResponse(
       Long id,
@@ -73,6 +164,8 @@ public record AuditDetailResponse(
         assignedVars,
         assignedFreelancers,
         assignedVendors,
+        null,
+        false,
         null);
   }
 
@@ -110,6 +203,8 @@ public record AuditDetailResponse(
         assignedVars,
         List.of(),
         List.of(),
+        null,
+        false,
         null);
   }
 }

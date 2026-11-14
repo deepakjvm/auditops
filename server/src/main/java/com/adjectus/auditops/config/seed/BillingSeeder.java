@@ -36,9 +36,7 @@ public class BillingSeeder {
       br.setCreatedAt(LocalDateTime.now().minusDays((i % 10) + 1));
       br.setSubmittedAt(br.getCreatedAt().plusHours(2));
 
-      if (audit.getCompleted() != null && audit.getCompleted().getInternalAuditor() != null) {
-        br.setInternalAuditor(audit.getCompleted().getInternalAuditor());
-      } else if (internalAuditors != null && !internalAuditors.isEmpty()) {
+      if (internalAuditors != null && !internalAuditors.isEmpty()) {
         br.setInternalAuditor(internalAuditors.get(i % internalAuditors.size()));
       }
 

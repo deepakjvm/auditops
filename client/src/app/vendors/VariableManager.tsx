@@ -78,12 +78,7 @@ export const VariableManager = ({
     if (!trimmedName) return;
 
     const trimmedPhone = newPhone.trim();
-    if (!trimmedPhone) {
-      notify("Phone number is required", { type: "warning" });
-      return;
-    }
-
-    if (!/^[0-9]{10}$/.test(trimmedPhone.replace(/\D/g, ""))) {
+    if (trimmedPhone && !/^[0-9]{10}$/.test(trimmedPhone.replace(/\D/g, ""))) {
       notify("Phone number must be a 10-digit number", { type: "warning" });
       return;
     }
@@ -93,7 +88,7 @@ export const VariableManager = ({
       await dataProvider.create("variables", {
         data: {
           name: trimmedName,
-          phoneNum: trimmedPhone,
+          phoneNum: trimmedPhone || null,
           location: newLocation.trim() || null,
           email: newEmail.trim() || null,
           vendorId: numericVendorId,
@@ -243,7 +238,7 @@ export const VariableManager = ({
           <div className="flex justify-end">
             <Button
               type="submit"
-              disabled={isAdding || !newName.trim() || !newPhone.trim()}
+              disabled={isAdding || !newName.trim()}
               size="sm"
               className="h-8 text-xs cursor-pointer"
             >

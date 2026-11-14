@@ -179,6 +179,39 @@ public class VendorAndVariableControllerTest {
     mockMvc
         .perform(delete("/api/vendors/" + vendorId).header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
+
+    // Create vendor without phone number
+    Map<String, Object> vendorNoPhoneReq = Map.of("name", "Vendor No Phone");
+    MvcResult noPhoneRes =
+        mockMvc
+            .perform(
+                post("/api/vendors")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(vendorNoPhoneReq))
+                    .header("Authorization", "Bearer " + token))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("Vendor No Phone"))
+            .andReturn();
+
+    long noPhoneVendorId =
+        objectMapper.readTree(noPhoneRes.getResponse().getContentAsString()).get("id").asLong();
+
+    // Create vendor agent without phone number
+    Map<String, Object> varNoPhoneReq =
+        Map.of("name", "Agent No Phone", "vendorId", noPhoneVendorId);
+    mockMvc
+        .perform(
+            post("/api/variables")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(varNoPhoneReq))
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.name").value("Agent No Phone"));
+
+    mockMvc
+        .perform(
+            delete("/api/vendors/" + noPhoneVendorId).header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
   }
 
 @Test

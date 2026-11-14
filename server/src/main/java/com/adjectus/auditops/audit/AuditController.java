@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
@@ -661,6 +662,17 @@ public class AuditController {
         .body(data);
   }
 
+  @PostMapping(value = {"/api/audits/{id}/variance-report", "/api/auditor/audits/{id}/variance-report"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<AuditDetailResponse> uploadVarianceReport(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam(value = "file", required = false) MultipartFile fileParam,
+      @RequestPart(value = "file", required = false) MultipartFile filePart) throws IOException {
+    MultipartFile file = fileParam != null ? fileParam : filePart;
+    String email = authentication != null ? authentication.getName() : null;
+    return ResponseEntity.ok(svc.uploadVarianceReport(id, file, email));
+  }
+
   @GetMapping({"/api/audits/{id}/sign-off-copy", "/api/auditor/audits/{id}/sign-off-copy"})
   public ResponseEntity<?> getSignOffCopy(@PathVariable Long id) {
     String presigned = auditorService.getSignOffCopyPresignedUrl(id);
@@ -680,6 +692,17 @@ public class AuditController {
         .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
         .contentType(MediaType.parseMediaType(contentType))
         .body(data);
+  }
+
+  @PostMapping(value = {"/api/audits/{id}/sign-off-copy", "/api/auditor/audits/{id}/sign-off-copy"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<AuditDetailResponse> uploadSignOffCopy(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestParam(value = "file", required = false) MultipartFile fileParam,
+      @RequestPart(value = "file", required = false) MultipartFile filePart) throws IOException {
+    MultipartFile file = fileParam != null ? fileParam : filePart;
+    String email = authentication != null ? authentication.getName() : null;
+    return ResponseEntity.ok(svc.uploadSignOffCopy(id, file, email));
   }
 
   @GetMapping("/api/audits/{id}/selfies")

@@ -107,6 +107,7 @@ const AuditorBillingClientGrid = () => {
         width: 100,
         type: "numericColumn",
         filter: "agNumberColumnFilter",
+        pinned: "left",
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-mono text-xs">#{params.value}</span>
         ),

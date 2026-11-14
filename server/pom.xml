@@ -10,10 +10,10 @@
     <relativePath /> <!-- lookup parent from repository -->
   </parent>
   <groupId>com.adjectus</groupId>
-  <artifactId>audit-ops</artifactId>
+  <artifactId>auditops</artifactId>
   <version>0.0.1-SNAPSHOT</version>
   <packaging>war</packaging>
-  <name>Audit Ops</name>
+  <name>AuditOps</name>
   <description>Audit Operations Application</description>
   <url />
   <licenses>

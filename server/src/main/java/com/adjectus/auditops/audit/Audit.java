@@ -51,6 +51,9 @@ public class Audit {
   @Column(name = "commercial")
   private String commercial;
 
+  @Column(name = "note", columnDefinition = "TEXT")
+  private String note;
+
   @Column(name = "external_access_token")
   private String externalAccessToken;
 
@@ -139,13 +142,6 @@ public class Audit {
         if (ae.getEmployee() != null && ae.getEmployee().getName() != null) {
           names.add(ae.getEmployee().getName());
         }
-      }
-    }
-    if (completed != null) {
-      com.adjectus.auditops.internalauditor.InternalAuditor emp =
-          completed.getEmployee() != null ? completed.getEmployee() : completed.getInternalAuditor();
-      if (emp != null && emp.getName() != null && !names.contains(emp.getName())) {
-        names.add(emp.getName());
       }
     }
     return names;

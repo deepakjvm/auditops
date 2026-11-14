@@ -204,6 +204,10 @@ export interface CompletedAudit {
   rejectedBy?: string;
   rejectedByName?: string;
   rejectedByEmail?: string;
+  varianceReportUploadedByAuditor?: boolean;
+  signOffCopyUploadedByAuditor?: boolean;
+  varianceReportUploadedAt?: string;
+  signOffCopyUploadedAt?: string;
   employee?: Employee;
   internalAuditor?: Employee;
   completedAt?: string;
@@ -261,6 +265,7 @@ export interface Audit extends RaRecord {
   latestScheduledAt?: string;
   isRescheduled?: boolean;
   rescheduledCount?: number;
+  note?: string | null;
 }
 
 export interface AuditDetailBilling {
@@ -297,6 +302,8 @@ export interface AuditDetailResponse {
   cancelled?: CancelledAudit | null;
   billing?: AuditDetailBilling | null;
   externalAccessToken?: string;
+  canRejectFieldActivity?: boolean;
+  note?: string | null;
 }
 
 export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";

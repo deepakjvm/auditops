@@ -61,7 +61,7 @@ public class VariableService {
 
     Variable selfAgent = new Variable();
     selfAgent.setName(vendorName);
-    selfAgent.setPhoneNum(!vendorPhone.isBlank() ? vendorPhone : "0000000000");
+    selfAgent.setPhoneNum(!vendorPhone.isBlank() ? vendorPhone : null);
     selfAgent.setVendor(vendor);
     selfAgent.setRole("ROLE_AUDITOR");
     selfAgent.setLocation("Vendor");

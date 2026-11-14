@@ -89,7 +89,11 @@ def main():
                         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
                     },
                     "StringLike": {
-                        "token.actions.githubusercontent.com:sub": f"repo:{repo}:*"
+                        "token.actions.githubusercontent.com:sub": [
+                            f"repo:{repo}:*",
+                            f"repo:{repo.split('/')[0]}*/{repo.split('/')[1]}*:*",
+                            f"repo:{repo.split('/')[0]}@*/*"
+                        ]
                     }
                 }
             }

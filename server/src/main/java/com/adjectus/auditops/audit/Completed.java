@@ -6,8 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,7 +13,6 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import com.adjectus.auditops.internalauditor.InternalAuditor;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -44,6 +41,11 @@ public class Completed {
   private String rejectedByEmail;
   private String rejectedByName;
 
+  private Boolean varianceReportUploadedByAuditor = false;
+  private Boolean signOffCopyUploadedByAuditor = false;
+  private LocalDateTime varianceReportUploadedAt;
+  private LocalDateTime signOffCopyUploadedAt;
+
   @jakarta.persistence.PrePersist
   public void prePersist() {
     if (this.status == null || this.status.isBlank()) {
@@ -54,24 +56,17 @@ public class Completed {
     }
   }
 
-  @ManyToOne
-  @JoinColumn(name = "internal_auditor_id")
-  @JsonIgnoreProperties({"password", "hibernateLazyInitializer", "handler"})
-  private InternalAuditor internalAuditor;
-
   public Completed(
       Long id,
       LocalDate date,
       String notes,
       String signOffCopyUrl,
-      String varianceReportUrl,
-      InternalAuditor internalAuditor) {
+      String varianceReportUrl) {
     this.id = id;
     this.date = date;
     this.notes = notes;
     this.signOffCopyUrl = signOffCopyUrl;
     this.varianceReportUrl = varianceReportUrl;
-    this.internalAuditor = internalAuditor;
     this.status = "APPROVED";
     this.submittedAt = LocalDateTime.now();
     this.approvedAt = LocalDateTime.now();
@@ -95,7 +90,10 @@ public class Completed {
       this.rejectedById = orig.getRejectedById();
       this.rejectedByEmail = orig.getRejectedByEmail();
       this.rejectedByName = orig.getRejectedByName();
-      this.internalAuditor = orig.getInternalAuditor();
+      this.varianceReportUploadedByAuditor = orig.getVarianceReportUploadedByAuditor();
+      this.signOffCopyUploadedByAuditor = orig.getSignOffCopyUploadedByAuditor();
+      this.varianceReportUploadedAt = orig.getVarianceReportUploadedAt();
+      this.signOffCopyUploadedAt = orig.getSignOffCopyUploadedAt();
     }
   }
 
@@ -113,37 +111,5 @@ public class Completed {
 
   public void setRejectedBy(String rejectedBy) {
     this.rejectedByName = rejectedBy;
-  }
-
-  @JsonProperty("employee")
-  public InternalAuditor getEmployee() {
-    if (this.internalAuditor != null) {
-      try {
-        org.hibernate.Hibernate.initialize(this.internalAuditor);
-      } catch (Exception ignored) {
-      }
-      if (!org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
-        return null;
-      }
-    }
-    return internalAuditor;
-  }
-
-  @com.fasterxml.jackson.annotation.JsonIgnore
-  public InternalAuditor getInternalAuditor() {
-    if (this.internalAuditor != null) {
-      try {
-        org.hibernate.Hibernate.initialize(this.internalAuditor);
-      } catch (Exception ignored) {
-      }
-      if (!org.hibernate.Hibernate.isInitialized(this.internalAuditor)) {
-        return null;
-      }
-    }
-    return internalAuditor;
-  }
-
-  public void setEmployee(InternalAuditor internalAuditor) {
-    this.internalAuditor = internalAuditor;
   }
 }

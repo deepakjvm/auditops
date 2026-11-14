@@ -1,5 +1,6 @@
 package com.adjectus.auditops.audit;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -183,15 +184,15 @@ public class InReviewService {
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
 
-    if (audit.getCompleted() == null) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Cannot approve an audit that has not been submitted for review");
-    }
-
     Completed completed = audit.getCompleted();
-    if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
+    if (completed == null) {
+      completed = new Completed();
+      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
+      completed.setSubmittedAt(LocalDateTime.now());
+    } else if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit has already been approved");
     }
+    audit.setCompleted(completed);
 
     if (SecurityUtils.isCurrentUserPm() && approverEmail != null) {
       if (audit.getProforma() != null
@@ -238,15 +239,21 @@ public class InReviewService {
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
 
-    if (audit.getCompleted() == null) {
+    if (!auditService.canRejectFieldActivity(audit)) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Cannot reject an audit that has not been submitted for review");
+          HttpStatus.BAD_REQUEST,
+          "Cannot reject field activity: No selfies, QC media, or documents were uploaded by an auditor");
     }
 
     Completed completed = audit.getCompleted();
-    if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
+    if (completed == null) {
+      completed = new Completed();
+      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
+      completed.setSubmittedAt(LocalDateTime.now());
+    } else if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit has already been approved");
     }
+    audit.setCompleted(completed);
 
     if (SecurityUtils.isCurrentUserPm() && rejectorEmail != null) {
       if (audit.getProforma() != null

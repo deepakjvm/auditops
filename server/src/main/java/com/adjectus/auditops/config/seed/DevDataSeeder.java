@@ -218,6 +218,8 @@ public class DevDataSeeder implements CommandLineRunner {
       Completed c = inReviewAudit.getCompleted();
       if (c != null) {
         c.setStatus("IN_REVIEW");
+        c.setVarianceReportUploadedByAuditor(true);
+        c.setSignOffCopyUploadedByAuditor(true);
         LocalDate auditDate = LocalDate.now().minusDays(i % 4);
         c.setDate(auditDate);
         c.setSubmittedAt(auditDate.atTime(17, 30).minusHours(i % 5));
@@ -238,27 +240,11 @@ public class DevDataSeeder implements CommandLineRunner {
     if (developerEmp != null && audits.size() > 50) {
       // In-review audits assigned to developer employee auditor
       assignedEmpRepo.save(new AssignedEmployee(null, audits.get(0), developerEmp));
-      if (audits.get(0).getCompleted() != null) {
-        audits.get(0).getCompleted().setEmployee(developerEmp);
-        completedRepo.save(audits.get(0).getCompleted());
-      }
       assignedEmpRepo.save(new AssignedEmployee(null, audits.get(5), developerEmp));
-      if (audits.get(5).getCompleted() != null) {
-        audits.get(5).getCompleted().setEmployee(developerEmp);
-        completedRepo.save(audits.get(5).getCompleted());
-      }
       assignedEmpRepo.save(new AssignedEmployee(null, audits.get(10), developerEmp));
-      if (audits.get(10).getCompleted() != null) {
-        audits.get(10).getCompleted().setEmployee(developerEmp);
-        completedRepo.save(audits.get(10).getCompleted());
-      }
 
       // Approved completed audit assigned to developer employee auditor (available in Billing)
       assignedEmpRepo.save(new AssignedEmployee(null, audits.get(50), developerEmp));
-      if (audits.get(50).getCompleted() != null) {
-        audits.get(50).getCompleted().setEmployee(developerEmp);
-        completedRepo.save(audits.get(50).getCompleted());
-      }
 
       // In-review audits assigned to developer vendor agent auditor
       if (developerVar != null && developerVar.getVendor() != null) {

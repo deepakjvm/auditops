@@ -1573,6 +1573,7 @@ export const AuditsList2 = () => {
               defaultColDef={defaultColDef}
               suppressCellFocus={true}
               rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+              selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
               rowClassRules={{
                 "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10]": (params) =>
                   isTomorrowOrDayAfter(params.data?.scheduledDate),

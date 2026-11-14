@@ -32,6 +32,7 @@ import {
   RefreshCw,
   Share2,
   Upload,
+  Activity,
 } from "lucide-react";
 import { Link } from "react-router";
 
@@ -64,6 +65,7 @@ import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
 import { DeleteAuditDialog } from "./DeleteAuditDialog";
 import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
 import { formatStockistType } from "@/lib/formatters";
+import { compressImageIfNeeded } from "@/lib/imageCompression";
 import { AuditDetailResponse } from "../types";
 
 interface AuditDetailsSheetProps {
@@ -101,6 +103,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const [executionModalOpen, setExecutionModalOpen] = React.useState(false);
   const [resetActivityOpen, setResetActivityOpen] = React.useState(false);
   const [resettingActivity, setResettingActivity] = React.useState(false);
+  const [uploadingDoc, setUploadingDoc] = React.useState(false);
+
   const canManage =
     !isAuditor &&
     !isBusinessHead &&
@@ -120,6 +124,49 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     },
     enabled: !!auditId && open,
   });
+
+  const handleVarianceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !audit) return;
+    try {
+      setUploadingDoc(true);
+      const formData = new FormData();
+      formData.append("file", file);
+      await httpClient(`${apiUrl}/audits/${audit.id}/variance-report`, {
+        method: "POST",
+        body: formData,
+      });
+      toast.success("Variance report updated successfully");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload variance report");
+    } finally {
+      setUploadingDoc(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleSignOffUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !audit) return;
+    try {
+      setUploadingDoc(true);
+      const processedFile = await compressImageIfNeeded(file);
+      const formData = new FormData();
+      formData.append("file", processedFile);
+      await httpClient(`${apiUrl}/audits/${audit.id}/sign-off-copy`, {
+        method: "POST",
+        body: formData,
+      });
+      toast.success("Sign-off copy updated successfully");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload sign-off copy");
+    } finally {
+      setUploadingDoc(false);
+      e.target.value = "";
+    }
+  };
 
   const isOyoAudit = Boolean(
     audit?.store?.totalRooms != null ||
@@ -481,6 +528,19 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Audit Note (if present) */}
+              {audit.note && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                    <FileText className="h-4 w-4 shrink-0" />
+                    <span>Audit Note</span>
+                  </div>
+                  <p className="text-xs text-foreground/90 whitespace-pre-wrap pl-6">
+                    {audit.note}
+                  </p>
+                </div>
+              )}
 
               {/* Section 1: Store Details */}
               <div className="rounded-lg border bg-card p-4 space-y-3">
@@ -1052,171 +1112,143 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                 </div>
               )}
 
-              {/* Section: Field Verification */}
-              <div className="rounded-lg border bg-card p-4 space-y-3">
+              {/* Section: Field Activity */}
+              <div className={`rounded-lg border p-4 space-y-3 ${
+                audit.completed?.status === "REJECTED"
+                  ? "border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
+                  : audit.completed?.status === "APPROVED"
+                    ? "border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20"
+                    : "bg-card"
+              }`}>
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-                    <Camera className="h-4 w-4" />
-                    <span>Field Verification</span>
+                  <div className={`flex items-center gap-2 text-sm font-semibold ${
+                    audit.completed?.status === "REJECTED"
+                      ? "text-rose-800 dark:text-rose-400"
+                      : audit.completed?.status === "APPROVED"
+                        ? "text-emerald-800 dark:text-emerald-400"
+                        : "text-primary"
+                  }`}>
+                    {audit.completed?.status === "REJECTED" ? (
+                      <XCircle className="h-4 w-4 text-rose-600" />
+                    ) : audit.completed?.status === "APPROVED" ? (
+                      <ShieldCheck className="h-4 w-4" />
+                    ) : (
+                      <Activity className="h-4 w-4" />
+                    )}
+                    <span>Field Activity</span>
                   </div>
-                  {canManage && (
-                    <Button
+                  {audit.completed && (
+                    <Badge
                       variant="outline"
-                      size="sm"
-                      onClick={() => setExecutionModalOpen(true)}
-                      className="h-7 text-xs gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50 cursor-pointer"
+                      className={
+                        audit.completed.status === "REJECTED"
+                          ? "bg-rose-100 text-rose-800 border-rose-300 font-medium text-xs"
+                          : audit.completed.status === "IN_REVIEW"
+                            ? "bg-amber-100 text-amber-800 border-amber-300 font-medium text-xs"
+                            : "bg-emerald-100 text-emerald-800 border-emerald-300 font-medium text-xs"
+                      }
                     >
-                      <Upload className="h-3 w-3" />
-                      Upload Reports
-                    </Button>
+                      {audit.completed.status === "REJECTED"
+                        ? "Rejected"
+                        : audit.completed.status === "IN_REVIEW"
+                          ? "Awaiting Approval"
+                          : "Approved"}
+                    </Badge>
                   )}
                 </div>
-                  <Separator />
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 justify-between text-xs font-medium text-emerald-700 dark:text-emerald-400 border-emerald-200/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
-                      asChild
-                    >
-                      <Link to={`/audits/${audit.id}/selfies?type=checkin`}>
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Camera className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">Check-in Selfies</span>
-                        </span>
-                        <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
-                      </Link>
-                    </Button>
 
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 justify-between text-xs font-medium text-purple-700 dark:text-purple-400 border-purple-200/80 hover:bg-purple-50 dark:hover:bg-purple-950/30"
-                      asChild
-                    >
-                      <Link to={`/audits/${audit.id}/selfies?type=checkout`}>
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Camera className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">Check-out Selfies</span>
+                {/* Rejection Note Banner */}
+                {audit.completed?.status === "REJECTED" && (
+                  <div className="bg-rose-100/80 dark:bg-rose-900/40 border border-rose-300 dark:border-rose-800 p-3 rounded-md text-xs space-y-1.5">
+                    <div className="font-semibold text-rose-900 dark:text-rose-200 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+                        PM Rejection Feedback / Reason:
+                      </span>
+                      {(audit.completed.rejectedByName || audit.completed.rejectedBy) && (
+                        <span className="text-[11px] font-normal text-rose-700 dark:text-rose-300">
+                          by {audit.completed.rejectedByName || audit.completed.rejectedBy}
                         </span>
-                        <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
-                      </Link>
-                    </Button>
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 justify-between text-xs font-medium text-blue-700 dark:text-blue-400 border-blue-200/80 hover:bg-blue-50 dark:hover:bg-blue-950/30"
-                      asChild
-                    >
-                      <Link to={`/audits/${audit.id}/qc-media`}>
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Video className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">QC Media Page</span>
-                        </span>
-                        <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
-                      </Link>
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Section 4: Completed Details (if applicable) */}
-                {audit.completed && (
-                  <div className={`rounded-lg border p-4 space-y-3 ${
-                    audit.completed.status === "REJECTED"
-                      ? "border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
-                      : "border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20"
-                  }`}>
-                    <div className="flex items-center justify-between">
-                      <div className={`flex items-center gap-2 text-sm font-semibold ${
-                        audit.completed.status === "REJECTED"
-                          ? "text-rose-800 dark:text-rose-400"
-                          : "text-emerald-800 dark:text-emerald-400"
-                      }`}>
-                        {audit.completed.status === "REJECTED" ? (
-                          <XCircle className="h-4 w-4 text-rose-600" />
-                        ) : (
-                          <ShieldCheck className="h-4 w-4" />
-                        )}
-                        <span>
-                          {audit.completed.status === "REJECTED"
-                            ? "Audit Submission — Rejected"
-                            : audit.completed.status === "IN_REVIEW"
-                              ? "Audit Submission (In Review)"
-                              : "Audit Completion Details"}
-                        </span>
-                      </div>
-                      <Badge
-                        variant="outline"
-                        className={
-                          audit.completed.status === "REJECTED"
-                            ? "bg-rose-100 text-rose-800 border-rose-300 font-medium text-xs"
-                            : audit.completed.status === "IN_REVIEW"
-                              ? "bg-amber-100 text-amber-800 border-amber-300 font-medium text-xs"
-                              : "bg-emerald-100 text-emerald-800 border-emerald-300 font-medium text-xs"
-                        }
-                      >
-                        {audit.completed.status === "REJECTED"
-                          ? "Rejected"
-                          : audit.completed.status === "IN_REVIEW"
-                            ? "Awaiting Approval"
-                            : "Approved"}
-                      </Badge>
+                      )}
                     </div>
-
-                    {/* Rejection Note Banner */}
-                    {audit.completed.status === "REJECTED" && (
-                      <div className="bg-rose-100/80 dark:bg-rose-900/40 border border-rose-300 dark:border-rose-800 p-3 rounded-md text-xs space-y-1.5">
-                        <div className="font-semibold text-rose-900 dark:text-rose-200 flex items-center justify-between">
-                          <span className="flex items-center gap-1.5">
-                            <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
-                            PM Rejection Feedback / Reason:
-                          </span>
-                          {(audit.completed.rejectedByName || audit.completed.rejectedBy) && (
-                            <span className="text-[11px] font-normal text-rose-700 dark:text-rose-300">
-                              by {audit.completed.rejectedByName || audit.completed.rejectedBy}
-                            </span>
-                          )}
-                        </div>
-                        {audit.completed.rejectionReason && (
-                          <p className="text-foreground whitespace-pre-wrap bg-white/90 dark:bg-black/50 p-2.5 rounded border border-rose-200 dark:border-rose-900 font-mono text-xs">
-                            {audit.completed.rejectionReason}
-                          </p>
-                        )}
-                        {audit.completed.rejectedAt && (
-                          <div className="text-[10px] text-muted-foreground pt-0.5 text-right">
-                            Rejected on {formatDate(audit.completed.rejectedAt)}
-                          </div>
-                        )}
+                    {audit.completed.rejectionReason && (
+                      <p className="text-foreground whitespace-pre-wrap bg-white/90 dark:bg-black/50 p-2.5 rounded border border-rose-200 dark:border-rose-900 font-mono text-xs">
+                        {audit.completed.rejectionReason}
+                      </p>
+                    )}
+                    {audit.completed.rejectedAt && (
+                      <div className="text-[10px] text-muted-foreground pt-0.5 text-right">
+                        Rejected on {formatDate(audit.completed.rejectedAt)}
                       </div>
                     )}
+                  </div>
+                )}
 
-                    <Separator className={audit.completed.status === "REJECTED" ? "bg-rose-200 dark:bg-rose-900" : "bg-emerald-200 dark:bg-emerald-900"} />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <Separator />
+
+                {/* Buttons: Check-in and Check-out selfies & QC Media */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 justify-between text-xs font-medium text-emerald-700 dark:text-emerald-400 border-emerald-200/80 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                    asChild
+                  >
+                    <Link to={`/audits/${audit.id}/selfies`}>
+                      <span className="flex items-center gap-1.5 truncate">
+                        <Camera className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">Check-in and Check-out selfies</span>
+                      </span>
+                      <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+                    </Link>
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 justify-between text-xs font-medium text-blue-700 dark:text-blue-400 border-blue-200/80 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                    asChild
+                  >
+                    <Link to={`/audits/${audit.id}/qc-media`}>
+                      <span className="flex items-center gap-1.5 truncate">
+                        <Video className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">QC Media</span>
+                      </span>
+                      <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
+                    </Link>
+                  </Button>
+                </div>
+
+                <Separator />
+
+                {/* Documents: Variance Report and Sign-off copy */}
+                <div className="space-y-2.5">
+                  {/* Variance Report Row */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg border bg-white/60 dark:bg-black/20 text-xs">
+                    <div className="flex items-center gap-2">
+                      <FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />
                       <div>
-                        <span className="text-xs text-muted-foreground block">
-                          Submitted Date
-                        </span>
-                        <span className={`font-semibold ${audit.completed.status === "REJECTED" ? "text-rose-900 dark:text-rose-300" : "text-emerald-900 dark:text-emerald-300"}`}>
-                          {formatDate(audit.completed.date || audit.completed.submittedAt)}
-                        </span>
+                        <span className="font-medium text-foreground block">Variance Report</span>
+                        {audit.completed?.varianceReportUrl ? (
+                          <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                            Uploaded
+                            {audit.completed.varianceReportUploadedAt && (
+                              <span>• {formatDate(audit.completed.varianceReportUploadedAt)}</span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground italic">Not uploaded yet</span>
+                        )}
                       </div>
-                      {audit.completed.notes && (
-                        <div className="sm:col-span-2 bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
-                          <span className="text-muted-foreground block font-medium mb-0.5">
-                            Auditor Field Remarks / Notes:
-                          </span>
-                          <span className="italic text-foreground">
-                            "{audit.completed.notes}"
-                          </span>
-                        </div>
-                      )}
-                      {audit.completed.varianceReportUrl && (
-                        <div className="sm:col-span-2 flex items-center justify-between bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
-                          <span className="font-medium text-foreground flex items-center gap-1.5">
-                            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-                            Variance Report:
-                          </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {audit.completed?.varianceReportUrl && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1"
+                          asChild
+                        >
                           <a
                             href={
                               audit.completed.varianceReportUrl.startsWith("http") &&
@@ -1227,19 +1259,63 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             }
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
-                            View Document
+                            View
                           </a>
+                        </Button>
+                      )}
+                      {canManage && (
+                        <div>
+                          <input
+                            type="file"
+                            id={`variance-upload-${audit.id}`}
+                            className="hidden"
+                            accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                            onChange={handleVarianceUpload}
+                            disabled={uploadingDoc}
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs gap-1 cursor-pointer"
+                            onClick={() => document.getElementById(`variance-upload-${audit.id}`)?.click()}
+                            disabled={uploadingDoc}
+                          >
+                            {uploadingDoc ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                            {audit.completed?.varianceReportUrl ? "Change" : "Upload"}
+                          </Button>
                         </div>
                       )}
-                      {audit.completed.signOffCopyUrl && (
-                        <div className="sm:col-span-2 flex items-center justify-between bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
-                          <span className="font-medium text-foreground flex items-center gap-1.5">
-                            <FileCheck className="h-4 w-4 text-emerald-600" />
-                            Store Manager Sign-off Copy:
+                    </div>
+                  </div>
+
+                  {/* Sign-off copy Row */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-lg border bg-white/60 dark:bg-black/20 text-xs">
+                    <div className="flex items-center gap-2">
+                      <FileCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <div>
+                        <span className="font-medium text-foreground block">Sign-off copy</span>
+                        {audit.completed?.signOffCopyUrl ? (
+                          <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                            Uploaded
+                            {audit.completed.signOffCopyUploadedAt && (
+                              <span>• {formatDate(audit.completed.signOffCopyUploadedAt)}</span>
+                            )}
                           </span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground italic">Not uploaded yet</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {audit.completed?.signOffCopyUrl && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs gap-1"
+                          asChild
+                        >
                           <a
                             href={
                               audit.completed.signOffCopyUrl.startsWith("http") &&
@@ -1250,24 +1326,87 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             }
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-primary hover:underline font-medium"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
-                            View Document
+                            View
                           </a>
-                        </div>
+                        </Button>
                       )}
-                      {audit.completed.employee && (
-                        <div className="sm:col-span-3 flex items-center gap-2 bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
-                          <User className="h-4 w-4 text-emerald-600 shrink-0" />
-                          <span className="text-foreground">
-                            <strong>Submitted By:</strong> {audit.completed.employee.name} {audit.completed.employee.email ? `(${audit.completed.employee.email})` : ""}
-                          </span>
+                      {canManage && (
+                        <div>
+                          <input
+                            type="file"
+                            id={`signoff-upload-${audit.id}`}
+                            className="hidden"
+                            accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
+                            onChange={handleSignOffUpload}
+                            disabled={uploadingDoc}
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs gap-1 cursor-pointer"
+                            onClick={() => document.getElementById(`signoff-upload-${audit.id}`)?.click()}
+                            disabled={uploadingDoc}
+                          >
+                            {uploadingDoc ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                            {audit.completed?.signOffCopyUrl ? "Change" : "Upload"}
+                          </Button>
                         </div>
                       )}
                     </div>
                   </div>
+
+                  {audit.completed?.notes && (
+                    <div className="bg-white/60 dark:bg-black/20 p-2.5 rounded border border-emerald-200/60 text-xs mt-1">
+                      <span className="text-muted-foreground block font-medium mb-0.5">
+                        Auditor Field Remarks / Notes:
+                      </span>
+                      <span className="italic text-foreground">
+                        "{audit.completed.notes}"
+                      </span>
+                    </div>
+                  )}
+
+                  {audit.completed && (audit.completed.date || audit.completed.submittedAt) && (
+                    <div className="text-[11px] text-muted-foreground pt-1 flex items-center justify-between">
+                      <span>Submitted Date:</span>
+                      <span className="font-medium text-foreground">
+                        {formatDate(audit.completed.date || audit.completed.submittedAt)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Approve & Reject Buttons in Field Activity Section */}
+                {canManage && !audit.cancelled && audit.completed?.status !== "APPROVED" && (
+                  <div className="pt-2 flex items-center justify-end gap-2 border-t">
+                    {audit.canRejectFieldActivity && audit.completed?.status !== "REJECTED" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setRejectionReason("");
+                          setRejectOpen(true);
+                        }}
+                        className="cursor-pointer gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-300 dark:border-rose-800"
+                      >
+                        <XCircle className="h-4 w-4" />
+                        Reject field activity
+                      </Button>
+                    )}
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => setApproveOpen(true)}
+                      className="cursor-pointer gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      Approve field activity
+                    </Button>
+                  </div>
                 )}
+              </div>
 
               {/* Section 5: Billing Details (if applicable) */}
               {audit.billing && (
@@ -1411,34 +1550,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                 Delete audit
               </Button>
             )}
-          {canReschedule &&
-            audit &&
-            (audit.status?.toLowerCase() === "in_review" ||
-              audit.status?.toLowerCase() === "in-review" ||
-              audit.completed?.status === "IN_REVIEW") &&
-            audit.completed?.status !== "REJECTED" && (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setRejectionReason("");
-                    setRejectOpen(true);
-                  }}
-                  className="cursor-pointer gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-300 dark:border-rose-800"
-                >
-                  <XCircle className="h-4 w-4" />
-                  Reject audit
-                </Button>
-                <Button
-                  variant="default"
-                  onClick={() => setApproveOpen(true)}
-                  className="cursor-pointer gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  Approve audit
-                </Button>
-              </>
-            )}
           {isAuditor &&
             audit &&
             audit.completed?.status === "REJECTED" && (
@@ -1449,22 +1560,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               >
                 <RotateCcw className="h-4 w-4" />
                 Fix & Resubmit Report
-              </Button>
-            )}
-          {canManage &&
-            audit &&
-            (!audit.completed ||
-              audit.completed.status === "REJECTED" ||
-              audit.completed.status === "IN_REVIEW") && (
-              <Button
-                variant="outline"
-                onClick={() => setExecutionModalOpen(true)}
-                className="cursor-pointer gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
-              >
-                <Upload className="h-4 w-4" />
-                {audit.completed
-                  ? "Update / Resubmit Documents"
-                  : "Upload / Submit Documents"}
               </Button>
             )}
           <Button variant="outline" onClick={onClose} className="cursor-pointer">

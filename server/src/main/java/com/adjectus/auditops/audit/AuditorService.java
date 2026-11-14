@@ -1607,17 +1607,23 @@ public class AuditorService {
       }
     }
 
-    if (checkInCount < 1 || checkOutCount < 1) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting the audit report");
-    }
+    boolean isPm = SecurityUtils.isCurrentUserPm()
+        || SecurityUtils.isCurrentUserBusinessHead();
+    boolean isAuditor = !isPm;
 
-    long qcMediaCount = auditQcMediaRepository.countByAuditId(auditId);
-    if (qcMediaCount < 1) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "At least one quality check media file (QC image or QC video) must be uploaded by the auditors before submitting the audit report");
+    if (isAuditor) {
+      if (checkInCount < 1 || checkOutCount < 1) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "At least one check-in selfie and one check-out selfie must be uploaded by the auditors before submitting the audit report");
+      }
+
+      long qcMediaCount = auditQcMediaRepository.countByAuditId(auditId);
+      if (qcMediaCount < 1) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "At least one quality check media file (QC image or QC video) must be uploaded by the auditors before submitting the audit report");
+      }
     }
 
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
@@ -1639,23 +1645,26 @@ public class AuditorService {
     completed.setRejectedByName(null);
     completed.setRejectedBy(null);
 
-    if ("EMPLOYEE".equals(identity.type())) {
-      InternalAuditor submittingEmp = employeeRepository.findById(identity.id()).orElse(null);
-      completed.setEmployee(submittingEmp);
-    }
-
     if (signOffCopy != null && !signOffCopy.isEmpty()) {
       String signOffUrl = storageService.upload(signOffCopy, "sign-offs");
       completed.setSignOffCopyUrl(signOffUrl);
+      completed.setSignOffCopyUploadedAt(LocalDateTime.now());
+      completed.setSignOffCopyUploadedByAuditor(isAuditor);
     } else if (request.signOffCopyUrl() != null && !request.signOffCopyUrl().isBlank()) {
       completed.setSignOffCopyUrl(request.signOffCopyUrl());
+      completed.setSignOffCopyUploadedAt(LocalDateTime.now());
+      completed.setSignOffCopyUploadedByAuditor(isAuditor);
     }
 
     if (varianceReport != null && !varianceReport.isEmpty()) {
       String varianceUrl = storageService.upload(varianceReport, "variance-reports");
       completed.setVarianceReportUrl(varianceUrl);
+      completed.setVarianceReportUploadedAt(LocalDateTime.now());
+      completed.setVarianceReportUploadedByAuditor(isAuditor);
     } else if (request.varianceReportUrl() != null && !request.varianceReportUrl().isBlank()) {
       completed.setVarianceReportUrl(request.varianceReportUrl());
+      completed.setVarianceReportUploadedAt(LocalDateTime.now());
+      completed.setVarianceReportUploadedByAuditor(isAuditor);
     }
 
     completed = completedRepository.save(completed);
@@ -2088,12 +2097,17 @@ public class AuditorService {
           HttpStatus.INTERNAL_SERVER_ERROR, "Failed to upload selfie");
     }
 
+    String uploaderType = identity.type();
+    if (SecurityUtils.isCurrentUserPm()) {
+      uploaderType = "PM";
+    }
+
     AuditSelfie selfie =
         new AuditSelfie(
             audit,
             normalizedType,
             selfieUrl,
-            identity.type(),
+            uploaderType,
             identity.id(),
             identity.name(),
             identity.email());
@@ -2499,6 +2513,11 @@ public class AuditorService {
     String folder = "VIDEO".equals(normalizedType) ? "qc-videos" : "qc-images";
     String mediaUrl = storageService.upload(file, folder);
 
+    String uploaderType = identity.type();
+    if (SecurityUtils.isCurrentUserPm()) {
+      uploaderType = "PM";
+    }
+
     AuditQcMedia media =
         new AuditQcMedia(
             audit,
@@ -2507,7 +2526,7 @@ public class AuditorService {
             file.getOriginalFilename(),
             file.getSize(),
             durationSeconds,
-            identity.type(),
+            uploaderType,
             identity.id(),
             identity.name(),
             identity.email());

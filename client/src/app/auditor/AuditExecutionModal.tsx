@@ -62,7 +62,21 @@ export const AuditExecutionModal = ({
   const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [isRejected] = useState(audit?.completed?.status === "REJECTED");
+  const [currentVarianceUrl, setCurrentVarianceUrl] = useState<string | null>(
+    audit?.completed?.varianceReportUrl || null,
+  );
+  const [currentSignOffUrl, setCurrentSignOffUrl] = useState<string | null>(
+    audit?.completed?.signOffCopyUrl || null,
+  );
+  const [uploadingVariance, setUploadingVariance] = useState(false);
+  const [uploadingSignOff, setUploadingSignOff] = useState(false);
+
+  useEffect(() => {
+    setCurrentVarianceUrl(audit?.completed?.varianceReportUrl || null);
+    setCurrentSignOffUrl(audit?.completed?.signOffCopyUrl || null);
+  }, [audit?.completed?.varianceReportUrl, audit?.completed?.signOffCopyUrl]);
+
+  const isRejected = audit?.completed?.status === "REJECTED";
 
   // Load draft from IndexedDB when modal opens or audit changes
   useEffect(() => {
@@ -127,6 +141,97 @@ export const AuditExecutionModal = ({
     !!audit?.hasQcMedia || (audit?.qcMediaCount && audit.qcMediaCount > 0);
   const canSubmit = isManager || (hasCheckIn && hasCheckOut && hasQcMedia);
 
+  const getVarianceReportViewUrl = () => {
+    if (!currentVarianceUrl) return null;
+    if (
+      currentVarianceUrl.startsWith("http") &&
+      (currentVarianceUrl.includes("X-Amz-Signature") ||
+        currentVarianceUrl.includes("X-Amz-Credential"))
+    ) {
+      return currentVarianceUrl;
+    }
+    return `${apiUrl}/auditor/audits/${audit?.id}/variance-report`;
+  };
+
+  const getSignOffViewUrl = () => {
+    if (!currentSignOffUrl) return null;
+    if (
+      currentSignOffUrl.startsWith("http") &&
+      (currentSignOffUrl.includes("X-Amz-Signature") ||
+        currentSignOffUrl.includes("X-Amz-Credential"))
+    ) {
+      return currentSignOffUrl;
+    }
+    return `${apiUrl}/auditor/audits/${audit?.id}/sign-off-copy`;
+  };
+
+  const handleSaveVarianceIndividually = async () => {
+    if (!varianceReportFile || !audit?.id) return;
+    setUploadingVariance(true);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", varianceReportFile);
+      const { json: data } = await httpClient(
+        `${apiUrl}/auditor/audits/${audit.id}/variance-report`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+      toast.success("Variance report saved successfully");
+      if (data?.completed?.varianceReportUrl) {
+        setCurrentVarianceUrl(data.completed.varianceReportUrl);
+      }
+      setVarianceReportFile(null);
+      persistDraft(null, signOffFile, notes);
+      const el = document.getElementById("varianceReport") as HTMLInputElement;
+      if (el) el.value = "";
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to upload variance report.",
+      );
+    } finally {
+      setUploadingVariance(false);
+    }
+  };
+
+  const handleSaveSignOffIndividually = async () => {
+    if (!signOffFile || !audit?.id) return;
+    setUploadingSignOff(true);
+    setError(null);
+    try {
+      const fileToUpload = await compressImageIfNeeded(signOffFile);
+      const formData = new FormData();
+      formData.append("file", fileToUpload);
+      const { json: data } = await httpClient(
+        `${apiUrl}/auditor/audits/${audit.id}/sign-off-copy`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
+      toast.success("Sign-off copy saved successfully");
+      if (data?.completed?.signOffCopyUrl) {
+        setCurrentSignOffUrl(data.completed.signOffCopyUrl);
+      }
+      setSignOffFile(null);
+      persistDraft(varianceReportFile, null, notes);
+      const el = document.getElementById("signOffCopy") as HTMLInputElement;
+      if (el) el.value = "";
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to upload sign-off copy.",
+      );
+    } finally {
+      setUploadingSignOff(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -183,7 +288,7 @@ export const AuditExecutionModal = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[540px] max-w-[calc(100vw-2rem)]">
+      <DialogContent className="sm:max-w-[540px] max-w-[calc(100vw-2rem)] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {isRejected ? (
@@ -353,16 +458,16 @@ export const AuditExecutionModal = ({
                 className="text-xs font-semibold flex items-center gap-1.5"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5 text-primary" />
-                Variance Report (Excel file) *
+                Variance Report (Excel file)
               </Label>
-              {audit?.completed?.varianceReportUrl && (
+              {getVarianceReportViewUrl() && (
                 <a
-                  href={audit.completed.varianceReportUrl}
+                  href={getVarianceReportViewUrl()!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-primary hover:underline inline-flex items-center gap-1"
                 >
-                  <FileCheck className="h-3 w-3" />
+                  <FileCheck className="h-3 w-3 text-emerald-600" />
                   View Current
                 </a>
               )}
@@ -371,7 +476,6 @@ export const AuditExecutionModal = ({
               id="varianceReport"
               type="file"
               accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-              required={!audit?.completed?.varianceReportUrl && !varianceReportFile}
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
@@ -399,26 +503,41 @@ export const AuditExecutionModal = ({
               className="cursor-pointer text-xs"
             />
             {varianceReportFile && (
-              <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border">
+              <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border gap-2">
                 <span className="text-muted-foreground truncate">
-                  Draft saved: <strong className="text-foreground">{varianceReportFile.name}</strong> (
+                  Selected: <strong className="text-foreground">{varianceReportFile.name}</strong> (
                   {(varianceReportFile.size / 1024).toFixed(1)} KB)
                 </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setVarianceReportFile(null);
-                    persistDraft(null, signOffFile, notes);
-                    const el = document.getElementById("varianceReport") as HTMLInputElement;
-                    if (el) el.value = "";
-                  }}
-                  className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
-                >
-                  <X className="h-3 w-3" />
-                  Remove
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={uploadingVariance}
+                    onClick={handleSaveVarianceIndividually}
+                    className="h-6 px-2 text-xs cursor-pointer gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    {uploadingVariance ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Upload className="h-3 w-3" />
+                    )}
+                    Save Document
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setVarianceReportFile(null);
+                      persistDraft(null, signOffFile, notes);
+                      const el = document.getElementById("varianceReport") as HTMLInputElement;
+                      if (el) el.value = "";
+                    }}
+                    className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
             )}
           </div>
@@ -430,16 +549,16 @@ export const AuditExecutionModal = ({
                 className="text-xs font-semibold flex items-center gap-1.5"
               >
                 <Upload className="h-3.5 w-3.5 text-primary" />
-                Store Manager Sign-off Copy (PDF or Image) *
+                Store Manager Sign-off Copy (PDF or Image)
               </Label>
-              {audit?.completed?.signOffCopyUrl && (
+              {getSignOffViewUrl() && (
                 <a
-                  href={audit.completed.signOffCopyUrl}
+                  href={getSignOffViewUrl()!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-primary hover:underline inline-flex items-center gap-1"
                 >
-                  <FileCheck className="h-3 w-3" />
+                  <FileCheck className="h-3 w-3 text-emerald-600" />
                   View Current
                 </a>
               )}
@@ -448,7 +567,6 @@ export const AuditExecutionModal = ({
               id="signOffCopy"
               type="file"
               accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
-              required={!audit?.completed?.signOffCopyUrl && !signOffFile}
               onChange={async (e) => {
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
@@ -491,26 +609,41 @@ export const AuditExecutionModal = ({
               </p>
             )}
             {signOffFile && !compressing && (
-              <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border">
+              <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border gap-2">
                 <span className="text-muted-foreground truncate">
-                  Draft saved: <strong className="text-foreground">{signOffFile.name}</strong> (
+                  Selected: <strong className="text-foreground">{signOffFile.name}</strong> (
                   {(signOffFile.size / 1024).toFixed(1)} KB)
                 </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setSignOffFile(null);
-                    persistDraft(varianceReportFile, null, notes);
-                    const el = document.getElementById("signOffCopy") as HTMLInputElement;
-                    if (el) el.value = "";
-                  }}
-                  className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
-                >
-                  <X className="h-3 w-3" />
-                  Remove
-                </Button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={uploadingSignOff}
+                    onClick={handleSaveSignOffIndividually}
+                    className="h-6 px-2 text-xs cursor-pointer gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    {uploadingSignOff ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Upload className="h-3 w-3" />
+                    )}
+                    Save Document
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSignOffFile(null);
+                      persistDraft(varianceReportFile, null, notes);
+                      const el = document.getElementById("signOffCopy") as HTMLInputElement;
+                      if (el) el.value = "";
+                    }}
+                    className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
             )}
           </div>

@@ -101,9 +101,13 @@ public class AuditsTemplateVendorImportTest {
           "Vendor Agent Phone No.s",
           "Freelancers",
           "Freelancers Phone No.s",
-          "Freelancers Fee"
+          "Freelancers Fee",
+          "Note"
       );
-      assertThat(headers).hasSize(30);
+      assertThat(headers).hasSize(31);
+      assertThat(headers.indexOf("Shift*")).isLessThan(headers.indexOf("From Time"));
+      assertThat(headers.indexOf("Type (Warehouse, Store, ...)*")).isGreaterThan(headers.indexOf("Address"));
+      assertThat(headers.get(headers.size() - 1)).isEqualTo("Note");
     }
   }
 

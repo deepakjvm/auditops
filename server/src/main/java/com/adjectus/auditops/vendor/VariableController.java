@@ -137,9 +137,6 @@ public class VariableController {
     if (req.name() == null || req.name().isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name is required");
     }
-    if (req.phoneNum() == null || req.phoneNum().isBlank()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number is required");
-    }
     if (req.vendorId() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor is required");
     }
@@ -149,7 +146,12 @@ public class VariableController {
             .orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor not found"));
 
-    Variable variable = new Variable(null, req.name().trim(), req.phoneNum().trim(), vendor);
+    Variable variable =
+        new Variable(
+            null,
+            req.name().trim(),
+            req.phoneNum() != null && !req.phoneNum().isBlank() ? req.phoneNum().trim() : null,
+            vendor);
     variable.setLocation(req.location() != null ? req.location().trim() : null);
     variable.setEmail(req.email() != null ? req.email().trim() : null);
     Variable created = svc.create(variable);
@@ -170,10 +172,7 @@ public class VariableController {
       variable.setName(req.name().trim());
     }
     if (req.phoneNum() != null) {
-      if (req.phoneNum().isBlank()) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number cannot be blank");
-      }
-      variable.setPhoneNum(req.phoneNum().trim());
+      variable.setPhoneNum(!req.phoneNum().isBlank() ? req.phoneNum().trim() : null);
     }
     if (req.vendorId() != null) {
       Vendor vendor =

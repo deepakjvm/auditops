@@ -55,10 +55,6 @@ public class CompletedSeeder {
               + ((i % 10) + 1)
               + ".pdf");
 
-      if (employees != null && !employees.isEmpty()) {
-        completed.setEmployee(employees.get(faker.number().numberBetween(0, employees.size())));
-      }
-
       completed.setStatus("APPROVED");
       completed.setSubmittedAt(
           LocalDate.of(2026, 8, 20).atStartOfDay().plusHours(18));

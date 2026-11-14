@@ -674,10 +674,7 @@ public interface AuditRepository
       LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL
         AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
-        AND (
-          EXISTS (SELECT 1 FROM AssignedEmployee ae WHERE ae.audit = a AND ae.internalAuditor.id = :auditorId)
-          OR (c IS NOT NULL AND c.internalAuditor.id = :auditorId)
-        )
+        AND EXISTS (SELECT 1 FROM AssignedEmployee ae WHERE ae.audit = a AND ae.internalAuditor.id = :auditorId)
       """)
   boolean hasOngoingAuditsForInternalAuditor(@Param("auditorId") Long auditorId);
 
@@ -692,22 +689,8 @@ public interface AuditRepository
       """)
   List<Long> findInternalAuditorIdsWithOngoingAssignedAudits();
 
-  @Query(
-      """
-      SELECT DISTINCT c.internalAuditor.id FROM Audit a
-      JOIN a.completed c
-      WHERE a.cancelled IS NULL
-        AND c.internalAuditor IS NOT NULL
-        AND (c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
-      """)
-  List<Long> findInternalAuditorIdsWithOngoingInReviewAudits();
-
   default List<Long> findInternalAuditorIdsWithOngoingAudits() {
-    List<Long> assigned = findInternalAuditorIdsWithOngoingAssignedAudits();
-    List<Long> inReview = findInternalAuditorIdsWithOngoingInReviewAudits();
-    java.util.Set<Long> set = new java.util.HashSet<>(assigned);
-    set.addAll(inReview);
-    return new java.util.ArrayList<>(set);
+    return findInternalAuditorIdsWithOngoingAssignedAudits();
   }
 
   @Query(
