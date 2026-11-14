@@ -11,6 +11,8 @@ public interface InternalAuditorRepository
     extends JpaRepository<InternalAuditor, Long>, JpaSpecificationExecutor<InternalAuditor> {
   List<InternalAuditor> findByIdIn(List<Long> ids);
 
+  Optional<InternalAuditor> findByNameIgnoreCase(String name);
+
   Optional<InternalAuditor> findByEmailIgnoreCase(String email);
 
   Optional<InternalAuditor> findByEmail(String email);

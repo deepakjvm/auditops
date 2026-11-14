@@ -25,7 +25,9 @@ import {
   CircleCheck,
   ClipboardCheck,
   Clock,
+  FileEdit,
   FileSpreadsheet,
+  History,
   House,
   Receipt,
   ReceiptText,
@@ -34,6 +36,7 @@ import {
   Upload,
   UserCheck,
   Users,
+  UserX,
 } from "lucide-react";
 
 /**
@@ -81,11 +84,18 @@ export function AppSidebar() {
   // Active route matching
   const isDashboardActive = pathname === "/" || pathname === "";
   const isImportActive = pathname === "/audits/import";
+  const isUpdateActive = pathname === "/audits/update";
+  const isChangesAfterCompletionActive =
+    pathname.startsWith("/audits/changes-after-completion");
   const isRescheduledActive =
     pathname.startsWith("/audits/rescheduled") ||
     pathname.startsWith("/audits/rescheduling");
   const isAuditsActive =
-    pathname.startsWith("/audits") && !isImportActive && !isRescheduledActive;
+    pathname.startsWith("/audits") &&
+    !isImportActive &&
+    !isUpdateActive &&
+    !isChangesAfterCompletionActive &&
+    !isRescheduledActive;
   const isProformasActive = pathname.startsWith("/proformas");
   const isBillingActive =
     pathname.startsWith("/billing") || pathname.startsWith("/audits/billing");
@@ -104,6 +114,8 @@ export function AppSidebar() {
   const isInReviewActive = pathname.startsWith("/auditor/in-review");
   const isCompletedActive = pathname.startsWith("/auditor/completed");
   const isAuditorBillingActive = pathname.startsWith("/auditor/billing");
+  const isAssignmentRemovedActive =
+    pathname.startsWith("/auditor/assignment-removed");
 
   return (
     <Sidebar variant="floating" collapsible="icon">
@@ -246,6 +258,23 @@ export function AppSidebar() {
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isAssignmentRemovedActive}
+                      tooltip="Assignment removed"
+                    >
+                      <Link
+                        to="/auditor/assignment-removed"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <UserX />
+                        <span>Assignment removed</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -294,38 +323,74 @@ export function AppSidebar() {
 
                     <SidebarMenuSub>
                       {isBusinessHead && (
-                        <SidebarMenuSubItem>
-                          <SidebarMenuSubButton
-                            asChild
-                            isActive={isRescheduledActive}
-                          >
-                            <Link
-                              to="/audits/rescheduled"
-                              state={{ _scrollToTop: true }}
-                              onClick={handleClick}
+                        <>
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton
+                              asChild
+                              isActive={isRescheduledActive}
                             >
-                              <CalendarClock className="!size-3.5" />
-                              <span>Rescheduled</span>
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
+                              <Link
+                                to="/audits/rescheduled"
+                                state={{ _scrollToTop: true }}
+                                onClick={handleClick}
+                              >
+                                <CalendarClock className="!size-3.5" />
+                                <span>Rescheduled</span>
+                              </Link>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton
+                              asChild
+                              isActive={isChangesAfterCompletionActive}
+                            >
+                              <Link
+                                to="/audits/changes-after-completion"
+                                state={{ _scrollToTop: true }}
+                                onClick={handleClick}
+                              >
+                                <History className="!size-3.5" />
+                                <span>Change after completion</span>
+                              </Link>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        </>
                       )}
                       {!isBusinessHead && (
-                        <SidebarMenuSubItem>
-                          <SidebarMenuSubButton
-                            asChild
-                            isActive={isImportActive}
-                          >
-                            <Link
-                              to="/audits/import"
-                              state={{ _scrollToTop: true }}
-                              onClick={handleClick}
+                        <>
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton
+                              asChild
+                              isActive={isImportActive}
                             >
-                              <Upload className="!size-3.5" />
-                              <span>Import audits</span>
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
+                              <Link
+                                to="/audits/import"
+                                state={{ _scrollToTop: true }}
+                                onClick={handleClick}
+                              >
+                                <Upload className="!size-3.5" />
+                                <span>Import audits</span>
+                              </Link>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+
+                          <SidebarMenuSubItem>
+                            <SidebarMenuSubButton
+                              asChild
+                              isActive={isUpdateActive}
+                            >
+                              <Link
+                                to="/audits/update"
+                                state={{ _scrollToTop: true }}
+                                onClick={handleClick}
+                              >
+                                <FileEdit className="!size-3.5" />
+                                <span>Update audits</span>
+                              </Link>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        </>
                       )}
                     </SidebarMenuSub>
                   </SidebarMenuItem>

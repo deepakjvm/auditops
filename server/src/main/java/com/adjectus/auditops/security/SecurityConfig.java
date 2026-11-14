@@ -251,6 +251,10 @@ public class SecurityConfig {
                     .hasRole("BUSINESS_HEAD")
                     .requestMatchers(
                         HttpMethod.GET,
+                        "/api/audits/post-completion-changes")
+                    .hasRole("BUSINESS_HEAD")
+                    .requestMatchers(
+                        HttpMethod.GET,
                         "/api/audits",
                         "/api/audits/**",
                         "/api/proformas",

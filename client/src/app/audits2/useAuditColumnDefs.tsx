@@ -2,18 +2,33 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import type { ColDef, ICellRendererParams, ValueGetterParams } from "ag-grid-community";
 import { format } from "date-fns";
-import { AlertTriangle, ExternalLink, Eye, Users, XCircle } from "lucide-react";
+import { AlertTriangle, ExternalLink, Eye, FileEdit, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { AuditDateCell } from "../audits/AuditDateCell";
-import {
-  InternalAuditorCell,
-  FreelancerCell,
-  isAuditEditable,
-  stopCellEvent,
-} from "../audits/AuditorAndFreelancerCells";
+import { apiUrl } from "../dataProvider";
 import type { Audit } from "../types";
+
+export const downloadUpdateTemplate = async (auditIds: number | number[]) => {
+  const idsParam = Array.isArray(auditIds) ? auditIds.join(",") : auditIds;
+  try {
+    const token = localStorage.getItem("token");
+    const headers: Record<string, string> = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch(`${apiUrl}/audits/export-update-template?ids=${idsParam}`, { headers });
+    if (!res.ok) throw new Error("Failed to download update template");
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `audits_update_${Array.isArray(auditIds) ? "selected" : auditIds}.xlsx`);
+    document.body.appendChild(link);
+    link.click();
+    link.parentNode?.removeChild(link);
+    window.URL.revokeObjectURL(url);
+  } catch (err) {
+    console.error("Failed to download update template:", err);
+  }
+};
 
 export const formatCurrency = (val: number | null | undefined) => {
   if (val == null) return "-";
@@ -191,11 +206,11 @@ export interface UseAuditColumnDefsOptions {
   isBusinessHead?: boolean;
   internalAuditorsData?: any[];
   freelancersData?: any[];
-  handleAssignAudit: (auditId: number, payload: any) => Promise<void>;
+  handleAssignAudit?: (auditId: number, payload: any) => Promise<void>;
   updatingAuditId?: number | null;
   handleUpdateAuditDate?: (auditId: number, dateStr: string, reason?: string) => Promise<void>;
   updatingDateAuditId?: number | null;
-  setAssigningVendorAudit: (audit: Audit) => void;
+  setAssigningVendorAudit?: (audit: Audit) => void;
   openAuditDetails: (id: number | string) => void;
 }
 
@@ -469,23 +484,16 @@ export const useAuditColumnDefs = ({
         {
           headerName: "Audit Date",
           field: "scheduledDate",
-          minWidth: 195,
-          flex: 1.1,
+          minWidth: 140,
+          flex: 1.0,
           filter: "agDateColumnFilter",
-          cellRenderer: (params: ICellRendererParams<Audit>) =>
-            !isBusinessHead && handleUpdateAuditDate ? (
-              <AuditDateCell
-                record={params.data}
-                onUpdateDate={handleUpdateAuditDate}
-                isUpdating={updatingDateAuditId === params.data?.id}
-              />
-            ) : (
-              <span>
-                {params.data?.scheduledDate
-                  ? format(new Date(params.data.scheduledDate), "dd MMM yyyy")
-                  : "-"}
-              </span>
-            ),
+          cellRenderer: (params: ICellRendererParams<Audit>) => (
+            <span>
+              {params.data?.scheduledDate
+                ? format(new Date(params.data.scheduledDate), "dd MMM yyyy")
+                : "-"}
+            </span>
+          ),
         },
         {
           headerName: "Time",
@@ -533,7 +541,7 @@ export const useAuditColumnDefs = ({
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             const val = params.value ?? 0;
-            return <span className="font-semibold text-xs font-mono">{val}</span>;
+            return <span className="semibold text-xs font-mono">{val}</span>;
           },
         },
         {
@@ -560,15 +568,11 @@ export const useAuditColumnDefs = ({
             }
             return "-";
           },
-          cellRenderer: (params: ICellRendererParams<Audit>) => (
-            <InternalAuditorCell
-              record={params.data}
-              auditors={internalAuditorsData}
-              onAssign={handleAssignAudit}
-              isUpdating={updatingAuditId === params.data?.id}
-              disabled={isBusinessHead}
-            />
-          ),
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const val = params.value;
+            if (!val || val === "-") return <span className="text-muted-foreground">-</span>;
+            return <span className="text-xs truncate" title={val}>{val}</span>;
+          },
         },
         {
           headerName: "Freelancers",
@@ -591,15 +595,11 @@ export const useAuditColumnDefs = ({
             }
             return "-";
           },
-          cellRenderer: (params: ICellRendererParams<Audit>) => (
-            <FreelancerCell
-              record={params.data}
-              freelancers={freelancersData}
-              onAssign={handleAssignAudit}
-              isUpdating={updatingAuditId === params.data?.id}
-              disabled={isBusinessHead}
-            />
-          ),
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const val = params.value;
+            if (!val || val === "-") return <span className="text-muted-foreground">-</span>;
+            return <span className="text-xs truncate" title={val}>{val}</span>;
+          },
         },
         {
           headerName: "Vendors",
@@ -639,7 +639,7 @@ export const useAuditColumnDefs = ({
               const names = params.data.assignedVars
                 .map((av: any) => av.variable?.name || av.name)
                 .filter(Boolean);
-              if (names.length > 0) return names.join(", ");
+            if (names.length > 0) return names.join(", ");
             }
             return "-";
           },
@@ -653,65 +653,9 @@ export const useAuditColumnDefs = ({
           },
         },
         {
-          headerName: "Select vendor agents",
-          colId: "vendorAgents",
-          minWidth: 195,
-          flex: 1.1,
-          sortable: false,
-          filter: false,
-          cellRenderer: (params: ICellRendererParams<Audit>) => {
-            const record = params.data;
-            const editable = isAuditEditable(record);
-            const hasVendorsOrAgents = Boolean(
-              record?.vendor ||
-              (record?.assignedVendors && record.assignedVendors.length > 0) ||
-              (record?.assignedVars && record.assignedVars.length > 0)
-            );
-            return (
-              <div
-                className="flex items-center h-full"
-                onClick={stopCellEvent}
-                onDoubleClick={stopCellEvent}
-                onMouseDown={stopCellEvent}
-                onPointerDown={stopCellEvent}
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!editable || isBusinessHead}
-                  onClick={(e) => {
-                    stopCellEvent(e);
-                    if (record && !isBusinessHead) {
-                      setAssigningVendorAudit(record);
-                    }
-                  }}
-                  className={cn(
-                    "h-7 px-2.5 text-xs font-normal transition-colors cursor-pointer",
-                    hasVendorsOrAgents
-                      ? "bg-primary/5 hover:bg-primary/15 border-primary/40 text-primary font-medium"
-                      : "hover:bg-muted text-muted-foreground",
-                    isBusinessHead && "opacity-50 cursor-not-allowed"
-                  )}
-                  title={
-                    isBusinessHead
-                      ? "Business Heads have view-only access to audits"
-                      : !editable
-                      ? "Completed, cancelled, or past audits cannot be assigned"
-                      : "Update vendors and vendor agents"
-                  }
-                >
-                  <Users className="size-3 mr-1.5" />
-                  {hasVendorsOrAgents ? "Update vendor agents" : "Select vendor agents"}
-                </Button>
-              </div>
-            );
-          },
-        },
-        {
           headerName: "Actions",
-          minWidth: 70,
-          width: 75,
+          minWidth: 95,
+          width: 95,
           sortable: false,
           filter: false,
           pinned: "right",
@@ -720,7 +664,7 @@ export const useAuditColumnDefs = ({
             const audit = params.data;
 
             return (
-              <div className="flex items-center justify-center h-full">
+              <div className="flex items-center justify-center gap-1.5 h-full">
                 <Button
                   type="button"
                   variant="outline"
@@ -735,6 +679,23 @@ export const useAuditColumnDefs = ({
                 >
                   <Eye className="size-3.5" />
                 </Button>
+
+                {!isBusinessHead && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      downloadUpdateTemplate(audit.id);
+                    }}
+                    title="Download Excel update template for this audit"
+                    aria-label="Download Excel update template"
+                  >
+                    <FileEdit className="size-3.5" />
+                  </Button>
+                )}
               </div>
             );
           },
@@ -871,23 +832,16 @@ export const useAuditColumnDefs = ({
       {
         headerName: "Audit Date",
         field: "scheduledDate",
-        minWidth: 195,
-        flex: 1.1,
+        minWidth: 140,
+        flex: 1.0,
         filter: "agDateColumnFilter",
-        cellRenderer: (params: ICellRendererParams<Audit>) =>
-          !isBusinessHead && handleUpdateAuditDate ? (
-            <AuditDateCell
-              record={params.data}
-              onUpdateDate={handleUpdateAuditDate}
-              isUpdating={updatingDateAuditId === params.data?.id}
-            />
-          ) : (
-            <span>
-              {params.data?.scheduledDate
-                ? format(new Date(params.data.scheduledDate), "dd MMM yyyy")
-                : "-"}
-            </span>
-          ),
+        cellRenderer: (params: ICellRendererParams<Audit>) => (
+          <span>
+            {params.data?.scheduledDate
+              ? format(new Date(params.data.scheduledDate), "dd MMM yyyy")
+              : "-"}
+          </span>
+        ),
       },
       {
         headerName: "Time",
@@ -962,15 +916,11 @@ export const useAuditColumnDefs = ({
           }
           return "-";
         },
-        cellRenderer: (params: ICellRendererParams<Audit>) => (
-          <InternalAuditorCell
-            record={params.data}
-            auditors={internalAuditorsData}
-            onAssign={handleAssignAudit}
-            isUpdating={updatingAuditId === params.data?.id}
-            disabled={isBusinessHead}
-          />
-        ),
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const val = params.value;
+          if (!val || val === "-") return <span className="text-muted-foreground">-</span>;
+          return <span className="text-xs truncate" title={val}>{val}</span>;
+        },
       },
       {
         headerName: "Freelancers",
@@ -993,15 +943,11 @@ export const useAuditColumnDefs = ({
           }
           return "-";
         },
-        cellRenderer: (params: ICellRendererParams<Audit>) => (
-          <FreelancerCell
-            record={params.data}
-            freelancers={freelancersData}
-            onAssign={handleAssignAudit}
-            isUpdating={updatingAuditId === params.data?.id}
-            disabled={isBusinessHead}
-          />
-        ),
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const val = params.value;
+          if (!val || val === "-") return <span className="text-muted-foreground">-</span>;
+          return <span className="text-xs truncate" title={val}>{val}</span>;
+        },
       },
       {
         headerName: "Vendor",
@@ -1055,62 +1001,6 @@ export const useAuditColumnDefs = ({
         },
       },
       {
-        headerName: "Select vendor agents",
-        colId: "vendorAgents",
-        minWidth: 195,
-        flex: 1.1,
-        sortable: false,
-        filter: false,
-        cellRenderer: (params: ICellRendererParams<Audit>) => {
-          const record = params.data;
-          const editable = isAuditEditable(record);
-          const hasVendorsOrAgents = Boolean(
-            record?.vendor ||
-            (record?.assignedVendors && record.assignedVendors.length > 0) ||
-            (record?.assignedVars && record.assignedVars.length > 0)
-          );
-          return (
-            <div
-              className="flex items-center h-full"
-              onClick={stopCellEvent}
-              onDoubleClick={stopCellEvent}
-              onMouseDown={stopCellEvent}
-              onPointerDown={stopCellEvent}
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!editable || isBusinessHead}
-                onClick={(e) => {
-                  stopCellEvent(e);
-                  if (record && !isBusinessHead) {
-                    setAssigningVendorAudit(record);
-                  }
-                }}
-                className={cn(
-                  "h-7 px-2.5 text-xs font-normal transition-colors cursor-pointer",
-                  hasVendorsOrAgents
-                    ? "bg-primary/5 hover:bg-primary/15 border-primary/40 text-primary font-medium"
-                    : "hover:bg-muted text-muted-foreground",
-                  isBusinessHead && "opacity-50 cursor-not-allowed"
-                )}
-                title={
-                  isBusinessHead
-                    ? "Business Heads have view-only access to audits"
-                    : !editable
-                    ? "Completed, cancelled, or past audits cannot be assigned"
-                    : "Update vendors and vendor agents"
-                }
-              >
-                <Users className="size-3 mr-1.5" />
-                {hasVendorsOrAgents ? "Update vendor agents" : "Select vendor agents"}
-              </Button>
-            </div>
-          );
-        },
-      },
-      {
         headerName: "Stock Qty",
         field: "stockQty",
         minWidth: 100,
@@ -1151,8 +1041,8 @@ export const useAuditColumnDefs = ({
       },
       {
         headerName: "Actions",
-        minWidth: 70,
-        width: 75,
+        minWidth: 95,
+        width: 95,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -1161,7 +1051,7 @@ export const useAuditColumnDefs = ({
           const audit = params.data;
 
           return (
-            <div className="flex items-center justify-center h-full">
+            <div className="flex items-center justify-center gap-1.5 h-full">
               <Button
                 type="button"
                 variant="outline"
@@ -1176,6 +1066,23 @@ export const useAuditColumnDefs = ({
               >
                 <Eye className="size-3.5" />
               </Button>
+
+              {!isBusinessHead && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    downloadUpdateTemplate(audit.id);
+                  }}
+                  title="Download Excel update template for this audit"
+                  aria-label="Download Excel update template"
+                >
+                  <FileEdit className="size-3.5" />
+                </Button>
+              )}
             </div>
           );
         },

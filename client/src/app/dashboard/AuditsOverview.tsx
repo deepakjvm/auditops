@@ -12,8 +12,9 @@ import {
 } from "ag-grid-community";
 import { useTheme } from "@/components/admin/use-theme";
 import { Card, CardContent } from "@/components/ui/card";
-import { Calendar } from "lucide-react";
+import { Calendar, FileEdit, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { DateRange } from "react-day-picker";
 import { format, parseISO } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
@@ -22,7 +23,7 @@ import { apiUrl, httpClient } from "../dataProvider";
 import { toast } from "sonner";
 import type { Audit } from "../types";
 import { isTomorrowOrDayAfter } from "../audits/scheduledUtils";
-import { isMissedAudit, useAuditColumnDefs } from "../audits2/useAuditColumnDefs";
+import { isMissedAudit, useAuditColumnDefs, downloadUpdateTemplate } from "../audits2/useAuditColumnDefs";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -83,6 +84,14 @@ const AuditsOverviewGrid = ({
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
+  const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
+  const [gridApi, setGridApi] = useState<any>(null);
+
+  const onSelectionChanged = useCallback(() => {
+    if (gridApi) {
+      setSelectedAudits(gridApi.getSelectedRows());
+    }
+  }, [gridApi]);
 
   const { data: vendorsData = [] } = useGetList("vendors", {
     pagination: { page: 1, perPage: 1000 },
@@ -254,12 +263,55 @@ const AuditsOverviewGrid = ({
 
   return (
     <>
+      {selectedAudits.length > 0 && (
+        <div className="flex items-center justify-between p-2.5 px-4 mb-3 bg-primary/10 border border-primary/30 rounded-lg shadow-sm gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Badge variant="default" className="font-semibold text-xs">
+              {selectedAudits.length} Selected
+            </Badge>
+            <span className="text-xs text-muted-foreground hidden sm:inline">
+              Selected pending audit(s)
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!isBusinessHead && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10 cursor-pointer"
+                onClick={() => downloadUpdateTemplate(selectedAudits.map((a) => a.id))}
+                title="Download Excel update template for all selected audits"
+              >
+                <FileEdit className="w-3.5 h-3.5" />
+                Update ({selectedAudits.length})
+              </Button>
+            )}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              onClick={() => {
+                gridApi?.deselectAll();
+                setSelectedAudits([]);
+              }}
+            >
+              <X className="w-3.5 h-3.5 mr-1" />
+              Deselect ({selectedAudits.length})
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className={`w-full h-[400px] rounded-md border shadow-xs ${gridThemeClass}`}>
         <AgGridReact<Audit>
           rowData={data || []}
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
           suppressCellFocus={true}
+          rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+          selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
           rowClassRules={rowClassRules}
           loading={isPending}
           pagination={true}
@@ -267,6 +319,8 @@ const AuditsOverviewGrid = ({
           paginationPageSizeSelector={[10, 20, 50, 100]}
           enableCellTextSelection={true}
           animateRows={true}
+          onGridReady={(params) => setGridApi(params.api)}
+          onSelectionChanged={onSelectionChanged}
           onCellClicked={handleCellClick}
           onCellDoubleClicked={handleCellClick}
         />

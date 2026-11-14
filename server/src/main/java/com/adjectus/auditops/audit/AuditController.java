@@ -55,6 +55,7 @@ public class AuditController {
   private final AuditorService auditorService;
   private final ProformaService proformaService;
   private final ScheduledService scheduledService;
+  private final AuditUpdateService auditUpdateService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   public AuditController(
@@ -62,12 +63,14 @@ public class AuditController {
       ProjectMgrRepository projectMgrRepo,
       AuditorService auditorService,
       ProformaService proformaService,
-      ScheduledService scheduledService) {
+      ScheduledService scheduledService,
+      AuditUpdateService auditUpdateService) {
     this.svc = auditService;
     this.projectMgrRepo = projectMgrRepo;
     this.auditorService = auditorService;
     this.proformaService = proformaService;
     this.scheduledService = scheduledService;
+    this.auditUpdateService = auditUpdateService;
   }
 
   private Long parsePmIdFilter(String filter, Long pmId) {
@@ -847,6 +850,97 @@ public class AuditController {
     } catch (Exception e) {
       return Collections.emptyMap();
     }
+  }
+
+  @GetMapping("/api/audits/export-update-template")
+  public ResponseEntity<byte[]> exportUpdateTemplate(
+      @RequestParam(value = "ids", required = false) List<Long> ids) throws IOException {
+    byte[] bytes = auditUpdateService.generateAuditsUpdateTemplate(ids);
+    String filename = "audits_update_template.xlsx";
+    return ResponseEntity.ok()
+        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+        .contentType(
+            MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        .body(bytes);
+  }
+
+  @PostMapping(value = "/api/audits/validate-update", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public AuditsValidationResponse validateUpdate(
+      @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
+      @RequestParam(value = "file", required = false) MultipartFile fileFallback,
+      @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson,
+      @RequestParam(value = "auditorOverrides", required = false) String auditorOverridesJson) {
+    MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
+    Map<Integer, String> cityOverrides = parseOverrides(cityOverridesJson);
+    Map<Integer, String> auditorOverrides = parseOverrides(auditorOverridesJson);
+    return auditUpdateService.validateAuditsUpdateFile(file, cityOverrides, auditorOverrides);
+  }
+
+  @PostMapping(value = "/api/audits/update-from-excel", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<?> updateFromExcel(
+      @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
+      @RequestParam(value = "file", required = false) MultipartFile fileFallback,
+      @RequestParam(value = "cityOverrides", required = false) String cityOverridesJson,
+      @RequestParam(value = "auditorOverrides", required = false) String auditorOverridesJson) {
+    MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
+    Map<Integer, String> cityOverrides = parseOverrides(cityOverridesJson);
+    Map<Integer, String> auditorOverrides = parseOverrides(auditorOverridesJson);
+    Map<String, Object> result =
+        auditUpdateService.updateAuditsFromExcel(file, cityOverrides, auditorOverrides);
+    return ResponseEntity.ok(result);
+  }
+
+  @GetMapping("/api/audits/post-completion-changes")
+  public ResponseEntity<List<AuditPostCompletionChange>> getPostCompletionChanges(
+      @RequestParam(required = false, defaultValue = "[0,49]") String range,
+      @RequestParam(required = false, defaultValue = "[\"id\",\"DESC\"]") String sort)
+      throws Exception {
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
+    Sort sorting =
+        (sort != null && !sort.isBlank())
+            ? RaQueryParser.parseSort(sort)
+            : Sort.by(Sort.Order.desc("id"));
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 50;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+    Page<AuditPostCompletionChange> page = auditUpdateService.getPostCompletionChanges(pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add("Content-Range", "audit-changes " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/api/audits/assignment-removed")
+  public ResponseEntity<List<Audit>> getAssignmentRemovedAudits(
+      @RequestParam(required = false, defaultValue = "[0,49]") String range,
+      @RequestParam(required = false, defaultValue = "[\"id\",\"DESC\"]") String sort)
+      throws Exception {
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
+    Sort sorting =
+        (sort != null && !sort.isBlank())
+            ? RaQueryParser.parseSort(sort)
+            : Sort.by(Sort.Order.desc("id"));
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 50;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+    Page<Audit> page = auditUpdateService.getUnassignedAuditsForCurrentAuditor(pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add("Content-Range", "audits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
   @GetMapping({"/api/audits/reschedulings", "/api/audits/rescheduled", "/api/reschedulings"})

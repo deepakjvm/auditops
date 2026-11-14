@@ -88,6 +88,13 @@ export interface HeaderDoc {
 
 export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
   {
+    header: "Audit ID",
+    requirement: "optional",
+    format: "Numeric ID",
+    description: "Unique system identifier for the audit (used in update templates).",
+    notes: "Audit ID is received from the application and it need not be changed.",
+  },
+  {
     header: "Client*",
     requirement: "required",
     format: "Text",
@@ -1924,6 +1931,12 @@ export const ImportAuditsPage = () => {
             </div>
           </CardHeader>
           <CardContent className="p-0">
+            <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-2">
+              <HelpCircle className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>Note on Audit ID:</strong> Audit ID is received from the application and it need not be changed. Consequently, that is how the application recognises which audit updated values are for.
+              </span>
+            </div>
             <div className="max-h-[420px] overflow-y-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-muted/50 sticky top-0 border-b text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">

@@ -20,6 +20,7 @@ import {
   ChevronsUpDown,
   Clock,
   Download,
+  FileEdit,
   Filter,
   RefreshCw,
   Trash2,
@@ -73,6 +74,7 @@ import type { Audit } from "../types";
 import {
   useAuditColumnDefs,
   isMissedAudit,
+  downloadUpdateTemplate,
 } from "./useAuditColumnDefs";
 
 // Register AG Grid Community Modules
@@ -1534,6 +1536,19 @@ export const AuditsList2 = () => {
               </div>
 
               <div className="flex items-center gap-2">
+                {!isBusinessHead && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10 cursor-pointer"
+                    onClick={() => downloadUpdateTemplate(selectedAudits.map((a) => a.id))}
+                    title="Download Excel update template for all selected audits"
+                  >
+                    <FileEdit className="w-3.5 h-3.5" />
+                    Update ({selectedAudits.length})
+                  </Button>
+                )}
+
                 {!isBusinessHead && (
                   <Button
                     variant="destructive"

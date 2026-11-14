@@ -19,7 +19,10 @@ import { cities } from "./cities";
 import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
 import { ImportAuditsPage } from "./audits/ImportAuditsPage";
+import { UpdateAuditsPage } from "./audits/UpdateAuditsPage";
+import { ChangesAfterCompletionPage } from "./audits/ChangesAfterCompletionPage";
 import { RescheduledAuditsPage } from "./audits/RescheduledAuditsPage";
+import { AuditorAssignmentRemovedPage } from "./auditor/AuditorAssignmentRemovedPage";
 import {
   auditorDue,
   AuditorDueShow,
@@ -63,6 +66,11 @@ function App() {
       </CustomRoutes>
       <CustomRoutes>
         <Route path="/audits/import" element={<ImportAuditsPage />} />
+        <Route path="/audits/update" element={<UpdateAuditsPage />} />
+        <Route path="/audits/changes-after-completion" element={<ChangesAfterCompletionPage />} />
+        <Route path="/audits/rescheduled" element={<RescheduledAuditsPage />} />
+        <Route path="/audits/rescheduling" element={<RescheduledAuditsPage />} />
+        <Route path="/auditor/assignment-removed" element={<AuditorAssignmentRemovedPage />} />
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
         <Route path="/audits/:id/qc-media" element={<AuditorQcMediaPage />} />
 
@@ -110,6 +118,7 @@ function App() {
               <Resource {...audits}>
                 <Route path="rescheduling" element={<RescheduledAuditsPage />} />
                 <Route path="rescheduled" element={<RescheduledAuditsPage />} />
+                <Route path="changes-after-completion" element={<ChangesAfterCompletionPage />} />
               </Resource>
               <Resource {...billing}>
                 <Route
@@ -181,6 +190,7 @@ function App() {
             </Resource>
             <Resource {...audits}>
               <Route path="import" element={<ImportAuditsPage />} />
+              <Route path="update" element={<UpdateAuditsPage />} />
               <Route path="rescheduling" element={<RescheduledAuditsPage />} />
               <Route path="rescheduled" element={<RescheduledAuditsPage />} />
             </Resource>
