@@ -855,7 +855,7 @@ public class AuditUpdateService {
 
       // Check if update note is required: when audit date changed or audit is completed
       boolean wasCompleted = audit != null && ("completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null);
-      boolean isDateChanged = audit != null && parsedDate != null && !parsedDate.equals(audit.getScheduledDate());
+      boolean isDateChanged = audit != null && !Objects.equals(parsedDate, audit.getScheduledDate());
 
       if (isDateChanged && updateNoteRaw.isBlank()) {
         String msg = "Update note required when changing audit date";
@@ -1048,7 +1048,7 @@ public class AuditUpdateService {
         rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
     LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
     LocalDate previousDate = audit.getScheduledDate();
-    boolean isDateChanged = newDate != null && !newDate.equals(previousDate);
+    boolean isDateChanged = !Objects.equals(newDate, previousDate);
     boolean wasCompleted =
         "completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null;
 
@@ -1153,35 +1153,39 @@ public class AuditUpdateService {
     boolean rescheduled = false;
     int unassignedCount = 0;
 
-    // 1. Audit Date change -> log to AuditRescheduling
-    String auditDateStr =
-        rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
-    LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
-    LocalDate previousDate = audit.getScheduledDate();
-    if (newDate != null && !newDate.equals(previousDate)) {
-      AuditRescheduling rescheduling = new AuditRescheduling();
-      rescheduling.setAudit(audit);
-      rescheduling.setPreviousDate(previousDate);
-      rescheduling.setNewDate(newDate);
-      rescheduling.setReason(updateNote);
-      rescheduling.setRescheduledByName(currentUserName);
-      rescheduling.setRescheduledByEmail(currentUserEmail);
-      rescheduling.setRescheduledAt(LocalDateTime.now());
-      auditReschedulingRepo.save(rescheduling);
-      audit.setScheduledDate(newDate);
-      rescheduled = true;
+    // 1. Audit Date change
+    if (rowMap.containsKey("auditDate")) {
+      String auditDateStr =
+          rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
+      LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
+      LocalDate previousDate = audit.getScheduledDate();
+      if (!Objects.equals(newDate, previousDate)) {
+        if (newDate != null) {
+          AuditRescheduling rescheduling = new AuditRescheduling();
+          rescheduling.setAudit(audit);
+          rescheduling.setPreviousDate(previousDate);
+          rescheduling.setNewDate(newDate);
+          rescheduling.setReason(updateNote);
+          rescheduling.setRescheduledByName(currentUserName);
+          rescheduling.setRescheduledByEmail(currentUserEmail);
+          rescheduling.setRescheduledAt(LocalDateTime.now());
+          auditReschedulingRepo.save(rescheduling);
+          rescheduled = true;
+        }
+        audit.setScheduledDate(newDate);
+      }
     }
 
     // 2. Times, SOH, Stock Value, Commercial, Note
-    String fromTimeStr =
-        rowMap.get("fromTime") != null ? String.valueOf(rowMap.get("fromTime")).trim() : "";
-    if (!fromTimeStr.isBlank()) {
-      audit.setTimeFrom(parseAnyTime(fromTimeStr));
+    if (rowMap.containsKey("fromTime")) {
+      String fromTimeStr =
+          rowMap.get("fromTime") != null ? String.valueOf(rowMap.get("fromTime")).trim() : "";
+      audit.setTimeFrom(!fromTimeStr.isBlank() ? parseAnyTime(fromTimeStr) : null);
     }
-    String toTimeStr =
-        rowMap.get("toTime") != null ? String.valueOf(rowMap.get("toTime")).trim() : "";
-    if (!toTimeStr.isBlank()) {
-      audit.setTimeTo(parseAnyTime(toTimeStr));
+    if (rowMap.containsKey("toTime")) {
+      String toTimeStr =
+          rowMap.get("toTime") != null ? String.valueOf(rowMap.get("toTime")).trim() : "";
+      audit.setTimeTo(!toTimeStr.isBlank() ? parseAnyTime(toTimeStr) : null);
     }
 
     if (rowMap.containsKey("soh")) {

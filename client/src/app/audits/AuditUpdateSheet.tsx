@@ -20,6 +20,7 @@ import {
   DollarSign,
   Layers,
   ExternalLink,
+  X,
 } from "lucide-react";
 import { useGetList } from "ra-core";
 
@@ -535,10 +536,21 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
               {isDateChanged && (
                 <Alert className="bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200 py-2.5">
                   <Clock className="size-4 text-blue-600 dark:text-blue-400" />
-                  <AlertTitle className="text-xs font-semibold">Rescheduling Audit</AlertTitle>
+                  <AlertTitle className="text-xs font-semibold">
+                    {scheduledDate ? "Rescheduling Audit" : "Removing Audit Date"}
+                  </AlertTitle>
                   <AlertDescription className="text-xs">
-                    Date changed from <strong>{originalDate || "Unscheduled"}</strong> to{" "}
-                    <strong>{scheduledDate || "Unscheduled"}</strong>. This will be logged as a reschedule event.
+                    {scheduledDate ? (
+                      <>
+                        Date changed from <strong>{originalDate || "Unscheduled"}</strong> to{" "}
+                        <strong>{scheduledDate}</strong>. This will be logged as a reschedule event.
+                      </>
+                    ) : (
+                      <>
+                        Audit date will be removed (marked as unscheduled). Original date was{" "}
+                        <strong>{originalDate}</strong>.
+                      </>
+                    )}
                   </AlertDescription>
                 </Alert>
               )}
@@ -565,19 +577,49 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                 <TabsContent value="schedule" className="space-y-4 pt-1">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="auditDate" className="text-xs font-medium flex items-center gap-1.5">
-                        <Calendar className="size-3.5 text-muted-foreground" />
-                        Audit Date
-                      </Label>
-                      <Input
-                        id="auditDate"
-                        type="date"
-                        value={scheduledDate}
-                        onChange={(e) => setScheduledDate(e.target.value)}
-                        className="h-9 text-xs"
-                      />
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="auditDate" className="text-xs font-medium flex items-center gap-1.5">
+                          <Calendar className="size-3.5 text-muted-foreground" />
+                          Audit Date
+                        </Label>
+                        {scheduledDate && (
+                          <button
+                            type="button"
+                            onClick={() => setScheduledDate("")}
+                            className="text-[11px] text-muted-foreground hover:text-destructive flex items-center gap-0.5 cursor-pointer"
+                            title="Remove date (make unscheduled)"
+                          >
+                            <X className="size-3" />
+                            Remove date
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          id="auditDate"
+                          type="date"
+                          value={scheduledDate}
+                          onChange={(e) => setScheduledDate(e.target.value)}
+                          className="h-9 text-xs flex-1"
+                        />
+                        {scheduledDate && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setScheduledDate("")}
+                            className="h-9 px-2 text-xs text-muted-foreground hover:text-destructive shrink-0 cursor-pointer"
+                            title="Remove date"
+                          >
+                            <X className="size-3.5 mr-1" />
+                            Clear
+                          </Button>
+                        )}
+                      </div>
                       <span className="text-[11px] text-muted-foreground">
-                        Can be set to past, present, or future dates.
+                        {scheduledDate
+                          ? "Can be set to past, present, or future dates. Click Clear to remove."
+                          : "Unscheduled (no date set)."}
                       </span>
                     </div>
 
