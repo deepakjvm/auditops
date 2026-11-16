@@ -386,7 +386,7 @@ export function AppSidebar() {
                                 onClick={handleClick}
                               >
                                 <FileEdit className="!size-3.5" />
-                                <span>Update audits</span>
+                                <span>Bulk update</span>
                               </Link>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

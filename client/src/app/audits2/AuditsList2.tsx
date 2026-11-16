@@ -521,22 +521,44 @@ export const AuditsList2 = () => {
 
   const handleFilterChanged = useCallback(
     (event: { api: GridApi<Audit> }) => {
-      if (!event.api.isAnyFilterPresent()) {
+      const api = event.api;
+      if (!api.isAnyFilterPresent()) {
         setDisplayedRows(null);
+        setSelectedAudits(api.getSelectedRows());
         return;
       }
       const rows: Audit[] = [];
-      event.api.forEachNodeAfterFilterAndSort((node) => {
+      const visibleIds = new Set<number | string>();
+      api.forEachNodeAfterFilterAndSort((node) => {
         if (node.data) {
           rows.push(node.data);
+          if (node.data.id != null) {
+            visibleIds.add(node.data.id);
+          }
         }
       });
+
+      // Deselect any selected rows that are no longer displayed due to active filter
+      api.forEachNode((node) => {
+        if (node.isSelected() && node.data?.id != null && !visibleIds.has(node.data.id)) {
+          node.setSelected(false);
+        }
+      });
+
       setDisplayedRows((prev) => {
         if (prev && prev.length === rows.length && prev.every((r, i) => r.id === rows[i].id)) {
           return prev;
         }
         return rows;
       });
+
+      const visibleSelected: Audit[] = [];
+      api.forEachNodeAfterFilterAndSort((node) => {
+        if (node.isSelected() && node.data) {
+          visibleSelected.push(node.data);
+        }
+      });
+      setSelectedAudits(visibleSelected);
     },
     []
   );
@@ -547,8 +569,17 @@ export const AuditsList2 = () => {
 
   const onSelectionChanged = useCallback(() => {
     if (gridApi) {
-      const rows = gridApi.getSelectedRows();
-      setSelectedAudits(rows);
+      if (gridApi.isAnyFilterPresent()) {
+        const visibleSelected: Audit[] = [];
+        gridApi.forEachNodeAfterFilterAndSort((node) => {
+          if (node.isSelected() && node.data) {
+            visibleSelected.push(node.data);
+          }
+        });
+        setSelectedAudits(visibleSelected);
+      } else {
+        setSelectedAudits(gridApi.getSelectedRows());
+      }
     }
   }, [gridApi]);
 
@@ -1594,7 +1625,7 @@ export const AuditsList2 = () => {
               columnDefs={columnDefs}
               defaultColDef={defaultColDef}
               suppressCellFocus={true}
-              rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+              rowSelection={{ mode: "multiRow", headerCheckbox: true, selectAll: "filtered" }}
               selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
               rowClassRules={{
                 "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10]": (params) =>

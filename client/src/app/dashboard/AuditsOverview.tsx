@@ -89,9 +89,48 @@ const AuditsOverviewGrid = ({
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<any>(null);
 
+  const handleFilterChanged = useCallback((event: { api: any }) => {
+    const api = event.api;
+    if (!api.isAnyFilterPresent()) {
+      setSelectedAudits(api.getSelectedRows());
+      return;
+    }
+    const visibleIds = new Set<number | string>();
+    api.forEachNodeAfterFilterAndSort((node: any) => {
+      if (node.data?.id != null) {
+        visibleIds.add(node.data.id);
+      }
+    });
+
+    // Deselect any selected rows that are no longer displayed due to active filter
+    api.forEachNode((node: any) => {
+      if (node.isSelected() && node.data?.id != null && !visibleIds.has(node.data.id)) {
+        node.setSelected(false);
+      }
+    });
+
+    const visibleSelected: Audit[] = [];
+    api.forEachNodeAfterFilterAndSort((node: any) => {
+      if (node.isSelected() && node.data) {
+        visibleSelected.push(node.data);
+      }
+    });
+    setSelectedAudits(visibleSelected);
+  }, []);
+
   const onSelectionChanged = useCallback(() => {
     if (gridApi) {
-      setSelectedAudits(gridApi.getSelectedRows());
+      if (gridApi.isAnyFilterPresent()) {
+        const visibleSelected: Audit[] = [];
+        gridApi.forEachNodeAfterFilterAndSort((node: any) => {
+          if (node.isSelected() && node.data) {
+            visibleSelected.push(node.data);
+          }
+        });
+        setSelectedAudits(visibleSelected);
+      } else {
+        setSelectedAudits(gridApi.getSelectedRows());
+      }
     }
   }, [gridApi]);
 
@@ -313,7 +352,7 @@ const AuditsOverviewGrid = ({
           columnDefs={columnDefs}
           defaultColDef={defaultColDef}
           suppressCellFocus={true}
-          rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+          rowSelection={{ mode: "multiRow", headerCheckbox: true, selectAll: "filtered" }}
           selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
           rowClassRules={rowClassRules}
           loading={isPending}
@@ -323,6 +362,7 @@ const AuditsOverviewGrid = ({
           enableCellTextSelection={true}
           animateRows={true}
           onGridReady={(params) => setGridApi(params.api)}
+          onFilterChanged={handleFilterChanged}
           onSelectionChanged={onSelectionChanged}
           onCellClicked={handleCellClick}
           onCellDoubleClicked={handleCellClick}

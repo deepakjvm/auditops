@@ -163,11 +163,40 @@ public class AuditUpdateService {
   /**
    * Generates a pre-filled Excel spreadsheet for the specified audits.
    */
+  @Transactional(readOnly = true)
   public byte[] generateAuditsUpdateTemplate(List<Long> auditIds) throws IOException {
     List<Audit> audits =
         auditIds != null && !auditIds.isEmpty()
             ? auditRepo.findAllById(auditIds)
             : Collections.emptyList();
+
+    Map<Long, List<AssignedEmployee>> empsByAuditId =
+        audits.isEmpty()
+            ? Map.of()
+            : assignedEmpRepo.findByAuditIn(audits).stream()
+                .filter(ae -> ae.getAudit() != null)
+                .collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
+
+    Map<Long, List<AssignedVendor>> vendorsByAuditId =
+        audits.isEmpty()
+            ? Map.of()
+            : assignedVendorRepo.findByAuditIn(audits).stream()
+                .filter(av -> av.getAudit() != null)
+                .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+
+    Map<Long, List<AssignedVariable>> varsByAuditId =
+        audits.isEmpty()
+            ? Map.of()
+            : assignedVarRepo.findByAuditIn(audits).stream()
+                .filter(av -> av.getAudit() != null)
+                .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+
+    Map<Long, List<AssignedFreelancer>> freelancersByAuditId =
+        audits.isEmpty()
+            ? Map.of()
+            : assignedFreelancerRepo.findByAuditIn(audits).stream()
+                .filter(af -> af.getAudit() != null)
+                .collect(Collectors.groupingBy(af -> af.getAudit().getId()));
 
     try (Workbook workbook = new XSSFWorkbook()) {
       Sheet sheet = workbook.createSheet("Audit Updates");
@@ -191,6 +220,16 @@ public class AuditUpdateService {
         Brand brand = store != null ? store.getBrand() : null;
         Client client = brand != null ? brand.getClient() : null;
         ProformaInvoice pi = audit.getProforma();
+
+        List<AssignedEmployee> emps = empsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
+        List<AssignedVendor> avs = vendorsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
+        List<AssignedVariable> vars = varsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
+        List<AssignedFreelancer> fls = freelancersByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
+
+        audit.setAssignedEmps(emps);
+        audit.setAssignedVendors(avs);
+        audit.setAssignedVars(vars);
+        audit.setAssignedFreelancers(fls);
 
         // 0: Audit ID
         row.createCell(0).setCellValue(audit.getId());
@@ -268,70 +307,69 @@ public class AuditUpdateService {
 
         // 22: Internal Team
         String internalTeam =
-            audit.getAssignedEmps().stream()
-                .map(ae -> ae.getEmployee() != null ? ae.getEmployee().getName() : "")
-                .filter(s -> !s.isBlank())
+            emps.stream()
+                .map(ae -> ae.getEmployee() != null ? ae.getEmployee().getName() : (ae.getInternalAuditor() != null ? ae.getInternalAuditor().getName() : ""))
+                .filter(s -> s != null && !s.isBlank())
                 .collect(Collectors.joining(", "));
         row.createCell(22).setCellValue(internalTeam);
 
-        // 23: Vendor
-        String vendors =
-            audit.getAssignedVendors().stream()
-                .map(av -> av.getVendor() != null ? av.getVendor().getName() : "")
-                .filter(s -> !s.isBlank())
-                .collect(Collectors.joining(", "));
-        row.createCell(23).setCellValue(vendors);
+        // 23: Vendor, 24: Vendor Phone No.s, 25: Vendor Fee
+        List<String> vendorNamesList = new ArrayList<>();
+        List<String> vendorPhonesList = new ArrayList<>();
+        List<String> vendorFeesList = new ArrayList<>();
 
-        // 24: Vendor Phone No.s
-        String vendorPhones =
-            audit.getAssignedVendors().stream()
-                .map(av -> av.getVendor() != null && av.getVendor().getPhoneNum() != null ? av.getVendor().getPhoneNum() : "")
-                .collect(Collectors.joining(", "));
-        row.createCell(24).setCellValue(vendorPhones);
+        if (!avs.isEmpty()) {
+          for (AssignedVendor av : avs) {
+            Vendor v = av.getVendor();
+            if (v != null && v.getName() != null && !v.getName().isBlank()) {
+              vendorNamesList.add(v.getName());
+              vendorPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
+              Integer fee = av.getFee() != null ? av.getFee() : v.getFee();
+              vendorFeesList.add(fee != null ? String.valueOf(fee) : "");
+            }
+          }
+        } else if (audit.getVendor() != null) {
+          Vendor v = audit.getVendor();
+          if (v.getName() != null && !v.getName().isBlank()) {
+            vendorNamesList.add(v.getName());
+            vendorPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
+            vendorFeesList.add(v.getFee() != null ? String.valueOf(v.getFee()) : "");
+          }
+        }
 
-        // 25: Vendor Fee
-        String vendorFees =
-            audit.getAssignedVendors().stream()
-                .map(av -> av.getFee() != null ? String.valueOf(av.getFee()) : (av.getVendor() != null && av.getVendor().getFee() != null ? String.valueOf(av.getVendor().getFee()) : ""))
-                .collect(Collectors.joining(", "));
-        row.createCell(25).setCellValue(vendorFees);
+        row.createCell(23).setCellValue(String.join(", ", vendorNamesList));
+        row.createCell(24).setCellValue(String.join(", ", vendorPhonesList));
+        row.createCell(25).setCellValue(String.join(", ", vendorFeesList));
 
-        // 26: Vendor Agents
-        String vendorAgents =
-            audit.getAssignedVars().stream()
-                .map(av -> av.getVariable() != null ? av.getVariable().getName() : "")
-                .filter(s -> !s.isBlank())
-                .collect(Collectors.joining(", "));
-        row.createCell(26).setCellValue(vendorAgents);
+        // 26: Vendor Agents, 27: Vendor Agent Phone No.s
+        List<String> agentNamesList = new ArrayList<>();
+        List<String> agentPhonesList = new ArrayList<>();
+        for (AssignedVariable avar : vars) {
+          Variable v = avar.getVariable();
+          if (v != null && v.getName() != null && !v.getName().isBlank()) {
+            agentNamesList.add(v.getName());
+            agentPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
+          }
+        }
+        row.createCell(26).setCellValue(String.join(", ", agentNamesList));
+        row.createCell(27).setCellValue(String.join(", ", agentPhonesList));
 
-        // 27: Vendor Agent Phone No.s
-        String vendorAgentPhones =
-            audit.getAssignedVars().stream()
-                .map(av -> av.getVariable() != null && av.getVariable().getPhoneNum() != null ? av.getVariable().getPhoneNum() : "")
-                .collect(Collectors.joining(", "));
-        row.createCell(27).setCellValue(vendorAgentPhones);
-
-        // 28: Freelancers
-        String freelancers =
-            audit.getAssignedFreelancers().stream()
-                .map(af -> af.getFreelancer() != null ? af.getFreelancer().getName() : "")
-                .filter(s -> !s.isBlank())
-                .collect(Collectors.joining(", "));
-        row.createCell(28).setCellValue(freelancers);
-
-        // 29: Freelancers Phone No.s
-        String freelancerPhones =
-            audit.getAssignedFreelancers().stream()
-                .map(af -> af.getFreelancer() != null && af.getFreelancer().getPhoneNum() != null ? af.getFreelancer().getPhoneNum() : "")
-                .collect(Collectors.joining(", "));
-        row.createCell(29).setCellValue(freelancerPhones);
-
-        // 30: Freelancers Fee
-        String freelancerFees =
-            audit.getAssignedFreelancers().stream()
-                .map(af -> af.getFee() != null ? String.valueOf(af.getFee()) : (af.getFreelancer() != null && af.getFreelancer().getFee() != null ? String.valueOf(af.getFreelancer().getFee()) : ""))
-                .collect(Collectors.joining(", "));
-        row.createCell(30).setCellValue(freelancerFees);
+        // 28: Freelancers, 29: Freelancers Phone No.s, 30: Freelancers Fee
+        List<String> flNamesList = new ArrayList<>();
+        List<String> flPhonesList = new ArrayList<>();
+        List<String> flFeesList = new ArrayList<>();
+        for (AssignedFreelancer af : fls) {
+          Freelancer f = af.getFreelancer();
+          if (f != null && f.getName() != null && !f.getName().isBlank()) {
+            flNamesList.add(f.getName());
+            flPhonesList.add(f.getPhoneNum() != null ? f.getPhoneNum() : "");
+            Integer fee = af.getFee() != null ? af.getFee() : f.getFee();
+            flFeesList.add(fee != null ? String.valueOf(fee) : "");
+          }
+        }
+        row.createCell(28).setCellValue(String.join(", ", flNamesList));
+        row.createCell(29).setCellValue(String.join(", ", flPhonesList));
+        row.createCell(30).setCellValue(String.join(", ", flFeesList));
 
         // 31: Note
         row.createCell(31).setCellValue(audit.getNote() != null ? audit.getNote() : "");

@@ -38,6 +38,18 @@ import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
+import com.adjectus.auditops.audit.Audit;
+import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.audit.AssignedEmployee;
+import com.adjectus.auditops.audit.AssignedEmpRepository;
+import com.adjectus.auditops.audit.AssignedVendor;
+import com.adjectus.auditops.audit.AssignedVendorRepository;
+import com.adjectus.auditops.audit.AssignedVariable;
+import com.adjectus.auditops.audit.AssignedVarRepository;
+import com.adjectus.auditops.audit.AssignedFreelancer;
+import com.adjectus.auditops.audit.AssignedFreelancerRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
+import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 
 @SpringBootTest
 @ActiveProfiles("dev")
@@ -49,6 +61,12 @@ public class AuditsTemplateVendorImportTest {
   @Autowired private VariableRepository variableRepository;
   @Autowired private FreelancerRepository freelancerRepository;
   @Autowired private ProformaService proformaService;
+  @Autowired private AuditRepository auditRepository;
+  @Autowired private AssignedEmpRepository assignedEmpRepo;
+  @Autowired private AssignedVendorRepository assignedVendorRepo;
+  @Autowired private AssignedVarRepository assignedVarRepo;
+  @Autowired private AssignedFreelancerRepository assignedFreelancerRepo;
+  @Autowired private InternalAuditorRepository internalAuditorRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -233,6 +251,114 @@ public class AuditsTemplateVendorImportTest {
       assertThat(createdFl.getActive()).isTrue();
       assertThat(createdFl.getLocation()).isEqualTo("New Delhi");
       assertThat(createdFl.getCreatedByName()).isEqualTo("Deepak Chauhan");
+    }
+  }
+
+  @Test
+  void testExportUpdateTemplateWithCommaSeparatedTeam() throws Exception {
+    String pmToken = getPmToken();
+
+    // 1. Pick an existing audit or create one
+    List<Audit> allAudits = auditRepository.findAll();
+    assertThat(allAudits).isNotEmpty();
+    Audit audit = allAudits.get(0);
+
+    // 2. Assign 2 internal auditors
+    List<InternalAuditor> allAuditors = internalAuditorRepository.findAll();
+    if (allAuditors.size() >= 2) {
+      assignedEmpRepo.deleteByAudit(audit);
+      assignedEmpRepo.save(new AssignedEmployee(null, audit, allAuditors.get(0)));
+      assignedEmpRepo.save(new AssignedEmployee(null, audit, allAuditors.get(1)));
+    }
+
+    // 3. Assign 2 vendors
+    Vendor v1 = new Vendor();
+    v1.setName("Test Bulk Vendor 1");
+    v1.setPhoneNum("9811100001");
+    v1.setFee(1500);
+    v1 = vendorRepository.save(v1);
+
+    Vendor v2 = new Vendor();
+    v2.setName("Test Bulk Vendor 2");
+    v2.setPhoneNum("9811100002");
+    v2.setFee(2500);
+    v2 = vendorRepository.save(v2);
+    assignedVendorRepo.deleteByAudit(audit);
+    assignedVendorRepo.save(new AssignedVendor(null, audit, v1, 1500));
+    assignedVendorRepo.save(new AssignedVendor(null, audit, v2, 2500));
+
+    // 4. Assign 2 vendor agents
+    Variable var1 = variableRepository.save(new Variable(null, "Test Bulk Agent 1", "9822200001", v1));
+    Variable var2 = variableRepository.save(new Variable(null, "Test Bulk Agent 2", "9822200002", v2));
+    assignedVarRepo.deleteByAudit(audit);
+    assignedVarRepo.save(new AssignedVariable(null, audit, var1));
+    assignedVarRepo.save(new AssignedVariable(null, audit, var2));
+
+    // 5. Assign 2 freelancers
+    Freelancer fl1 = freelancerRepository.save(new Freelancer(null, "Test Bulk Freelancer 1", "9833300001", 1200, "Delhi"));
+    Freelancer fl2 = freelancerRepository.save(new Freelancer(null, "Test Bulk Freelancer 2", "9833300002", 1800, "Mumbai"));
+    assignedFreelancerRepo.deleteByAudit(audit);
+    assignedFreelancerRepo.save(new AssignedFreelancer(null, audit, fl1, null, null, null, null, 1200));
+    assignedFreelancerRepo.save(new AssignedFreelancer(null, audit, fl2, null, null, null, null, 1800));
+
+    // 6. Call /api/audits/export-update-template?ids={audit.getId()}
+    MvcResult result =
+        mockMvc
+            .perform(
+                get("/api/audits/export-update-template?ids=" + audit.getId())
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    byte[] content = result.getResponse().getContentAsByteArray();
+    assertThat(content).isNotEmpty();
+
+    // 7. Verify Excel cells
+    try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
+      Sheet sheet = wb.getSheet("Audit Updates");
+      assertThat(sheet).isNotNull();
+      Row row = sheet.getRow(1);
+      assertThat(row).isNotNull();
+
+      // Col 22: Internal Team
+      if (allAuditors.size() >= 2) {
+        String teamStr = row.getCell(22).getStringCellValue();
+        assertThat(teamStr).contains(allAuditors.get(0).getName());
+        assertThat(teamStr).contains(allAuditors.get(1).getName());
+        assertThat(teamStr).contains(", ");
+      }
+
+      // Col 23: Vendor
+      String vendorStr = row.getCell(23).getStringCellValue();
+      assertThat(vendorStr).contains("Test Bulk Vendor 1, Test Bulk Vendor 2");
+
+      // Col 24: Vendor Phone
+      String vendorPhoneStr = row.getCell(24).getStringCellValue();
+      assertThat(vendorPhoneStr).contains("9811100001, 9811100002");
+
+      // Col 25: Vendor Fee
+      String vendorFeeStr = row.getCell(25).getStringCellValue();
+      assertThat(vendorFeeStr).contains("1500, 2500");
+
+      // Col 26: Vendor Agents
+      String agentStr = row.getCell(26).getStringCellValue();
+      assertThat(agentStr).contains("Test Bulk Agent 1, Test Bulk Agent 2");
+
+      // Col 27: Vendor Agent Phone
+      String agentPhoneStr = row.getCell(27).getStringCellValue();
+      assertThat(agentPhoneStr).contains("9822200001, 9822200002");
+
+      // Col 28: Freelancers
+      String flStr = row.getCell(28).getStringCellValue();
+      assertThat(flStr).contains("Test Bulk Freelancer 1, Test Bulk Freelancer 2");
+
+      // Col 29: Freelancer Phone
+      String flPhoneStr = row.getCell(29).getStringCellValue();
+      assertThat(flPhoneStr).contains("9833300001, 9833300002");
+
+      // Col 30: Freelancer Fee
+      String flFeeStr = row.getCell(30).getStringCellValue();
+      assertThat(flFeeStr).contains("1200, 1800");
     }
   }
 }
