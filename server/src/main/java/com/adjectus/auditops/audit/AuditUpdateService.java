@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -732,14 +733,9 @@ public class AuditUpdateService {
         }
       }
 
-      // 2. Update Note (Mandatory!)
+      // 2. Update Note
       String updateNoteRaw = getCellStr(row, mapping.updateNoteCol);
       rowMap.put("updateNote", updateNoteRaw);
-      if (updateNoteRaw.isBlank()) {
-        String msg = "Update note is mandatory";
-        rowErrors.put("updateNote", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note*", msg, updateNoteRaw));
-      }
 
       // 3. Client, RBM, RBM No.
       String clientRaw = getCellStr(row, mapping.clientCol);
@@ -809,13 +805,28 @@ public class AuditUpdateService {
       // 6. Audit Date (Can be set to ANY date past, present, or future!)
       String auditDateRaw = getCellStr(row, mapping.scheduledDateCol);
       rowMap.put("auditDate", auditDateRaw);
+      LocalDate parsedDate = null;
       if (!auditDateRaw.isBlank()) {
-        LocalDate parsedDate = parseAnyDate(auditDateRaw);
+        parsedDate = parseAnyDate(auditDateRaw);
         if (parsedDate == null) {
           String msg = "Invalid audit date '" + auditDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY";
           rowErrors.put("auditDate", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "auditDate", "Audit Date", msg, auditDateRaw));
         }
+      }
+
+      // Check if update note is required: when audit date changed or audit is completed
+      boolean wasCompleted = audit != null && ("completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null);
+      boolean isDateChanged = audit != null && parsedDate != null && !parsedDate.equals(audit.getScheduledDate());
+
+      if (isDateChanged && updateNoteRaw.isBlank()) {
+        String msg = "Update note required when changing audit date";
+        rowErrors.put("updateNote", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note", msg, updateNoteRaw));
+      } else if (wasCompleted && updateNoteRaw.isBlank()) {
+        String msg = "Update note required for updating completed audits";
+        rowErrors.put("updateNote", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note", msg, updateNoteRaw));
       }
 
       // 7. Shift (Can be changed)
@@ -967,137 +978,347 @@ public class AuditUpdateService {
       Long auditId = Long.parseLong(String.valueOf(rowMap.get("auditId")).replace(".0", "").trim());
       Audit audit = auditRepo.findById(auditId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit " + auditId + " not found"));
 
-      String updateNote = (String) rowMap.get("updateNote");
-      boolean wasCompleted = "completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null;
-      Map<String, Object> oldValuesSnapshot = wasCompleted ? captureAuditSnapshot(audit) : null;
+      SingleAuditUpdateResult res = applyAuditUpdate(audit, rowMap, currentUserName, currentUserEmail);
+      updatedCount++;
+      if (res.rescheduled()) rescheduledCount++;
+      if (res.postCompletionChangeLogged()) postCompletionCount++;
+      unassignedCount += res.unassignedCount();
+    }
 
-      // 1. Audit Date change -> log to AuditRescheduling
-      String auditDateStr = (String) rowMap.get("auditDate");
-      LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
-      LocalDate previousDate = audit.getScheduledDate();
-      if (newDate != null && !newDate.equals(previousDate)) {
-        AuditRescheduling rescheduling = new AuditRescheduling();
-        rescheduling.setAudit(audit);
-        rescheduling.setPreviousDate(previousDate);
-        rescheduling.setNewDate(newDate);
-        rescheduling.setReason(updateNote);
-        rescheduling.setRescheduledByName(currentUserName);
-        rescheduling.setRescheduledByEmail(currentUserEmail);
-        rescheduling.setRescheduledAt(LocalDateTime.now());
-        auditReschedulingRepo.save(rescheduling);
-        audit.setScheduledDate(newDate);
-        rescheduledCount++;
-      }
+    return Map.of(
+        "updatedCount", updatedCount,
+        "rescheduledCount", rescheduledCount,
+        "postCompletionChangeCount", postCompletionCount,
+        "unassignedAuditorCount", unassignedCount);
+  }
 
-      // 2. Times, SOH, Stock Value, Commercial, Note
-      String fromTimeStr = (String) rowMap.get("fromTime");
-      if (fromTimeStr != null && !fromTimeStr.isBlank()) {
-        audit.setTimeFrom(parseAnyTime(fromTimeStr));
-      }
-      String toTimeStr = (String) rowMap.get("toTime");
-      if (toTimeStr != null && !toTimeStr.isBlank()) {
-        audit.setTimeTo(parseAnyTime(toTimeStr));
-      }
+  public record SingleAuditUpdateResult(
+      boolean rescheduled,
+      boolean postCompletionChangeLogged,
+      int unassignedCount) {}
 
-      String sohStr = (String) rowMap.get("soh");
-      if (sohStr != null && !sohStr.isBlank()) {
+  public Map<String, Object> updateSingleAudit(Long auditId, Map<String, Object> rowMap) {
+    Audit audit =
+        auditRepo
+            .findById(auditId)
+            .orElseThrow(
+                () ->
+                    new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Audit " + auditId + " not found"));
+
+    String auditDateStr =
+        rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
+    LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
+    LocalDate previousDate = audit.getScheduledDate();
+    boolean isDateChanged = newDate != null && !newDate.equals(previousDate);
+    boolean wasCompleted =
+        "completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null;
+
+    String updateNote =
+        rowMap.get("updateNote") != null ? String.valueOf(rowMap.get("updateNote")).trim() : "";
+
+    if (isDateChanged && updateNote.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Update note required when changing audit date");
+    }
+    if (wasCompleted && updateNote.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Update note required for updating completed audits");
+    }
+
+    // Validation rules
+    String clientRaw = rowMap.get("client") != null ? String.valueOf(rowMap.get("client")).trim() : "";
+    String rbmRaw = rowMap.get("rbm") != null ? String.valueOf(rowMap.get("rbm")).trim() : "";
+    String rbmNumRaw = rowMap.get("rbmNum") != null ? String.valueOf(rowMap.get("rbmNum")).trim() : "";
+    if (!clientRaw.isBlank()) {
+      Optional<Client> existingClient = clientRepo.findByNameIgnoreCase(clientRaw);
+      if (existingClient.isPresent()) {
+        Client ec = existingClient.get();
+        String existingRbm = ec.getRegionalBizMgr() != null ? ec.getRegionalBizMgr().trim() : "";
+        String existingRbmNum = ec.getRbmNum() != null ? normalizePhone(ec.getRbmNum()) : "";
+        if (!rbmRaw.isBlank() && !existingRbm.isBlank() && !rbmRaw.equalsIgnoreCase(existingRbm)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Client '" + ec.getName() + "' already exists; changing RBM is not allowed");
+        }
+        if (!rbmNumRaw.isBlank() && !existingRbmNum.isBlank() && !normalizePhone(rbmNumRaw).equals(existingRbmNum)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Client '" + ec.getName() + "' already exists; changing RBM No. is not allowed");
+        }
+      }
+    }
+
+    if (rowMap.containsKey("proformaNum")) {
+      String proformaNumRaw = String.valueOf(rowMap.get("proformaNum")).trim();
+      ProformaInvoice existingPi = audit.getProforma();
+      String currentPiNum = existingPi != null && existingPi.getNumber() != null ? existingPi.getNumber().trim() : "";
+      if (!proformaNumRaw.isBlank() && !proformaNumRaw.equalsIgnoreCase(currentPiNum)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Changing PI number is disallowed");
+      }
+    }
+    if (rowMap.containsKey("proformaAmount")) {
+      String amtRaw = String.valueOf(rowMap.get("proformaAmount")).trim();
+      ProformaInvoice existingPi = audit.getProforma();
+      if (!amtRaw.isBlank() && existingPi != null && existingPi.getAmount() != null) {
         try {
-          audit.setStockQty(Integer.parseInt(sohStr.replace(",", "").replace(".0", "").trim()));
+          int enteredAmt = Integer.parseInt(amtRaw.replace(",", "").replace(".0", "").trim());
+          if (enteredAmt != existingPi.getAmount()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Changing PI amount is disallowed");
+          }
         } catch (NumberFormatException ignored) {}
       }
+    }
 
-      String stockValueStr = (String) rowMap.get("stockValue");
-      if (stockValueStr != null && !stockValueStr.isBlank()) {
-        try {
-          audit.setStockValue(Integer.parseInt(stockValueStr.replace(",", "").replace(".0", "").trim()));
-        } catch (NumberFormatException ignored) {}
+    if (rowMap.containsKey("city")) {
+      String cityStr = String.valueOf(rowMap.get("city")).trim();
+      if (!cityStr.isBlank() && cityRepo.findFirstByNameIgnoreCase(cityStr).isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "City '" + cityStr + "' not found in database");
       }
+    }
 
-      String commercialStr = (String) rowMap.get("commercial");
-      if (commercialStr != null && !commercialStr.isBlank()) {
+    if (rowMap.containsKey("type")) {
+      String typeStr = String.valueOf(rowMap.get("type")).trim();
+      if (!typeStr.isBlank() && storeTypeRepo.findByNameIgnoreCase(typeStr).isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Store type '" + typeStr + "' not found in database");
+      }
+    }
+
+    String currentUserName = SecurityUtils.getCurrentUserEmail().orElse("Project Manager");
+    String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+
+    SingleAuditUpdateResult res = applyAuditUpdate(audit, rowMap, currentUserName, currentUserEmail);
+
+    return Map.of(
+        "success", true,
+        "auditId", audit.getId(),
+        "rescheduled", res.rescheduled(),
+        "postCompletionChangeLogged", res.postCompletionChangeLogged(),
+        "unassignedAuditorCount", res.unassignedCount());
+  }
+
+  public SingleAuditUpdateResult applyAuditUpdate(
+      Audit audit,
+      Map<String, Object> rowMap,
+      String currentUserName,
+      String currentUserEmail) {
+    String updateNote =
+        rowMap.get("updateNote") != null ? String.valueOf(rowMap.get("updateNote")).trim() : "";
+    boolean wasCompleted =
+        "completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null;
+    Map<String, Object> oldValuesSnapshot = wasCompleted ? captureAuditSnapshot(audit) : null;
+
+    boolean rescheduled = false;
+    int unassignedCount = 0;
+
+    // 1. Audit Date change -> log to AuditRescheduling
+    String auditDateStr =
+        rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
+    LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
+    LocalDate previousDate = audit.getScheduledDate();
+    if (newDate != null && !newDate.equals(previousDate)) {
+      AuditRescheduling rescheduling = new AuditRescheduling();
+      rescheduling.setAudit(audit);
+      rescheduling.setPreviousDate(previousDate);
+      rescheduling.setNewDate(newDate);
+      rescheduling.setReason(updateNote);
+      rescheduling.setRescheduledByName(currentUserName);
+      rescheduling.setRescheduledByEmail(currentUserEmail);
+      rescheduling.setRescheduledAt(LocalDateTime.now());
+      auditReschedulingRepo.save(rescheduling);
+      audit.setScheduledDate(newDate);
+      rescheduled = true;
+    }
+
+    // 2. Times, SOH, Stock Value, Commercial, Note
+    String fromTimeStr =
+        rowMap.get("fromTime") != null ? String.valueOf(rowMap.get("fromTime")).trim() : "";
+    if (!fromTimeStr.isBlank()) {
+      audit.setTimeFrom(parseAnyTime(fromTimeStr));
+    }
+    String toTimeStr =
+        rowMap.get("toTime") != null ? String.valueOf(rowMap.get("toTime")).trim() : "";
+    if (!toTimeStr.isBlank()) {
+      audit.setTimeTo(parseAnyTime(toTimeStr));
+    }
+
+    if (rowMap.containsKey("soh")) {
+      String sohStr =
+          rowMap.get("soh") != null ? String.valueOf(rowMap.get("soh")).trim() : "";
+      if (!sohStr.isBlank()) {
+        try {
+          audit.setStockQty(
+              Integer.parseInt(sohStr.replace(",", "").replace(".0", "").trim()));
+        } catch (NumberFormatException ignored) {
+        }
+      } else {
+        audit.setStockQty(null);
+      }
+    }
+
+    if (rowMap.containsKey("stockValue")) {
+      String stockValueStr =
+          rowMap.get("stockValue") != null
+              ? String.valueOf(rowMap.get("stockValue")).trim()
+              : "";
+      if (!stockValueStr.isBlank()) {
+        try {
+          audit.setStockValue(
+              Integer.parseInt(stockValueStr.replace(",", "").replace(".0", "").trim()));
+        } catch (NumberFormatException ignored) {
+        }
+      } else {
+        audit.setStockValue(null);
+      }
+    }
+
+    if (rowMap.containsKey("commercial")) {
+      String commercialStr =
+          rowMap.get("commercial") != null
+              ? String.valueOf(rowMap.get("commercial")).trim()
+              : "";
+      if (!commercialStr.isBlank()) {
         audit.setCommercial(commercialStr.trim());
       }
+    }
 
-      String noteStr = (String) rowMap.get("note");
-      if (noteStr != null && !noteStr.isBlank()) {
+    if (rowMap.containsKey("note")) {
+      String noteStr =
+          rowMap.get("note") != null ? String.valueOf(rowMap.get("note")).trim() : "";
+      if (!noteStr.isBlank()) {
         audit.setNote(noteStr.trim());
       }
+    }
 
-      // 3. Store, Client, Brand, City, Type, Shift, Stockist
-      Store store = audit.getStore();
-      if (store != null) {
-        String partyCode = (String) rowMap.get("partyCode");
-        if (partyCode != null && !partyCode.isBlank()) store.setCode(partyCode.trim());
+    // 3. Store, Client, Brand, City, Type, Shift, Stockist
+    Store store = audit.getStore();
+    if (store != null) {
+      if (rowMap.containsKey("partyCode")) {
+        String partyCode =
+            rowMap.get("partyCode") != null
+                ? String.valueOf(rowMap.get("partyCode")).trim()
+                : "";
+        if (!partyCode.isBlank()) store.setCode(partyCode.trim());
+      }
 
-        String partyName = (String) rowMap.get("partyName");
-        if (partyName != null && !partyName.isBlank()) store.setName(partyName.trim());
+      if (rowMap.containsKey("partyName")) {
+        String partyName =
+            rowMap.get("partyName") != null
+                ? String.valueOf(rowMap.get("partyName")).trim()
+                : "";
+        if (!partyName.isBlank()) store.setName(partyName.trim());
+      }
 
-        String phone = (String) rowMap.get("phone");
-        if (phone != null) store.setPhoneNum(phone.trim().isEmpty() ? null : phone.trim());
+      if (rowMap.containsKey("phone")) {
+        String phone =
+            rowMap.get("phone") != null ? String.valueOf(rowMap.get("phone")).trim() : "";
+        store.setPhoneNum(phone.isEmpty() ? null : phone);
+      }
 
-        String email = (String) rowMap.get("email");
-        if (email != null) store.setEmail(email.trim().isEmpty() ? null : email.trim());
+      if (rowMap.containsKey("email")) {
+        String email =
+            rowMap.get("email") != null ? String.valueOf(rowMap.get("email")).trim() : "";
+        store.setEmail(email.isEmpty() ? null : email);
+      }
 
-        String address = (String) rowMap.get("address");
-        if (address != null && !address.isBlank()) store.setAddress(address.trim());
+      if (rowMap.containsKey("address")) {
+        String address =
+            rowMap.get("address") != null ? String.valueOf(rowMap.get("address")).trim() : "";
+        if (!address.isBlank()) store.setAddress(address.trim());
+      }
 
-        String shiftStr = (String) rowMap.get("shift");
-        if (shiftStr != null && !shiftStr.isBlank()) {
+      if (rowMap.containsKey("shift")) {
+        String shiftStr =
+            rowMap.get("shift") != null ? String.valueOf(rowMap.get("shift")).trim() : "";
+        if (!shiftStr.isBlank()) {
           Shift ss = parseShift(shiftStr);
           if (ss != null) store.setShift(ss);
         }
-
-        String typeStr = (String) rowMap.get("type");
-        if (typeStr != null && !typeStr.isBlank()) {
-          storeTypeRepo.findByNameIgnoreCase(typeStr.trim()).ifPresent(store::setStoreType);
-        }
-
-        String stockistStr = (String) rowMap.get("stockistType");
-        if (stockistStr != null && !stockistStr.isBlank()) {
-          store.setStockistType(parseStockistType(stockistStr));
-        }
-
-        String cityStr = (String) rowMap.get("city");
-        if (cityStr != null && !cityStr.isBlank()) {
-          cityRepo.findFirstByNameIgnoreCase(cityStr.trim()).ifPresent(store::setCity);
-        }
-
-        // Client and Brand
-        String clientStr = (String) rowMap.get("client");
-        String rbmStr = (String) rowMap.get("rbm");
-        String rbmNumStr = (String) rowMap.get("rbmNum");
-        String brandStr = (String) rowMap.get("brand");
-
-        if (clientStr != null && !clientStr.isBlank()) {
-          Client client = clientRepo.findByNameIgnoreCase(clientStr.trim()).orElseGet(() -> {
-            Client nc = new Client();
-            nc.setName(clientStr.trim());
-            nc.setRegionalBizMgr(rbmStr != null && !rbmStr.isBlank() ? rbmStr.trim() : null);
-            nc.setRbmNum(rbmNumStr != null && !rbmNumStr.isBlank() ? normalizePhone(rbmNumStr) : null);
-            return clientRepo.save(nc);
-          });
-
-          if (brandStr != null && !brandStr.isBlank()) {
-            Brand brand = brandRepo.findByNameAndClient(brandStr.trim(), client)
-                .or(() -> brandRepo.findByClientId(client.getId()).stream()
-                    .filter(b -> b.getName() != null && b.getName().equalsIgnoreCase(brandStr.trim()))
-                    .findFirst())
-                .orElseGet(() -> {
-                  Brand nb = new Brand();
-                  nb.setName(brandStr.trim());
-                  nb.setClient(client);
-                  return brandRepo.save(nb);
-                });
-            store.setBrand(brand);
-          }
-        }
-        storeRepo.save(store);
       }
 
-      // 4. Internal Auditor Assignment Update
-      String internalTeamStr = (String) rowMap.get("internalTeam");
-      List<String> newAuditorNames = splitCommaSeparated(internalTeamStr);
-      List<com.adjectus.auditops.internalauditor.InternalAuditor> allInternalAuditors = internalAuditorRepo.findAll();
+      if (rowMap.containsKey("type")) {
+        String typeStr =
+            rowMap.get("type") != null ? String.valueOf(rowMap.get("type")).trim() : "";
+        if (!typeStr.isBlank()) {
+          storeTypeRepo.findByNameIgnoreCase(typeStr.trim()).ifPresent(store::setStoreType);
+        }
+      }
+
+      if (rowMap.containsKey("stockistType")) {
+        String stockistStr =
+            rowMap.get("stockistType") != null
+                ? String.valueOf(rowMap.get("stockistType")).trim()
+                : "";
+        if (!stockistStr.isBlank()) {
+          store.setStockistType(parseStockistType(stockistStr));
+        }
+      }
+
+      if (rowMap.containsKey("city")) {
+        String cityStr =
+            rowMap.get("city") != null ? String.valueOf(rowMap.get("city")).trim() : "";
+        if (!cityStr.isBlank()) {
+          cityRepo.findFirstByNameIgnoreCase(cityStr.trim()).ifPresent(store::setCity);
+        }
+      }
+
+      // Client and Brand
+      String clientStr =
+          rowMap.get("client") != null ? String.valueOf(rowMap.get("client")).trim() : "";
+      String rbmStr =
+          rowMap.get("rbm") != null ? String.valueOf(rowMap.get("rbm")).trim() : "";
+      String rbmNumStr =
+          rowMap.get("rbmNum") != null ? String.valueOf(rowMap.get("rbmNum")).trim() : "";
+      String brandStr =
+          rowMap.get("brand") != null ? String.valueOf(rowMap.get("brand")).trim() : "";
+
+      if (!clientStr.isBlank()) {
+        Client client =
+            clientRepo
+                .findByNameIgnoreCase(clientStr.trim())
+                .orElseGet(
+                    () -> {
+                      Client nc = new Client();
+                      nc.setName(clientStr.trim());
+                      nc.setRegionalBizMgr(!rbmStr.isBlank() ? rbmStr.trim() : null);
+                      nc.setRbmNum(!rbmNumStr.isBlank() ? normalizePhone(rbmNumStr) : null);
+                      return clientRepo.save(nc);
+                    });
+
+        if (!brandStr.isBlank()) {
+          Brand brand =
+              brandRepo
+                  .findByNameAndClient(brandStr.trim(), client)
+                  .or(
+                      () ->
+                          brandRepo.findByClientId(client.getId()).stream()
+                              .filter(
+                                  b ->
+                                      b.getName() != null
+                                          && b.getName().equalsIgnoreCase(brandStr.trim()))
+                              .findFirst())
+                  .orElseGet(
+                      () -> {
+                        Brand nb = new Brand();
+                        nb.setName(brandStr.trim());
+                        nb.setClient(client);
+                        return brandRepo.save(nb);
+                      });
+          store.setBrand(brand);
+        }
+      }
+      storeRepo.save(store);
+    }
+
+    // 4. Internal Auditor Assignment Update
+    if (rowMap.containsKey("internalTeam")) {
+      List<String> newAuditorNames = splitCommaSeparated(rowMap.get("internalTeam"));
+      List<com.adjectus.auditops.internalauditor.InternalAuditor> allInternalAuditors =
+          internalAuditorRepo.findAll();
       List<com.adjectus.auditops.internalauditor.InternalAuditor> newAuditors = new ArrayList<>();
       for (String an : newAuditorNames) {
         allInternalAuditors.stream()
@@ -1107,12 +1328,16 @@ public class AuditUpdateService {
       }
 
       // Check for removed assignments
-      Set<Long> newEmpIds = newAuditors.stream().map(com.adjectus.auditops.internalauditor.InternalAuditor::getId).collect(Collectors.toSet());
+      Set<Long> newEmpIds =
+          newAuditors.stream()
+              .map(com.adjectus.auditops.internalauditor.InternalAuditor::getId)
+              .collect(Collectors.toSet());
       for (AssignedEmployee ae : new ArrayList<>(audit.getAssignedEmps())) {
         if (ae.getEmployee() != null && !newEmpIds.contains(ae.getEmployee().getId())) {
           // Employee was unassigned! Record in AuditUnassignedAuditor
           Optional<AuditUnassignedAuditor> existingUnassigned =
-              unassignedAuditorRepo.findByAuditIdAndEmployeeId(audit.getId(), ae.getEmployee().getId());
+              unassignedAuditorRepo.findByAuditIdAndEmployeeId(
+                  audit.getId(), ae.getEmployee().getId());
           if (existingUnassigned.isEmpty()) {
             AuditUnassignedAuditor ua = new AuditUnassignedAuditor();
             ua.setAudit(audit);
@@ -1141,158 +1366,191 @@ public class AuditUpdateService {
           audit.getAssignedEmps().add(newAe);
         }
       }
+    }
 
-      // 5. Vendor & Vendor Agent Updates
-      String vendorRaw = (String) rowMap.get("vendor");
-      String vendorPhoneRaw = (String) rowMap.get("vendorPhone");
-      String vendorFeeRaw = (String) rowMap.get("vendorFee");
-      String agentRaw = (String) rowMap.get("vendorAgents");
-      String agentPhoneRaw = (String) rowMap.get("vendorAgentPhone");
+    // 5. Vendor & Vendor Agent Updates
+    if (rowMap.containsKey("vendor") || rowMap.containsKey("vendorAgents") || rowMap.containsKey("vendorIds")) {
+      List<Long> vendorIds = extractLongList(rowMap.get("vendorIds"));
+      List<Long> varIds = extractLongList(rowMap.get("variableIds"));
 
-      List<String> vendorNames = splitCommaSeparated(vendorRaw);
-      List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
-      List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
-      List<String> agentNames = splitCommaSeparated(agentRaw);
-      List<String> agentPhones = splitCommaSeparated(agentPhoneRaw);
+      assignedVendorRepo.deleteAll(audit.getAssignedVendors());
+      audit.getAssignedVendors().clear();
+      assignedVarRepo.deleteAll(audit.getAssignedVars());
+      audit.getAssignedVars().clear();
 
-      if (!vendorNames.isEmpty()) {
-        assignedVendorRepo.deleteAll(audit.getAssignedVendors());
-        audit.getAssignedVendors().clear();
-        assignedVarRepo.deleteAll(audit.getAssignedVars());
-        audit.getAssignedVars().clear();
-
-        List<Vendor> resolvedVendors = new ArrayList<>();
-        for (int vi = 0; vi < vendorNames.size(); vi++) {
-          String vn = vendorNames.get(vi);
-          String vp = vi < vendorPhones.size() ? vendorPhones.get(vi) : null;
-          Integer fee = null;
-          if (vi < vendorFees.size()) {
-            try {
-              fee = Integer.parseInt(vendorFees.get(vi).replace(",", "").trim());
-            } catch (Exception ignored) {}
-          }
-
-          Vendor matchedVendor = findMatchingVendor(vn, vp);
-          if (matchedVendor == null) {
-            matchedVendor = new Vendor();
-            matchedVendor.setName(vn);
-            matchedVendor.setPhoneNum(vp != null && !vp.isBlank() ? normalizePhone(vp) : null);
-            matchedVendor.setFee(fee);
-            matchedVendor = vendorRepo.save(matchedVendor);
-          }
-          resolvedVendors.add(matchedVendor);
-          AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
-          av.setFee(fee);
-          assignedVendorRepo.save(av);
-          audit.getAssignedVendors().add(av);
+      if (!vendorIds.isEmpty()) {
+        for (Long vid : vendorIds) {
+          vendorRepo.findById(vid).ifPresent(matchedVendor -> {
+            AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
+            av.setFee(matchedVendor.getFee());
+            assignedVendorRepo.save(av);
+            audit.getAssignedVendors().add(av);
+          });
         }
+        for (Long varId : varIds) {
+          variableRepo.findById(varId).ifPresent(matchedVar -> {
+            AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
+            assignedVarRepo.save(avar);
+            audit.getAssignedVars().add(avar);
+          });
+        }
+      } else {
+        List<String> vendorNames = splitCommaSeparated(rowMap.get("vendor"));
+        List<String> vendorPhones = splitCommaSeparated(rowMap.get("vendorPhone"));
+        List<String> vendorFees = splitCommaSeparated(rowMap.get("vendorFee"));
+        List<String> agentNames = splitCommaSeparated(rowMap.get("vendorAgents"));
+        List<String> agentPhones = splitCommaSeparated(rowMap.get("vendorAgentPhone"));
 
-        // Vendor Agents
-        for (int ai = 0; ai < agentNames.size(); ai++) {
-          String an = agentNames.get(ai);
-          String ap = ai < agentPhones.size() ? agentPhones.get(ai) : null;
-          Vendor primaryVendor = resolvedVendors.get(0);
+        if (!vendorNames.isEmpty()) {
+          List<Vendor> resolvedVendors = new ArrayList<>();
+          for (int vi = 0; vi < vendorNames.size(); vi++) {
+            String vn = vendorNames.get(vi);
+            String vp = vi < vendorPhones.size() ? vendorPhones.get(vi) : null;
+            Integer fee = null;
+            if (vi < vendorFees.size()) {
+              try {
+                fee = Integer.parseInt(vendorFees.get(vi).replace(",", "").trim());
+              } catch (Exception ignored) {
+              }
+            }
 
-          Variable matchedVar = findMatchingVariable(an, ap, primaryVendor.getId());
-          if (matchedVar == null) {
-            matchedVar = new Variable();
-            matchedVar.setName(an);
-            matchedVar.setPhoneNum(ap != null && !ap.isBlank() ? normalizePhone(ap) : null);
-            matchedVar.setVendor(primaryVendor);
-            matchedVar.setRole("ROLE_AUDITOR");
-            matchedVar = variableRepo.save(matchedVar);
+            Vendor matchedVendor = findMatchingVendor(vn, vp);
+            if (matchedVendor == null) {
+              matchedVendor = new Vendor();
+              matchedVendor.setName(vn);
+              matchedVendor.setPhoneNum(
+                  vp != null && !vp.isBlank() ? normalizePhone(vp) : null);
+              matchedVendor.setFee(fee);
+              matchedVendor = vendorRepo.save(matchedVendor);
+            }
+            resolvedVendors.add(matchedVendor);
+            AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
+            av.setFee(fee);
+            assignedVendorRepo.save(av);
+            audit.getAssignedVendors().add(av);
           }
-          AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
-          assignedVarRepo.save(avar);
-          audit.getAssignedVars().add(avar);
+
+          // Vendor Agents
+          if (!resolvedVendors.isEmpty()) {
+            for (int ai = 0; ai < agentNames.size(); ai++) {
+              String an = agentNames.get(ai);
+              String ap = ai < agentPhones.size() ? agentPhones.get(ai) : null;
+              Vendor primaryVendor = resolvedVendors.get(0);
+
+              Variable matchedVar = findMatchingVariable(an, ap, primaryVendor.getId());
+              if (matchedVar == null) {
+                matchedVar = new Variable();
+                matchedVar.setName(an);
+                matchedVar.setPhoneNum(
+                    ap != null && !ap.isBlank() ? normalizePhone(ap) : null);
+                matchedVar.setVendor(primaryVendor);
+                matchedVar.setRole("ROLE_AUDITOR");
+                matchedVar = variableRepo.save(matchedVar);
+              }
+              AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
+              assignedVarRepo.save(avar);
+              audit.getAssignedVars().add(avar);
+            }
+          }
+        }
+      }
+      audit.setVendor(!audit.getAssignedVendors().isEmpty() ? audit.getAssignedVendors().get(0).getVendor() : null);
+    }
+
+    // 6. Freelancers
+    if (rowMap.containsKey("freelancers") || rowMap.containsKey("freelancerIds")) {
+      List<Long> flIds = extractLongList(rowMap.get("freelancerIds"));
+
+      assignedFreelancerRepo.deleteAll(audit.getAssignedFreelancers());
+      audit.getAssignedFreelancers().clear();
+
+      if (!flIds.isEmpty()) {
+        for (Long flId : flIds) {
+          freelancerRepo.findById(flId).ifPresent(fl -> {
+            AssignedFreelancer af = new AssignedFreelancer(null, audit, fl);
+            af.setFee(fl.getFee() != null ? fl.getFee() : 0);
+            assignedFreelancerRepo.save(af);
+            audit.getAssignedFreelancers().add(af);
+          });
+        }
+      } else {
+        List<String> flNames = splitCommaSeparated(rowMap.get("freelancers"));
+        List<String> flPhones = splitCommaSeparated(rowMap.get("freelancerPhone"));
+        List<String> flFees = splitCommaSeparated(rowMap.get("freelancerFee"));
+
+        if (!flNames.isEmpty()) {
+          for (int fi = 0; fi < flNames.size(); fi++) {
+            String fn = flNames.get(fi);
+            String fp = fi < flPhones.size() ? flPhones.get(fi) : null;
+            Integer fee = null;
+            if (fi < flFees.size()) {
+              try {
+                fee = Integer.parseInt(flFees.get(fi).replace(",", "").trim());
+              } catch (Exception ignored) {
+              }
+            }
+
+            Freelancer matchedFl = findMatchingFreelancer(fn, fp);
+            if (matchedFl == null) {
+              matchedFl = new Freelancer();
+              matchedFl.setName(fn);
+              matchedFl.setPhoneNum(
+                  fp != null && !fp.isBlank() ? normalizePhone(fp) : "0000000000");
+              matchedFl.setFee(fee != null ? fee : 0);
+              matchedFl = freelancerRepo.save(matchedFl);
+            }
+            AssignedFreelancer af = new AssignedFreelancer(null, audit, matchedFl);
+            af.setFee(fee != null ? fee : 0);
+            assignedFreelancerRepo.save(af);
+            audit.getAssignedFreelancers().add(af);
+          }
+        }
+      }
+      audit.setVendor(!audit.getAssignedVendors().isEmpty() ? audit.getAssignedVendors().get(0).getVendor() : null);
+    }
+
+    auditRepo.save(audit);
+
+    // 7. If was completed: compare before & after and record in audit_post_completion_changes
+    boolean postCompletionChangeLogged = false;
+    if (wasCompleted) {
+      Map<String, Object> newValuesSnapshot = captureAuditSnapshot(audit);
+      Map<String, Object> changedOld = new LinkedHashMap<>();
+      Map<String, Object> changedNew = new LinkedHashMap<>();
+      List<String> changedFieldNames = new ArrayList<>();
+
+      for (Map.Entry<String, Object> entry : oldValuesSnapshot.entrySet()) {
+        String key = entry.getKey();
+        Object oldVal = entry.getValue();
+        Object newVal = newValuesSnapshot.get(key);
+        if (!areValuesEqual(oldVal, newVal)) {
+          changedOld.put(key, oldVal);
+          changedNew.put(key, newVal);
+          changedFieldNames.add(key);
         }
       }
 
-      // 6. Freelancers
-      String flRaw = (String) rowMap.get("freelancers");
-      String flPhoneRaw = (String) rowMap.get("freelancerPhone");
-      String flFeeRaw = (String) rowMap.get("freelancerFee");
-
-      List<String> flNames = splitCommaSeparated(flRaw);
-      List<String> flPhones = splitCommaSeparated(flPhoneRaw);
-      List<String> flFees = splitCommaSeparated(flFeeRaw);
-
-      if (!flNames.isEmpty()) {
-        assignedFreelancerRepo.deleteAll(audit.getAssignedFreelancers());
-        audit.getAssignedFreelancers().clear();
-
-        for (int fi = 0; fi < flNames.size(); fi++) {
-          String fn = flNames.get(fi);
-          String fp = fi < flPhones.size() ? flPhones.get(fi) : null;
-          Integer fee = null;
-          if (fi < flFees.size()) {
-            try {
-              fee = Integer.parseInt(flFees.get(fi).replace(",", "").trim());
-            } catch (Exception ignored) {}
-          }
-
-          Freelancer matchedFl = findMatchingFreelancer(fn, fp);
-          if (matchedFl == null) {
-            matchedFl = new Freelancer();
-            matchedFl.setName(fn);
-            matchedFl.setPhoneNum(fp != null && !fp.isBlank() ? normalizePhone(fp) : "0000000000");
-            matchedFl.setFee(fee != null ? fee : 0);
-            matchedFl = freelancerRepo.save(matchedFl);
-          }
-          AssignedFreelancer af = new AssignedFreelancer(null, audit, matchedFl);
-          af.setFee(fee != null ? fee : 0);
-          assignedFreelancerRepo.save(af);
-          audit.getAssignedFreelancers().add(af);
+      if (!changedFieldNames.isEmpty()) {
+        AuditPostCompletionChange change = new AuditPostCompletionChange();
+        change.setAudit(audit);
+        change.setUpdatedByName(currentUserName);
+        change.setUpdatedByEmail(currentUserEmail);
+        change.setUpdateNote(updateNote);
+        change.setChangedAt(LocalDateTime.now());
+        try {
+          change.setOldValuesJson(objectMapper.writeValueAsString(changedOld));
+          change.setNewValuesJson(objectMapper.writeValueAsString(changedNew));
+        } catch (Exception e) {
+          change.setOldValuesJson("{}");
+          change.setNewValuesJson("{}");
         }
-      }
-
-      auditRepo.save(audit);
-      updatedCount++;
-
-      // 7. If was completed: compare before & after and record in audit_post_completion_changes
-      if (wasCompleted) {
-        Map<String, Object> newValuesSnapshot = captureAuditSnapshot(audit);
-        Map<String, Object> changedOld = new LinkedHashMap<>();
-        Map<String, Object> changedNew = new LinkedHashMap<>();
-        List<String> changedFieldNames = new ArrayList<>();
-
-        for (Map.Entry<String, Object> entry : oldValuesSnapshot.entrySet()) {
-          String key = entry.getKey();
-          Object oldVal = entry.getValue();
-          Object newVal = newValuesSnapshot.get(key);
-          if (!areValuesEqual(oldVal, newVal)) {
-            changedOld.put(key, oldVal);
-            changedNew.put(key, newVal);
-            changedFieldNames.add(key);
-          }
-        }
-
-        if (!changedFieldNames.isEmpty()) {
-          AuditPostCompletionChange change = new AuditPostCompletionChange();
-          change.setAudit(audit);
-          change.setUpdatedByName(currentUserName);
-          change.setUpdatedByEmail(currentUserEmail);
-          change.setUpdateNote(updateNote);
-          change.setChangedAt(LocalDateTime.now());
-          try {
-            change.setOldValuesJson(objectMapper.writeValueAsString(changedOld));
-            change.setNewValuesJson(objectMapper.writeValueAsString(changedNew));
-          } catch (Exception e) {
-            change.setOldValuesJson("{}");
-            change.setNewValuesJson("{}");
-          }
-          change.setChangedFieldsSummary(String.join(", ", changedFieldNames));
-          postCompletionChangeRepo.save(change);
-          postCompletionCount++;
-        }
+        change.setChangedFieldsSummary(String.join(", ", changedFieldNames));
+        postCompletionChangeRepo.save(change);
+        postCompletionChangeLogged = true;
       }
     }
 
-    return Map.of(
-        "updatedCount", updatedCount,
-        "rescheduledCount", rescheduledCount,
-        "postCompletionChangeCount", postCompletionCount,
-        "unassignedAuditorCount", unassignedCount);
+    return new SingleAuditUpdateResult(rescheduled, postCompletionChangeLogged, unassignedCount);
   }
 
   public Page<AuditPostCompletionChange> getPostCompletionChanges(Pageable pageable) {
@@ -1451,13 +1709,25 @@ public class AuditUpdateService {
     return digits;
   }
 
-  private static List<String> splitCommaSeparated(String raw) {
-    if (raw == null || raw.isBlank() || "-".equals(raw.trim()) || "n/a".equalsIgnoreCase(raw.trim())) {
+  private static List<String> splitCommaSeparated(Object raw) {
+    if (raw == null) {
       return List.of();
     }
-    return Arrays.stream(raw.split(","))
+    if (raw instanceof List<?> list) {
+      return list.stream()
+          .filter(Objects::nonNull)
+          .map(Object::toString)
+          .map(String::trim)
+          .filter(s -> !s.isEmpty() && !"-".equals(s) && !"n/a".equalsIgnoreCase(s))
+          .toList();
+    }
+    String s = raw.toString().trim();
+    if (s.isBlank() || "-".equals(s) || "n/a".equalsIgnoreCase(s)) {
+      return List.of();
+    }
+    return Arrays.stream(s.split(","))
         .map(String::trim)
-        .filter(s -> !s.isEmpty())
+        .filter(str -> !str.isEmpty() && !"-".equals(str) && !"n/a".equalsIgnoreCase(str))
         .toList();
   }
 
@@ -1499,6 +1769,24 @@ public class AuditUpdateService {
     if (clean.contains("super")) return StockistType.SUPER_STOCKIST;
     if (clean.contains("sub")) return StockistType.SUB_STOCKIST;
     return null;
+  }
+
+  private static List<Long> extractLongList(Object raw) {
+    if (raw == null) return List.of();
+    if (raw instanceof List<?> list) {
+      return list.stream()
+          .filter(Objects::nonNull)
+          .map(o -> {
+            try {
+              return Long.parseLong(o.toString().replace(".0", "").trim());
+            } catch (Exception e) {
+              return null;
+            }
+          })
+          .filter(Objects::nonNull)
+          .toList();
+    }
+    return List.of();
   }
 
   private String getCellStr(Row row, int col) {

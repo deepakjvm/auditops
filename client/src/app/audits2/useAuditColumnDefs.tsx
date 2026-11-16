@@ -212,6 +212,7 @@ export interface UseAuditColumnDefsOptions {
   updatingDateAuditId?: number | null;
   setAssigningVendorAudit?: (audit: Audit) => void;
   openAuditDetails: (id: number | string) => void;
+  openAuditUpdate?: (id: number | string) => void;
 }
 
 export const useAuditColumnDefs = ({
@@ -225,6 +226,7 @@ export const useAuditColumnDefs = ({
   updatingDateAuditId = null,
   setAssigningVendorAudit,
   openAuditDetails,
+  openAuditUpdate,
 }: UseAuditColumnDefsOptions): ColDef<Audit>[] => {
   return useMemo<ColDef<Audit>[]>(() => {
     if (isOyo) {
@@ -688,10 +690,14 @@ export const useAuditColumnDefs = ({
                     className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      downloadUpdateTemplate(audit.id);
+                      if (openAuditUpdate) {
+                        openAuditUpdate(audit.id);
+                      } else {
+                        downloadUpdateTemplate(audit.id);
+                      }
                     }}
-                    title="Download Excel update template for this audit"
-                    aria-label="Download Excel update template"
+                    title="Update audit details"
+                    aria-label="Update audit details"
                   >
                     <FileEdit className="size-3.5" />
                   </Button>
@@ -1075,10 +1081,14 @@ export const useAuditColumnDefs = ({
                   className="h-7 w-7 p-0 text-primary hover:text-primary cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
-                    downloadUpdateTemplate(audit.id);
+                    if (openAuditUpdate) {
+                      openAuditUpdate(audit.id);
+                    } else {
+                      downloadUpdateTemplate(audit.id);
+                    }
                   }}
-                  title="Download Excel update template for this audit"
-                  aria-label="Download Excel update template"
+                  title="Update audit details"
+                  aria-label="Update audit details"
                 >
                   <FileEdit className="size-3.5" />
                 </Button>
@@ -1099,5 +1109,6 @@ export const useAuditColumnDefs = ({
     updatingDateAuditId,
     setAssigningVendorAudit,
     openAuditDetails,
+    openAuditUpdate,
   ]);
 };

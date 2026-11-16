@@ -19,6 +19,7 @@ import UnscheduledAudits from "./UnscheduledAudits";
 import UnassignedAudits from "./UnassignedAudits";
 import CompletedAudits from "./CompletedAudits";
 import TodaysAudits from "./TodaysAudits";
+import TomorrowsAudits from "./TomorrowsAudits";
 import RescheduledAuditsCard from "./RescheduledAuditsCard";
 import AuditsOverview from "./AuditsOverview";
 import AuditsByCity from "./AuditsByCity";
@@ -107,6 +108,14 @@ export const PmDashboard = () => {
       return json;
     },
   });
+  const tomorrowQry = useQuery({
+    queryKey: ["tomorrowCnt", selectedPmId],
+    enabled: !dateRange && !isBusinessHead,
+    queryFn: async (): Promise<number> => {
+      const { json } = await httpClient(`${apiUrl}/audits/tomorrowCount${pmOnlyQuery}`);
+      return json;
+    },
+  });
   const completedQry = useQuery({
     queryKey: ["completedCnt", fromStr, toStr, selectedPmId],
     queryFn: async (): Promise<number> => {
@@ -118,6 +127,7 @@ export const PmDashboard = () => {
   });
   const rescheduledQry = useQuery({
     queryKey: ["rescheduledCnt", fromStr, toStr, selectedPmId],
+    enabled: isBusinessHead,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/rescheduled/count${filterQuery}`,
@@ -179,7 +189,9 @@ export const PmDashboard = () => {
       <div
         className={
           dateRange
-            ? "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4"
+            ? isBusinessHead
+              ? "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4"
+              : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-4"
             : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-4"
         }
       >
@@ -202,16 +214,24 @@ export const PmDashboard = () => {
         {!dateRange && (
           <TodaysAudits todayCnt={todayQry.data ?? 0} pmId={selectedPmId} />
         )}
+        {!dateRange && !isBusinessHead && (
+          <TomorrowsAudits
+            tomorrowCnt={tomorrowQry.data ?? 0}
+            pmId={selectedPmId}
+          />
+        )}
         <CompletedAudits
           completedCnt={completedQry.data ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
         />
-        <RescheduledAuditsCard
-          rescheduledCnt={rescheduledQry.data ?? 0}
-          dateRange={dateRange}
-          pmId={selectedPmId}
-        />
+        {isBusinessHead && (
+          <RescheduledAuditsCard
+            rescheduledCnt={rescheduledQry.data ?? 0}
+            dateRange={dateRange}
+            pmId={selectedPmId}
+          />
+        )}
       </div>
 
       <div className="w-full mb-4">

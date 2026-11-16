@@ -65,6 +65,7 @@ import {
 } from "@/components/ui/select";
 
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
 import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../audits/scheduledUtils";
@@ -171,6 +172,7 @@ export const AuditsList2 = () => {
   }, [rawAuditId]);
 
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(() => urlAuditId);
+  const [updateSheetAuditId, setUpdateSheetAuditId] = useState<number | null>(null);
 
   useEffect(() => {
     if (urlAuditId) {
@@ -191,6 +193,10 @@ export const AuditsList2 = () => {
       return next;
     });
   }, [setSearchParams]);
+
+  const openAuditUpdate = useCallback((id: number | string) => {
+    setUpdateSheetAuditId(Number(id));
+  }, []);
 
   // Delete Dialog
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -991,6 +997,7 @@ export const AuditsList2 = () => {
     updatingDateAuditId,
     setAssigningVendorAudit,
     openAuditDetails,
+    openAuditUpdate,
   });
 
   return (
@@ -1622,6 +1629,17 @@ export const AuditsList2 = () => {
         auditId={selectedAuditId}
         open={selectedAuditId !== null}
         onClose={closeAuditDetails}
+      />
+
+      {/* Audit Update Sheet */}
+      <AuditUpdateSheet
+        auditId={updateSheetAuditId}
+        open={updateSheetAuditId !== null}
+        onClose={() => setUpdateSheetAuditId(null)}
+        onSuccess={() => {
+          setUpdateSheetAuditId(null);
+          refetch();
+        }}
       />
 
       {/* Assign / Update Vendor Agents Dialog */}

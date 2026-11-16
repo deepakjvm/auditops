@@ -283,11 +283,11 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Special remarks or instructions for the audit.",
   },
   {
-    header: "Update note*",
-    requirement: "required",
+    header: "Update note",
+    requirement: "conditional",
     format: "Text",
-    description: "Mandatory description of the changes made and reason for update.",
-    notes: "Mandatory in the update template.",
+    description: "Description of the changes made and reason for update.",
+    notes: "Mandatory when changing audit date or modifying completed audits; optional otherwise.",
   },
 ];
 

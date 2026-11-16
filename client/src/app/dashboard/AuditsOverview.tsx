@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import type { DateRange } from "react-day-picker";
 import { format, parseISO } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
 import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { apiUrl, httpClient } from "../dataProvider";
 import { toast } from "sonner";
@@ -84,6 +85,7 @@ const AuditsOverviewGrid = ({
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
+  const [updateSheetAuditId, setUpdateSheetAuditId] = useState<number | null>(null);
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<any>(null);
 
@@ -203,6 +205,7 @@ const AuditsOverviewGrid = ({
     updatingDateAuditId,
     setAssigningVendorAudit,
     openAuditDetails: onSelectAudit,
+    openAuditUpdate: (id) => setUpdateSheetAuditId(Number(id)),
   });
 
   const { theme } = useTheme();
@@ -336,6 +339,16 @@ const AuditsOverviewGrid = ({
         freelancers={freelancersData}
         onAssign={handleAssignAudit}
         isSaving={updatingAuditId === assigningVendorAudit?.id}
+      />
+
+      <AuditUpdateSheet
+        auditId={updateSheetAuditId}
+        open={updateSheetAuditId !== null}
+        onClose={() => setUpdateSheetAuditId(null)}
+        onSuccess={() => {
+          setUpdateSheetAuditId(null);
+          refetch?.();
+        }}
       />
     </>
   );

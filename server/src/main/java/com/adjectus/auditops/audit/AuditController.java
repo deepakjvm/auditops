@@ -891,6 +891,13 @@ public class AuditController {
     return ResponseEntity.ok(result);
   }
 
+  @PutMapping("/api/audits/{id:[0-9]+}/update-details")
+  public ResponseEntity<?> updateAuditDetails(
+      @PathVariable Long id, @RequestBody Map<String, Object> payload) {
+    Map<String, Object> result = auditUpdateService.updateSingleAudit(id, payload);
+    return ResponseEntity.ok(result);
+  }
+
   @GetMapping("/api/audits/post-completion-changes")
   public ResponseEntity<List<AuditPostCompletionChange>> getPostCompletionChanges(
       @RequestParam(required = false, defaultValue = "[0,49]") String range,
