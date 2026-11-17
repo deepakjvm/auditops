@@ -322,7 +322,7 @@ const AuditsOverviewGrid = ({
                 variant="outline"
                 size="sm"
                 className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10 cursor-pointer"
-                onClick={() => downloadUpdateTemplate(selectedAudits.map((a) => a.id))}
+                onClick={() => downloadUpdateTemplate(selectedAudits.map((a) => a.id), isOyo)}
                 title="Download Excel update template for all selected audits"
               >
                 <FileEdit className="w-3.5 h-3.5" />

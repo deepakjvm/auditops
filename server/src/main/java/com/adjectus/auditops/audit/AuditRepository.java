@@ -313,7 +313,7 @@ public interface AuditRepository
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
         And a.completed Is Not Null
-        And (a.completed.status = 'IN_REVIEW' Or (a.completed.status Is Null And a.completed.approvedAt Is Null))
+        And a.completed.status = 'IN_REVIEW'
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       Group By a.store.brand.client.id,
         a.store.brand.client.name,
@@ -327,7 +327,7 @@ public interface AuditRepository
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
         And a.completed Is Not Null
-        And (a.completed.status = 'IN_REVIEW' Or (a.completed.status Is Null And a.completed.approvedAt Is Null))
+        And a.completed.status = 'IN_REVIEW'
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       """)
   Page<ClientListItem> getInReviewClientLi(

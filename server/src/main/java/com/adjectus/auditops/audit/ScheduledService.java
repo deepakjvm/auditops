@@ -1233,11 +1233,6 @@ public class ScheduledService {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Scheduled date must be after the current date.");
     }
-    if (reason == null || reason.trim().isEmpty()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Reason for rescheduling is required.");
-    }
-
     List<Long> distinctIds = auditIds.stream().filter(Objects::nonNull).distinct().toList();
     if (distinctIds.isEmpty()) {
       throw new ResponseStatusException(
@@ -1251,6 +1246,15 @@ public class ScheduledService {
     if (audits.isEmpty()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "No matching audits found.");
+    }
+
+    boolean anyRescheduled =
+        audits.stream()
+            .anyMatch(
+                a -> a.getScheduledDate() != null && !a.getScheduledDate().equals(scheduledDate));
+    if (anyRescheduled && (reason == null || reason.trim().isEmpty())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Reason for rescheduling is required.");
     }
 
     for (Audit audit : audits) {
@@ -1286,12 +1290,12 @@ public class ScheduledService {
       audit.setScheduledDate(scheduledDate);
       audit.setScheduledAt(now);
 
-      if (auditReschedulingRepo != null) {
+      if (auditReschedulingRepo != null && prevDate != null && !prevDate.equals(scheduledDate)) {
         AuditRescheduling history = new AuditRescheduling();
         history.setAudit(audit);
         history.setPreviousDate(prevDate);
         history.setNewDate(scheduledDate);
-        history.setReason(reason.trim());
+        history.setReason(reason != null ? reason.trim() : "");
         history.setRescheduledAt(now);
         populateRescheduledBy(history);
         reschedulingsToSave.add(history);
@@ -1304,7 +1308,8 @@ public class ScheduledService {
     }
     log.info("Rescheduled {} audit(s) to {}", savedAudits.size(), scheduledDate);
 
-    if (!allEmps.isEmpty() || !allVars.isEmpty() || !allFreelancers.isEmpty()) {
+    if (!reschedulingsToSave.isEmpty()
+        && (!allEmps.isEmpty() || !allVars.isEmpty() || !allFreelancers.isEmpty())) {
       sendAuditRescheduledNotificationsBulk(
           savedAudits, allEmps, allVars, allFreelancers, scheduledDate);
     }

@@ -370,7 +370,20 @@ public class AuditSpecifications {
 
           return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
         };
-    Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
+    Specification<Audit> notCompleted =
+        (root, query, cb) -> {
+          Subquery<Long> subquery = query.subquery(Long.class);
+          Root<Completed> c = subquery.from(Completed.class);
+          subquery
+              .select(c.get("id"))
+              .where(
+                  cb.equal(root.get("completed"), c),
+                  cb.or(
+                      cb.equal(c.get("status"), "APPROVED"),
+                      cb.equal(c.get("status"), "IN_REVIEW"),
+                      cb.equal(c.get("status"), "REJECTED")));
+          return cb.not(cb.exists(subquery));
+        };
     return unscheduled
         .and(hasNoAssignedEmployee)
         .and(hasNoAssignedFreelancer)
@@ -424,7 +437,20 @@ public class AuditSpecifications {
 
           return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
         };
-    Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
+    Specification<Audit> notCompleted =
+        (root, query, cb) -> {
+          Subquery<Long> subquery = query.subquery(Long.class);
+          Root<Completed> c = subquery.from(Completed.class);
+          subquery
+              .select(c.get("id"))
+              .where(
+                  cb.equal(root.get("completed"), c),
+                  cb.or(
+                      cb.equal(c.get("status"), "APPROVED"),
+                      cb.equal(c.get("status"), "IN_REVIEW"),
+                      cb.equal(c.get("status"), "REJECTED")));
+          return cb.not(cb.exists(subquery));
+        };
     return hasNoAssignedEmployee
         .and(hasNoAssignedFreelancer)
         .and(hasNoAssignedVariable)
@@ -530,7 +556,20 @@ public class AuditSpecifications {
 
           return cb.or(cb.isNotNull(root.get("vendor")), cb.exists(subquery));
         };
-    Specification<Audit> notCompleted = (root, query, cb) -> cb.isNull(root.get("completed"));
+    Specification<Audit> notCompleted =
+        (root, query, cb) -> {
+          Subquery<Long> subquery = query.subquery(Long.class);
+          Root<Completed> c = subquery.from(Completed.class);
+          subquery
+              .select(c.get("id"))
+              .where(
+                  cb.equal(root.get("completed"), c),
+                  cb.or(
+                      cb.equal(c.get("status"), "APPROVED"),
+                      cb.equal(c.get("status"), "IN_REVIEW"),
+                      cb.equal(c.get("status"), "REJECTED")));
+          return cb.not(cb.exists(subquery));
+        };
     return Specification.where(
             hasAssignedEmployees
                 .or(hasAssignedFreelancers)
@@ -546,11 +585,8 @@ public class AuditSpecifications {
         (root, query, cb) ->
             cb.and(
                 cb.isNotNull(root.get("completed")),
-                cb.or(
-                    cb.equal(root.get("completed").get("status"), "APPROVED"),
-                    cb.and(
-                        cb.isNull(root.get("completed").get("status")),
-                        cb.isNotNull(root.get("completed").get("approvedAt")))));
+                cb.equal(root.get("completed").get("status"), "APPROVED"),
+                cb.isNotNull(root.get("completed").get("approvedAt")));
     return completed.and(scopeToCurrentUser());
   }
 
@@ -561,10 +597,7 @@ public class AuditSpecifications {
                 cb.isNotNull(root.get("completed")),
                 cb.or(
                     cb.equal(root.get("completed").get("status"), "IN_REVIEW"),
-                    cb.equal(root.get("completed").get("status"), "REJECTED"),
-                    cb.and(
-                        cb.isNull(root.get("completed").get("status")),
-                        cb.isNull(root.get("completed").get("approvedAt")))));
+                    cb.equal(root.get("completed").get("status"), "REJECTED")));
     return inReview.and(scopeToCurrentUser());
   }
 

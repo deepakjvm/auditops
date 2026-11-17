@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { useNotify } from "ra-core";
+import { useGetIdentity, useNotify } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -142,7 +142,7 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "optional",
     format: "YYYY-MM-DD or DD/MM/YYYY",
     description: "Scheduled target date. Can be set to any date (past, present, or future).",
-    notes: "Rescheduled audits get logged and reflected in the BH Rescheduled audits view.",
+    notes: "Rescheduling an audit (changing an existing date) gets logged and reflected in the BH Rescheduled audits view.",
   },
   {
     header: "Shift*",
@@ -287,7 +287,175 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "conditional",
     format: "Text",
     description: "Description of the changes made and reason for update.",
-    notes: "Mandatory when changing audit date or modifying completed audits; optional otherwise.",
+    notes: "Mandatory when changing an existing audit date or modifying completed audits; optional otherwise.",
+  },
+];
+
+export const OYO_UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
+  {
+    header: "Audit ID",
+    requirement: "required",
+    format: "Numeric ID",
+    description: "Unique system identifier for the audit to update. Received from the application and must not be changed.",
+    notes: "Audit ID is received from the application and it need not be changed.",
+  },
+  {
+    header: "PI No.*",
+    requirement: "required",
+    format: "Alphanumeric text",
+    description: "Proforma Invoice identifier of the audit.",
+    notes: "New PI number is strictly disallowed.",
+  },
+  {
+    header: "PI Amount",
+    requirement: "conditional",
+    format: "Number (INR)",
+    description: "Total invoice base amount.",
+    notes: "New PI amount is strictly disallowed.",
+  },
+  {
+    header: "Code*",
+    requirement: "required",
+    format: "Alphanumeric text",
+    description: "Unique Oyo property store code.",
+  },
+  {
+    header: "Oyo Name*",
+    requirement: "required",
+    format: "Text",
+    description: "Property name registered with Oyo.",
+  },
+  {
+    header: "Hotel Name",
+    requirement: "optional",
+    format: "Text",
+    description: "Local name of the hotel property.",
+  },
+  {
+    header: "Operator",
+    requirement: "optional",
+    format: "Text",
+    description: "Operator or property manager name.",
+  },
+  {
+    header: "Total Rooms",
+    requirement: "optional",
+    format: "Integer",
+    description: "Total room inventory of the property.",
+  },
+  {
+    header: "City*",
+    requirement: "required",
+    format: "Text",
+    description: "City where the hotel is located.",
+  },
+  {
+    header: "Cluster",
+    requirement: "optional",
+    format: "Text",
+    description: "Oyo operational cluster code or name.",
+  },
+  {
+    header: "Hub*",
+    requirement: "required",
+    format: "Text",
+    description: "Oyo regional operational hub.",
+  },
+  {
+    header: "Landmark",
+    requirement: "optional",
+    format: "Text",
+    description: "Nearby landmark or navigation reference.",
+  },
+  {
+    header: "Address*",
+    requirement: "required",
+    format: "Text",
+    description: "Complete physical street address of the hotel.",
+  },
+  {
+    header: "PIN",
+    requirement: "optional",
+    format: "6-digit postal code",
+    description: "Optional 6-digit postal code of the property location.",
+  },
+  {
+    header: "Map Link",
+    requirement: "optional",
+    format: "URL / Link",
+    description: "Google Maps URL link to property location.",
+  },
+  {
+    header: "Phone",
+    requirement: "optional",
+    format: "Phone number",
+    description: "Property reception or manager contact phone number.",
+  },
+  {
+    header: "Internal Auditor(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Assigned internal auditor name(s).",
+  },
+  {
+    header: "Vendor(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Vendor agency name(s).",
+  },
+  {
+    header: "Vendor Phone(s)",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Contact phone number(s) corresponding to each vendor.",
+  },
+  {
+    header: "Vendor fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s).",
+  },
+  {
+    header: "Vendor agent(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of vendor agents / variable staff.",
+  },
+  {
+    header: "Vendor agent phones",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Phone numbers for each assigned vendor agent.",
+  },
+  {
+    header: "Freelancer(s)",
+    requirement: "optional",
+    format: "Comma-separated text",
+    description: "Names of freelance auditors.",
+  },
+  {
+    header: "Freelancer phones",
+    requirement: "optional",
+    format: "Comma-separated phone numbers",
+    description: "Phone numbers for each freelance auditor.",
+  },
+  {
+    header: "Freelancers fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed fee for each freelancer.",
+  },
+  {
+    header: "Note",
+    requirement: "optional",
+    format: "Text",
+    description: "Special remarks or instructions for the audit.",
+  },
+  {
+    header: "Update note*",
+    requirement: "required",
+    format: "Text",
+    description: "Description of the changes made and reason for update.",
   },
 ];
 
@@ -310,6 +478,38 @@ export const UpdateAuditsPage = () => {
   const [showModificationsDrawer, setShowModificationsDrawer] = useState(true);
   const [showErrorDrawer, setShowErrorDrawer] = useState(true);
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
+
+  const { data: identity } = useGetIdentity();
+  const isOyoUser = Boolean(identity?.isOyo);
+  const isOyo =
+    isOyoUser ||
+    Boolean(
+      validationResult?.columns?.includes("hub") ||
+        validationResult?.columns?.includes("hotelName") ||
+        validationResult?.columns?.includes("cluster")
+    );
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const query = isOyo ? "?isOyo=true" : "";
+      const res = await fetch(`${apiUrl}/audits/export-update-template${query}`, { headers });
+      if (!res.ok) throw new Error("Failed to download update template");
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", isOyo ? "oyo_audits_update_template.xlsx" : "audits_update_template.xlsx");
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch {
+      notify("Failed to download update template", { type: "error" });
+    }
+  };
 
   const { theme } = useTheme();
   const isDark =
@@ -562,6 +762,11 @@ export const UpdateAuditsPage = () => {
 
   const columnDefs: ColDef[] = useMemo(() => {
     if (!validationResult || !validationResult.columns) return [];
+    const isOyoCols =
+      isOyo ||
+      validationResult.columns.includes("hub") ||
+      validationResult.columns.includes("hotelName") ||
+      validationResult.columns.includes("cluster");
 
     const baseCols: ColDef[] = [
       {
@@ -580,33 +785,41 @@ export const UpdateAuditsPage = () => {
       else if (colKey === "client") displayName = "Client*";
       else if (colKey === "rbm") displayName = "RBM";
       else if (colKey === "rbmNum") displayName = "RBM No.";
-      else if (colKey === "piNum") displayName = "PI No.*";
-      else if (colKey === "piAmount") displayName = "PI Amount";
-      else if (colKey === "partyCode") displayName = "Party Code";
-      else if (colKey === "partyName") displayName = "Party Name";
+      else if (colKey === "piNum" || colKey === "proformaNum") displayName = "PI No.*";
+      else if (colKey === "piAmount" || colKey === "proformaAmount") displayName = "PI Amount";
+      else if (colKey === "partyCode") displayName = isOyoCols ? "Code*" : "Party Code";
+      else if (colKey === "partyName") displayName = isOyoCols ? "Oyo Name*" : "Party Name";
+      else if (colKey === "hotelName") displayName = "Hotel Name";
+      else if (colKey === "operator") displayName = "Operator";
+      else if (colKey === "totalRooms") displayName = "Total Rooms";
+      else if (colKey === "city") displayName = "City*";
+      else if (colKey === "cluster") displayName = "Cluster";
+      else if (colKey === "hub") displayName = "Hub*";
+      else if (colKey === "landmark") displayName = "Landmark";
+      else if (colKey === "address") displayName = isOyoCols ? "Address*" : "Address";
+      else if (colKey === "pin") displayName = "PIN";
+      else if (colKey === "mapLink") displayName = "Map Link";
       else if (colKey === "auditDate") displayName = "Audit Date";
       else if (colKey === "shift") displayName = "Shift*";
       else if (colKey === "fromTime") displayName = "From Time";
       else if (colKey === "toTime") displayName = "To Time";
       else if (colKey === "brand") displayName = "Brand*";
-      else if (colKey === "city") displayName = "City*";
       else if (colKey === "phone") displayName = "Phone";
       else if (colKey === "email") displayName = "Email";
-      else if (colKey === "address") displayName = "Address";
       else if (colKey === "type") displayName = "Type*";
       else if (colKey === "commercial") displayName = "Commercial*";
       else if (colKey === "soh") displayName = "SOH";
       else if (colKey === "stockValue") displayName = "Stock Value";
       else if (colKey === "stockistType") displayName = "Sub/Super-stockist";
-      else if (colKey === "internalTeam") displayName = "Internal Team";
-      else if (colKey === "vendor") displayName = "Vendor";
-      else if (colKey === "vendorPhone") displayName = "Vendor Phone";
-      else if (colKey === "vendorFee") displayName = "Vendor Fee";
-      else if (colKey === "vendorAgents") displayName = "Vendor Agents";
-      else if (colKey === "vendorAgentPhones") displayName = "Vendor Agent Phone";
-      else if (colKey === "freelancers") displayName = "Freelancers";
-      else if (colKey === "freelancersPhone") displayName = "Freelancers Phone";
-      else if (colKey === "freelancersFee") displayName = "Freelancers Fee";
+      else if (colKey === "internalTeam") displayName = isOyoCols ? "Internal Auditor(s)" : "Internal Team";
+      else if (colKey === "vendor") displayName = isOyoCols ? "Vendor(s)" : "Vendor";
+      else if (colKey === "vendorPhone") displayName = isOyoCols ? "Vendor Phone(s)" : "Vendor Phone";
+      else if (colKey === "vendorFee") displayName = isOyoCols ? "Vendor fee" : "Vendor Fee";
+      else if (colKey === "vendorAgents") displayName = isOyoCols ? "Vendor agent(s)" : "Vendor Agents";
+      else if (colKey === "vendorAgentPhones" || colKey === "vendorAgentPhone") displayName = isOyoCols ? "Vendor agent phones" : "Vendor Agent Phone";
+      else if (colKey === "freelancers") displayName = isOyoCols ? "Freelancer(s)" : "Freelancers";
+      else if (colKey === "freelancersPhone" || colKey === "freelancerPhone") displayName = isOyoCols ? "Freelancer phones" : "Freelancers Phone";
+      else if (colKey === "freelancersFee" || colKey === "freelancerFee") displayName = isOyoCols ? "Freelancers fee" : "Freelancers Fee";
       else if (colKey === "note") displayName = "Note";
 
       return {
@@ -738,8 +951,18 @@ export const UpdateAuditsPage = () => {
           <Button
             variant="outline"
             size="sm"
+            onClick={handleDownloadTemplate}
+            className="shrink-0 gap-1.5 text-xs font-medium cursor-pointer"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-primary" />
+            {isOyo ? "Download Oyo update template" : "Download update template"}
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => setShowGuide(!showGuide)}
-            className="shrink-0 gap-1.5 text-xs font-medium"
+            className="shrink-0 gap-1.5 text-xs font-medium cursor-pointer"
           >
             <HelpCircle className="h-4 w-4 text-primary" />
             {showGuide ? "Hide Column Guide" : "Update excel column guide"}
@@ -754,10 +977,12 @@ export const UpdateAuditsPage = () => {
             <div>
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <FileSpreadsheet className="w-4 h-4 text-primary" />
-                Audits Update Column Reference
+                {isOyo ? "Oyo Audits Update Column Reference" : "Audits Update Column Reference"}
               </CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                Complete guide for all update template headers, required fields, and change rules.
+                {isOyo
+                  ? "Complete guide for all Oyo update template headers, required fields, and rules."
+                  : "Complete guide for all update template headers, required fields, and change rules."}
               </CardDescription>
             </div>
           </CardHeader>
@@ -779,7 +1004,7 @@ export const UpdateAuditsPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {UPDATE_TEMPLATE_HEADERS_DOCS.map((doc, idx) => (
+                  {(isOyo ? OYO_UPDATE_TEMPLATE_HEADERS_DOCS : UPDATE_TEMPLATE_HEADERS_DOCS).map((doc, idx) => (
                     <tr key={idx} className="hover:bg-muted/20 transition-colors">
                       <td className="py-2 px-4 font-mono font-semibold text-foreground">
                         {doc.header}

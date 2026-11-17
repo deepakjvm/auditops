@@ -150,4 +150,66 @@ public class AuditReschedulingTest {
         .andExpect(jsonPath("$[0].reason").value(reason2))
         .andExpect(jsonPath("$[1].reason").value(reason1));
   }
+
+  @Test
+  void testSettingInitialDateDoesNotRequireReasonAndDoesNotCreateRescheduling() throws Exception {
+    String pmToken = getPmToken();
+
+    Audit unscheduledAudit =
+        auditRepository.findAll().stream()
+            .filter(
+                a ->
+                    a.getScheduledDate() == null
+                        && a.getCancelled() == null
+                        && a.getCompleted() == null)
+            .findFirst()
+            .orElseGet(
+                () -> {
+                  Audit a = findScheduledFutureAudit();
+                  a.setScheduledDate(null);
+                  return auditRepository.save(a);
+                });
+
+    Long auditId = unscheduledAudit.getId();
+    LocalDate newDate = LocalDate.now().plusDays(10);
+
+    // Initial scheduling via /api/audits/{id} without reason should succeed
+    mockMvc
+        .perform(
+            put("/api/audits/" + auditId)
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("scheduledDate", newDate.toString()))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.scheduledDate").value(newDate.toString()));
+
+    // Verify NO rescheduling entry recorded
+    List<AuditRescheduling> history =
+        reschedulingRepository.findByAuditIdOrderByRescheduledAtDesc(auditId);
+    assertThat(history).isEmpty();
+
+    // Verify audit details update on unscheduled audit does not require updateNote and does not log rescheduling
+    Audit anotherUnscheduled = findScheduledFutureAudit();
+    anotherUnscheduled.setScheduledDate(null);
+    anotherUnscheduled = auditRepository.save(anotherUnscheduled);
+    Long auditId2 = anotherUnscheduled.getId();
+    LocalDate newDate2 = LocalDate.now().plusDays(12);
+
+    mockMvc
+        .perform(
+            put("/api/audits/" + auditId2 + "/update-details")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "auditDate", newDate2.toString(),
+                            "client", anotherUnscheduled.getStore().getBrand().getClient().getName(),
+                            "brand", anotherUnscheduled.getStore().getBrand().getName(),
+                            "city", anotherUnscheduled.getStore().getCity().getName()))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rescheduled").value(false));
+
+    assertThat(reschedulingRepository.findByAuditIdOrderByRescheduledAtDesc(auditId2)).isEmpty();
+  }
 }

@@ -370,10 +370,10 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Complete physical street address of the hotel.",
   },
   {
-    header: "PIN*",
-    requirement: "required",
+    header: "PIN",
+    requirement: "optional",
     format: "6-digit postal code",
-    description: "6-digit postal code of the property location.",
+    description: "Optional 6-digit postal code of the property location.",
   },
   {
     header: "Map Link",
@@ -1127,7 +1127,7 @@ export const ImportAuditsPage = () => {
           minWidth: 180,
         },
         {
-          headerName: "PIN*",
+          headerName: "PIN",
           field: "pin",
           minWidth: 100,
         },

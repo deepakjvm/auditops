@@ -54,6 +54,9 @@ public class Audit {
   @Column(name = "note", columnDefinition = "TEXT")
   private String note;
 
+  @Column(name = "created_at")
+  private LocalDate createdAt;
+
   @Column(name = "external_access_token")
   private String externalAccessToken;
 
@@ -74,9 +77,12 @@ public class Audit {
   }
 
   @PrePersist
-  public void ensureExternalAccessToken() {
+  public void ensureDefaults() {
     if (this.externalAccessToken == null || this.externalAccessToken.isBlank()) {
       this.externalAccessToken = java.util.UUID.randomUUID().toString().replace("-", "");
+    }
+    if (this.createdAt == null) {
+      this.createdAt = LocalDate.now();
     }
   }
 
@@ -185,12 +191,14 @@ public class Audit {
       return "cancelled";
     }
     if (this.completed != null) {
-      if ("REJECTED".equalsIgnoreCase(this.completed.getStatus())
-          || "IN_REVIEW".equalsIgnoreCase(this.completed.getStatus())
-          || this.completed.getApprovedAt() == null) {
+      if ("APPROVED".equalsIgnoreCase(this.completed.getStatus())
+          && this.completed.getApprovedAt() != null) {
+        return "completed";
+      }
+      if ("IN_REVIEW".equalsIgnoreCase(this.completed.getStatus())
+          || "REJECTED".equalsIgnoreCase(this.completed.getStatus())) {
         return "in_review";
       }
-      return "completed";
     }
 
     boolean isAssigned =

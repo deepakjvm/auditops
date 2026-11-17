@@ -107,7 +107,7 @@ public class AuditController {
   @GetMapping("/api/audits")
   public ResponseEntity<List<Audit>> getAllAudits(
       @RequestParam(required = false, defaultValue = "[0,49]") String range,
-      @RequestParam(required = false, defaultValue = "[\"id\",\"DESC\"]") String sort,
+      @RequestParam(required = false, defaultValue = "[\"createdAt\",\"DESC\"]") String sort,
       @RequestParam(required = false, defaultValue = "{}") String filter,
       @RequestParam(required = false) Long pmId)
       throws Exception {
@@ -116,7 +116,10 @@ public class AuditController {
     Sort sorting =
         (sort != null && !sort.isBlank())
             ? RaQueryParser.parseSort(sort)
-            : Sort.by(Sort.Order.desc("id"));
+            : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    if (sorting.getOrderFor("id") == null) {
+      sorting = sorting.and(Sort.by(Sort.Order.desc("id")));
+    }
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -854,9 +857,11 @@ public class AuditController {
 
   @GetMapping("/api/audits/export-update-template")
   public ResponseEntity<byte[]> exportUpdateTemplate(
-      @RequestParam(value = "ids", required = false) List<Long> ids) throws IOException {
-    byte[] bytes = auditUpdateService.generateAuditsUpdateTemplate(ids);
-    String filename = "audits_update_template.xlsx";
+      @RequestParam(value = "ids", required = false) List<Long> ids,
+      @RequestParam(value = "isOyo", required = false) Boolean isOyo) throws IOException {
+    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && proformaService.isCurrentUserOyoPm());
+    byte[] bytes = auditUpdateService.generateAuditsUpdateTemplate(ids, oyo);
+    String filename = oyo ? "oyo_audits_update_template.xlsx" : "audits_update_template.xlsx";
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
         .contentType(

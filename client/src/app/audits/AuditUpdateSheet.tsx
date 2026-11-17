@@ -310,7 +310,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
     audit?.status?.toLowerCase() === "completed" || !!audit?.completed;
 
   const originalDate = audit?.scheduledDate || "";
-  const isDateChanged = scheduledDate !== originalDate;
+  const isDateChanged = Boolean(originalDate) && scheduledDate !== originalDate;
   const isNoteMandatory = isDateChanged || isCompleted;
 
   // Check if any previously assigned internal auditors were removed
@@ -542,7 +542,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                   <AlertDescription className="text-xs">
                     {scheduledDate ? (
                       <>
-                        Date changed from <strong>{originalDate || "Unscheduled"}</strong> to{" "}
+                        Date changed from <strong>{originalDate}</strong> to{" "}
                         <strong>{scheduledDate}</strong>. This will be logged as a reschedule event.
                       </>
                     ) : (

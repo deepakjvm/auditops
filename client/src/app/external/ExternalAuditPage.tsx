@@ -162,6 +162,7 @@ export const ExternalAuditPage: React.FC = () => {
   const hasCheckIn = checkInSelfies.length > 0;
   const hasCheckOut = checkOutSelfies.length > 0;
   const hasQc = audit.qcMediaCount > 0;
+  const hasSignOff = Boolean(signOffFile || audit.completed?.signOffCopyUrl);
 
   const isRejected = audit.completed?.status === "REJECTED";
   const isInReview = audit.completed?.status === "IN_REVIEW";
@@ -173,19 +174,19 @@ export const ExternalAuditPage: React.FC = () => {
     if (!token) return;
 
     if (!hasCheckIn) {
-      toast.error("Please upload at least one Check-in selfie before submitting report.");
+      toast.error("Please upload at least one Check-in selfie before submitting field activity.");
       return;
     }
     if (!hasCheckOut) {
-      toast.error("Please upload at least one Check-out selfie before submitting report.");
+      toast.error("Please upload at least one Check-out selfie before submitting field activity.");
       return;
     }
     if (!hasQc) {
-      toast.error("Please upload at least one QC photo or video before submitting report.");
+      toast.error("Please upload at least one QC photo or video before submitting field activity.");
       return;
     }
-    if (!signOffFile && !audit.completed?.signOffCopyUrl) {
-      toast.error("Please upload the signed sign-off copy.");
+    if (!hasSignOff) {
+      toast.error("Please upload the signed store sign-off copy before submitting.");
       return;
     }
 
@@ -210,13 +211,13 @@ export const ExternalAuditPage: React.FC = () => {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Failed to submit audit report");
+        throw new Error(err.message || "Failed to submit field activity details");
       }
 
-      toast.success("Audit report submitted for review successfully!");
+      toast.success("Field activity details submitted to Project Manager for approval!");
       refetch();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to submit audit report");
+      toast.error(err instanceof Error ? err.message : "Failed to submit field activity details");
     } finally {
       setSubmittingReport(false);
     }
@@ -249,7 +250,7 @@ export const ExternalAuditPage: React.FC = () => {
                 <XCircle className="size-3.5" /> Changes Requested
               </Badge>
             )}
-            {!audit.completed && (
+            {!isApproved && !isInReview && !isRejected && (
               <Badge variant="outline" className="text-xs gap-1">
                 <Clock className="size-3.5" /> In Progress
               </Badge>
@@ -515,14 +516,14 @@ export const ExternalAuditPage: React.FC = () => {
               <FileCheck className="size-5 text-emerald-600" />
               <span>
                 {isReadOnly
-                  ? "Submitted Documents & Reports"
-                  : "Final Submission: Sign-off Copy & Variance Report"}
+                  ? "Submitted Field Activity & Documents"
+                  : "Submit Field Activity Details for Approval"}
               </span>
             </CardTitle>
             <CardDescription className="text-xs">
               {isReadOnly
-                ? "Physical sign-off copy and variance report submitted for this audit."
-                : "Upload the signed physical copy from store manager and the Excel variance report to submit for review."}
+                ? "Physical sign-off copy, variance report, and field activity details submitted for this audit."
+                : "Upload the signed store sign-off copy, variance report (if applicable), and submit your field activity to the Project Manager for approval."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -639,7 +640,7 @@ export const ExternalAuditPage: React.FC = () => {
                     <div className="space-y-1">
                       <Upload className="size-5 text-slate-400 mx-auto" />
                       <p className="text-xs font-medium text-slate-700">
-                        Click to upload signed store document (PDF / Photo)
+                        Click to upload signed store document (PDF / Photo) - Required
                       </p>
                     </div>
                   )}
@@ -708,26 +709,26 @@ export const ExternalAuditPage: React.FC = () => {
               <div className="pt-2">
                 <Button
                   type="submit"
-                  disabled={submittingReport || !hasCheckIn || !hasCheckOut || !hasQc}
+                  disabled={submittingReport || !hasCheckIn || !hasCheckOut || !hasQc || !hasSignOff}
                   className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer h-10 gap-2"
                 >
                   {submittingReport ? (
-                    "Submitting Audit Report..."
+                    "Submitting Field Activity..."
                   ) : isRejected ? (
                     <>
                       <CheckCircle2 className="size-4" />
-                      Resubmit Fixed Audit Report
+                      Resubmit Field Activity for Approval
                     </>
                   ) : (
                     <>
                       <CheckCircle2 className="size-4" />
-                      Submit Audit Report for Review
+                      Submit Field Activity to PM for Approval
                     </>
                   )}
                 </Button>
-                {(!hasCheckIn || !hasCheckOut || !hasQc) && (
+                {(!hasCheckIn || !hasCheckOut || !hasQc || !hasSignOff) && (
                   <p className="text-xs text-rose-600 text-center mt-2">
-                    * Please upload at least one check-in selfie, check-out selfie, and quality check media using the links above before submitting.
+                    * Please upload at least one check-in selfie, check-out selfie, QC media, and store sign-off copy using the links above before submitting.
                   </p>
                 )}
               </div>

@@ -315,11 +315,18 @@ public class AuditService {
                   if (aud.getCancelled() != null) {
                     status = "cancelled";
                   } else if (aud.getCompleted() != null) {
-                    if ("IN_REVIEW".equalsIgnoreCase(aud.getCompleted().getStatus())
-                        || aud.getCompleted().getApprovedAt() == null) {
-                      status = "in_review";
-                    } else {
+                    if ("APPROVED".equalsIgnoreCase(aud.getCompleted().getStatus())
+                        && aud.getCompleted().getApprovedAt() != null) {
                       status = "completed";
+                    } else if ("IN_REVIEW".equalsIgnoreCase(aud.getCompleted().getStatus())
+                        || "REJECTED".equalsIgnoreCase(aud.getCompleted().getStatus())) {
+                      status = "in_review";
+                    } else if (aud.getVendor() != null || !vendorIds.isEmpty() || !auditors.isEmpty() || !vars.isEmpty() || !fls.isEmpty()) {
+                      status = "assigned";
+                    } else if (aud.getScheduledDate() == null) {
+                      status = "unscheduled";
+                    } else {
+                      status = "unassigned";
                     }
                   } else if (aud.getVendor() != null || !vendorIds.isEmpty() || !auditors.isEmpty() || !vars.isEmpty() || !fls.isEmpty()) {
                     status = "assigned";
@@ -568,14 +575,14 @@ public class AuditService {
     String status = "pending";
     if (audit.getCancelled() != null) {
       status = "cancelled";
-    } else if (audit.getCompleted() != null) {
-      if ("REJECTED".equalsIgnoreCase(audit.getCompleted().getStatus())
-          || "IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
-          || audit.getCompleted().getApprovedAt() == null) {
-        status = "in_review";
-      } else {
-        status = "completed";
-      }
+    } else if (audit.getCompleted() != null
+        && "APPROVED".equalsIgnoreCase(audit.getCompleted().getStatus())
+        && audit.getCompleted().getApprovedAt() != null) {
+      status = "completed";
+    } else if (audit.getCompleted() != null
+        && ("REJECTED".equalsIgnoreCase(audit.getCompleted().getStatus())
+            || "IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus()))) {
+      status = "in_review";
     } else if (audit.getVendor() != null
         || !assignedEmps.isEmpty()
         || !assignedVars.isEmpty()
@@ -1123,12 +1130,8 @@ public class AuditService {
     if (completed == null) {
       completed = new Completed();
       completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
-      completed.setSubmittedAt(LocalDateTime.now());
-      completed.setStatus("IN_REVIEW");
-    } else {
-      if (!"APPROVED".equalsIgnoreCase(completed.getStatus())) {
-        completed.setStatus("IN_REVIEW");
-      }
+      completed.setSubmittedAt(null);
+      completed.setStatus("DRAFT");
     }
 
     completed.setVarianceReportUrl(varianceUrl);
@@ -1182,12 +1185,8 @@ public class AuditService {
     if (completed == null) {
       completed = new Completed();
       completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
-      completed.setSubmittedAt(LocalDateTime.now());
-      completed.setStatus("IN_REVIEW");
-    } else {
-      if (!"APPROVED".equalsIgnoreCase(completed.getStatus())) {
-        completed.setStatus("IN_REVIEW");
-      }
+      completed.setSubmittedAt(null);
+      completed.setStatus("DRAFT");
     }
 
     completed.setSignOffCopyUrl(signOffUrl);

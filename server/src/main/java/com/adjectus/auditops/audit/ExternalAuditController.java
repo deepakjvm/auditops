@@ -52,12 +52,11 @@ public class ExternalAuditController {
       return false;
     }
     Completed c = audit.getCompleted();
-    if ("REJECTED".equalsIgnoreCase(c.getStatus())) {
+    if ("REJECTED".equalsIgnoreCase(c.getStatus()) || "DRAFT".equalsIgnoreCase(c.getStatus())) {
       return false;
     }
     return "APPROVED".equalsIgnoreCase(c.getStatus())
-        || c.getApprovedAt() != null
-        || "completed".equalsIgnoreCase(audit.getStatus());
+        && c.getApprovedAt() != null;
   }
 
   private boolean isAuditReadOnly(Audit audit) {
@@ -65,7 +64,7 @@ public class ExternalAuditController {
       return false;
     }
     Completed c = audit.getCompleted();
-    if ("REJECTED".equalsIgnoreCase(c.getStatus())) {
+    if ("REJECTED".equalsIgnoreCase(c.getStatus()) || "DRAFT".equalsIgnoreCase(c.getStatus())) {
       return false;
     }
     return isAuditCompleted(audit)
@@ -453,6 +452,15 @@ public class ExternalAuditController {
           "Please upload at least one QC photo or video before submitting the report");
     }
 
+    // Validation: Sign-off copy is mandatory (either newly uploaded or already on record)
+    boolean hasSignOffCopy =
+        (signOffCopy != null && !signOffCopy.isEmpty())
+            || (audit.getCompleted() != null && audit.getCompleted().getSignOffCopyUrl() != null);
+    if (!hasSignOffCopy) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Sign-off copy document is required to submit audit report");
+    }
+
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
     completed.setDate(audit.getScheduledDate());
     if (notes != null && !notes.isBlank()) {
@@ -463,15 +471,16 @@ public class ExternalAuditController {
     if (signOffCopy != null && !signOffCopy.isEmpty()) {
       String signOffUrl = storageService.upload(signOffCopy, "sign-off-copies");
       completed.setSignOffCopyUrl(signOffUrl);
-    } else if (completed.getSignOffCopyUrl() == null || completed.getSignOffCopyUrl().isBlank()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Sign-off copy document is required to submit audit report");
+      completed.setSignOffCopyUploadedAt(LocalDateTime.now());
+      completed.setSignOffCopyUploadedByAuditor(true);
     }
 
-    // Variance report
+    // Variance report (optional)
     if (varianceReport != null && !varianceReport.isEmpty()) {
       String varUrl = storageService.upload(varianceReport, "variance-reports");
       completed.setVarianceReportUrl(varUrl);
+      completed.setVarianceReportUploadedAt(LocalDateTime.now());
+      completed.setVarianceReportUploadedByAuditor(true);
     }
 
     completed.setStatus("IN_REVIEW");
@@ -495,7 +504,7 @@ public class ExternalAuditController {
     Map<String, Object> resp = new HashMap<>();
     resp.put("success", true);
     resp.put("status", "IN_REVIEW");
-    resp.put("message", "Audit submitted for review successfully");
+    resp.put("message", "Field activity submitted for review successfully");
     return ResponseEntity.ok(resp);
   }
 

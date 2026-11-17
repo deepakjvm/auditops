@@ -8,19 +8,28 @@ import { Button } from "@/components/ui/button";
 import { apiUrl } from "../dataProvider";
 import type { Audit } from "../types";
 
-export const downloadUpdateTemplate = async (auditIds: number | number[]) => {
+export const downloadUpdateTemplate = async (auditIds: number | number[], isOyo?: boolean) => {
   const idsParam = Array.isArray(auditIds) ? auditIds.join(",") : auditIds;
   try {
     const token = localStorage.getItem("token");
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    const res = await fetch(`${apiUrl}/audits/export-update-template?ids=${idsParam}`, { headers });
+    const query = `ids=${idsParam}${isOyo ? "&isOyo=true" : ""}`;
+    const res = await fetch(`${apiUrl}/audits/export-update-template?${query}`, { headers });
     if (!res.ok) throw new Error("Failed to download update template");
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", `audits_update_${Array.isArray(auditIds) ? "selected" : auditIds}.xlsx`);
+    const contentDisposition = res.headers.get("content-disposition");
+    let filename = isOyo
+      ? `oyo_audits_update_${Array.isArray(auditIds) ? "selected" : auditIds}.xlsx`
+      : `audits_update_${Array.isArray(auditIds) ? "selected" : auditIds}.xlsx`;
+    if (contentDisposition) {
+      const match = contentDisposition.match(/filename="?([^"]+)"?/);
+      if (match && match[1]) filename = match[1];
+    }
+    link.setAttribute("download", filename);
     document.body.appendChild(link);
     link.click();
     link.parentNode?.removeChild(link);
@@ -239,6 +248,37 @@ export const useAuditColumnDefs = ({
           type: "numericColumn",
           filter: "agNumberColumnFilter",
           pinned: "left",
+        },
+        {
+          headerName: "Date added",
+          field: "createdAt",
+          minWidth: 125,
+          width: 130,
+          filter: "agDateColumnFilter",
+          sort: "desc",
+          comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
+            const strA = valueA || "";
+            const strB = valueB || "";
+            if (strA !== strB) {
+              return strA.localeCompare(strB);
+            }
+            const idA = nodeA?.data?.id ?? 0;
+            const idB = nodeB?.data?.id ?? 0;
+            return idA - idB;
+          },
+          cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const val = params.data?.createdAt;
+            if (!val) return <span className="text-muted-foreground">-</span>;
+            try {
+              const [y, m, d] = val.split("-").map(Number);
+              if (y && m && d) {
+                return <span>{format(new Date(y, m - 1, d), "dd MMM yyyy")}</span>;
+              }
+              return <span>{format(new Date(val), "dd MMM yyyy")}</span>;
+            } catch {
+              return <span>{val}</span>;
+            }
+          },
         },
         {
           headerName: "PI No.",
@@ -693,7 +733,7 @@ export const useAuditColumnDefs = ({
                       if (openAuditUpdate) {
                         openAuditUpdate(audit.id);
                       } else {
-                        downloadUpdateTemplate(audit.id);
+                        downloadUpdateTemplate(audit.id, isOyo);
                       }
                     }}
                     title="Update audit details"
@@ -718,6 +758,37 @@ export const useAuditColumnDefs = ({
         type: "numericColumn",
         filter: "agNumberColumnFilter",
         pinned: "left",
+      },
+      {
+        headerName: "Date added",
+        field: "createdAt",
+        minWidth: 125,
+        width: 130,
+        filter: "agDateColumnFilter",
+        sort: "desc",
+        comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
+          const strA = valueA || "";
+          const strB = valueB || "";
+          if (strA !== strB) {
+            return strA.localeCompare(strB);
+          }
+          const idA = nodeA?.data?.id ?? 0;
+          const idB = nodeB?.data?.id ?? 0;
+          return idA - idB;
+        },
+        cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const val = params.data?.createdAt;
+          if (!val) return <span className="text-muted-foreground">-</span>;
+          try {
+            const [y, m, d] = val.split("-").map(Number);
+            if (y && m && d) {
+              return <span>{format(new Date(y, m - 1, d), "dd MMM yyyy")}</span>;
+            }
+            return <span>{format(new Date(val), "dd MMM yyyy")}</span>;
+          } catch {
+            return <span>{val}</span>;
+          }
+        },
       },
       {
         headerName: "Party Code",
@@ -1084,7 +1155,7 @@ export const useAuditColumnDefs = ({
                     if (openAuditUpdate) {
                       openAuditUpdate(audit.id);
                     } else {
-                      downloadUpdateTemplate(audit.id);
+                      downloadUpdateTemplate(audit.id, isOyo);
                     }
                   }}
                   title="Update audit details"

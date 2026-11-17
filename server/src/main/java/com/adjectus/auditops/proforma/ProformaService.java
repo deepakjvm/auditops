@@ -312,7 +312,7 @@ public class ProformaService {
         "Hub*",
         "Landmark",
         "Address*",
-        "PIN*",
+        "PIN",
         "Map Link",
         "Phone",
         "Internal Auditor(s)",
@@ -482,7 +482,6 @@ public class ProformaService {
       if (mapping.cityCol == -1) missingCols.add("City*");
       if (mapping.hubCol == -1) missingCols.add("Hub*");
       if (mapping.addressCol == -1) missingCols.add("Address*");
-      if (mapping.pinCol == -1) missingCols.add("PIN*");
 
       if (!missingCols.isEmpty()) {
         fileErrors.add("Missing required column(s): " + String.join(", ", missingCols));
@@ -833,16 +832,12 @@ public class ProformaService {
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "address", "Address*", msg, ""));
         }
 
-        if (pin == null || pin.isBlank()) {
-          String msg = "PIN is required";
-          rowErrors.put("pin", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "pin", "PIN*", msg, ""));
-        } else {
+        if (pin != null && !pin.isBlank()) {
           String cleanPin = pin.replaceAll("[^0-9]", "");
           if (cleanPin.length() != 6) {
             String msg = "PIN must be a 6-digit postal code";
             rowErrors.put("pin", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "pin", "PIN*", msg, pin));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "pin", "PIN", msg, pin));
           }
         }
 
@@ -2197,6 +2192,7 @@ public class ProformaService {
         Audit audit = new Audit();
         audit.setStore(store);
         audit.setProforma(proforma);
+        audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(null);
         audit.setCommercial(parsedRow.commercial());
@@ -2347,6 +2343,7 @@ public class ProformaService {
         Audit audit = new Audit();
         audit.setStore(store);
         audit.setProforma(proforma);
+        audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(parsedRow.stockValue());
         audit.setCommercial(parsedRow.commercial());
@@ -2621,6 +2618,7 @@ public class ProformaService {
       Audit audit = new Audit();
       audit.setStore(p.store());
       audit.setProforma(proforma);
+      audit.setCreatedAt(LocalDate.now());
       audit.setStockQty(p.stockQty());
       audit.setStockValue(p.stockValue());
       audit.setCommercial(p.commercial());
@@ -2733,7 +2731,6 @@ public class ProformaService {
       if (mapping.cityCol == -1) missingCols.add("City*");
       if (mapping.hubCol == -1) missingCols.add("Hub*");
       if (mapping.addressCol == -1) missingCols.add("Address*");
-      if (mapping.pinCol == -1) missingCols.add("PIN*");
 
       if (!missingCols.isEmpty()) {
         throw new ResponseStatusException(

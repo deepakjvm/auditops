@@ -29,8 +29,8 @@ public class Completed {
   private String notes;
   private String signOffCopyUrl;
   private String varianceReportUrl;
-  private String status = "APPROVED"; // "IN_REVIEW" or "APPROVED"
-  private LocalDateTime submittedAt = LocalDateTime.now();
+  private String status = "DRAFT"; // "DRAFT", "IN_REVIEW", "APPROVED", or "REJECTED"
+  private LocalDateTime submittedAt;
   private LocalDateTime approvedAt;
   private Long approvedById;
   private String approvedByEmail;
@@ -49,10 +49,7 @@ public class Completed {
   @jakarta.persistence.PrePersist
   public void prePersist() {
     if (this.status == null || this.status.isBlank()) {
-      this.status = "APPROVED";
-    }
-    if (this.submittedAt == null) {
-      this.submittedAt = LocalDateTime.now();
+      this.status = "DRAFT";
     }
   }
 

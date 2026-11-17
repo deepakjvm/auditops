@@ -150,7 +150,7 @@ public class OyoAuditsTest {
         "Hub*",
         "Landmark",
         "Address*",
-        "PIN*",
+        "PIN",
         "Map Link",
         "Phone",
         "Internal Auditor(s)",
@@ -182,7 +182,7 @@ public class OyoAuditsTest {
       dataRow.createCell(9).setCellValue("Delhi Central Hub");
       dataRow.createCell(10).setCellValue("Near Metro Gate 2");
       dataRow.createCell(11).setCellValue("Plot 12, Pusa Road, Karol Bagh");
-      dataRow.createCell(12).setCellValue("110005");
+      dataRow.createCell(12).setCellValue(""); // PIN is optional for Oyo audits!
       dataRow.createCell(13).setCellValue("https://maps.google.com/?q=28.64,77.18");
       dataRow.createCell(14).setCellValue("9876543210");
       dataRow.createCell(15).setCellValue("Deepak Auditor");
@@ -255,7 +255,7 @@ public class OyoAuditsTest {
     assertThat(savedStore.getCluster()).isEqualTo("North Cluster");
     assertThat(savedStore.getHub()).isEqualTo("Delhi Central Hub");
     assertThat(savedStore.getLandmark()).isEqualTo("Near Metro Gate 2");
-    assertThat(savedStore.getPin()).isEqualTo("110005");
+    assertThat(savedStore.getPin()).isNull();
     assertThat(savedStore.getMapLink()).isEqualTo("https://maps.google.com/?q=28.64,77.18");
 
     // Verify Vendor, Variable, Freelancer auto-created
@@ -276,5 +276,26 @@ public class OyoAuditsTest {
     assertThat(createdAudit.getProforma().getNumber()).isEqualTo("PIOYO9001");
     assertThat(createdAudit.getProforma().getAmount()).isEqualTo(50000);
     assertThat(createdAudit.getProforma().getGst()).isEqualTo(9000);
+
+    // Verify Oyo update template export
+    MvcResult updateTemplateResult =
+        mockMvc
+            .perform(
+                get("/api/audits/export-update-template?isOyo=true")
+                    .header("Authorization", "Bearer " + oyoToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    byte[] updateTemplateBytes = updateTemplateResult.getResponse().getContentAsByteArray();
+    try (Workbook wb = WorkbookFactory.create(new java.io.ByteArrayInputStream(updateTemplateBytes))) {
+      Sheet s = wb.getSheetAt(0);
+      Row h = s.getRow(0);
+      assertThat(h.getCell(0).getStringCellValue()).isEqualTo("Audit ID");
+      assertThat(h.getCell(1).getStringCellValue()).isEqualTo("PI No.*");
+      assertThat(h.getCell(3).getStringCellValue()).isEqualTo("Code*");
+      assertThat(h.getCell(4).getStringCellValue()).isEqualTo("Oyo Name*");
+      assertThat(h.getCell(13).getStringCellValue()).isEqualTo("PIN");
+      assertThat(h.getCell(26).getStringCellValue()).isEqualTo("Update note*");
+    }
   }
 }

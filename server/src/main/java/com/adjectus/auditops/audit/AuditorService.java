@@ -1724,32 +1724,36 @@ public class AuditorService {
       BillingRequest billingRequest,
       List<AuditSelfie> selfies) {
 
-    String status;
+    String status = null;
     if (audit.getCompleted() != null) {
-      if ("IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
-          || audit.getCompleted().getApprovedAt() == null) {
-        status = "IN_REVIEW";
-      } else {
+      if ("APPROVED".equalsIgnoreCase(audit.getCompleted().getStatus())
+          && audit.getCompleted().getApprovedAt() != null) {
         status = "COMPLETED";
+      } else if ("IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus())
+          || "REJECTED".equalsIgnoreCase(audit.getCompleted().getStatus())) {
+        status = "IN_REVIEW";
       }
-    } else if (audit.getCancelled() != null) {
-      status = "CANCELLED";
-    } else if (audit.getScheduledDate() != null) {
-      LocalDate scheduledDate = audit.getScheduledDate();
-      boolean isNight = (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT)
-          || (audit.getTimeFrom() != null && audit.getTimeTo() != null && audit.getTimeTo().isBefore(audit.getTimeFrom()));
-      LocalDate effectiveEndDate = isNight ? scheduledDate.plusDays(1) : scheduledDate;
-      LocalDate today = LocalDate.now();
+    }
+    if (status == null) {
+      if (audit.getCancelled() != null) {
+        status = "CANCELLED";
+      } else if (audit.getScheduledDate() != null) {
+        LocalDate scheduledDate = audit.getScheduledDate();
+        boolean isNight = (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT)
+            || (audit.getTimeFrom() != null && audit.getTimeTo() != null && audit.getTimeTo().isBefore(audit.getTimeFrom()));
+        LocalDate effectiveEndDate = isNight ? scheduledDate.plusDays(1) : scheduledDate;
+        LocalDate today = LocalDate.now();
 
-      if (scheduledDate.isEqual(today) || (isNight && effectiveEndDate.isEqual(today))) {
-        status = "TODAY";
-      } else if (effectiveEndDate.isBefore(today)) {
-        status = "MISSED";
+        if (scheduledDate.isEqual(today) || (isNight && effectiveEndDate.isEqual(today))) {
+          status = "TODAY";
+        } else if (effectiveEndDate.isBefore(today)) {
+          status = "MISSED";
+        } else {
+          status = "ASSIGNED";
+        }
       } else {
-        status = "ASSIGNED";
+        status = "PENDING";
       }
-    } else {
-      status = "PENDING";
     }
 
     AuditorAuditItem.PmSummary pmSummary = null;

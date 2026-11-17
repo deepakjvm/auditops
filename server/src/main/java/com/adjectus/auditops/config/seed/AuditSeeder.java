@@ -121,7 +121,11 @@ public class AuditSeeder {
 
     for (int i = 0; i < audits.size(); i++) {
       audits.get(i).setStore(faker.options().nextElement(stores));
-      audits.get(i).setProforma(proformas.get((i / 14) % proformas.size()));
+      ProformaInvoice pi = proformas.get((i / 14) % proformas.size());
+      audits.get(i).setProforma(pi);
+      if (audits.get(i).getCreatedAt() == null) {
+        audits.get(i).setCreatedAt(pi != null && pi.getCreationDate() != null ? pi.getCreationDate() : LocalDate.now().minusDays(i % 30));
+      }
     }
 
     if (audits.size() > 2002 && stores.size() >= 3 && !proformas.isEmpty()) {

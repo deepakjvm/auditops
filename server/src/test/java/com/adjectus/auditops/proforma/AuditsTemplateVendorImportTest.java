@@ -251,6 +251,15 @@ public class AuditsTemplateVendorImportTest {
       assertThat(createdFl.getActive()).isTrue();
       assertThat(createdFl.getLocation()).isEqualTo("New Delhi");
       assertThat(createdFl.getCreatedByName()).isEqualTo("Deepak Chauhan");
+
+      // Verify audit created in DB with createdAt = LocalDate.now()
+      Audit createdAudit =
+          auditRepository.findAll().stream()
+              .filter(a -> a.getStore() != null && "SC-DIR-NEW-01".equals(a.getStore().getCode()))
+              .findFirst()
+              .orElse(null);
+      assertThat(createdAudit).isNotNull();
+      assertThat(createdAudit.getCreatedAt()).isEqualTo(LocalDate.now());
     }
   }
 

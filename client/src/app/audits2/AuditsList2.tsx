@@ -12,6 +12,7 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import {
+  Building2,
   CalendarCheck,
   CalendarDays,
   CalendarOff,
@@ -147,6 +148,7 @@ export const AuditsList2 = () => {
   const rawStatus = searchParams.get("status") || searchParams.get("tab");
   const rawProformaId = searchParams.get("proformaId") || searchParams.get("pi");
   const rawPmId = searchParams.get("pmId");
+  const rawClientId = searchParams.get("clientId");
   const rawFilter = searchParams.get("filter");
 
   const urlFilter = useMemo<Record<string, any> | null>(() => {
@@ -224,7 +226,9 @@ export const AuditsList2 = () => {
     } else if (urlFilter?.pmId) {
       f.pmId = Number(urlFilter.pmId);
     }
-    if (urlFilter?.clientId) {
+    if (rawClientId) {
+      f.clientId = Number(rawClientId);
+    } else if (urlFilter?.clientId) {
       f.clientId = Number(urlFilter.clientId);
     }
     if (urlFilter?.zone) {
@@ -246,11 +250,11 @@ export const AuditsList2 = () => {
       f.createdDateRange = urlFilter.createdDateRange;
     }
     return f;
-  }, [rawProformaId, rawPmId, urlFilter]);
+  }, [rawProformaId, rawPmId, rawClientId, urlFilter]);
 
   const { data, isPending, refetch } = useGetList<Audit>("audits", {
     pagination: { page: 1, perPage: 50000 },
-    sort: { field: "id", order: "DESC" },
+    sort: { field: "createdAt", order: "DESC" },
     filter: auditFilter,
   });
 
@@ -281,11 +285,11 @@ export const AuditsList2 = () => {
   }, [projectManagersData, rawPmId, urlFilter?.pmId]);
 
   const activeClientName = useMemo(() => {
-    const targetClientId = urlFilter?.clientId ? Number(urlFilter.clientId) : null;
+    const targetClientId = rawClientId ? Number(rawClientId) : urlFilter?.clientId ? Number(urlFilter.clientId) : null;
     if (!targetClientId) return null;
     const match = clientsData?.find((c: any) => c.id === targetClientId);
     return match?.name || `Client #${targetClientId}`;
-  }, [clientsData, urlFilter?.clientId]);
+  }, [clientsData, rawClientId, urlFilter?.clientId]);
 
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
@@ -358,7 +362,6 @@ export const AuditsList2 = () => {
 
   const [displayedDynamicFilters, setDisplayedDynamicFilters] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
-    if (urlFilter?.clientId) init.clientId = true;
     if (urlFilter?.zone) init.zone = true;
     if (urlFilter?.employeeId) init.employeeId = true;
     if (urlFilter?.storeType) init.storeType = true;
@@ -373,7 +376,7 @@ export const AuditsList2 = () => {
     setDisplayedDynamicFilters((prev) => {
       let changed = false;
       const next = { ...prev };
-      for (const k of ["clientId", "zone", "employeeId", "storeType"]) {
+      for (const k of ["zone", "employeeId", "storeType"]) {
         if (urlFilter[k] !== undefined && urlFilter[k] !== null && urlFilter[k] !== "" && !next[k]) {
           next[k] = true;
           changed = true;
@@ -652,7 +655,11 @@ export const AuditsList2 = () => {
     }
 
     // Filter by Client ID
-    const targetClientId = urlFilter?.clientId ? Number(urlFilter.clientId) : null;
+    const targetClientId = rawClientId
+      ? Number(rawClientId)
+      : urlFilter?.clientId
+        ? Number(urlFilter.clientId)
+        : null;
     if (targetClientId) {
       list = list.filter((a) => {
         const clientA = a.proforma?.client?.id;
@@ -692,7 +699,7 @@ export const AuditsList2 = () => {
     }
 
     return list;
-  }, [data, rawProformaId, rawPmId, rawStatus, urlFilter]);
+  }, [data, rawProformaId, rawPmId, rawClientId, rawStatus, urlFilter]);
 
   // Filtered dataset for grid (further filtered by status tab, if active)
   const filteredData = useMemo(() => {
@@ -715,6 +722,7 @@ export const AuditsList2 = () => {
 
     return scopeFilteredData.filter((a) => {
       const s = a.status?.toLowerCase();
+      if (targetStatus === "running") return s === "running";
       if (targetStatus === "pending") {
         return s !== "completed" && s !== "cancelled";
       }
@@ -838,6 +846,7 @@ export const AuditsList2 = () => {
     const s = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
     if (s === "unscheduled") return "unscheduled";
     if (s === "unassigned" || s === "scheduled") return "unassigned";
+    if (s === "running") return "running";
     if (s === "missed") return "missed";
     if (s === "pending" || s === "assigned") return "pending";
     if (s === "in-review" || s === "in_review" || s === "inreview") return "in-review";
@@ -897,6 +906,37 @@ export const AuditsList2 = () => {
         next.set("pmId", val);
         if (urlFilter?.pmId) {
           const updated = { ...urlFilter, pmId: Number(val) };
+          next.set("filter", JSON.stringify(updated));
+        }
+      }
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams, urlFilter]
+  );
+
+  const dropdownClientValue = useMemo(() => {
+    const clientId = rawClientId || urlFilter?.clientId;
+    return clientId ? String(clientId) : "all";
+  }, [rawClientId, urlFilter?.clientId]);
+
+  const handleClientDropdownChange = useCallback(
+    (val: string) => {
+      const next = new URLSearchParams(searchParams);
+      if (val === "all") {
+        next.delete("clientId");
+        if (urlFilter?.clientId) {
+          const updated = { ...urlFilter };
+          delete updated.clientId;
+          if (Object.keys(updated).length > 0) {
+            next.set("filter", JSON.stringify(updated));
+          } else {
+            next.delete("filter");
+          }
+        }
+      } else {
+        next.set("clientId", val);
+        if (urlFilter?.clientId) {
+          const updated = { ...urlFilter, clientId: Number(val) };
           next.set("filter", JSON.stringify(updated));
         }
       }
@@ -1241,6 +1281,7 @@ export const AuditsList2 = () => {
                 <SelectItem value="all">All</SelectItem>
                 <SelectItem value="unscheduled">Unscheduled</SelectItem>
                 <SelectItem value="unassigned">Unassigned</SelectItem>
+                <SelectItem value="running">Running</SelectItem>
                 <SelectItem value="missed">Missed</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="in-review">In-review</SelectItem>
@@ -1248,6 +1289,82 @@ export const AuditsList2 = () => {
                 <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>Client:</span>
+            </div>
+            <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  size="sm"
+                  className="w-[180px] h-9 text-xs justify-between font-normal cursor-pointer"
+                >
+                  <span className="truncate">{activeClientName || "All Clients"}</span>
+                  <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[220px] p-0" align="start">
+                <Command>
+                  <CommandInput placeholder="Search client..." className="h-8 text-xs" />
+                  <CommandList className="max-h-56">
+                    <CommandEmpty>No client found.</CommandEmpty>
+                    <CommandGroup>
+                      <CommandItem
+                        value="__all__"
+                        onSelect={() => {
+                          handleClientDropdownChange("all");
+                          setClientComboOpen(false);
+                        }}
+                        className="text-xs cursor-pointer"
+                      >
+                        <Check
+                          className={cn(
+                            "mr-2 h-3.5 w-3.5",
+                            dropdownClientValue === "all" ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                        All Clients
+                      </CommandItem>
+                      {clientsData.map((c: any) => (
+                        <CommandItem
+                          key={c.id}
+                          value={`${c.name}__${c.id}`}
+                          onSelect={() => {
+                            handleClientDropdownChange(String(c.id));
+                            setClientComboOpen(false);
+                          }}
+                          className="text-xs cursor-pointer"
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-3.5 w-3.5",
+                              dropdownClientValue === String(c.id) ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          <span className="truncate">{c.name}</span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            {dropdownClientValue !== "all" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground rounded-full -ml-1 cursor-pointer"
+                onClick={() => handleClientDropdownChange("all")}
+                title="Clear client filter"
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            )}
           </div>
 
           {isBusinessHead && (
@@ -1283,13 +1400,6 @@ export const AuditsList2 = () => {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48">
-              <DropdownMenuItem
-                className="text-xs flex items-center justify-between cursor-pointer"
-                onClick={() => toggleDynamicFilter("clientId")}
-              >
-                <span>Client</span>
-                {displayedDynamicFilters.clientId && <Check className="h-3.5 w-3.5 text-primary" />}
-              </DropdownMenuItem>
               <DropdownMenuItem
                 className="text-xs flex items-center justify-between cursor-pointer"
                 onClick={() => toggleDynamicFilter("zone")}
@@ -1354,74 +1464,6 @@ export const AuditsList2 = () => {
       {hasAnyDynamicFilterDisplayed && (
         <div className="flex flex-wrap items-center gap-2.5 p-2 px-3 bg-muted/30 border border-border/60 rounded-lg text-xs shadow-2xs">
           <span className="text-xs font-semibold text-muted-foreground mr-1">Active Filters:</span>
-
-          {displayedDynamicFilters.clientId && (
-            <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
-              <span className="text-xs text-muted-foreground font-medium">Client:</span>
-              <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    role="combobox"
-                    size="sm"
-                    className="w-[180px] h-7 text-xs justify-between font-normal"
-                  >
-                    <span className="truncate">{activeClientName || "All clients"}</span>
-                    <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-[220px] p-0" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search client..." className="h-8 text-xs" />
-                    <CommandList className="max-h-56">
-                      <CommandEmpty>No client found.</CommandEmpty>
-                      <CommandGroup>
-                        <CommandItem
-                          value="__all__"
-                          onSelect={() => {
-                            updateUrlFilter("clientId", null);
-                            setClientComboOpen(false);
-                          }}
-                          className="text-xs cursor-pointer"
-                        >
-                          <Check className={cn("mr-2 h-3.5 w-3.5", !urlFilter?.clientId ? "opacity-100" : "opacity-0")} />
-                          All Clients
-                        </CommandItem>
-                        {clientsData.map((c: any) => (
-                          <CommandItem
-                            key={c.id}
-                            value={`${c.name}__${c.id}`}
-                            onSelect={() => {
-                              updateUrlFilter("clientId", c.id);
-                              setClientComboOpen(false);
-                            }}
-                            className="text-xs cursor-pointer"
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-3.5 w-3.5",
-                                Number(urlFilter?.clientId) === c.id ? "opacity-100" : "opacity-0"
-                              )}
-                            />
-                            <span className="truncate">{c.name}</span>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground rounded-full"
-                onClick={() => removeDynamicFilter("clientId")}
-                title="Remove client filter"
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </div>
-          )}
 
           {displayedDynamicFilters.zone && (
             <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
@@ -1579,7 +1621,7 @@ export const AuditsList2 = () => {
                     variant="outline"
                     size="sm"
                     className="h-8 text-xs gap-1.5 border-primary/40 text-primary hover:bg-primary/10 cursor-pointer"
-                    onClick={() => downloadUpdateTemplate(selectedAudits.map((a) => a.id))}
+                    onClick={() => downloadUpdateTemplate(selectedAudits.map((a) => a.id), isOyo)}
                     title="Download Excel update template for all selected audits"
                   >
                     <FileEdit className="w-3.5 h-3.5" />

@@ -266,6 +266,7 @@ export interface Audit extends RaRecord {
   isRescheduled?: boolean;
   rescheduledCount?: number;
   note?: string | null;
+  createdAt?: string;
 }
 
 export interface AuditDetailBilling {
