@@ -241,10 +241,16 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Contact phone number(s) corresponding to each vendor.",
   },
   {
-    header: "Vendor Fee",
+    header: "Vendor Day Fee",
     requirement: "optional",
     format: "Comma-separated numbers",
-    description: "Agreed vendor payout fee(s).",
+    description: "Agreed vendor payout fee(s) for day shifts.",
+  },
+  {
+    header: "Vendor Night Fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s) for night shifts.",
   },
   {
     header: "Vendor Agents",
@@ -410,10 +416,16 @@ export const OYO_UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Contact phone number(s) corresponding to each vendor.",
   },
   {
-    header: "Vendor fee",
+    header: "Vendor day fee",
     requirement: "optional",
     format: "Comma-separated numbers",
-    description: "Agreed vendor payout fee(s).",
+    description: "Agreed vendor payout fee(s) for day shifts.",
+  },
+  {
+    header: "Vendor night fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s) for night shifts.",
   },
   {
     header: "Vendor agent(s)",
@@ -814,6 +826,8 @@ export const UpdateAuditsPage = () => {
       else if (colKey === "internalTeam") displayName = isOyoCols ? "Internal Auditor(s)" : "Internal Team";
       else if (colKey === "vendor") displayName = isOyoCols ? "Vendor(s)" : "Vendor";
       else if (colKey === "vendorPhone") displayName = isOyoCols ? "Vendor Phone(s)" : "Vendor Phone";
+      else if (colKey === "vendorDayFee") displayName = isOyoCols ? "Vendor day fee" : "Vendor Day Fee";
+      else if (colKey === "vendorNightFee") displayName = isOyoCols ? "Vendor night fee" : "Vendor Night Fee";
       else if (colKey === "vendorFee") displayName = isOyoCols ? "Vendor fee" : "Vendor Fee";
       else if (colKey === "vendorAgents") displayName = isOyoCols ? "Vendor agent(s)" : "Vendor Agents";
       else if (colKey === "vendorAgentPhones" || colKey === "vendorAgentPhone") displayName = isOyoCols ? "Vendor agent phones" : "Vendor Agent Phone";

@@ -54,7 +54,7 @@ const VendorShowContent = () => {
           <EditButton record={record} />
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 bg-secondary/30 rounded-lg border text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 p-3 bg-secondary/30 rounded-lg border text-xs">
             <div>
               <span className="text-muted-foreground block text-[11px]">Phone Number</span>
               <span className="font-semibold text-foreground">
@@ -65,6 +65,24 @@ const VendorShowContent = () => {
                 ) : (
                   <span className="text-muted-foreground italic">None</span>
                 )}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block text-[11px]">Day Fee</span>
+              <span className="font-semibold text-foreground">
+                {record.dayFee != null
+                  ? `₹${Number(record.dayFee).toLocaleString("en-IN")}`
+                  : record.fee != null
+                  ? `₹${Number(record.fee).toLocaleString("en-IN")}`
+                  : <span className="text-muted-foreground italic">-</span>}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block text-[11px]">Night Fee</span>
+              <span className="font-semibold text-foreground">
+                {record.nightFee != null
+                  ? `₹${Number(record.nightFee).toLocaleString("en-IN")}`
+                  : <span className="text-muted-foreground italic">-</span>}
               </span>
             </div>
             <div>

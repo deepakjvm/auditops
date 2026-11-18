@@ -259,6 +259,15 @@ public class VendorController {
     vendor.setAgreementUrl(reqBody.agreementUrl());
     vendor.setCommercialUrl(reqBody.commercialUrl());
     vendor.setActive(reqBody.active() != null ? reqBody.active() : true);
+    if (reqBody.dayFee() != null) {
+      vendor.setDayFee(reqBody.dayFee());
+    }
+    if (reqBody.nightFee() != null) {
+      vendor.setNightFee(reqBody.nightFee());
+    }
+    if (reqBody.fee() != null) {
+      vendor.setFee(reqBody.fee());
+    }
     populateCreator(vendor);
     Vendor createdVendor = svc.create(vendor);
 
@@ -295,6 +304,9 @@ public class VendorController {
       @RequestParam(value = "agreementUrl", required = false) String agreementUrl,
       @RequestParam(value = "commercialUrl", required = false) String commercialUrl,
       @RequestParam(value = "active", required = false) Boolean active,
+      @RequestParam(value = "dayFee", required = false) Integer dayFee,
+      @RequestParam(value = "nightFee", required = false) Integer nightFee,
+      @RequestParam(value = "fee", required = false) Integer fee,
       @RequestPart(value = "agreement", required = false) MultipartFile agreementFile,
       @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFileAlias,
       @RequestPart(value = "commercial", required = false) MultipartFile commercialFile,
@@ -322,6 +334,15 @@ public class VendorController {
     vendor.setAgreementUrl(finalAgreementUrl);
     vendor.setCommercialUrl(finalCommercialUrl);
     vendor.setActive(active != null ? active : true);
+    if (dayFee != null) {
+      vendor.setDayFee(dayFee);
+    }
+    if (nightFee != null) {
+      vendor.setNightFee(nightFee);
+    }
+    if (fee != null) {
+      vendor.setFee(fee);
+    }
     populateCreator(vendor);
     Vendor createdVendor = svc.create(vendor);
 
@@ -387,6 +408,16 @@ public class VendorController {
       vendor.setActive(reqBody.active());
     }
 
+    if (reqBody.dayFee() != null) {
+      vendor.setDayFee(reqBody.dayFee());
+    }
+    if (reqBody.nightFee() != null) {
+      vendor.setNightFee(reqBody.nightFee());
+    }
+    if (reqBody.fee() != null) {
+      vendor.setFee(reqBody.fee());
+    }
+
     if (reqBody.variables() != null) {
       List<VendorRequest.VariableItem> varItems = reqBody.extractVariables();
       for (VendorRequest.VariableItem vItem : varItems) {
@@ -417,6 +448,9 @@ public class VendorController {
       @RequestParam(value = "agreementUrl", required = false) String agreementUrl,
       @RequestParam(value = "commercialUrl", required = false) String commercialUrl,
       @RequestParam(value = "active", required = false) Boolean active,
+      @RequestParam(value = "dayFee", required = false) Integer dayFee,
+      @RequestParam(value = "nightFee", required = false) Integer nightFee,
+      @RequestParam(value = "fee", required = false) Integer fee,
       @RequestPart(value = "agreement", required = false) MultipartFile agreementFile,
       @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFileAlias,
       @RequestPart(value = "commercial", required = false) MultipartFile commercialFile,
@@ -462,6 +496,16 @@ public class VendorController {
       vendor.setCommercialUrl(storageService.upload(effCommercial, "vendor-documents"));
     } else if (commercialUrl != null) {
       vendor.setCommercialUrl(commercialUrl);
+    }
+
+    if (dayFee != null) {
+      vendor.setDayFee(dayFee);
+    }
+    if (nightFee != null) {
+      vendor.setNightFee(nightFee);
+    }
+    if (fee != null) {
+      vendor.setFee(fee);
     }
 
     if (variablesJson != null && !variablesJson.isBlank()) {

@@ -150,7 +150,8 @@ public class AuditUpdateService {
     "Internal Team",
     "Vendor",
     "Vendor Phone No.s",
-    "Vendor Fee",
+    "Vendor Day Fee",
+    "Vendor Night Fee",
     "Vendor Agents",
     "Vendor Agent Phone No.s",
     "Freelancers",
@@ -180,7 +181,8 @@ public class AuditUpdateService {
     "Internal Auditor(s)",
     "Vendor(s)",
     "Vendor Phone(s)",
-    "Vendor fee",
+    "Vendor day fee",
+    "Vendor night fee",
     "Vendor agent(s)",
     "Vendor agent phones",
     "Freelancer(s)",
@@ -296,6 +298,8 @@ public class AuditUpdateService {
         List<String> vendorNamesList = new ArrayList<>();
         List<String> vendorPhonesList = new ArrayList<>();
         List<String> vendorFeesList = new ArrayList<>();
+        List<String> vendorDayFeesList = new ArrayList<>();
+        List<String> vendorNightFeesList = new ArrayList<>();
 
         if (!avs.isEmpty()) {
           for (AssignedVendor av : avs) {
@@ -303,7 +307,11 @@ public class AuditUpdateService {
             if (v != null && v.getName() != null && !v.getName().isBlank()) {
               vendorNamesList.add(v.getName());
               vendorPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
-              Integer fee = av.getFee() != null ? av.getFee() : v.getFee();
+              Integer dayFee = av.getDayFee() != null ? av.getDayFee() : (v.getDayFee() != null ? v.getDayFee() : (av.getFee() != null ? av.getFee() : v.getFee()));
+              Integer nightFee = av.getNightFee() != null ? av.getNightFee() : (v.getNightFee() != null ? v.getNightFee() : null);
+              vendorDayFeesList.add(dayFee != null ? String.valueOf(dayFee) : "");
+              vendorNightFeesList.add(nightFee != null ? String.valueOf(nightFee) : "");
+              Integer fee = av.getFee() != null ? av.getFee() : (dayFee != null ? dayFee : v.getFee());
               vendorFeesList.add(fee != null ? String.valueOf(fee) : "");
             }
           }
@@ -312,7 +320,10 @@ public class AuditUpdateService {
           if (v.getName() != null && !v.getName().isBlank()) {
             vendorNamesList.add(v.getName());
             vendorPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
-            vendorFeesList.add(v.getFee() != null ? String.valueOf(v.getFee()) : "");
+            Integer dayFee = v.getDayFee() != null ? v.getDayFee() : v.getFee();
+            vendorDayFeesList.add(dayFee != null ? String.valueOf(dayFee) : "");
+            vendorNightFeesList.add(v.getNightFee() != null ? String.valueOf(v.getNightFee()) : "");
+            vendorFeesList.add(dayFee != null ? String.valueOf(dayFee) : (v.getFee() != null ? String.valueOf(v.getFee()) : ""));
           }
         }
 
@@ -378,22 +389,24 @@ public class AuditUpdateService {
           row.createCell(17).setCellValue(String.join(", ", vendorNamesList));
           // 18: Vendor Phone(s)
           row.createCell(18).setCellValue(String.join(", ", vendorPhonesList));
-          // 19: Vendor fee
-          row.createCell(19).setCellValue(String.join(", ", vendorFeesList));
-          // 20: Vendor agent(s)
-          row.createCell(20).setCellValue(String.join(", ", agentNamesList));
-          // 21: Vendor agent phones
-          row.createCell(21).setCellValue(String.join(", ", agentPhonesList));
-          // 22: Freelancer(s)
-          row.createCell(22).setCellValue(String.join(", ", flNamesList));
-          // 23: Freelancer phones
-          row.createCell(23).setCellValue(String.join(", ", flPhonesList));
-          // 24: Freelancers fee
-          row.createCell(24).setCellValue(String.join(", ", flFeesList));
-          // 25: Note
-          row.createCell(25).setCellValue(audit.getNote() != null ? audit.getNote() : "");
-          // 26: Update note*
-          row.createCell(26).setCellValue("");
+          // 19: Vendor day fee
+          row.createCell(19).setCellValue(String.join(", ", vendorDayFeesList));
+          // 20: Vendor night fee
+          row.createCell(20).setCellValue(String.join(", ", vendorNightFeesList));
+          // 21: Vendor agent(s)
+          row.createCell(21).setCellValue(String.join(", ", agentNamesList));
+          // 22: Vendor agent phones
+          row.createCell(22).setCellValue(String.join(", ", agentPhonesList));
+          // 23: Freelancer(s)
+          row.createCell(23).setCellValue(String.join(", ", flNamesList));
+          // 24: Freelancer phones
+          row.createCell(24).setCellValue(String.join(", ", flPhonesList));
+          // 25: Freelancers fee
+          row.createCell(25).setCellValue(String.join(", ", flFeesList));
+          // 26: Note
+          row.createCell(26).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 27: Update note*
+          row.createCell(27).setCellValue("");
         } else {
           // 0: Audit ID
           row.createCell(0).setCellValue(audit.getId());
@@ -472,25 +485,26 @@ public class AuditUpdateService {
           // 22: Internal Team
           row.createCell(22).setCellValue(internalTeam);
 
-          // 23: Vendor, 24: Vendor Phone No.s, 25: Vendor Fee
+          // 23: Vendor, 24: Vendor Phone No.s, 25: Vendor Day Fee, 26: Vendor Night Fee
           row.createCell(23).setCellValue(String.join(", ", vendorNamesList));
           row.createCell(24).setCellValue(String.join(", ", vendorPhonesList));
-          row.createCell(25).setCellValue(String.join(", ", vendorFeesList));
+          row.createCell(25).setCellValue(String.join(", ", vendorDayFeesList));
+          row.createCell(26).setCellValue(String.join(", ", vendorNightFeesList));
 
-          // 26: Vendor Agents, 27: Vendor Agent Phone No.s
-          row.createCell(26).setCellValue(String.join(", ", agentNamesList));
-          row.createCell(27).setCellValue(String.join(", ", agentPhonesList));
+          // 27: Vendor Agents, 28: Vendor Agent Phone No.s
+          row.createCell(27).setCellValue(String.join(", ", agentNamesList));
+          row.createCell(28).setCellValue(String.join(", ", agentPhonesList));
 
-          // 28: Freelancers, 29: Freelancers Phone No.s, 30: Freelancers Fee
-          row.createCell(28).setCellValue(String.join(", ", flNamesList));
-          row.createCell(29).setCellValue(String.join(", ", flPhonesList));
-          row.createCell(30).setCellValue(String.join(", ", flFeesList));
+          // 29: Freelancers, 30: Freelancers Phone No.s, 31: Freelancers Fee
+          row.createCell(29).setCellValue(String.join(", ", flNamesList));
+          row.createCell(30).setCellValue(String.join(", ", flPhonesList));
+          row.createCell(31).setCellValue(String.join(", ", flFeesList));
 
-          // 31: Note
-          row.createCell(31).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 32: Note
+          row.createCell(32).setCellValue(audit.getNote() != null ? audit.getNote() : "");
 
-          // 32: Update note (leave blank for PM)
-          row.createCell(32).setCellValue("");
+          // 33: Update note (leave blank for PM)
+          row.createCell(33).setCellValue("");
         }
       }
 
@@ -544,6 +558,8 @@ public class AuditUpdateService {
     public int vendorCol = -1;
     public int vendorPhoneCol = -1;
     public int vendorFeeCol = -1;
+    public int vendorDayFeeCol = -1;
+    public int vendorNightFeeCol = -1;
     public int vendorAgentCol = -1;
     public int vendorAgentPhoneCol = -1;
     public int freelancerCol = -1;
@@ -746,6 +762,14 @@ public class AuditUpdateService {
           case "vendorfee":
           case "vendorfees":
             if (m.vendorFeeCol == -1) m.vendorFeeCol = i;
+            break;
+          case "vendordayfee":
+          case "vendordayfees":
+            if (m.vendorDayFeeCol == -1) m.vendorDayFeeCol = i;
+            break;
+          case "vendornightfee":
+          case "vendornightfees":
+            if (m.vendorNightFeeCol == -1) m.vendorNightFeeCol = i;
             break;
           case "vendoragents":
           case "vendoragent":
@@ -1135,6 +1159,8 @@ public class AuditUpdateService {
         String vendorRaw = getCellStr(row, mapping.vendorCol);
         String vendorPhoneRaw = getCellStr(row, mapping.vendorPhoneCol);
         String vendorFeeRaw = getCellStr(row, mapping.vendorFeeCol);
+        String vendorDayFeeRaw = mapping.vendorDayFeeCol != -1 ? getCellStr(row, mapping.vendorDayFeeCol) : vendorFeeRaw;
+        String vendorNightFeeRaw = mapping.vendorNightFeeCol != -1 ? getCellStr(row, mapping.vendorNightFeeCol) : "";
         String agentRaw = getCellStr(row, mapping.vendorAgentCol);
         String agentPhoneRaw = getCellStr(row, mapping.vendorAgentPhoneCol);
         String flRaw = getCellStr(row, mapping.freelancerCol);
@@ -1143,7 +1169,9 @@ public class AuditUpdateService {
 
         rowMap.put("vendor", vendorRaw);
         rowMap.put("vendorPhone", vendorPhoneRaw);
-        rowMap.put("vendorFee", vendorFeeRaw);
+        rowMap.put("vendorFee", !vendorDayFeeRaw.isBlank() ? vendorDayFeeRaw : vendorNightFeeRaw);
+        rowMap.put("vendorDayFee", vendorDayFeeRaw);
+        rowMap.put("vendorNightFee", vendorNightFeeRaw);
         rowMap.put("vendorAgents", agentRaw);
         rowMap.put("vendorAgentPhone", agentPhoneRaw);
         rowMap.put("freelancers", flRaw);
@@ -1349,6 +1377,8 @@ public class AuditUpdateService {
       String vendorRaw = getCellStr(row, mapping.vendorCol);
       String vendorPhoneRaw = getCellStr(row, mapping.vendorPhoneCol);
       String vendorFeeRaw = getCellStr(row, mapping.vendorFeeCol);
+      String vendorDayFeeRaw = mapping.vendorDayFeeCol != -1 ? getCellStr(row, mapping.vendorDayFeeCol) : vendorFeeRaw;
+      String vendorNightFeeRaw = mapping.vendorNightFeeCol != -1 ? getCellStr(row, mapping.vendorNightFeeCol) : "";
       String agentRaw = getCellStr(row, mapping.vendorAgentCol);
       String agentPhoneRaw = getCellStr(row, mapping.vendorAgentPhoneCol);
       String flRaw = getCellStr(row, mapping.freelancerCol);
@@ -1357,7 +1387,9 @@ public class AuditUpdateService {
 
       rowMap.put("vendor", vendorRaw);
       rowMap.put("vendorPhone", vendorPhoneRaw);
-      rowMap.put("vendorFee", vendorFeeRaw);
+      rowMap.put("vendorFee", !vendorDayFeeRaw.isBlank() ? vendorDayFeeRaw : vendorNightFeeRaw);
+      rowMap.put("vendorDayFee", vendorDayFeeRaw);
+      rowMap.put("vendorNightFee", vendorNightFeeRaw);
       rowMap.put("vendorAgents", agentRaw);
       rowMap.put("vendorAgentPhone", agentPhoneRaw);
       rowMap.put("freelancers", flRaw);
@@ -1852,7 +1884,13 @@ public class AuditUpdateService {
         for (Long vid : vendorIds) {
           vendorRepo.findById(vid).ifPresent(matchedVendor -> {
             AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
-            av.setFee(matchedVendor.getFee());
+            boolean isNight = audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT;
+            Integer shiftFee = isNight
+                ? (matchedVendor.getNightFee() != null ? matchedVendor.getNightFee() : (matchedVendor.getDayFee() != null ? matchedVendor.getDayFee() : matchedVendor.getFee()))
+                : (matchedVendor.getDayFee() != null ? matchedVendor.getDayFee() : matchedVendor.getFee());
+            av.setFee(shiftFee);
+            av.setDayFee(matchedVendor.getDayFee());
+            av.setNightFee(matchedVendor.getNightFee());
             assignedVendorRepo.save(av);
             audit.getAssignedVendors().add(av);
           });
@@ -1884,18 +1922,47 @@ public class AuditUpdateService {
               }
             }
 
+            Integer dayFee = null;
+            Integer nightFee = null;
+            if (rowMap.containsKey("vendorDayFee") || rowMap.containsKey("vendorNightFee")) {
+              List<String> dFees = splitCommaSeparated(rowMap.get("vendorDayFee"));
+              List<String> nFees = splitCommaSeparated(rowMap.get("vendorNightFee"));
+              if (vi < dFees.size()) {
+                try {
+                  dayFee = Integer.parseInt(dFees.get(vi).replace(",", "").trim());
+                } catch (Exception ignored) {
+                }
+              }
+              if (vi < nFees.size()) {
+                try {
+                  nightFee = Integer.parseInt(nFees.get(vi).replace(",", "").trim());
+                } catch (Exception ignored) {
+                }
+              }
+            } else if (fee != null) {
+              dayFee = fee;
+            }
+            boolean isNight = audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT;
+            Integer shiftFee = isNight
+                ? (nightFee != null ? nightFee : (dayFee != null ? dayFee : fee))
+                : (dayFee != null ? dayFee : (fee != null ? fee : nightFee));
+
             Vendor matchedVendor = findMatchingVendor(vn, vp);
             if (matchedVendor == null) {
               matchedVendor = new Vendor();
               matchedVendor.setName(vn);
               matchedVendor.setPhoneNum(
                   vp != null && !vp.isBlank() ? normalizePhone(vp) : null);
-              matchedVendor.setFee(fee);
+              matchedVendor.setDayFee(dayFee);
+              matchedVendor.setNightFee(nightFee);
+              matchedVendor.setFee(shiftFee);
               matchedVendor = vendorRepo.save(matchedVendor);
             }
             resolvedVendors.add(matchedVendor);
             AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
-            av.setFee(fee);
+            av.setFee(shiftFee);
+            av.setDayFee(dayFee != null ? dayFee : matchedVendor.getDayFee());
+            av.setNightFee(nightFee != null ? nightFee : matchedVendor.getNightFee());
             assignedVendorRepo.save(av);
             audit.getAssignedVendors().add(av);
           }

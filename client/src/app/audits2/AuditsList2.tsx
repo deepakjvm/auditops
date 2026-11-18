@@ -1604,13 +1604,9 @@ export const AuditsList2 = () => {
                 <Badge variant="default" className="font-semibold text-xs">
                   {selectedAudits.length} Selected
                 </Badge>
-                {selectedAudits.some(isPendingAudit) ? (
+                {selectedAudits.some(isPendingAudit) && (
                   <span className="text-xs text-muted-foreground hidden sm:inline">
                     {selectedAudits.filter(isPendingAudit).length} pending audit(s) eligible for deletion
-                  </span>
-                ) : (
-                  <span className="text-xs text-muted-foreground hidden sm:inline">
-                    Selected audits for manual comparison and focus
                   </span>
                 )}
               </div>
@@ -1690,7 +1686,7 @@ export const AuditsList2 = () => {
 
           <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 pb-4">
             <span>
-              Tip: Use checkboxes to select and focus on audits. Double-click any row to view complete details.
+              Hold shift and use mouse scroll to scroll horizontally without using the scroll bar
             </span>
             <span>
               Showing {activeRows.length} of {data?.length || 0} audit(s)

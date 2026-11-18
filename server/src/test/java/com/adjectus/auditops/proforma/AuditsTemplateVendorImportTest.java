@@ -114,7 +114,8 @@ public class AuditsTemplateVendorImportTest {
       assertThat(headers).contains(
           "Vendor",
           "Vendor Phone No.s",
-          "Vendor Fee",
+          "Vendor Day Fee",
+          "Vendor Night Fee",
           "Vendor Agents",
           "Vendor Agent Phone No.s",
           "Freelancers",
@@ -122,7 +123,7 @@ public class AuditsTemplateVendorImportTest {
           "Freelancers Fee",
           "Note"
       );
-      assertThat(headers).hasSize(31);
+      assertThat(headers).hasSize(32);
       assertThat(headers.indexOf("Shift*")).isLessThan(headers.indexOf("From Time"));
       assertThat(headers.indexOf("Type (Warehouse, Store, ...)*")).isGreaterThan(headers.indexOf("Address"));
       assertThat(headers.get(headers.size() - 1)).isEqualTo("Note");
@@ -345,28 +346,28 @@ public class AuditsTemplateVendorImportTest {
       String vendorPhoneStr = row.getCell(24).getStringCellValue();
       assertThat(vendorPhoneStr).contains("9811100001, 9811100002");
 
-      // Col 25: Vendor Fee
+      // Col 25: Vendor Day Fee
       String vendorFeeStr = row.getCell(25).getStringCellValue();
       assertThat(vendorFeeStr).contains("1500, 2500");
 
-      // Col 26: Vendor Agents
-      String agentStr = row.getCell(26).getStringCellValue();
+      // Col 27: Vendor Agents
+      String agentStr = row.getCell(27).getStringCellValue();
       assertThat(agentStr).contains("Test Bulk Agent 1, Test Bulk Agent 2");
 
-      // Col 27: Vendor Agent Phone
-      String agentPhoneStr = row.getCell(27).getStringCellValue();
+      // Col 28: Vendor Agent Phone
+      String agentPhoneStr = row.getCell(28).getStringCellValue();
       assertThat(agentPhoneStr).contains("9822200001, 9822200002");
 
-      // Col 28: Freelancers
-      String flStr = row.getCell(28).getStringCellValue();
+      // Col 29: Freelancers
+      String flStr = row.getCell(29).getStringCellValue();
       assertThat(flStr).contains("Test Bulk Freelancer 1, Test Bulk Freelancer 2");
 
-      // Col 29: Freelancer Phone
-      String flPhoneStr = row.getCell(29).getStringCellValue();
+      // Col 30: Freelancer Phone
+      String flPhoneStr = row.getCell(30).getStringCellValue();
       assertThat(flPhoneStr).contains("9833300001, 9833300002");
 
-      // Col 30: Freelancer Fee
-      String flFeeStr = row.getCell(30).getStringCellValue();
+      // Col 31: Freelancer Fee
+      String flFeeStr = row.getCell(31).getStringCellValue();
       assertThat(flFeeStr).contains("1200, 1800");
     }
   }

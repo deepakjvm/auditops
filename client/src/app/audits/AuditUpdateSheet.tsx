@@ -425,6 +425,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         vendor: selectedVendors.map((v) => v.name).join(", "),
         vendorPhone: selectedVendors.map((v) => v.phoneNum || "").join(", "),
         vendorFee: selectedVendors.map((v) => (v.fee != null ? String(v.fee) : "")).join(", "),
+        vendorDayFee: selectedVendors.map((v) => (v.dayFee != null ? String(v.dayFee) : (v.fee != null ? String(v.fee) : ""))).join(", "),
+        vendorNightFee: selectedVendors.map((v) => (v.nightFee != null ? String(v.nightFee) : "")).join(", "),
         vendorAgents: selectedVariables.map((v) => v.name).join(", "),
         vendorAgentPhone: selectedVariables.map((v) => v.phoneNum || "").join(", "),
         freelancers: selectedFreelancers.map((f) => f.name).join(", "),
@@ -1008,11 +1010,19 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                               No more available vendors
                             </SelectItem>
                           ) : (
-                            availableVendorsToAdd.map((v: any) => (
-                              <SelectItem key={v.id} value={String(v.id)}>
-                                {v.name} {v.phoneNum ? `(${v.phoneNum})` : ""} {v.fee != null ? `- ₹${v.fee}` : ""}
-                              </SelectItem>
-                            ))
+                            availableVendorsToAdd.map((v: any) => {
+                              const day = v.dayFee ?? v.fee;
+                              const night = v.nightFee;
+                              const feeParts = [];
+                              if (day != null) feeParts.push(`Day: ₹${day}`);
+                              if (night != null) feeParts.push(`Night: ₹${night}`);
+                              const feeStr = feeParts.length > 0 ? `(${feeParts.join(", ")})` : "";
+                              return (
+                                <SelectItem key={v.id} value={String(v.id)}>
+                                  {v.name} {v.phoneNum ? `[${v.phoneNum}]` : ""} {feeStr}
+                                </SelectItem>
+                              );
+                            })
                           )}
                         </SelectContent>
                       </Select>
@@ -1031,9 +1041,12 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                             (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === vId)?.vendor ||
                             (audit?.vendor?.id === vId ? audit.vendor : null);
 
+                          const avMatch = (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === vId);
+
                           const vendorName = vendor?.name || `Vendor #${vId}`;
                           const vendorPhone = vendor?.phoneNum || "";
-                          const vendorFee = vendor?.fee;
+                          const vendorDayFee = avMatch?.dayFee ?? vendor?.dayFee ?? avMatch?.fee ?? vendor?.fee;
+                          const vendorNightFee = avMatch?.nightFee ?? vendor?.nightFee;
 
                           // Agents registered under this vendor
                           const registeredAgents = (variablesData as any[]).filter(
@@ -1046,9 +1059,14 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                                 <div className="space-y-0.5">
                                   <div className="font-semibold text-foreground flex items-center gap-2">
                                     <span>{vendorName}</span>
-                                    {vendorFee != null && (
+                                    {vendorDayFee != null && (
                                       <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
-                                        ₹{vendorFee}
+                                        Day: ₹{vendorDayFee}
+                                      </Badge>
+                                    )}
+                                    {vendorNightFee != null && (
+                                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
+                                        Night: ₹{vendorNightFee}
                                       </Badge>
                                     )}
                                   </div>

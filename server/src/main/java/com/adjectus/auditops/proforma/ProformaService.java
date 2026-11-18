@@ -318,7 +318,8 @@ public class ProformaService {
         "Internal Auditor(s)",
         "Vendor(s)",
         "Vendor Phone(s)",
-        "Vendor fee",
+        "Vendor day fee",
+        "Vendor night fee",
         "Vendor agent(s)",
         "Vendor agent phones",
         "Freelancer(s)",
@@ -379,7 +380,8 @@ public class ProformaService {
         "Internal Team",
         "Vendor",
         "Vendor Phone No.s",
-        "Vendor Fee",
+        "Vendor Day Fee",
+        "Vendor Night Fee",
         "Vendor Agents",
         "Vendor Agent Phone No.s",
         "Freelancers",
@@ -694,6 +696,8 @@ public class ProformaService {
         Cell vendorCell = mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null;
         Cell vendorPhoneCell = mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null;
         Cell vendorFeeCell = mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null;
+        Cell vendorDayFeeCell = mapping.vendorDayFeeCol != -1 ? row.getCell(mapping.vendorDayFeeCol) : null;
+        Cell vendorNightFeeCell = mapping.vendorNightFeeCol != -1 ? row.getCell(mapping.vendorNightFeeCol) : null;
         Cell agentCell = mapping.vendorAgentCol != -1 ? row.getCell(mapping.vendorAgentCol) : null;
         Cell agentPhoneCell = mapping.vendorAgentPhoneCol != -1 ? row.getCell(mapping.vendorAgentPhoneCol) : null;
         Cell flCell = mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null;
@@ -705,6 +709,8 @@ public class ProformaService {
         String vendorRaw = vendorCell != null ? ssDataFormatter.formatCellValue(vendorCell).trim() : "";
         String vendorPhoneRaw = vendorPhoneCell != null ? ssDataFormatter.formatCellValue(vendorPhoneCell).trim() : "";
         String vendorFeeRaw = vendorFeeCell != null ? ssDataFormatter.formatCellValue(vendorFeeCell).trim() : "";
+        String vendorDayFeeRaw = vendorDayFeeCell != null ? ssDataFormatter.formatCellValue(vendorDayFeeCell).trim() : vendorFeeRaw;
+        String vendorNightFeeRaw = vendorNightFeeCell != null ? ssDataFormatter.formatCellValue(vendorNightFeeCell).trim() : "";
         String agentRaw = agentCell != null ? ssDataFormatter.formatCellValue(agentCell).trim() : "";
         String agentPhoneRaw = agentPhoneCell != null ? ssDataFormatter.formatCellValue(agentPhoneCell).trim() : "";
         String flRaw = flCell != null ? ssDataFormatter.formatCellValue(flCell).trim() : "";
@@ -730,7 +736,9 @@ public class ProformaService {
         rowData.put("internalAuditors", internalTeamRaw);
         rowData.put("vendors", vendorRaw);
         rowData.put("vendorPhone", vendorPhoneRaw);
-        rowData.put("vendorFee", vendorFeeRaw);
+        rowData.put("vendorFee", !vendorDayFeeRaw.isBlank() ? vendorDayFeeRaw : vendorNightFeeRaw);
+        rowData.put("vendorDayFee", vendorDayFeeRaw);
+        rowData.put("vendorNightFee", vendorNightFeeRaw);
         rowData.put("vendorAgents", agentRaw);
         rowData.put("vendorAgentPhone", agentPhoneRaw);
         rowData.put("freelancers", flRaw);
@@ -1114,6 +1122,8 @@ public class ProformaService {
         Cell vendorCell = mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null;
         Cell vendorPhoneCell = mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null;
         Cell vendorFeeCell = mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null;
+        Cell vendorDayFeeCell = mapping.vendorDayFeeCol != -1 ? row.getCell(mapping.vendorDayFeeCol) : null;
+        Cell vendorNightFeeCell = mapping.vendorNightFeeCol != -1 ? row.getCell(mapping.vendorNightFeeCol) : null;
         Cell agentCell = mapping.vendorAgentCol != -1 ? row.getCell(mapping.vendorAgentCol) : null;
         Cell agentPhoneCell = mapping.vendorAgentPhoneCol != -1 ? row.getCell(mapping.vendorAgentPhoneCol) : null;
         Cell flCell = mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null;
@@ -1250,7 +1260,11 @@ public class ProformaService {
         rowData.put("vendorPhone", vendorPhoneRaw);
 
         String vendorFeeRaw = vendorFeeCell != null ? ssDataFormatter.formatCellValue(vendorFeeCell).trim() : "";
-        rowData.put("vendorFee", vendorFeeRaw);
+        String vendorDayFeeRaw = vendorDayFeeCell != null ? ssDataFormatter.formatCellValue(vendorDayFeeCell).trim() : vendorFeeRaw;
+        String vendorNightFeeRaw = vendorNightFeeCell != null ? ssDataFormatter.formatCellValue(vendorNightFeeCell).trim() : "";
+        rowData.put("vendorFee", !vendorDayFeeRaw.isBlank() ? vendorDayFeeRaw : vendorNightFeeRaw);
+        rowData.put("vendorDayFee", vendorDayFeeRaw);
+        rowData.put("vendorNightFee", vendorNightFeeRaw);
 
         String agentRaw = agentCell != null ? ssDataFormatter.formatCellValue(agentCell).trim() : "";
         rowData.put("vendorAgents", agentRaw);
@@ -1753,19 +1767,28 @@ public class ProformaService {
         // 12. Vendors
         List<String> vendorNames = splitCommaSeparated(vendorRaw);
         List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
+        List<String> vendorDayFees = splitCommaSeparated(vendorDayFeeRaw);
+        List<String> vendorNightFees = splitCommaSeparated(vendorNightFeeRaw);
         List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
 
-        boolean hasVendorInfo = !vendorNames.isEmpty() || !vendorPhones.isEmpty() || !vendorFees.isEmpty();
+        if (vendorDayFees.isEmpty() && !vendorFees.isEmpty()) {
+          vendorDayFees = vendorFees;
+        }
+        if (vendorNightFees.isEmpty() && !vendorFees.isEmpty()) {
+          vendorNightFees = vendorFees;
+        }
+
+        boolean hasVendorInfo = !vendorNames.isEmpty() || !vendorPhones.isEmpty() || !vendorDayFees.isEmpty() || !vendorNightFees.isEmpty() || !vendorFees.isEmpty();
         if (hasVendorInfo) {
-          if (vendorNames.size() != vendorPhones.size() || vendorNames.size() != vendorFees.size()) {
-            String msg = "Mismatch in vendor count: " + vendorNames.size() + " vendor(s), "
-                + vendorPhones.size() + " phone number(s), and " + vendorFees.size() + " fee(s). Counts must be equal.";
+          if (vendorNames.size() != vendorPhones.size()
+              || (!vendorDayFees.isEmpty() && vendorNames.size() != vendorDayFees.size())
+              || (!vendorNightFees.isEmpty() && vendorNames.size() != vendorNightFees.size())) {
+            String msg = "Mismatch in vendor count: " + vendorNames.size() + " vendor(s) and "
+                + vendorPhones.size() + " phone number(s). Counts must be equal.";
             rowErrors.put("vendor", msg);
             rowErrors.put("vendorPhone", msg);
-            rowErrors.put("vendorFee", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendor", "Vendor", msg, vendorRaw));
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorPhone", "Vendor Phone No.s", msg, vendorPhoneRaw));
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor Fee", msg, vendorFeeRaw));
           } else {
             for (int vi = 0; vi < vendorPhones.size(); vi++) {
               String vp = vendorPhones.get(vi);
@@ -1777,21 +1800,37 @@ public class ProformaService {
                 break;
               }
             }
-            for (int vi = 0; vi < vendorFees.size(); vi++) {
-              String vf = vendorFees.get(vi).replace(",", "").trim();
+            for (int vi = 0; vi < vendorDayFees.size(); vi++) {
+              String vf = vendorDayFees.get(vi).replace(",", "").trim();
+              if (vf.isBlank()) continue;
               try {
                 int parsedFee = Integer.parseInt(vf);
                 if (parsedFee < 0) {
                   throw new NumberFormatException();
                 }
               } catch (Exception e) {
-                String msg = "Vendor fee '" + vendorFees.get(vi) + "' must be a valid non-negative number";
-                rowErrors.put("vendorFee", msg);
-                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor Fee", msg, vendorFeeRaw));
+                String msg = "Vendor day fee '" + vendorDayFees.get(vi) + "' must be a valid non-negative number";
+                rowErrors.put("vendorDayFee", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorDayFee", "Vendor Day Fee", msg, vendorDayFeeRaw));
                 break;
               }
             }
-            if (!rowErrors.containsKey("vendor") && !rowErrors.containsKey("vendorPhone") && !rowErrors.containsKey("vendorFee")) {
+            for (int vi = 0; vi < vendorNightFees.size(); vi++) {
+              String vf = vendorNightFees.get(vi).replace(",", "").trim();
+              if (vf.isBlank()) continue;
+              try {
+                int parsedFee = Integer.parseInt(vf);
+                if (parsedFee < 0) {
+                  throw new NumberFormatException();
+                }
+              } catch (Exception e) {
+                String msg = "Vendor night fee '" + vendorNightFees.get(vi) + "' must be a valid non-negative number";
+                rowErrors.put("vendorNightFee", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorNightFee", "Vendor Night Fee", msg, vendorNightFeeRaw));
+                break;
+              }
+            }
+            if (!rowErrors.containsKey("vendor") && !rowErrors.containsKey("vendorPhone") && !rowErrors.containsKey("vendorDayFee") && !rowErrors.containsKey("vendorNightFee")) {
               for (int vi = 0; vi < vendorNames.size(); vi++) {
                 String vn = vendorNames.get(vi);
                 String vp = vendorPhones.get(vi);
@@ -2399,6 +2438,8 @@ public class ProformaService {
         av.setAudit(audit);
         av.setVendor(rva.vendor());
         av.setFee(rva.fee());
+        av.setDayFee(rva.dayFee());
+        av.setNightFee(rva.nightFee());
         assignedVendorsToSave.add(av);
       }
       for (Variable variable : variablesPerRow.get(i)) {
@@ -2670,6 +2711,8 @@ public class ProformaService {
         av.setAudit(audit);
         av.setVendor(rva.vendor());
         av.setFee(rva.fee());
+        av.setDayFee(rva.dayFee());
+        av.setNightFee(rva.nightFee());
         assignedVendorsToSave.add(av);
       }
       for (Variable variable : variablesPerRow.get(i)) {
@@ -2971,7 +3014,10 @@ public class ProformaService {
         resolveVendors(
             mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null,
             mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null,
+            mapping.vendorDayFeeCol != -1 ? row.getCell(mapping.vendorDayFeeCol) : null,
+            mapping.vendorNightFeeCol != -1 ? row.getCell(mapping.vendorNightFeeCol) : null,
             mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null,
+            store.getShift() != null ? store.getShift() : Shift.DAY_SHIFT,
             existingVendors,
             rowNum);
 
@@ -3135,7 +3181,10 @@ public class ProformaService {
         resolveVendors(
             mapping.vendorCol != -1 ? row.getCell(mapping.vendorCol) : null,
             mapping.vendorPhoneCol != -1 ? row.getCell(mapping.vendorPhoneCol) : null,
+            mapping.vendorDayFeeCol != -1 ? row.getCell(mapping.vendorDayFeeCol) : null,
+            mapping.vendorNightFeeCol != -1 ? row.getCell(mapping.vendorNightFeeCol) : null,
             mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null,
+            store.getShift() != null ? store.getShift() : Shift.DAY_SHIFT,
             existingVendors,
             rowNum);
 
@@ -3277,52 +3326,107 @@ public class ProformaService {
       Cell vendorFeeCell,
       List<Vendor> existingVendors,
       int rowNum) {
+    return resolveVendors(
+        vendorCell, vendorPhoneCell, null, null, vendorFeeCell, Shift.DAY_SHIFT, existingVendors, rowNum);
+  }
+
+  private List<ResolvedVendorAssignment> resolveVendors(
+      Cell vendorCell,
+      Cell vendorPhoneCell,
+      Cell vendorDayFeeCell,
+      Cell vendorNightFeeCell,
+      Cell vendorFeeCell,
+      Shift shift,
+      List<Vendor> existingVendors,
+      int rowNum) {
     List<ResolvedVendorAssignment> resolvedVendors = new ArrayList<>();
     if (vendorCell != null) {
       String vendorRaw = getString(vendorCell);
       String vendorPhoneRaw = vendorPhoneCell != null ? getString(vendorPhoneCell) : "";
+      String vendorDayFeeRaw = vendorDayFeeCell != null ? getString(vendorDayFeeCell) : "";
+      String vendorNightFeeRaw = vendorNightFeeCell != null ? getString(vendorNightFeeCell) : "";
       String vendorFeeRaw = vendorFeeCell != null ? getString(vendorFeeCell) : "";
 
       List<String> vendorNames = splitCommaSeparated(vendorRaw);
       List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
+      List<String> vendorDayFees = splitCommaSeparated(vendorDayFeeRaw);
+      List<String> vendorNightFees = splitCommaSeparated(vendorNightFeeRaw);
       List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
 
+      if (vendorDayFees.isEmpty() && !vendorFees.isEmpty()) {
+        vendorDayFees = vendorFees;
+      }
+      if (vendorNightFees.isEmpty() && !vendorFees.isEmpty()) {
+        vendorNightFees = vendorFees;
+      }
+
       if (!vendorNames.isEmpty()) {
-        if (vendorNames.size() != vendorPhones.size() || vendorNames.size() != vendorFees.size()) {
+        if (vendorNames.size() != vendorPhones.size()
+            || (!vendorDayFees.isEmpty() && vendorNames.size() != vendorDayFees.size())
+            || (!vendorNightFees.isEmpty() && vendorNames.size() != vendorNightFees.size())) {
           throw new ResponseStatusException(
               HttpStatus.BAD_REQUEST,
               "Mismatch in vendor columns count at row " + (rowNum + 1) + ": " + vendorNames.size()
-                  + " vendor(s), " + vendorPhones.size() + " phone(s), " + vendorFees.size() + " fee(s). Counts must match.");
+                  + " vendor(s), " + vendorPhones.size() + " phone(s). Counts must match.");
         }
         for (int i = 0; i < vendorNames.size(); i++) {
           String vName = vendorNames.get(i);
           String vPhone = vendorPhones.get(i);
-          int vFee;
-          try {
-            vFee = Integer.parseInt(vendorFees.get(i).replace(",", "").trim());
-            if (vFee < 0) throw new NumberFormatException();
-          } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid vendor fee '" + vendorFees.get(i) + "' at row " + (rowNum + 1));
+          Integer dFee = null;
+          if (i < vendorDayFees.size() && !vendorDayFees.get(i).isBlank()) {
+            try {
+              dFee = Integer.parseInt(vendorDayFees.get(i).replace(",", "").trim());
+              if (dFee < 0) throw new NumberFormatException();
+            } catch (Exception e) {
+              throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid vendor day fee '" + vendorDayFees.get(i) + "' at row " + (rowNum + 1));
+            }
           }
+          Integer nFee = null;
+          if (i < vendorNightFees.size() && !vendorNightFees.get(i).isBlank()) {
+            try {
+              nFee = Integer.parseInt(vendorNightFees.get(i).replace(",", "").trim());
+              if (nFee < 0) throw new NumberFormatException();
+            } catch (Exception e) {
+              throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid vendor night fee '" + vendorNightFees.get(i) + "' at row " + (rowNum + 1));
+            }
+          }
+
+          Integer assignedFee = (shift == Shift.NIGHT_SHIFT)
+              ? (nFee != null ? nFee : dFee)
+              : (dFee != null ? dFee : nFee);
 
           Vendor matchedVendor = findMatchingVendor(vName, vPhone, existingVendors);
           if (matchedVendor != null) {
-            if (matchedVendor.getFee() == null) {
-              matchedVendor.setFee(vFee);
+            boolean changed = false;
+            if (dFee != null && matchedVendor.getDayFee() == null) {
+              matchedVendor.setDayFee(dFee);
+              changed = true;
+            }
+            if (nFee != null && matchedVendor.getNightFee() == null) {
+              matchedVendor.setNightFee(nFee);
+              changed = true;
+            }
+            if (assignedFee != null && matchedVendor.getFee() == null) {
+              matchedVendor.setFee(assignedFee);
+              changed = true;
+            }
+            if (changed) {
               vendorRepo.save(matchedVendor);
             }
-            resolvedVendors.add(new ResolvedVendorAssignment(matchedVendor, vFee));
+            resolvedVendors.add(new ResolvedVendorAssignment(matchedVendor, assignedFee, dFee, nFee));
           } else {
             Vendor newVendor = new Vendor();
             newVendor.setName(vName);
             newVendor.setPhoneNum(normalizePhone(vPhone));
-            newVendor.setFee(vFee);
+            newVendor.setDayFee(dFee);
+            newVendor.setNightFee(nFee);
+            newVendor.setFee(assignedFee);
             newVendor.setActive(true);
             newVendor.setCreatedAt(LocalDateTime.now());
             populateVendorCreator(newVendor);
             Vendor savedVendor = vendorRepo.save(newVendor);
             existingVendors.add(savedVendor);
-            resolvedVendors.add(new ResolvedVendorAssignment(savedVendor, vFee));
+            resolvedVendors.add(new ResolvedVendorAssignment(savedVendor, assignedFee, dFee, nFee));
           }
         }
       }
@@ -3626,24 +3730,32 @@ public class ProformaService {
     List<String> vendorNames = splitCommaSeparated(vendorRaw);
     List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
     List<String> vendorFees = splitCommaSeparated(vendorFeeRaw);
+    String vendorDayFeeRaw = rowData.get("vendorDayFee") != null ? String.valueOf(rowData.get("vendorDayFee")) : vendorFeeRaw;
+    String vendorNightFeeRaw = rowData.get("vendorNightFee") != null ? String.valueOf(rowData.get("vendorNightFee")) : "";
+    List<String> vendorDayFees = splitCommaSeparated(vendorDayFeeRaw);
+    List<String> vendorNightFees = splitCommaSeparated(vendorNightFeeRaw);
+    if (vendorDayFees.isEmpty() && !vendorFees.isEmpty()) {
+      vendorDayFees = vendorFees;
+    }
+    if (vendorNightFees.isEmpty() && !vendorFees.isEmpty()) {
+      vendorNightFees = vendorFees;
+    }
 
-    boolean hasVendorInfo = !vendorNames.isEmpty() || !vendorPhones.isEmpty() || !vendorFees.isEmpty();
+    boolean hasVendorInfo = !vendorNames.isEmpty() || !vendorPhones.isEmpty() || !vendorDayFees.isEmpty() || !vendorNightFees.isEmpty() || !vendorFees.isEmpty();
     if (hasVendorInfo) {
-      if (vendorNames.size() != vendorPhones.size() || vendorNames.size() != vendorFees.size()) {
+      if (vendorNames.size() != vendorPhones.size()
+          || (!vendorDayFees.isEmpty() && vendorNames.size() != vendorDayFees.size())
+          || (!vendorNightFees.isEmpty() && vendorNames.size() != vendorNightFees.size())) {
         String msg =
             "Mismatch in vendor count: "
                 + vendorNames.size()
-                + " vendor(s), "
+                + " vendor(s) and "
                 + vendorPhones.size()
-                + " phone number(s), and "
-                + vendorFees.size()
-                + " fee(s). Counts must be equal.";
+                + " phone number(s). Counts must be equal.";
         rowErrors.put("vendor", msg);
         rowErrors.put("vendorPhone", msg);
-        rowErrors.put("vendorFee", msg);
         cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendor", "Vendor(s)", msg, vendorRaw));
         cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorPhone", "Vendor Phone(s)", msg, vendorPhoneRaw));
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor fee", msg, vendorFeeRaw));
       } else {
         for (int vi = 0; vi < vendorPhones.size(); vi++) {
           String vp = vendorPhones.get(vi);
@@ -3655,21 +3767,37 @@ public class ProformaService {
             break;
           }
         }
-        for (int vi = 0; vi < vendorFees.size(); vi++) {
-          String vf = vendorFees.get(vi).replace(",", "").trim();
+        for (int vi = 0; vi < vendorDayFees.size(); vi++) {
+          String vf = vendorDayFees.get(vi).replace(",", "").trim();
+          if (vf.isBlank()) continue;
           try {
             int parsedFee = Integer.parseInt(vf);
             if (parsedFee < 0) {
               throw new NumberFormatException();
             }
           } catch (Exception e) {
-            String msg = "Vendor fee '" + vendorFees.get(vi) + "' must be a valid non-negative number";
-            rowErrors.put("vendorFee", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorFee", "Vendor fee", msg, vendorFeeRaw));
+            String msg = "Vendor day fee '" + vendorDayFees.get(vi) + "' must be a valid non-negative number";
+            rowErrors.put("vendorDayFee", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorDayFee", "Vendor day fee", msg, vendorDayFeeRaw));
             break;
           }
         }
-        if (!rowErrors.containsKey("vendor") && !rowErrors.containsKey("vendorPhone") && !rowErrors.containsKey("vendorFee")) {
+        for (int vi = 0; vi < vendorNightFees.size(); vi++) {
+          String vf = vendorNightFees.get(vi).replace(",", "").trim();
+          if (vf.isBlank()) continue;
+          try {
+            int parsedFee = Integer.parseInt(vf);
+            if (parsedFee < 0) {
+              throw new NumberFormatException();
+            }
+          } catch (Exception e) {
+            String msg = "Vendor night fee '" + vendorNightFees.get(vi) + "' must be a valid non-negative number";
+            rowErrors.put("vendorNightFee", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "vendorNightFee", "Vendor night fee", msg, vendorNightFeeRaw));
+            break;
+          }
+        }
+        if (!rowErrors.containsKey("vendor") && !rowErrors.containsKey("vendorPhone") && !rowErrors.containsKey("vendorDayFee") && !rowErrors.containsKey("vendorNightFee")) {
           for (int vi = 0; vi < vendorNames.size(); vi++) {
             String vn = vendorNames.get(vi);
             String vp = vendorPhones.get(vi);
@@ -4388,7 +4516,11 @@ public class ProformaService {
     return val != null ? val.trim() : null;
   }
 
-  public record ResolvedVendorAssignment(Vendor vendor, Integer fee) {}
+  public record ResolvedVendorAssignment(Vendor vendor, Integer fee, Integer dayFee, Integer nightFee) {
+    public ResolvedVendorAssignment(Vendor vendor, Integer fee) {
+      this(vendor, fee, fee, null);
+    }
+  }
   public record ResolvedFreelancerAssignment(Freelancer freelancer, Integer fee) {}
 
   private record ParsedAuditRow(
@@ -4596,6 +4728,8 @@ public class ProformaService {
     int vendorCol = -1;
     int vendorPhoneCol = -1;
     int vendorFeeCol = -1;
+    int vendorDayFeeCol = -1;
+    int vendorNightFeeCol = -1;
     int vendorAgentCol = -1;
     int vendorAgentPhoneCol = -1;
     int freelancerCol = -1;
@@ -4814,6 +4948,14 @@ public class ProformaService {
           case "vendorfees":
             if (mapping.vendorFeeCol == -1) mapping.vendorFeeCol = i;
             break;
+          case "vendordayfee":
+          case "vendordayfees":
+            if (mapping.vendorDayFeeCol == -1) mapping.vendorDayFeeCol = i;
+            break;
+          case "vendornightfee":
+          case "vendornightfees":
+            if (mapping.vendorNightFeeCol == -1) mapping.vendorNightFeeCol = i;
+            break;
           case "vendoragents":
           case "vendoragent":
           case "variables":
@@ -4885,6 +5027,10 @@ public class ProformaService {
               mapping.vendorAgentCol = i;
             } else if (mapping.vendorPhoneCol == -1 && val.contains("vendor") && (val.contains("phone") || val.contains("no") || val.contains("num"))) {
               mapping.vendorPhoneCol = i;
+            } else if (mapping.vendorDayFeeCol == -1 && val.contains("vendor") && val.contains("day") && val.contains("fee")) {
+              mapping.vendorDayFeeCol = i;
+            } else if (mapping.vendorNightFeeCol == -1 && val.contains("vendor") && val.contains("night") && val.contains("fee")) {
+              mapping.vendorNightFeeCol = i;
             } else if (mapping.vendorFeeCol == -1 && val.contains("vendor") && val.contains("fee")) {
               mapping.vendorFeeCol = i;
             } else if (mapping.vendorCol == -1 && (val.equals("vendor") || val.equals("vendors"))) {

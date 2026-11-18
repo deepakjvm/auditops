@@ -40,6 +40,12 @@ public class Vendor {
   @jakarta.persistence.Column(name = "fee")
   private Integer fee;
 
+  @jakarta.persistence.Column(name = "day_fee")
+  private Integer dayFee;
+
+  @jakarta.persistence.Column(name = "night_fee")
+  private Integer nightFee;
+
   @jakarta.persistence.Column(name = "active", nullable = false)
   private Boolean active = true;
 
@@ -63,6 +69,24 @@ public class Vendor {
   public void prePersist() {
     if (this.createdAt == null) {
       this.createdAt = LocalDateTime.now();
+    }
+  }
+
+  public Integer getDayFee() {
+    return dayFee != null ? dayFee : fee;
+  }
+
+  public void setDayFee(Integer dayFee) {
+    this.dayFee = dayFee;
+    if (this.fee == null) {
+      this.fee = dayFee;
+    }
+  }
+
+  public void setFee(Integer fee) {
+    this.fee = fee;
+    if (this.dayFee == null) {
+      this.dayFee = fee;
     }
   }
 

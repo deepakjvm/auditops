@@ -295,7 +295,7 @@ public class OyoAuditsTest {
       assertThat(h.getCell(3).getStringCellValue()).isEqualTo("Code*");
       assertThat(h.getCell(4).getStringCellValue()).isEqualTo("Oyo Name*");
       assertThat(h.getCell(13).getStringCellValue()).isEqualTo("PIN");
-      assertThat(h.getCell(26).getStringCellValue()).isEqualTo("Update note*");
+      assertThat(h.getCell(27).getStringCellValue()).isEqualTo("Update note*");
     }
   }
 }

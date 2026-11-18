@@ -173,9 +173,8 @@ export const renderStatusBadge = (
       return (
         <Badge
           variant="outline"
-          className="bg-blue-100/80 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800 font-medium text-[11px] px-1.5 py-0 gap-1"
+          className="bg-blue-100/80 text-blue-800 border-blue-300 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800 font-medium text-[11px] px-1.5 py-0"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse shrink-0" />
           Running
         </Badge>
       );
@@ -321,11 +320,7 @@ export const useAuditColumnDefs = ({
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             const code = params.data?.store?.code;
             if (!code) return <span className="text-muted-foreground">-</span>;
-            return (
-              <span className="font-mono text-xs font-medium text-foreground px-1.5 py-0.5 rounded bg-muted">
-                {code}
-              </span>
-            );
+            return <span className="font-mono text-xs text-foreground">{code}</span>;
           },
         },
         {
@@ -339,7 +334,7 @@ export const useAuditColumnDefs = ({
             const store = params.data.store;
             return (
               <div className="flex items-center gap-1.5 truncate h-full">
-                <span className="font-semibold text-foreground truncate">{store.name}</span>
+                <span className="text-foreground truncate">{store.name}</span>
                 {store.code && (
                   <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
                     ({store.code})
@@ -583,7 +578,7 @@ export const useAuditColumnDefs = ({
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             const val = params.value ?? 0;
-            return <span className="semibold text-xs font-mono">{val}</span>;
+            return <span className="text-xs font-mono">{val}</span>;
           },
         },
         {
@@ -800,11 +795,7 @@ export const useAuditColumnDefs = ({
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           const code = params.data?.store?.code;
           if (!code) return <span className="text-muted-foreground">-</span>;
-          return (
-            <span className="font-mono text-xs font-medium text-foreground px-1.5 py-0.5 rounded bg-muted">
-              {code}
-            </span>
-          );
+          return <span className="font-mono text-xs text-foreground">{code}</span>;
         },
       },
       {
@@ -818,7 +809,7 @@ export const useAuditColumnDefs = ({
           const store = params.data.store;
           return (
             <div className="flex items-center truncate h-full">
-              <span className="font-semibold text-foreground truncate">{store.name}</span>
+              <span className="text-foreground truncate">{store.name}</span>
             </div>
           );
         },
@@ -966,7 +957,7 @@ export const useAuditColumnDefs = ({
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           const val = params.value ?? 0;
-          return <span className="font-semibold text-xs font-mono">{val}</span>;
+          return <span className="text-xs font-mono">{val}</span>;
         },
       },
       {

@@ -123,6 +123,9 @@ export interface Vendor extends RaRecord {
   displayName?: string;
   agreementUrl?: string;
   commercialUrl?: string;
+  fee?: number;
+  dayFee?: number;
+  nightFee?: number;
   hasCompletedAudits?: boolean;
   lastUsedForAuditingDate?: string;
   createdAt?: string;
@@ -173,6 +176,9 @@ export interface AssignedVendor {
   id: number;
   vendor: Vendor;
   assignedAt?: string;
+  fee?: number;
+  dayFee?: number;
+  nightFee?: number;
 }
 
 export interface AssignedVariable {

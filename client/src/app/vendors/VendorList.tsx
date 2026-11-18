@@ -154,6 +154,28 @@ export const VendorList = () => {
             )}
           />
           <DataTable.Col
+            label="Day Fee"
+            render={(record: Vendor) => (
+              <span className="text-xs font-medium">
+                {record?.dayFee != null
+                  ? `₹${Number(record.dayFee).toLocaleString("en-IN")}`
+                  : record?.fee != null
+                  ? `₹${Number(record.fee).toLocaleString("en-IN")}`
+                  : <span className="text-muted-foreground italic">-</span>}
+              </span>
+            )}
+          />
+          <DataTable.Col
+            label="Night Fee"
+            render={(record: Vendor) => (
+              <span className="text-xs font-medium">
+                {record?.nightFee != null
+                  ? `₹${Number(record.nightFee).toLocaleString("en-IN")}`
+                  : <span className="text-muted-foreground italic">-</span>}
+              </span>
+            )}
+          />
+          <DataTable.Col
             label="Vendor Agents"
             render={(record: Vendor) => {
               const variables = record?.variables || [];

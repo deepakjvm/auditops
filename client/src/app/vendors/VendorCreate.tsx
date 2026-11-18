@@ -4,6 +4,7 @@ import {
   Create,
   SimpleForm,
   TextInput,
+  NumberInput,
   ArrayInput,
   SimpleFormIterator,
   FileInput,
@@ -197,6 +198,23 @@ export const VendorCreate = () => {
             validate={[phoneNumber()]}
             helperText="Contact phone number for the vendor agency (e.g. 10 digits)"
           />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <NumberInput
+              source="dayFee"
+              label="Vendor Day Fee (₹)"
+              min={0}
+              placeholder="e.g. 1500"
+              helperText="Fee per day-shift audit"
+            />
+            <NumberInput
+              source="nightFee"
+              label="Vendor Night Fee (₹)"
+              min={0}
+              placeholder="e.g. 1800"
+              helperText="Fee per night-shift audit"
+            />
+          </div>
 
           {/* Real-time check for similar existing vendors */}
           <SimilarVendorsPanel />

@@ -249,10 +249,16 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Contact phone number(s) corresponding to each vendor.",
   },
   {
-    header: "Vendor Fee",
+    header: "Vendor Day Fee",
     requirement: "optional",
     format: "Comma-separated numbers",
-    description: "Agreed vendor payout fee(s).",
+    description: "Agreed vendor payout fee(s) for day shifts.",
+  },
+  {
+    header: "Vendor Night Fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s) for night shifts.",
   },
   {
     header: "Vendor Agents",
@@ -406,10 +412,16 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Contact phone number(s) corresponding to each vendor.",
   },
   {
-    header: "Vendor fee",
+    header: "Vendor day fee",
     requirement: "optional",
     format: "Comma-separated numbers",
-    description: "Agreed vendor payout fee(s).",
+    description: "Agreed vendor payout fee(s) for day shifts.",
+  },
+  {
+    header: "Vendor night fee",
+    requirement: "optional",
+    format: "Comma-separated numbers",
+    description: "Agreed vendor payout fee(s) for night shifts.",
   },
   {
     header: "Vendor agent(s)",
@@ -1221,9 +1233,14 @@ export const ImportAuditsPage = () => {
           minWidth: 150,
         },
         {
-          headerName: "Vendor fee",
-          field: "vendorFee",
-          minWidth: 120,
+          headerName: "Vendor day fee",
+          field: "vendorDayFee",
+          minWidth: 130,
+        },
+        {
+          headerName: "Vendor night fee",
+          field: "vendorNightFee",
+          minWidth: 130,
         },
         {
           headerName: "Vendor agent(s)",
@@ -1650,9 +1667,14 @@ export const ImportAuditsPage = () => {
         minWidth: 150,
       },
       {
-        headerName: "Vendor Fee",
-        field: "vendorFee",
-        minWidth: 120,
+        headerName: "Vendor Day Fee",
+        field: "vendorDayFee",
+        minWidth: 130,
+      },
+      {
+        headerName: "Vendor Night Fee",
+        field: "vendorNightFee",
+        minWidth: 130,
       },
       {
         headerName: "Vendor Agents",

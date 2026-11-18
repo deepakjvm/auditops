@@ -37,7 +37,17 @@ public class AssignedVendor {
   @jakarta.persistence.Column(name = "fee")
   private Integer fee;
 
+  @jakarta.persistence.Column(name = "day_fee")
+  private Integer dayFee;
+
+  @jakarta.persistence.Column(name = "night_fee")
+  private Integer nightFee;
+
   public AssignedVendor(Long id, Audit audit, Vendor vendor) {
-    this(id, audit, vendor, null);
+    this(id, audit, vendor, null, null, null);
+  }
+
+  public AssignedVendor(Long id, Audit audit, Vendor vendor, Integer fee) {
+    this(id, audit, vendor, fee, fee, null);
   }
 }
