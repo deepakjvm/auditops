@@ -684,7 +684,8 @@ public class AuditService {
             assignedVendors,
             token,
             canReject,
-            audit.getNote()));
+            audit.getNote(),
+            assignedEmps.size() + assignedVars.size() + assignedFreelancers.size()));
   }
 
   public void populateAssignments(List<Audit> audits) {

@@ -40,6 +40,7 @@ public class AuthController {
   private final BusinessHeadRepository businessHeadRepository;
   private final ProjectMgrRepository projectMgrRepository;
   private final InternalAuditorRepository internalAuditorRepository;
+  private final com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditorRepository oyoInternalAuditorRepository;
   private final UserDetailsService userDetailsService;
   private final InvitationService invitationService;
 
@@ -158,6 +159,33 @@ public class AuthController {
               emp.getPhoneNum()));
     }
 
+    // 4. Check Oyo Internal Auditor
+    var oyoEmpOpt = oyoInternalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
+    if (oyoEmpOpt.isPresent()) {
+      com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditor oyoEmp = oyoEmpOpt.get();
+      String role =
+          oyoEmp.getRole() != null && !oyoEmp.getRole().isBlank() ? oyoEmp.getRole() : "ROLE_AUDITOR";
+      Map<String, Object> claims = new HashMap<>();
+      claims.put("id", oyoEmp.getId());
+      claims.put("name", oyoEmp.getName() != null ? oyoEmp.getName() : "");
+      claims.put("role", role);
+      claims.put("auditorType", "OYO_EMPLOYEE");
+      String token = jwtService.generateToken(userDetails, claims);
+      log.info("User '{}' logged in successfully as OYO AUDITOR (ID: {})", cleanEmail, oyoEmp.getId());
+      return ResponseEntity.ok(
+          new AuthResponse(
+              token,
+              oyoEmp.getId(),
+              oyoEmp.getName(),
+              oyoEmp.getEmail(),
+              role,
+              null,
+              "OYO_EMPLOYEE",
+              null,
+              null,
+              oyoEmp.getPhoneNum()));
+    }
+
     log.warn(
         "Login rejected: user '{}' authenticated credentials but has no matching profile entity in database",
         cleanEmail);
@@ -219,6 +247,23 @@ public class AuthController {
               null,
               null,
               emp.getPhoneNum()));
+    }
+
+    var oyoEmpOpt = oyoInternalAuditorRepository.findByEmailIgnoreCase(email);
+    if (oyoEmpOpt.isPresent()) {
+      com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditor oyoEmp = oyoEmpOpt.get();
+      return ResponseEntity.ok(
+          new AuthResponse(
+              null,
+              oyoEmp.getId(),
+              oyoEmp.getName(),
+              oyoEmp.getEmail(),
+              oyoEmp.getRole() != null && !oyoEmp.getRole().isBlank() ? oyoEmp.getRole() : "ROLE_AUDITOR",
+              null,
+              "OYO_EMPLOYEE",
+              null,
+              null,
+              oyoEmp.getPhoneNum()));
     }
 
     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");

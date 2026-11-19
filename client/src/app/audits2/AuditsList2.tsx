@@ -237,7 +237,7 @@ export const AuditsList2 = () => {
     if (urlFilter?.employeeId) {
       f.employeeId = Number(urlFilter.employeeId);
     }
-    if (urlFilter?.storeType) {
+    if (!isOyo && urlFilter?.storeType) {
       f.storeType = String(urlFilter.storeType).trim();
     }
     if (urlFilter?.scheduledDateRange) {
@@ -275,7 +275,27 @@ export const AuditsList2 = () => {
   const { data: clientsData = [] } = useGetList("clients", {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "name", order: "ASC" },
+    filter: !isBusinessHead ? { managedByMe: true } : {},
   });
+
+  const visibleClients = useMemo(() => {
+    if (isBusinessHead) return clientsData;
+    const map = new Map<number, any>();
+    for (const c of clientsData) {
+      if (c && c.id) map.set(c.id, c);
+    }
+    if (data && Array.isArray(data)) {
+      for (const a of data) {
+        const client = a.store?.brand?.client || a.proforma?.client;
+        if (client && client.id && !map.has(client.id)) {
+          map.set(client.id, client);
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      (a.name || "").localeCompare(b.name || "")
+    );
+  }, [isBusinessHead, clientsData, data]);
 
   const activePmName = useMemo(() => {
     const targetPmId = rawPmId ? Number(rawPmId) : urlFilter?.pmId ? Number(urlFilter.pmId) : null;
@@ -287,9 +307,9 @@ export const AuditsList2 = () => {
   const activeClientName = useMemo(() => {
     const targetClientId = rawClientId ? Number(rawClientId) : urlFilter?.clientId ? Number(urlFilter.clientId) : null;
     if (!targetClientId) return null;
-    const match = clientsData?.find((c: any) => c.id === targetClientId);
+    const match = visibleClients?.find((c: any) => c.id === targetClientId) || clientsData?.find((c: any) => c.id === targetClientId);
     return match?.name || `Client #${targetClientId}`;
-  }, [clientsData, rawClientId, urlFilter?.clientId]);
+  }, [visibleClients, clientsData, rawClientId, urlFilter?.clientId]);
 
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
@@ -364,7 +384,7 @@ export const AuditsList2 = () => {
     const init: Record<string, boolean> = {};
     if (urlFilter?.zone) init.zone = true;
     if (urlFilter?.employeeId) init.employeeId = true;
-    if (urlFilter?.storeType) init.storeType = true;
+    if (!isOyo && urlFilter?.storeType) init.storeType = true;
     return init;
   });
 
@@ -376,7 +396,8 @@ export const AuditsList2 = () => {
     setDisplayedDynamicFilters((prev) => {
       let changed = false;
       const next = { ...prev };
-      for (const k of ["zone", "employeeId", "storeType"]) {
+      const keys = isOyo ? ["zone", "employeeId"] : ["zone", "employeeId", "storeType"];
+      for (const k of keys) {
         if (urlFilter[k] !== undefined && urlFilter[k] !== null && urlFilter[k] !== "" && !next[k]) {
           next[k] = true;
           changed = true;
@@ -690,7 +711,7 @@ export const AuditsList2 = () => {
     }
 
     // Filter by Store Type
-    const targetStoreType = urlFilter?.storeType ? String(urlFilter.storeType).trim().toLowerCase() : null;
+    const targetStoreType = !isOyo && urlFilter?.storeType ? String(urlFilter.storeType).trim().toLowerCase() : null;
     if (targetStoreType) {
       list = list.filter((a) => {
         const st = a.store?.storeType?.name?.trim().toLowerCase();
@@ -1026,10 +1047,10 @@ export const AuditsList2 = () => {
     (rawStatus && rawStatus.toLowerCase() !== "all") ||
     rawPmId ||
     urlFilter?.pmId ||
-    urlFilter?.clientId ||
+    (!isOyo && urlFilter?.clientId) ||
     urlFilter?.zone ||
     urlFilter?.employeeId ||
-    urlFilter?.storeType ||
+    (!isOyo && urlFilter?.storeType) ||
     urlFilter?.scheduledDateRange ||
     urlFilter?.dateRange ||
     urlFilter?.createdDateRange ||
@@ -1218,7 +1239,7 @@ export const AuditsList2 = () => {
               </Badge>
             )}
 
-            {urlFilter?.clientId && (
+            {!isOyo && urlFilter?.clientId && (
               <Badge variant="secondary" className="gap-1 font-normal">
                 Client: {activeClientName}
                 <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("clientId")} />
@@ -1239,7 +1260,7 @@ export const AuditsList2 = () => {
               </Badge>
             )}
 
-            {urlFilter?.storeType && (
+            {!isOyo && urlFilter?.storeType && (
               <Badge variant="secondary" className="gap-1 font-normal">
                 Store Type: {urlFilter.storeType}
                 <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("storeType")} />
@@ -1291,51 +1312,34 @@ export const AuditsList2 = () => {
             </Select>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
-              <span>Client:</span>
-            </div>
-            <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  size="sm"
-                  className="w-[180px] h-9 text-xs justify-between font-normal cursor-pointer"
-                >
-                  <span className="truncate">{activeClientName || "All Clients"}</span>
-                  <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-[220px] p-0" align="start">
-                <Command>
-                  <CommandInput placeholder="Search client..." className="h-8 text-xs" />
-                  <CommandList className="max-h-56">
-                    <CommandEmpty>No client found.</CommandEmpty>
-                    <CommandGroup>
-                      <CommandItem
-                        value="__all__"
-                        onSelect={() => {
-                          handleClientDropdownChange("all");
-                          setClientComboOpen(false);
-                        }}
-                        className="text-xs cursor-pointer"
-                      >
-                        <Check
-                          className={cn(
-                            "mr-2 h-3.5 w-3.5",
-                            dropdownClientValue === "all" ? "opacity-100" : "opacity-0"
-                          )}
-                        />
-                        All Clients
-                      </CommandItem>
-                      {clientsData.map((c: any) => (
+          {!isOyo && (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
+                <span>Client:</span>
+              </div>
+              <Popover open={clientComboOpen} onOpenChange={setClientComboOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    size="sm"
+                    className="w-[180px] h-9 text-xs justify-between font-normal cursor-pointer"
+                  >
+                    <span className="truncate">{activeClientName || "All Clients"}</span>
+                    <ChevronsUpDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[220px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search client..." className="h-8 text-xs" />
+                    <CommandList className="max-h-56">
+                      <CommandEmpty>No client found.</CommandEmpty>
+                      <CommandGroup>
                         <CommandItem
-                          key={c.id}
-                          value={`${c.name}__${c.id}`}
+                          value="__all__"
                           onSelect={() => {
-                            handleClientDropdownChange(String(c.id));
+                            handleClientDropdownChange("all");
                             setClientComboOpen(false);
                           }}
                           className="text-xs cursor-pointer"
@@ -1343,29 +1347,48 @@ export const AuditsList2 = () => {
                           <Check
                             className={cn(
                               "mr-2 h-3.5 w-3.5",
-                              dropdownClientValue === String(c.id) ? "opacity-100" : "opacity-0"
+                              dropdownClientValue === "all" ? "opacity-100" : "opacity-0"
                             )}
                           />
-                          <span className="truncate">{c.name}</span>
+                          All Clients
                         </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-            {dropdownClientValue !== "all" && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground rounded-full -ml-1 cursor-pointer"
-                onClick={() => handleClientDropdownChange("all")}
-                title="Clear client filter"
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            )}
-          </div>
+                        {visibleClients.map((c: any) => (
+                          <CommandItem
+                            key={c.id}
+                            value={`${c.name}__${c.id}`}
+                            onSelect={() => {
+                              handleClientDropdownChange(String(c.id));
+                              setClientComboOpen(false);
+                            }}
+                            className="text-xs cursor-pointer"
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-3.5 w-3.5",
+                                dropdownClientValue === String(c.id) ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            <span className="truncate">{c.name}</span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              {dropdownClientValue !== "all" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground rounded-full -ml-1 cursor-pointer"
+                  onClick={() => handleClientDropdownChange("all")}
+                  title="Clear client filter"
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              )}
+            </div>
+          )}
 
           {isBusinessHead && (
             <div className="flex items-center gap-2">
@@ -1414,13 +1437,15 @@ export const AuditsList2 = () => {
                 <span>Internal Auditor</span>
                 {displayedDynamicFilters.employeeId && <Check className="h-3.5 w-3.5 text-primary" />}
               </DropdownMenuItem>
-              <DropdownMenuItem
-                className="text-xs flex items-center justify-between cursor-pointer"
-                onClick={() => toggleDynamicFilter("storeType")}
-              >
-                <span>Store Type</span>
-                {displayedDynamicFilters.storeType && <Check className="h-3.5 w-3.5 text-primary" />}
-              </DropdownMenuItem>
+              {!isOyo && (
+                <DropdownMenuItem
+                  className="text-xs flex items-center justify-between cursor-pointer"
+                  onClick={() => toggleDynamicFilter("storeType")}
+                >
+                  <span>Store Type</span>
+                  {displayedDynamicFilters.storeType && <Check className="h-3.5 w-3.5 text-primary" />}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -1564,7 +1589,7 @@ export const AuditsList2 = () => {
             </div>
           )}
 
-          {displayedDynamicFilters.storeType && (
+          {!isOyo && displayedDynamicFilters.storeType && (
             <div className="flex items-center gap-1.5 bg-background pl-2.5 pr-1 py-1 rounded-md border border-border shadow-2xs">
               <span className="text-xs text-muted-foreground font-medium">Store Type:</span>
               <Select

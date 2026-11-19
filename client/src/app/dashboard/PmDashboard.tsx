@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { usePermissions } from "ra-core";
+import { useGetIdentity, usePermissions } from "ra-core";
 import { Breadcrumb } from "@/components/admin";
 import {
   Select,
@@ -31,7 +31,9 @@ import DateRangeFilter from "./DateRangeFilter";
 
 export const PmDashboard = () => {
   const { permissions, isPending: isPermissionsPending } = usePermissions();
+  const { data: identity } = useGetIdentity();
   const isBusinessHead = !isPermissionsPending && permissions === "ROLE_BUSINESS_HEAD";
+  const isOyo = Boolean(identity?.isOyo);
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedPmId, setSelectedPmId] = useState<number | undefined>();
@@ -242,9 +244,11 @@ export const PmDashboard = () => {
         <div className="flex-1 min-w-0">
           <AuditsByCity dateRange={dateRange} pmId={selectedPmId} />
         </div>
-        <div className="flex-1 min-w-0">
-          <AuditsByClient dateRange={dateRange} pmId={selectedPmId} />
-        </div>
+        {!isOyo && (
+          <div className="flex-1 min-w-0">
+            <AuditsByClient dateRange={dateRange} pmId={selectedPmId} />
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col lg:flex-row gap-4 mb-4">

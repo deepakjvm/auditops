@@ -1875,9 +1875,9 @@ public class AuditUpdateService {
       List<Long> vendorIds = extractLongList(rowMap.get("vendorIds"));
       List<Long> varIds = extractLongList(rowMap.get("variableIds"));
 
-      assignedVendorRepo.deleteAll(audit.getAssignedVendors());
+      assignedVendorRepo.deleteByAudit(audit);
       audit.getAssignedVendors().clear();
-      assignedVarRepo.deleteAll(audit.getAssignedVars());
+      assignedVarRepo.deleteByAudit(audit);
       audit.getAssignedVars().clear();
 
       if (!vendorIds.isEmpty()) {
@@ -1998,7 +1998,7 @@ public class AuditUpdateService {
     if (rowMap.containsKey("freelancers") || rowMap.containsKey("freelancerIds")) {
       List<Long> flIds = extractLongList(rowMap.get("freelancerIds"));
 
-      assignedFreelancerRepo.deleteAll(audit.getAssignedFreelancers());
+      assignedFreelancerRepo.deleteByAudit(audit);
       audit.getAssignedFreelancers().clear();
 
       if (!flIds.isEmpty()) {

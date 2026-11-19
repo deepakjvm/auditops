@@ -52,6 +52,14 @@ public class ClientService {
         pageable);
   }
 
+  public Page<Client> getClientsManagedByPm(String pmEmail, String q, Pageable pageable) {
+    if (pmEmail == null || pmEmail.isBlank()) {
+      return Page.empty(pageable);
+    }
+    String query = (q != null && !q.isBlank()) ? q.trim() : null;
+    return repo.findClientsManagedByPm(pmEmail.trim(), query, pageable);
+  }
+
   public Optional<Client> getOne(long id) {
     return repo.findById(id);
   }

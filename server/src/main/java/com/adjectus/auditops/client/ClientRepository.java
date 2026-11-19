@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ClientRepository
     extends JpaRepository<Client, Long>, JpaSpecificationExecutor<Client> {
@@ -17,4 +19,46 @@ public interface ClientRepository
 
   Page<Client> findByNameContainingIgnoreCaseOrRegionalBizMgrContainingIgnoreCase(
       String name, String regionalBizMgr, Pageable pageable);
+
+  @Query(
+      value = """
+        SELECT DISTINCT c FROM Client c
+        WHERE EXISTS (
+          SELECT 1 FROM Audit a
+          JOIN a.store s
+          JOIN s.brand b
+          LEFT JOIN a.proforma pi
+          LEFT JOIN pi.projectManager pm
+          WHERE b.client = c
+            AND (
+              (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
+              OR EXISTS (
+                SELECT 1 FROM AssignedEmployee ae
+                WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
+              )
+            )
+        )
+        AND (:q IS NULL OR :q = '' OR LOWER(c.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(c.regionalBizMgr) LIKE LOWER(CONCAT('%', :q, '%')))
+      """,
+      countQuery = """
+        SELECT COUNT(DISTINCT c.id) FROM Client c
+        WHERE EXISTS (
+          SELECT 1 FROM Audit a
+          JOIN a.store s
+          JOIN s.brand b
+          LEFT JOIN a.proforma pi
+          LEFT JOIN pi.projectManager pm
+          WHERE b.client = c
+            AND (
+              (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
+              OR EXISTS (
+                SELECT 1 FROM AssignedEmployee ae
+                WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
+              )
+            )
+        )
+        AND (:q IS NULL OR :q = '' OR LOWER(c.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(c.regionalBizMgr) LIKE LOWER(CONCAT('%', :q, '%')))
+      """)
+  Page<Client> findClientsManagedByPm(
+      @Param("pmEmail") String pmEmail, @Param("q") String q, Pageable pageable);
 }

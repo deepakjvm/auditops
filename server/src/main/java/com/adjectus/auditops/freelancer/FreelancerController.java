@@ -46,6 +46,9 @@ public class FreelancerController {
     if (fl.getCreatedAt() == null) {
       fl.setCreatedAt(java.time.LocalDateTime.now());
     }
+    if (fl.getIsOyo() == null || !fl.getIsOyo()) {
+      fl.setIsOyo(com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm());
+    }
     com.adjectus.auditops.security.SecurityUtils.getCurrentUserEmail()
         .ifPresent(
             email -> {
@@ -87,12 +90,18 @@ public class FreelancerController {
 
     String q = null;
     Boolean activeFilter = null;
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         List<Freelancer> list = svc.getMany(ids);
+        if (Boolean.TRUE.equals(oyoFilter)) {
+          list = list.stream().filter(fl -> Boolean.TRUE.equals(fl.getIsOyo())).toList();
+        } else if (Boolean.FALSE.equals(oyoFilter)) {
+          list = list.stream().filter(fl -> !Boolean.TRUE.equals(fl.getIsOyo())).toList();
+        }
         populateCompletedAudits(list);
         return ResponseEntity.ok().body(list);
       }
@@ -124,8 +133,8 @@ public class FreelancerController {
 
     Page<Freelancer> page =
         (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, activeFilter, pageable)
-            : svc.getAll(activeFilter, pageable);
+            ? svc.getAllWithFilter(q, activeFilter, oyoFilter, pageable)
+            : svc.getAll(activeFilter, oyoFilter, pageable);
     populateCompletedAudits(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
@@ -138,7 +147,17 @@ public class FreelancerController {
 
   @GetMapping("/api/freelancers/{id}")
   public ResponseEntity<Freelancer> getOne(@PathVariable long id) {
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
     return svc.getOne(id)
+        .filter(
+            fl -> {
+              if (Boolean.TRUE.equals(oyoFilter)) {
+                return Boolean.TRUE.equals(fl.getIsOyo());
+              } else if (Boolean.FALSE.equals(oyoFilter)) {
+                return !Boolean.TRUE.equals(fl.getIsOyo());
+              }
+              return true;
+            })
         .map(
             fl -> {
               fl.setHasCompletedAudits(assignedFreelancerRepo.hasCompletedAudits(fl.getId()));
@@ -203,6 +222,13 @@ public class FreelancerController {
       @PathVariable long id, @RequestBody Map<String, Object> reqBody) {
     Optional<Freelancer> optional = svc.getOne(id);
     if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (Boolean.TRUE.equals(oyoFilter) && !Boolean.TRUE.equals(optional.get().getIsOyo())) {
+      return ResponseEntity.notFound().build();
+    }
+    if (Boolean.FALSE.equals(oyoFilter) && Boolean.TRUE.equals(optional.get().getIsOyo())) {
       return ResponseEntity.notFound().build();
     }
     Freelancer fl = optional.get();
@@ -274,6 +300,13 @@ public class FreelancerController {
   public ResponseEntity<Freelancer> delete(@PathVariable long id) {
     Optional<Freelancer> optional = svc.getOne(id);
     if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (Boolean.TRUE.equals(oyoFilter) && !Boolean.TRUE.equals(optional.get().getIsOyo())) {
+      return ResponseEntity.notFound().build();
+    }
+    if (Boolean.FALSE.equals(oyoFilter) && Boolean.TRUE.equals(optional.get().getIsOyo())) {
       return ResponseEntity.notFound().build();
     }
     if (assignedFreelancerRepo.hasCompletedAudits(id)) {

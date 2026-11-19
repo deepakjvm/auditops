@@ -906,12 +906,25 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
                       {formatDate(audit.scheduledDate)}
                     </span>
-                    {formatTimeRange(audit.timeFrom, audit.timeTo) && (
-                      <span className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                        <Clock className="h-3 w-3" />
-                        {formatTimeRange(audit.timeFrom, audit.timeTo)}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2 mt-0.5">
+                      {formatTimeRange(audit.timeFrom, audit.timeTo) && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {formatTimeRange(audit.timeFrom, audit.timeTo)}
+                        </span>
+                      )}
+                      {(() => {
+                        const isNight = Boolean(
+                          (audit.store?.shift && String(audit.store.shift).toUpperCase().includes("NIGHT")) ||
+                          (audit.timeFrom && audit.timeTo && audit.timeFrom > audit.timeTo)
+                        );
+                        return (
+                          <Badge variant="outline" className="text-[10px] font-normal py-0 px-1.5 h-4">
+                            {isNight ? "Night Shift" : "Day Shift"}
+                          </Badge>
+                        );
+                      })()}
+                    </div>
                   </div>
 
                   {/* Internal Employees */}
@@ -959,27 +972,45 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                       {(audit.assignedVendors && audit.assignedVendors.length > 0
                         ? audit.assignedVendors.map((av: any) => av.vendor ?? av)
                         : audit.vendor ? [audit.vendor] : []
-                      ).map((v: any, idx: number) => (
-                        <div key={v.id || idx} className="bg-muted/30 p-2.5 rounded border text-xs space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
-                              <Briefcase className="h-3.5 w-3.5 text-muted-foreground" />
-                              Vendor: {v.name}
-                            </span>
-                            {v.phoneNum && (
-                              <span className="text-muted-foreground flex items-center gap-1">
-                                <Phone className="h-3 w-3" />
-                                {v.phoneNum}
+                      ).map((v: any, idx: number) => {
+                        const isNight = Boolean(
+                          (audit.store?.shift && String(audit.store.shift).toUpperCase().includes("NIGHT")) ||
+                          (audit.timeFrom && audit.timeTo && audit.timeFrom > audit.timeTo)
+                        );
+                        const shiftLabel = isNight ? "Night Shift" : "Day Shift";
+                        // Single master fee depending on day or night shift
+                        const fee = isNight
+                          ? (v.nightFee ?? v.dayFee ?? v.fee)
+                          : (v.dayFee ?? v.fee);
+
+                        return (
+                          <div key={v.id || idx} className="bg-muted/30 p-2.5 rounded border text-xs space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs truncate">
+                                <Briefcase className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                Vendor: {v.name}
                               </span>
-                            )}
+                              {fee != null ? (
+                                <Badge variant="secondary" className="text-[11px] font-medium gap-1 shrink-0">
+                                  <span>₹{Number(fee).toLocaleString("en-IN")}</span>
+                                  <span className="text-[10px] text-muted-foreground font-normal">({shiftLabel})</span>
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-[11px]">
+                              {v.phoneNum && (
+                                <span className="flex items-center gap-1">
+                                  <Phone className="h-3 w-3" />
+                                  {v.phoneNum}
+                                </span>
+                              )}
+                              {v.email && (
+                                <span>{v.email}</span>
+                              )}
+                            </div>
                           </div>
-                          {v.email && (
-                            <span className="text-muted-foreground block">
-                              {v.email}
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="text-xs text-muted-foreground italic">
@@ -1030,27 +1061,36 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                     </span>
                     {audit.assignedFreelancers && audit.assignedFreelancers.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {audit.assignedFreelancers.map((af: any, idx: number) => (
-                          <div
-                            key={af.id || af.freelancer?.id || idx}
-                            className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
-                          >
-                            <div>
-                              <span className="font-semibold">
-                                {af.freelancer?.name || `Freelancer #${af.freelancer?.id}`}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                              <span>{af.freelancer?.email || "—"}</span>
-                              {af.freelancer?.phoneNum && (
-                                <span className="flex items-center gap-1">
-                                  <Phone className="h-3 w-3" />
-                                  {af.freelancer.phoneNum}
+                        {audit.assignedFreelancers.map((af: any, idx: number) => {
+                          const fl = af.freelancer ?? af;
+                          const fee = fl?.fee;
+                          return (
+                            <div
+                              key={af.id || fl?.id || idx}
+                              className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-semibold truncate">
+                                  {fl?.name || `Freelancer #${fl?.id}`}
                                 </span>
-                              )}
+                                {fee != null ? (
+                                  <Badge variant="secondary" className="text-[10px] font-medium font-mono shrink-0">
+                                    ₹{Number(fee).toLocaleString("en-IN")}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                <span className="truncate">{fl?.email || "—"}</span>
+                                {fl?.phoneNum && (
+                                  <span className="flex items-center gap-1 shrink-0">
+                                    <Phone className="h-3 w-3" />
+                                    {fl.phoneNum}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     ) : (
                       <span className="text-xs text-muted-foreground italic">

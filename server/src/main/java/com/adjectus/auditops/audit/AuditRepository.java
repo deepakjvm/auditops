@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import com.adjectus.auditops.city.dto.CityCount;
+import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.proforma.ProformaInvoice;
@@ -570,6 +571,9 @@ public interface AuditRepository
   List<Audit> findByProformaIn(List<ProformaInvoice> proformas);
 
   List<Audit> findByProforma(ProformaInvoice proforma);
+
+  @Query("SELECT DISTINCT a.store.brand.client FROM Audit a WHERE a.proforma = :proforma")
+  List<Client> findClientsByProforma(@Param("proforma") ProformaInvoice proforma);
 
   @Query(
       """

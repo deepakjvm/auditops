@@ -18,7 +18,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { formatIndianDateWithTime } from "@/lib/formatters";
 import { useNotify } from "ra-core";
 import { compressImageIfNeeded } from "@/lib/imageCompression";
 
@@ -140,7 +140,7 @@ export const SelfieModal: React.FC<SelfieModalProps> = ({
   const formatTimestamp = (dateStr?: string | null) => {
     if (!dateStr) return "-";
     try {
-      return format(parseISO(dateStr), "dd MMM yyyy, hh:mm a");
+      return formatIndianDateWithTime(dateStr, true);
     } catch {
       return dateStr;
     }

@@ -58,6 +58,7 @@ export function AppSidebar() {
   const isAuditor =
     permissions === "ROLE_AUDITOR" ||
     (typeof permissions === "string" && permissions.includes("ROLE_AUDITOR"));
+  const isOyoPM = Boolean(identity?.isOyo);
 
   const roleLabel = isBusinessHead
     ? "Business Head"
@@ -309,7 +310,7 @@ export function AppSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={isAuditsActive}
-                      tooltip="Audits"
+                      tooltip={isBusinessHead ? "Retail Audits" : isOyoPM ? "Oyo Audits" : "Audits"}
                     >
                       <Link
                         to="/audits"
@@ -317,7 +318,7 @@ export function AppSidebar() {
                         onClick={handleClick}
                       >
                         <ClipboardCheck />
-                        <span>Audits</span>
+                        <span>{isBusinessHead ? "Retail Audits" : isOyoPM ? "Oyo Audits" : "Audits"}</span>
                       </Link>
                     </SidebarMenuButton>
 
@@ -394,6 +395,25 @@ export function AppSidebar() {
                       )}
                     </SidebarMenuSub>
                   </SidebarMenuItem>
+
+                  {isBusinessHead && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={pathname.startsWith("/oyo-audits")}
+                        tooltip="Oyo Audits"
+                      >
+                        <Link
+                          to="/oyo-audits"
+                          state={{ _scrollToTop: true }}
+                          onClick={handleClick}
+                        >
+                          <Building2 />
+                          <span>Oyo Audits</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
 
                   <SidebarMenuItem>
                     <SidebarMenuButton
@@ -510,22 +530,24 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
 
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isClientsActive}
-                      tooltip="Clients"
-                    >
-                      <Link
-                        to="/clients"
-                        state={{ _scrollToTop: true }}
-                        onClick={handleClick}
+                  {!isOyoPM && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isClientsActive}
+                        tooltip="Clients"
                       >
-                        <Briefcase />
-                        <span>Clients</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                        <Link
+                          to="/clients"
+                          state={{ _scrollToTop: true }}
+                          onClick={handleClick}
+                        >
+                          <Briefcase />
+                          <span>Clients</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
 
                   <SidebarMenuItem>
                     <SidebarMenuButton

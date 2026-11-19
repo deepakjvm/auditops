@@ -34,6 +34,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.adjectus.auditops.auth.ProjectManager;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.city.City;
@@ -53,6 +56,8 @@ public class ProformaAuditsControllerTest {
   @Autowired private ProformaRepository proformaRepository;
   @Autowired private com.adjectus.auditops.internalauditor.InternalAuditorRepository internalAuditorRepository;
   @Autowired private com.adjectus.auditops.audit.AssignedEmpRepository assignedEmpRepository;
+  @Autowired private ProjectMgrRepository projectMgrRepository;
+  @Autowired private PasswordEncoder passwordEncoder;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -650,5 +655,303 @@ public class ProformaAuditsControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value(auditId))
         .andExpect(jsonPath("$[0].status").value("assigned"));
+  }
+
+  private String getTokenFor(String email, String password) throws Exception {
+    Map<String, String> request = Map.of("email", email, "password", password);
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+  }
+
+  private byte[] createRetailAuditExcel(List<Map<String, Object>> rowsData) throws Exception {
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    try (Workbook wb = new XSSFWorkbook()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "Client*",
+        "Regional Biz Mgr",
+        "RBM No.",
+        "PI No.*",
+        "PI Amount",
+        "Type (Warehouse, Store, ...)*",
+        "Brand*",
+        "City*",
+        "Shift*",
+        "Store*",
+        "Store Code",
+        "Phone",
+        "Email",
+        "Super/Sub-stockist (Warehouse)",
+        "Address",
+        "SOH",
+        "Stock Value",
+        "Scheduled Date"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      for (int r = 0; r < rowsData.size(); r++) {
+        Map<String, Object> data = rowsData.get(r);
+        Row row = sheet.createRow(r + 1);
+        row.createCell(0).setCellValue(String.valueOf(data.getOrDefault("client", "Test Client")));
+        row.createCell(1).setCellValue(String.valueOf(data.getOrDefault("rbm", "Test RBM")));
+        row.createCell(2).setCellValue(String.valueOf(data.getOrDefault("rbmNum", "9876543210")));
+        row.createCell(3).setCellValue(String.valueOf(data.getOrDefault("proformaNum", "PI-TEST-1")));
+        row.createCell(4).setCellValue(Double.parseDouble(String.valueOf(data.getOrDefault("proformaAmount", "10000"))));
+        row.createCell(5).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
+        row.createCell(6).setCellValue(String.valueOf(data.getOrDefault("brand", "Test Brand")));
+        row.createCell(7).setCellValue(String.valueOf(data.getOrDefault("city", "Delhi")));
+        row.createCell(8).setCellValue(String.valueOf(data.getOrDefault("shift", "Day shift")));
+        row.createCell(9).setCellValue(String.valueOf(data.getOrDefault("store", "Test Store " + r)));
+        row.createCell(10).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
+        row.createCell(11).setCellValue("9123456780");
+        row.createCell(12).setCellValue("test@store.com");
+        row.createCell(13).setCellValue("Super stockist");
+        row.createCell(14).setCellValue("123 Street");
+        row.createCell(15).setCellValue(10);
+        row.createCell(16).setCellValue(5000);
+        row.createCell(17).setCellValue("2026-11-20");
+      }
+      wb.write(baos);
+    }
+    return baos.toByteArray();
+  }
+
+  @Test
+  void testRetailPmCannotUseOtherRetailPmPi() throws Exception {
+    ProjectManager pm1 =
+        projectMgrRepository
+            .findByEmailIgnoreCase("deepak.pm@adjectus.com")
+            .orElseThrow();
+    pm1.setPassword(passwordEncoder.encode("password"));
+    pm1.setIsOyo(false);
+    projectMgrRepository.save(pm1);
+
+    ProjectManager pm2 =
+        projectMgrRepository
+            .findByEmailIgnoreCase("rohan.v@adjectus.com")
+            .orElseGet(
+                () -> {
+                  ProjectManager pm = new ProjectManager();
+                  pm.setName("Rohan Verma");
+                  pm.setEmail("rohan.v@adjectus.com");
+                  pm.setRole("ROLE_PROJECT_MANAGER");
+                  return pm;
+                });
+    pm2.setPassword(passwordEncoder.encode("password"));
+    pm2.setIsOyo(false);
+    projectMgrRepository.save(pm2);
+
+    String pm1Token = getTokenFor("deepak.pm@adjectus.com", "password");
+    String pm2Token = getTokenFor("rohan.v@adjectus.com", "password");
+
+    String uniquePi = "PI-GUARD-PM1-" + System.currentTimeMillis();
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(uniquePi);
+
+    // 1. PM 1 imports an audit with uniquePi
+    byte[] excelPm1 =
+        createRetailAuditExcel(
+            List.of(
+                Map.of(
+                    "client", "Retail Client 1",
+                    "proformaNum", uniquePi,
+                    "proformaAmount", "25000",
+                    "city", "Delhi")));
+
+    MockMultipartFile filePm1 =
+        new MockMultipartFile(
+            "auditsFile",
+            "pm1_audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excelPm1);
+    MockMultipartFile piDocPm1 =
+        new MockMultipartFile(
+            "piDoc_" + normalizedPi, "doc.pdf", "application/pdf", "Dummy PDF".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(filePm1)
+                .file(piDocPm1)
+                .header("Authorization", "Bearer " + pm1Token))
+        .andExpect(status().isOk());
+
+    // 2. PM 2 tries to validate an Excel file using PM 1's PI
+    byte[] excelPm2 =
+        createRetailAuditExcel(
+            List.of(
+                Map.of(
+                    "client", "Retail Client 1",
+                    "proformaNum", uniquePi,
+                    "proformaAmount", "25000",
+                    "city", "Delhi")));
+
+    MockMultipartFile filePm2 =
+        new MockMultipartFile(
+            "auditsFile",
+            "pm2_audits.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excelPm2);
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(filePm2)
+                .header("Authorization", "Bearer " + pm2Token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].field").value("proformaNum"))
+        .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("belongs to another project manager")));
+
+    // 3. PM 2 directly attempts import -> should return 400 Bad Request
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(filePm2)
+                .file(piDocPm1)
+                .header("Authorization", "Bearer " + pm2Token))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void testPiCannotHaveMultipleClientsInSameFile() throws Exception {
+    String pmToken = getPmToken();
+    String uniquePi = "PI-MULTI-CLI-" + System.currentTimeMillis();
+
+    byte[] excel =
+        createRetailAuditExcel(
+            List.of(
+                Map.of("client", "Client Alpha", "proformaNum", uniquePi, "proformaAmount", "15000", "city", "Delhi"),
+                Map.of("client", "Client Beta", "proformaNum", uniquePi, "proformaAmount", "15000", "city", "Delhi")));
+
+    MockMultipartFile file =
+        new MockMultipartFile(
+            "auditsFile",
+            "multi_client.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excel);
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(file)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].field").value("proformaNum"))
+        .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("cannot be associated with multiple clients")));
+  }
+
+  @Test
+  void testPiCannotBeUsedForDifferentClientThanExisting() throws Exception {
+    String pmToken = getPmToken();
+    String uniquePi = "PI-DIFF-CLI-" + System.currentTimeMillis();
+    String normalizedPi = ProformaService.normalizeInvoiceNumber(uniquePi);
+
+    // 1. Create audit under Client Original
+    byte[] excel1 =
+        createRetailAuditExcel(
+            List.of(
+                Map.of("client", "Client Original", "proformaNum", uniquePi, "proformaAmount", "30000", "city", "Delhi")));
+
+    MockMultipartFile file1 =
+        new MockMultipartFile(
+            "auditsFile",
+            "orig.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excel1);
+    MockMultipartFile piDoc =
+        new MockMultipartFile(
+            "piDoc_" + normalizedPi, "doc.pdf", "application/pdf", "Dummy PDF".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(file1)
+                .file(piDoc)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk());
+
+    // 2. Validate with same PI but different client
+    byte[] excel2 =
+        createRetailAuditExcel(
+            List.of(
+                Map.of("client", "Client New Different", "proformaNum", uniquePi, "proformaAmount", "30000", "city", "Delhi")));
+
+    MockMultipartFile file2 =
+        new MockMultipartFile(
+            "auditsFile",
+            "diff.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excel2);
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(file2)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].field").value("proformaNum"))
+        .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("is already associated with client 'Client Original'")));
+  }
+
+  @Test
+  void testOyoPiCannotBeUsedInRetail() throws Exception {
+    ProjectManager oyoPm =
+        projectMgrRepository
+            .findByEmailIgnoreCase("amit.p@adjectus.com")
+            .orElseGet(
+                () -> {
+                  ProjectManager pm = new ProjectManager();
+                  pm.setName("Amit Patel");
+                  pm.setEmail("amit.p@adjectus.com");
+                  pm.setRole("ROLE_PROJECT_MANAGER");
+                  return pm;
+                });
+    oyoPm.setIsOyo(true);
+    oyoPm.setPassword(passwordEncoder.encode("password"));
+    projectMgrRepository.save(oyoPm);
+
+    String oyoPiNum = "PI-OYO-DISALLOW-" + System.currentTimeMillis();
+    ProformaInvoice oyoPi = new ProformaInvoice();
+    oyoPi.setNumber(ProformaService.normalizeInvoiceNumber(oyoPiNum));
+    oyoPi.setAmount(50000);
+    oyoPi.setGst(9000);
+    oyoPi.setCreationDate(LocalDate.now());
+    oyoPi.setProjectManager(oyoPm);
+    proformaRepository.save(oyoPi);
+
+    // Retail PM tries to use oyoPiNum in retail import
+    String retailPmToken = getPmToken();
+    byte[] excel =
+        createRetailAuditExcel(
+            List.of(
+                Map.of("client", "Some Retail Client", "proformaNum", oyoPiNum, "proformaAmount", "50000", "city", "Delhi")));
+
+    MockMultipartFile file =
+        new MockMultipartFile(
+            "auditsFile",
+            "retail_disallow.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excel);
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(file)
+                .header("Authorization", "Bearer " + retailPmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(jsonPath("$.errors[0].field").value("proformaNum"))
+        .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("is an Oyo PI number")));
   }
 }

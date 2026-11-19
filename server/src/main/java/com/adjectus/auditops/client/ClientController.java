@@ -31,6 +31,7 @@ import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
 import com.adjectus.auditops.client.dto.ClientRequest;
 import com.adjectus.auditops.common.util.RaQueryParser;
+import com.adjectus.auditops.security.SecurityUtils;
 
 @RestController
 public class ClientController {
@@ -58,11 +59,13 @@ public class ClientController {
   public ResponseEntity<List<Client>> getAll(
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String filter)
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean managedByMe)
       throws Exception {
 
     String q = null;
     Boolean activeFilter = null;
+    boolean isManagedByMe = Boolean.TRUE.equals(managedByMe);
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -77,6 +80,9 @@ public class ClientController {
         q = root.get("q").asText(null);
       } else if (root.has("name")) {
         q = root.get("name").asText(null);
+      }
+      if (root.has("managedByMe") && root.get("managedByMe").asBoolean()) {
+        isManagedByMe = true;
       }
     }
 
@@ -96,10 +102,16 @@ public class ClientController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
-    Page<Client> page =
-        (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, activeFilter, pageable)
-            : svc.getAll(activeFilter, pageable);
+    Page<Client> page;
+    if (isManagedByMe && SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      page = svc.getClientsManagedByPm(pmEmail, q, pageable);
+    } else {
+      page =
+          (q != null && !q.isBlank())
+              ? svc.getAllWithFilter(q, activeFilter, pageable)
+              : svc.getAll(activeFilter, pageable);
+    }
 
     if (auditRepo != null) {
       List<Long> ongoingClientIds = auditRepo.findClientIdsWithOngoingAudits();

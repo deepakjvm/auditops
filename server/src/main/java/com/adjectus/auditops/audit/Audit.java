@@ -128,6 +128,15 @@ public class Audit {
           + "(SELECT COUNT(*) FROM assigned_vendors avend WHERE avend.audit_id = id))")
   private Integer assignedCount;
 
+  @org.hibernate.annotations.Formula(
+      "((SELECT COUNT(*) FROM assigned_employees ae WHERE ae.audit_id = id) + "
+          + "(SELECT COUNT(*) FROM assigned_freelancers af WHERE af.audit_id = id) + "
+          + "(SELECT COUNT(*) FROM assigned_variables av WHERE av.audit_id = id))")
+  private Integer mandaysFormula;
+
+  @jakarta.persistence.Transient
+  private boolean assignmentsLoaded = false;
+
   @jakarta.persistence.Transient
   private List<AssignedEmployee> assignedEmps = new ArrayList<>();
 
@@ -139,6 +148,21 @@ public class Audit {
 
   @jakarta.persistence.Transient
   private List<AssignedVendor> assignedVendors = new ArrayList<>();
+
+  public void setAssignedEmps(List<AssignedEmployee> assignedEmps) {
+    this.assignedEmps = assignedEmps;
+    this.assignmentsLoaded = true;
+  }
+
+  public void setAssignedVars(List<AssignedVariable> assignedVars) {
+    this.assignedVars = assignedVars;
+    this.assignmentsLoaded = true;
+  }
+
+  public void setAssignedFreelancers(List<AssignedFreelancer> assignedFreelancers) {
+    this.assignedFreelancers = assignedFreelancers;
+    this.assignmentsLoaded = true;
+  }
 
   @com.fasterxml.jackson.annotation.JsonProperty("internalEmployees")
   public List<String> getInternalEmployees() {
@@ -167,17 +191,20 @@ public class Audit {
 
   @com.fasterxml.jackson.annotation.JsonProperty("mandays")
   public Integer getMandays() {
-    int count = 0;
-    if (assignedEmps != null) {
-      count += assignedEmps.size();
+    if (assignmentsLoaded) {
+      int count = 0;
+      if (assignedEmps != null) {
+        count += assignedEmps.size();
+      }
+      if (assignedVars != null) {
+        count += assignedVars.size();
+      }
+      if (assignedFreelancers != null) {
+        count += assignedFreelancers.size();
+      }
+      return count;
     }
-    if (assignedVars != null) {
-      count += assignedVars.size();
-    }
-    if (assignedFreelancers != null) {
-      count += assignedFreelancers.size();
-    }
-    return count;
+    return mandaysFormula != null ? mandaysFormula : 0;
   }
 
   @com.fasterxml.jackson.annotation.JsonProperty("isRescheduled")

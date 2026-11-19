@@ -23,7 +23,15 @@ public class ProjectMgrSeeder {
             createProjectManager(
                 "Demo PM 3", "EMP0013", "9000000013", "pm3@example.com", null),
             createProjectManager(
-                "Demo PM 4", "EMP0014", "9000000014", "pm4@example.com", null, true));
+                "Demo PM 4", "EMP0014", "9000000014", "pm4@example.com", null, true),
+            createProjectManager(
+                "Demo PM 5", "EMP0015", "9000000015", "pm5@example.com", null, true),
+            createProjectManager(
+                "Demo PM 6", "EMP0016", "9000000016", "pm6@example.com", null, true),
+            createProjectManager(
+                "Demo PM 8", "EMP0018", "9000000018", "pm8@example.com", null, true),
+            createProjectManager(
+                "Demo PM 9", "EMP0019", "9000000019", "pm9@example.com", null, true));
 
     List<ProjectManager> toSave =
         projectMgrs.stream()

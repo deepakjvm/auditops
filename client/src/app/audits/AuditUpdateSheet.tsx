@@ -1041,12 +1041,10 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                             (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === vId)?.vendor ||
                             (audit?.vendor?.id === vId ? audit.vendor : null);
 
-                          const avMatch = (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === vId);
-
                           const vendorName = vendor?.name || `Vendor #${vId}`;
                           const vendorPhone = vendor?.phoneNum || "";
-                          const vendorDayFee = avMatch?.dayFee ?? vendor?.dayFee ?? avMatch?.fee ?? vendor?.fee;
-                          const vendorNightFee = avMatch?.nightFee ?? vendor?.nightFee;
+                          const vendorDayFee = vendor?.dayFee ?? vendor?.fee;
+                          const vendorNightFee = vendor?.nightFee;
 
                           // Agents registered under this vendor
                           const registeredAgents = (variablesData as any[]).filter(

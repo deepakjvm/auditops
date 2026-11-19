@@ -11,6 +11,7 @@ import { ExternalAuditPage } from "./external/ExternalAuditPage";
 
 import { proformas } from "./proformas2";
 import { audits } from "./audits2";
+import { oyoAudits } from "./oyo-audits";
 import { projectManagers } from "./project-managers";
 import { internalAuditors } from "./internal-auditors";
 import { vendors } from "./vendors";
@@ -115,11 +116,12 @@ function App() {
               <Resource {...proformas}>
                 <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
               </Resource>
-              <Resource {...audits}>
+              <Resource {...audits} options={{ label: "Retail Audits" }}>
                 <Route path="rescheduling" element={<RescheduledAuditsPage />} />
                 <Route path="rescheduled" element={<RescheduledAuditsPage />} />
                 <Route path="changes-after-completion" element={<ChangesAfterCompletionPage />} />
               </Resource>
+              <Resource {...oyoAudits} />
               <Resource {...billing}>
                 <Route
                   path="forClient/:clientId"

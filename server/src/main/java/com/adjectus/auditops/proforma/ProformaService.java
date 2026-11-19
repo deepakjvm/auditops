@@ -289,6 +289,21 @@ public class ProformaService {
         .findFirst();
   }
 
+  public boolean isOyoProforma(ProformaInvoice pi) {
+    if (pi == null) {
+      return false;
+    }
+    if (pi.getProjectManager() != null && Boolean.TRUE.equals(pi.getProjectManager().getIsOyo())) {
+      return true;
+    }
+    List<Client> clients = auditRepo.findClientsByProforma(pi);
+    if (!clients.isEmpty()) {
+      return clients.stream()
+          .anyMatch(c -> c.getName() != null && c.getName().trim().equalsIgnoreCase("OYO"));
+    }
+    return false;
+  }
+
   public byte[] generateOyoAuditsTemplate() throws IOException {
     try (Workbook workbook = new XSSFWorkbook()) {
       Sheet sheet = workbook.createSheet("Audits");
@@ -641,6 +656,18 @@ public class ProformaService {
             .toList();
     Map<String, List<String>> auditorSuggestionsCache = new HashMap<>();
     Map<String, Optional<ProformaInvoice>> piCache = new HashMap<>();
+    Map<String, String> piToClientInFile = new HashMap<>();
+    Map<String, String> piToClientDisplayInFile = new HashMap<>();
+    Map<Long, List<Client>> existingPiClientsCache = new HashMap<>();
+
+    ProjectManager currentPm = null;
+    if (SecurityUtils.isCurrentUserPm()) {
+      currentPm =
+          SecurityUtils.getCurrentUserEmail()
+              .flatMap(projectMgrRepo::findByEmailIgnoreCase)
+              .orElse(null);
+    }
+    boolean isCurrentPmRetail = currentPm != null && !Boolean.TRUE.equals(currentPm.getIsOyo());
     Set<String> seenPiWithAmountInFile = new HashSet<>();
     List<Vendor> existingVendorsForValidation = new ArrayList<>(vendorRepo.findAll());
     List<Variable> existingVariablesForValidation = new ArrayList<>(variableRepo.findAll());
@@ -765,6 +792,19 @@ public class ProformaService {
           if (!norm.isEmpty()) {
             Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(norm, repo::findByNumber);
             isExistingPi = optPi.isPresent() || seenPiWithAmountInFile.contains(norm);
+            if (optPi.isPresent()) {
+              ProformaInvoice existingPi = optPi.get();
+              if (!isOyoProforma(existingPi)) {
+                String msg =
+                    "PI number '"
+                        + proformaNumVal
+                        + "' is already used by a retail project manager/client. Oyo PI numbers cannot be the same as retail PI numbers.";
+                rowErrors.put("proformaNum", msg);
+                cellErrors.add(
+                    new AuditCellError(
+                        dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
+              }
+            }
           }
         }
 
@@ -1158,6 +1198,10 @@ public class ProformaService {
             String msg = "Client is required";
             rowErrors.put("client", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, ""));
+          } else if (clientVal.trim().equalsIgnoreCase("OYO")) {
+            String msg = "Client 'OYO' cannot be used in retail audit imports. Please use the Oyo audits import.";
+            rowErrors.put("client", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, clientVal));
           }
 
           if (rbmNumVal != null && !rbmNumVal.isBlank()) {
@@ -1181,6 +1225,79 @@ public class ProformaService {
             if (!norm.isEmpty()) {
               Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(norm, repo::findByNumber);
               isExistingPi = optPi.isPresent() || seenPiWithAmountInFile.contains(norm);
+
+              if (optPi.isPresent()) {
+                ProformaInvoice existingPi = optPi.get();
+                if (isOyoProforma(existingPi)) {
+                  String msg =
+                      "PI number '"
+                          + proformaNumVal
+                          + "' is an Oyo PI number. Retail PI numbers cannot be the same as Oyo PI numbers.";
+                  rowErrors.put("proformaNum", msg);
+                  cellErrors.add(
+                      new AuditCellError(
+                          dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
+                } else if (isCurrentPmRetail && existingPi.getProjectManager() != null) {
+                  if (!existingPi.getProjectManager().getId().equals(currentPm.getId())) {
+                    String msg =
+                        "PI number '"
+                            + proformaNumVal
+                            + "' belongs to another project manager ("
+                            + existingPi.getProjectManager().getName()
+                            + "). Retail project managers cannot share a PI.";
+                    rowErrors.put("proformaNum", msg);
+                    cellErrors.add(
+                        new AuditCellError(
+                            dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
+                  }
+                }
+
+                if (clientVal != null && !clientVal.isBlank()) {
+                  List<Client> piClients =
+                      existingPiClientsCache.computeIfAbsent(
+                          existingPi.getId(), id -> auditRepo.findClientsByProforma(existingPi));
+                  if (!piClients.isEmpty()) {
+                    Client existingClient = piClients.get(0);
+                    if (existingClient.getName() != null
+                        && !existingClient.getName().trim().equalsIgnoreCase(clientVal.trim())) {
+                      String msg =
+                          "PI number '"
+                              + proformaNumVal
+                              + "' is already associated with client '"
+                              + existingClient.getName()
+                              + "'. A PI can only belong to a single client.";
+                      rowErrors.put("proformaNum", msg);
+                      cellErrors.add(
+                          new AuditCellError(
+                              dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
+                    }
+                  }
+                }
+              }
+
+              if (clientVal != null && !clientVal.isBlank()) {
+                String clientKey = clientVal.trim().toLowerCase(Locale.ROOT);
+                if (piToClientInFile.containsKey(norm)) {
+                  String existingClientKey = piToClientInFile.get(norm);
+                  if (!existingClientKey.equals(clientKey)) {
+                    String msg =
+                        "PI number '"
+                            + proformaNumVal
+                            + "' cannot be associated with multiple clients (found '"
+                            + piToClientDisplayInFile.get(norm)
+                            + "' and '"
+                            + clientVal.trim()
+                            + "'). A PI can only belong to a single client.";
+                    rowErrors.put("proformaNum", msg);
+                    cellErrors.add(
+                        new AuditCellError(
+                            dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
+                  }
+                } else {
+                  piToClientInFile.put(norm, clientKey);
+                  piToClientDisplayInFile.put(norm, clientVal.trim());
+                }
+              }
             }
           }
 
@@ -2174,6 +2291,13 @@ public class ProformaService {
           Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
           if (existing.isPresent()) {
             proforma = existing.get();
+            if (!isOyoProforma(proforma)) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "PI number '"
+                      + proformaNum
+                      + "' is already used by a retail project manager/client. Oyo PI numbers cannot be the same as retail PI numbers.");
+            }
             if (proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank()) {
               if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
                 String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
@@ -2260,6 +2384,7 @@ public class ProformaService {
             parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
       }
     } else {
+      Map<String, Long> piClientIdInImport = new HashMap<>();
       for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
         Row row = sheet.getRow(rowNum);
         if (row == null || isRowEmpty(row)) {
@@ -2324,11 +2449,56 @@ public class ProformaService {
           client = clientRepo.save(client);
         }
 
+        Long existingClientIdForPi = piClientIdInImport.get(normalizedPiNum);
+        if (existingClientIdForPi != null && !existingClientIdForPi.equals(client.getId())) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "PI number '"
+                  + proformaNum
+                  + "' cannot be associated with multiple clients. A PI can only belong to a single client.");
+        }
+        piClientIdInImport.put(normalizedPiNum, client.getId());
+
         ProformaInvoice proforma = proformaMap.get(normalizedPiNum);
         if (proforma == null) {
           Optional<ProformaInvoice> existing = repo.findByNumber(normalizedPiNum);
           if (existing.isPresent()) {
             proforma = existing.get();
+            if (isOyoProforma(proforma)) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "PI number '"
+                      + proformaNum
+                      + "' is an Oyo PI number. Retail PI numbers cannot be the same as Oyo PI numbers.");
+            }
+            if (SecurityUtils.isCurrentUserPm()) {
+              ProjectManager currentPm =
+                  SecurityUtils.getCurrentUserEmail()
+                      .flatMap(projectMgrRepo::findByEmailIgnoreCase)
+                      .orElse(null);
+              if (currentPm != null
+                  && !Boolean.TRUE.equals(currentPm.getIsOyo())
+                  && proforma.getProjectManager() != null
+                  && !proforma.getProjectManager().getId().equals(currentPm.getId())) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "PI number '"
+                        + proformaNum
+                        + "' belongs to another project manager ("
+                        + proforma.getProjectManager().getName()
+                        + "). Retail project managers cannot share a PI.");
+              }
+            }
+            List<Client> piClients = auditRepo.findClientsByProforma(proforma);
+            if (!piClients.isEmpty() && !piClients.get(0).getId().equals(client.getId())) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "PI number '"
+                      + proformaNum
+                      + "' is already associated with client '"
+                      + piClients.get(0).getName()
+                      + "'. A PI can only belong to a single client.");
+            }
             if (proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank()) {
               if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
                 String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
@@ -2546,6 +2716,12 @@ public class ProformaService {
               + "' is already in use (duplicates existing invoice '"
               + normalizedNumber
               + "')");
+    }
+
+    if (clientName != null && clientName.trim().equalsIgnoreCase("OYO")) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Client 'OYO' cannot be used in retail proforma invoice creation. Please use the Oyo audits import.");
     }
 
     Workbook workbook = WorkbookFactory.create(auditsFile.getInputStream());

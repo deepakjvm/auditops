@@ -26,6 +26,7 @@ public class InvitationService {
   private final BusinessHeadRepository businessHeadRepo;
   private final ProjectMgrRepository projectMgrRepo;
   private final InternalAuditorRepository internalAuditorRepo;
+  private final com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditorRepository oyoInternalAuditorRepo;
   private final PasswordEncoder passwordEncoder;
   private final EmailService emailService;
 
@@ -65,6 +66,18 @@ public class InvitationService {
     var emp = internalAuditorRepo.findByEmailIgnoreCase(clean);
     if (emp.isPresent()) {
       InternalAuditor a = emp.get();
+      return Optional.of(
+          new UserInfo(
+              a.getEmail(),
+              a.getName(),
+              a.getRole() != null ? a.getRole() : "ROLE_AUDITOR",
+              a.getPassword() != null && !a.getPassword().isBlank(),
+              a.getActive() == null || a.getActive()));
+    }
+
+    var oyoEmp = oyoInternalAuditorRepo.findByEmailIgnoreCase(clean);
+    if (oyoEmp.isPresent()) {
+      com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditor a = oyoEmp.get();
       return Optional.of(
           new UserInfo(
               a.getEmail(),
@@ -245,6 +258,16 @@ public class InvitationService {
         InternalAuditor emp = empOpt.get();
         emp.setPassword(encodedPassword);
         internalAuditorRepo.save(emp);
+        updated = true;
+      }
+    }
+
+    if (!updated) {
+      var oyoEmpOpt = oyoInternalAuditorRepo.findByEmailIgnoreCase(cleanEmail);
+      if (oyoEmpOpt.isPresent()) {
+        com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditor oyoEmp = oyoEmpOpt.get();
+        oyoEmp.setPassword(encodedPassword);
+        oyoInternalAuditorRepo.save(oyoEmp);
         updated = true;
       }
     }

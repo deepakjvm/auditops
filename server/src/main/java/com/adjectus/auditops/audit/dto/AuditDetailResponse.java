@@ -35,7 +35,63 @@ public record AuditDetailResponse(
     List<AssignedVendor> assignedVendors,
     String externalAccessToken,
     Boolean canRejectFieldActivity,
-    String note) {
+    String note,
+    Integer mandays) {
+
+  public AuditDetailResponse {
+    if (mandays == null) {
+      mandays = (assignedEmps != null ? assignedEmps.size() : 0)
+          + (assignedVars != null ? assignedVars.size() : 0)
+          + (assignedFreelancers != null ? assignedFreelancers.size() : 0);
+    }
+  }
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<AssignedVendor> assignedVendors,
+      String externalAccessToken,
+      Boolean canRejectFieldActivity,
+      String note) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        scheduledAt,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedVars,
+        assignedFreelancers,
+        assignedVendors,
+        externalAccessToken,
+        canRejectFieldActivity,
+        note,
+        null);
+  }
 
   public AuditDetailResponse(
       Long id,

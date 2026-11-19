@@ -84,12 +84,14 @@ public class DevDataSeeder implements CommandLineRunner {
   @Transactional
   @Override
   public void run(String... args) {
+    String defaultPassword = passwordEncoder.encode("password");
+
     if (auditRepo.count() != 0) {
       projectMgrSeeder.seedFake(3);
+      projectMgrSeeder.seed();
+      seedDeveloperOyoPm(defaultPassword);
       return;
     }
-
-    String defaultPassword = passwordEncoder.encode("password");
 
     // 1. Business Head record for developer (only dev BH is the BH)
     BusinessHead developerBusinessHead = new BusinessHead();
@@ -148,6 +150,9 @@ public class DevDataSeeder implements CommandLineRunner {
     developerPm.setRole("ROLE_PROJECT_MANAGER");
     developerPm = projectMgrRepo.save(developerPm);
 
+    // Oyo Project Manager record for developer testing
+    seedDeveloperOyoPm(defaultPassword);
+
     // 5. Unassigned Project Manager record for manual password setup testing (kept separate)
     ProjectManager manualTestPm = new ProjectManager();
     manualTestPm.setName("Deepak Chauhan");
@@ -158,6 +163,7 @@ public class DevDataSeeder implements CommandLineRunner {
     projectMgrRepo.save(manualTestPm);
 
     List<ProjectManager> fakePms = projectMgrSeeder.seedFake(3);
+    projectMgrSeeder.seed();
 
     List<ProjectManager> pmsForProformas = new ArrayList<>();
     pmsForProformas.add(developerPm);
@@ -343,5 +349,29 @@ public class DevDataSeeder implements CommandLineRunner {
                 developerEmp.getEmail()));
       }
     }
+  }
+
+  private void seedDeveloperOyoPm(String defaultPassword) {
+    projectMgrRepo
+        .findByEmailIgnoreCase("deepak.oyo@adjectus.com")
+        .ifPresentOrElse(
+            existing -> {
+              existing.setIsOyo(true);
+              if (existing.getPassword() == null || existing.getPassword().isBlank()) {
+                existing.setPassword(defaultPassword);
+              }
+              projectMgrRepo.save(existing);
+            },
+            () -> {
+              ProjectManager pm = new ProjectManager();
+              pm.setName("Deepak Chauhan");
+              pm.setEmail("deepak.oyo@adjectus.com");
+              pm.setPhoneNum("9014816328");
+              pm.setPassword(defaultPassword);
+              pm.setRole("ROLE_PROJECT_MANAGER");
+              pm.setIsOyo(true);
+              pm.setActive(true);
+              projectMgrRepo.save(pm);
+            });
   }
 }

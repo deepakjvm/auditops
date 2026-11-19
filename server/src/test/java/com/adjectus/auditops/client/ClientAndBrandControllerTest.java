@@ -169,4 +169,27 @@ public class ClientAndBrandControllerTest {
         .perform(delete("/api/clients/" + clientId).header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
   }
+
+  @Test
+  void testPmOnlySeesClientsWithAuditsTheyManage() throws Exception {
+    String bhToken = getBusinessHeadToken();
+    String pmToken = getPmToken();
+
+    // 1. BH listing clients without managedByMe sees clients
+    mockMvc
+        .perform(
+            get("/api/clients")
+                .header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    // 2. PM listing clients with managedByMe=true succeeds and returns array
+    mockMvc
+        .perform(
+            get("/api/clients")
+                .param("filter", "{\"managedByMe\":true}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+  }
 }

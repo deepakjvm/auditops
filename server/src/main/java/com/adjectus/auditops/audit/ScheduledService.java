@@ -367,9 +367,16 @@ public class ScheduledService {
       }
     }
 
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
     List<Freelancer> all =
         freelancerRepo.findAll(Sort.by("name").ascending()).stream()
             .filter(fl -> fl.getActive() == null || fl.getActive())
+            .filter(
+                fl -> {
+                  if (Boolean.TRUE.equals(oyoFilter)) return Boolean.TRUE.equals(fl.getIsOyo());
+                  if (Boolean.FALSE.equals(oyoFilter)) return !Boolean.TRUE.equals(fl.getIsOyo());
+                  return true;
+                })
             .toList();
     for (Freelancer fl : all) {
       fl.setAuditingThatDay(busyFreelancerIds.contains(fl.getId()));
@@ -383,7 +390,18 @@ public class ScheduledService {
 
   public List<Freelancer> getFreelancersByIds(
       List<Long> ids, List<Long> targetAuditIds, LocalDate targetDate) {
-    List<Freelancer> fls = freelancerRepo.findByIdIn(ids);
+    List<Freelancer> fls = new ArrayList<>(freelancerRepo.findByIdIn(ids));
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
+    if (oyoFilter != null) {
+      fls =
+          fls.stream()
+              .filter(
+                  fl ->
+                      Boolean.TRUE.equals(oyoFilter)
+                          ? Boolean.TRUE.equals(fl.getIsOyo())
+                          : !Boolean.TRUE.equals(fl.getIsOyo()))
+              .collect(Collectors.toCollection(ArrayList::new));
+    }
     Set<LocalDate> targetDates = resolveTargetDates(targetAuditIds, targetDate);
     if (!targetDates.isEmpty()) {
       Set<Long> targetAuditIdSet =
@@ -406,7 +424,15 @@ public class ScheduledService {
   }
 
   public Optional<Freelancer> getFreelancer(Long id) {
-    return freelancerRepo.findById(id);
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
+    return freelancerRepo
+        .findById(id)
+        .filter(
+            fl -> {
+              if (Boolean.TRUE.equals(oyoFilter)) return Boolean.TRUE.equals(fl.getIsOyo());
+              if (Boolean.FALSE.equals(oyoFilter)) return !Boolean.TRUE.equals(fl.getIsOyo());
+              return true;
+            });
   }
 
   public List<Variable> getFreeVariables(Long vendorId) {
@@ -428,9 +454,16 @@ public class ScheduledService {
     if (vendorIds == null || vendorIds.isEmpty()) {
       return List.of();
     }
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
     List<Vendor> vendors =
         vendorRepo.findAllById(vendorIds).stream()
             .filter(v -> v.getActive() == null || v.getActive())
+            .filter(
+                v -> {
+                  if (Boolean.TRUE.equals(oyoFilter)) return Boolean.TRUE.equals(v.getIsOyo());
+                  if (Boolean.FALSE.equals(oyoFilter)) return !Boolean.TRUE.equals(v.getIsOyo());
+                  return true;
+                })
             .toList();
     if (vendors.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vendor with given id not found.");
@@ -498,9 +531,16 @@ public class ScheduledService {
       }
     }
 
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
     List<Vendor> allVendors =
         vendorRepo.findAll(Sort.by("name").ascending()).stream()
             .filter(v -> v.getActive() == null || v.getActive())
+            .filter(
+                v -> {
+                  if (Boolean.TRUE.equals(oyoFilter)) return Boolean.TRUE.equals(v.getIsOyo());
+                  if (Boolean.FALSE.equals(oyoFilter)) return !Boolean.TRUE.equals(v.getIsOyo());
+                  return true;
+                })
             .toList();
     List<Variable> allVariables = variableRepo.findAll();
 
@@ -1180,14 +1220,6 @@ public class ScheduledService {
     List<AssignedFreelancer> freelancers =
         assignedFreelancerRepo.findByAuditIn(List.of(audit));
 
-    assignedEmpRepo.deleteByAudit(audit);
-    assignedFreelancerRepo.deleteByAudit(audit);
-    assignedVarRepo.deleteByAudit(audit);
-    assignedVendorRepo.deleteByAudit(audit);
-    audit.setVendor(null);
-    audit.setTimeFrom(null);
-    audit.setTimeTo(null);
-    audit.setAssignedAt(null);
     audit.setScheduledDate(scheduledDate);
     audit.setScheduledAt(LocalDateTime.now());
     Audit saved = repo.save(audit);
@@ -1279,14 +1311,6 @@ public class ScheduledService {
 
     for (Audit audit : audits) {
       LocalDate prevDate = audit.getScheduledDate();
-      assignedEmpRepo.deleteByAudit(audit);
-      assignedFreelancerRepo.deleteByAudit(audit);
-      assignedVarRepo.deleteByAudit(audit);
-      assignedVendorRepo.deleteByAudit(audit);
-      audit.setVendor(null);
-      audit.setTimeFrom(null);
-      audit.setTimeTo(null);
-      audit.setAssignedAt(null);
       audit.setScheduledDate(scheduledDate);
       audit.setScheduledAt(now);
 

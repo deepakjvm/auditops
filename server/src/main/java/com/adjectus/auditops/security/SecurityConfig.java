@@ -1,6 +1,7 @@
 package com.adjectus.auditops.security;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +16,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -39,7 +41,8 @@ public class SecurityConfig {
   public UserDetailsService userDetailsService(
       BusinessHeadRepository businessHeadRepository,
       ProjectMgrRepository projectMgrRepository,
-      InternalAuditorRepository internalAuditorRepository) {
+      InternalAuditorRepository internalAuditorRepository,
+      com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditorRepository oyoInternalAuditorRepository) {
     return username -> {
       String cleanEmail = username.toLowerCase().trim();
       var businessHeadOpt = businessHeadRepository.findByEmailIgnoreCase(cleanEmail);
@@ -60,16 +63,20 @@ public class SecurityConfig {
       if (pmOpt.isPresent()) {
         var pm = pmOpt.get();
         boolean disabled = Boolean.FALSE.equals(pm.getActive());
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(
+            new SimpleGrantedAuthority(
+                pm.getRole() != null && !pm.getRole().isBlank()
+                    ? pm.getRole()
+                    : "ROLE_PROJECT_MANAGER"));
+        if (Boolean.TRUE.equals(pm.getIsOyo())) {
+          authorities.add(new SimpleGrantedAuthority("ROLE_OYO_PM"));
+        }
         return User.builder()
             .username(pm.getEmail())
             .password(pm.getPassword() != null ? pm.getPassword() : "")
             .disabled(disabled)
-            .authorities(
-                List.of(
-                    new SimpleGrantedAuthority(
-                        pm.getRole() != null && !pm.getRole().isBlank()
-                            ? pm.getRole()
-                            : "ROLE_PROJECT_MANAGER")))
+            .authorities(authorities)
             .build();
       }
       var empOpt = internalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
@@ -88,6 +95,22 @@ public class SecurityConfig {
                     new SimpleGrantedAuthority(
                         emp.getRole() != null && !emp.getRole().isBlank()
                             ? emp.getRole()
+                            : "ROLE_AUDITOR")))
+            .build();
+      }
+      var oyoEmpOpt = oyoInternalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
+      if (oyoEmpOpt.isPresent()) {
+        var oyoEmp = oyoEmpOpt.get();
+        boolean disabled = Boolean.FALSE.equals(oyoEmp.getActive());
+        return User.builder()
+            .username(oyoEmp.getEmail())
+            .password(oyoEmp.getPassword() != null ? oyoEmp.getPassword() : "")
+            .disabled(disabled)
+            .authorities(
+                List.of(
+                    new SimpleGrantedAuthority(
+                        oyoEmp.getRole() != null && !oyoEmp.getRole().isBlank()
+                            ? oyoEmp.getRole()
                             : "ROLE_AUDITOR")))
             .build();
       }

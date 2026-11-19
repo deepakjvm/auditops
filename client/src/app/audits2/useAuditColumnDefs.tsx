@@ -566,15 +566,16 @@ export const useAuditColumnDefs = ({
           type: "numericColumn",
           filter: "agNumberColumnFilter",
           valueGetter: (params) => {
-            if (params.data?.mandays != null) return params.data.mandays;
             const emps =
               params.data?.assignedEmps?.length ??
-              (params.data?.internalEmployees?.length ?? (params.data?.completed?.employee ? 1 : 0));
+              params.data?.internalEmployees?.length ??
+              0;
             const vars = params.data?.assignedVars?.length ?? 0;
             const free =
               params.data?.assignedFreelancers?.length ??
-              (params.data?.freelancers?.length ?? (params.data?.freelancer ? 1 : 0));
-            return emps + vars + free;
+              params.data?.freelancers?.length ??
+              0;
+            return params.data?.mandays != null ? params.data.mandays : emps + vars + free;
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             const val = params.value ?? 0;
@@ -945,15 +946,16 @@ export const useAuditColumnDefs = ({
         type: "numericColumn",
         filter: "agNumberColumnFilter",
         valueGetter: (params) => {
-          if (params.data?.mandays != null) return params.data.mandays;
           const emps =
             params.data?.assignedEmps?.length ??
-            (params.data?.internalEmployees?.length ?? (params.data?.completed?.employee ? 1 : 0));
+            params.data?.internalEmployees?.length ??
+            0;
           const vars = params.data?.assignedVars?.length ?? 0;
           const free =
             params.data?.assignedFreelancers?.length ??
-            (params.data?.freelancers?.length ?? (params.data?.freelancer ? 1 : 0));
-          return emps + vars + free;
+            params.data?.freelancers?.length ??
+            0;
+          return params.data?.mandays != null ? params.data.mandays : emps + vars + free;
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           const val = params.value ?? 0;

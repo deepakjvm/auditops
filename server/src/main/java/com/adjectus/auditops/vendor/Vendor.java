@@ -49,6 +49,9 @@ public class Vendor {
   @jakarta.persistence.Column(name = "active", nullable = false)
   private Boolean active = true;
 
+  @jakarta.persistence.Column(name = "is_oyo", nullable = false)
+  private Boolean isOyo = false;
+
   private LocalDateTime createdAt = LocalDateTime.now();
   private String createdByName;
   private String createdByEmail;

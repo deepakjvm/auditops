@@ -29,18 +29,59 @@ public class VendorService {
   }
 
   public Page<Vendor> getAll(Boolean active, Pageable pageable) {
-    if (active == null) {
+    return getAll(active, (Boolean) null, pageable);
+  }
+
+  public Page<Vendor> getAll(Boolean active, Boolean isOyo, Pageable pageable) {
+    if (active == null && isOyo == null) {
       return repo.findAll(pageable);
     }
-    return repo.findAll((root, query, cb) -> cb.equal(root.get("active"), active), pageable);
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          if (Boolean.TRUE.equals(isOyo)) {
+            predicates.add(cb.isTrue(root.get("isOyo")));
+          } else if (Boolean.FALSE.equals(isOyo)) {
+            predicates.add(cb.or(cb.isNull(root.get("isOyo")), cb.isFalse(root.get("isOyo"))));
+          }
+          return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        },
+        pageable);
+  }
+
+  public Page<Vendor> getAll(Boolean active, String createdByEmail, Pageable pageable) {
+    if (active == null && (createdByEmail == null || createdByEmail.isBlank())) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          if (createdByEmail != null && !createdByEmail.isBlank()) {
+            predicates.add(
+                cb.equal(cb.lower(root.get("createdByEmail")), createdByEmail.trim().toLowerCase()));
+          }
+          return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        },
+        pageable);
   }
 
   public Page<Vendor> getAllWithFilter(String q, Pageable pageable) {
-    return getAllWithFilter(q, null, pageable);
+    return getAllWithFilter(q, null, (Boolean) null, pageable);
   }
 
   public Page<Vendor> getAllWithFilter(String q, Boolean active, Pageable pageable) {
-    if ((q == null || q.isBlank()) && active == null) {
+    return getAllWithFilter(q, active, (Boolean) null, pageable);
+  }
+
+  public Page<Vendor> getAllWithFilter(
+      String q, Boolean active, Boolean isOyo, Pageable pageable) {
+    if ((q == null || q.isBlank()) && active == null && isOyo == null) {
       return repo.findAll(pageable);
     }
     return repo.findAll(
@@ -54,6 +95,39 @@ public class VendorService {
           }
           if (active != null) {
             predicates.add(cb.equal(root.get("active"), active));
+          }
+          if (Boolean.TRUE.equals(isOyo)) {
+            predicates.add(cb.isTrue(root.get("isOyo")));
+          } else if (Boolean.FALSE.equals(isOyo)) {
+            predicates.add(cb.or(cb.isNull(root.get("isOyo")), cb.isFalse(root.get("isOyo"))));
+          }
+          return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        },
+        pageable);
+  }
+
+  public Page<Vendor> getAllWithFilter(
+      String q, Boolean active, String createdByEmail, Pageable pageable) {
+    if ((q == null || q.isBlank())
+        && active == null
+        && (createdByEmail == null || createdByEmail.isBlank())) {
+      return repo.findAll(pageable);
+    }
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+          if (q != null && !q.isBlank()) {
+            String search = "%" + q.trim().toLowerCase() + "%";
+            var name = cb.like(cb.lower(root.get("name")), search);
+            var phone = cb.like(cb.lower(root.get("phoneNum")), search);
+            predicates.add(cb.or(name, phone));
+          }
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          if (createdByEmail != null && !createdByEmail.isBlank()) {
+            predicates.add(
+                cb.equal(cb.lower(root.get("createdByEmail")), createdByEmail.trim().toLowerCase()));
           }
           return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
         },

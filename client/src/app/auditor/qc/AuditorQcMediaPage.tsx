@@ -38,7 +38,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { format } from "date-fns";
+import { formatIndianDateWithTime } from "@/lib/formatters";
 import { toast } from "sonner";
 import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../../dataProvider";
@@ -896,7 +896,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                     </p>
                     <p className="text-muted-foreground text-[10px]">
                       {item.createdAt
-                        ? format(new Date(item.createdAt), "MMM d, h:mm a")
+                        ? formatIndianDateWithTime(item.createdAt, false)
                         : "Uploaded"}
                     </p>
                   </div>
@@ -1034,10 +1034,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                       <CardDescription className="text-[11px]">
                         Uploaded by {qcData.video.uploaderName} on{" "}
                         {qcData.video.createdAt
-                          ? format(
-                              new Date(qcData.video.createdAt),
-                              "MMM d, yyyy h:mm a",
-                            )
+                          ? formatIndianDateWithTime(qcData.video.createdAt, true)
                           : "Audit date"}
                       </CardDescription>
                     </div>
@@ -1141,10 +1138,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                 <DialogDescription className="text-xs">
                   Uploaded by {selectedImage.uploaderName} •{" "}
                   {selectedImage.createdAt
-                    ? format(
-                        new Date(selectedImage.createdAt),
-                        "MMM d, yyyy h:mm a",
-                      )
+                    ? formatIndianDateWithTime(selectedImage.createdAt, true)
                     : ""}
                 </DialogDescription>
               )}

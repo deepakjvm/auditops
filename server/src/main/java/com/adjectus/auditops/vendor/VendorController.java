@@ -84,6 +84,9 @@ public class VendorController {
     if (vendor.getHasCompletedAudits() == null) {
       vendor.setHasCompletedAudits(false);
     }
+    if (vendor.getIsOyo() == null || !vendor.getIsOyo()) {
+      vendor.setIsOyo(com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm());
+    }
     com.adjectus.auditops.security.SecurityUtils.getCurrentUserEmail()
         .ifPresent(
             email -> {
@@ -172,6 +175,7 @@ public class VendorController {
     return null;
   }
 
+
   @GetMapping("/api/vendors")
   public ResponseEntity<List<Vendor>> getAll(
       @RequestParam(required = false) String range,
@@ -181,12 +185,18 @@ public class VendorController {
 
     String q = null;
     Boolean activeFilter = null;
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         List<Vendor> list = svc.getMany(ids);
+        if (Boolean.TRUE.equals(oyoFilter)) {
+          list = list.stream().filter(v -> Boolean.TRUE.equals(v.getIsOyo())).toList();
+        } else if (Boolean.FALSE.equals(oyoFilter)) {
+          list = list.stream().filter(v -> !Boolean.TRUE.equals(v.getIsOyo())).toList();
+        }
         populateVendorExtras(list);
         return ResponseEntity.ok().body(list);
       }
@@ -218,8 +228,8 @@ public class VendorController {
 
     Page<Vendor> page =
         (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, activeFilter, pageable)
-            : svc.getAll(activeFilter, pageable);
+            ? svc.getAllWithFilter(q, activeFilter, oyoFilter, pageable)
+            : svc.getAll(activeFilter, oyoFilter, pageable);
     populateVendorExtras(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
@@ -232,7 +242,17 @@ public class VendorController {
 
   @GetMapping("/api/vendors/{id}")
   public ResponseEntity<Vendor> getOne(@PathVariable long id) {
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
     return svc.getOne(id)
+        .filter(
+            vendor -> {
+              if (Boolean.TRUE.equals(oyoFilter)) {
+                return Boolean.TRUE.equals(vendor.getIsOyo());
+              } else if (Boolean.FALSE.equals(oyoFilter)) {
+                return !Boolean.TRUE.equals(vendor.getIsOyo());
+              }
+              return true;
+            })
         .map(
             vendor -> {
               boolean hasCompleted =
@@ -384,6 +404,14 @@ public class VendorController {
       return ResponseEntity.notFound().build();
     }
 
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (Boolean.TRUE.equals(oyoFilter) && !Boolean.TRUE.equals(optional.get().getIsOyo())) {
+      return ResponseEntity.notFound().build();
+    }
+    if (Boolean.FALSE.equals(oyoFilter) && Boolean.TRUE.equals(optional.get().getIsOyo())) {
+      return ResponseEntity.notFound().build();
+    }
+
     Vendor vendor = optional.get();
     if (reqBody.name() != null) {
       vendor.setName(reqBody.name());
@@ -460,6 +488,14 @@ public class VendorController {
 
     Optional<Vendor> optional = svc.getOne(id);
     if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (Boolean.TRUE.equals(oyoFilter) && !Boolean.TRUE.equals(optional.get().getIsOyo())) {
+      return ResponseEntity.notFound().build();
+    }
+    if (Boolean.FALSE.equals(oyoFilter) && Boolean.TRUE.equals(optional.get().getIsOyo())) {
       return ResponseEntity.notFound().build();
     }
 
@@ -556,6 +592,14 @@ public class VendorController {
   public ResponseEntity<Vendor> delete(@PathVariable long id) {
     Optional<Vendor> optional = svc.getOne(id);
     if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (Boolean.TRUE.equals(oyoFilter) && !Boolean.TRUE.equals(optional.get().getIsOyo())) {
+      return ResponseEntity.notFound().build();
+    }
+    if (Boolean.FALSE.equals(oyoFilter) && Boolean.TRUE.equals(optional.get().getIsOyo())) {
       return ResponseEntity.notFound().build();
     }
     boolean hasCompletedAudits =

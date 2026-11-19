@@ -298,4 +298,195 @@ public class OyoAuditsTest {
       assertThat(h.getCell(27).getStringCellValue()).isEqualTo("Update note*");
     }
   }
+
+  @Test
+  void testOyoPmSharedVendorsAndFreelancersScope() throws Exception {
+    ProjectManager oyo1 =
+        projectManagerRepository
+            .findByEmailIgnoreCase("oyo1@adjectus.com")
+            .orElseGet(
+                () -> {
+                  ProjectManager pm = new ProjectManager();
+                  pm.setName("Oyo PM One");
+                  pm.setEmail("oyo1@adjectus.com");
+                  pm.setPhoneNum("9811001111");
+                  pm.setRole("ROLE_PROJECT_MANAGER");
+                  return pm;
+                });
+    oyo1.setPassword(passwordEncoder.encode("password"));
+    oyo1.setIsOyo(true);
+    projectManagerRepository.save(oyo1);
+
+    ProjectManager oyo2 =
+        projectManagerRepository
+            .findByEmailIgnoreCase("oyo2@adjectus.com")
+            .orElseGet(
+                () -> {
+                  ProjectManager pm = new ProjectManager();
+                  pm.setName("Oyo PM Two");
+                  pm.setEmail("oyo2@adjectus.com");
+                  pm.setPhoneNum("9811001112");
+                  pm.setRole("ROLE_PROJECT_MANAGER");
+                  return pm;
+                });
+    oyo2.setPassword(passwordEncoder.encode("password"));
+    oyo2.setIsOyo(true);
+    projectManagerRepository.save(oyo2);
+
+    ProjectManager retail =
+        projectManagerRepository
+            .findByEmailIgnoreCase("retail.pm@adjectus.com")
+            .orElseGet(
+                () -> {
+                  ProjectManager pm = new ProjectManager();
+                  pm.setName("Retail PM");
+                  pm.setEmail("retail.pm@adjectus.com");
+                  pm.setPhoneNum("9811001113");
+                  pm.setRole("ROLE_PROJECT_MANAGER");
+                  return pm;
+                });
+    retail.setPassword(passwordEncoder.encode("password"));
+    retail.setIsOyo(false);
+    projectManagerRepository.save(retail);
+
+    String oyo1Token = login("oyo1@adjectus.com", "password");
+    String oyo2Token = login("oyo2@adjectus.com", "password");
+    String retailToken = login("retail.pm@adjectus.com", "password");
+
+    // 1. oyo1 creates an Oyo vendor
+    String vendorJson =
+        """
+        {
+          "name": "Oyo Shared Vendor 1",
+          "phoneNum": "9812345678",
+          "dayFee": 1500,
+          "nightFee": 2000,
+          "active": true
+        }
+        """;
+    MvcResult createVendorRes =
+        mockMvc
+            .perform(
+                post("/api/vendors")
+                    .header("Authorization", "Bearer " + oyo1Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(vendorJson))
+            .andExpect(status().isCreated())
+            .andReturn();
+    JsonNode createdVendorNode = objectMapper.readTree(createVendorRes.getResponse().getContentAsString());
+    long vendorId = createdVendorNode.get("id").asLong();
+    assertThat(createdVendorNode.get("isOyo").asBoolean()).isTrue();
+    assertThat(createdVendorNode.get("createdByEmail").asText()).isEqualTo("oyo1@adjectus.com");
+    assertThat(createdVendorNode.get("createdByName").asText()).isEqualTo("Oyo PM One");
+
+    // 2. oyo1 creates an Oyo freelancer
+    String freelancerJson =
+        """
+        {
+          "name": "Oyo Shared Freelancer 1",
+          "phoneNum": "9876543210",
+          "fee": 1200,
+          "location": "Gurgaon",
+          "email": "fl.oyo@adjectus.com",
+          "active": true
+        }
+        """;
+    MvcResult createFlRes =
+        mockMvc
+            .perform(
+                post("/api/freelancers")
+                    .header("Authorization", "Bearer " + oyo1Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(freelancerJson))
+            .andExpect(status().isCreated())
+            .andReturn();
+    JsonNode createdFlNode = objectMapper.readTree(createFlRes.getResponse().getContentAsString());
+    long flId = createdFlNode.get("id").asLong();
+    assertThat(createdFlNode.get("isOyo").asBoolean()).isTrue();
+    assertThat(createdFlNode.get("createdByEmail").asText()).isEqualTo("oyo1@adjectus.com");
+    assertThat(createdFlNode.get("createdByName").asText()).isEqualTo("Oyo PM One");
+
+    // 3. oyo2 (a different Oyo PM) lists vendors and freelancers -> CAN see both
+    MvcResult oyo2VendorsRes =
+        mockMvc
+            .perform(
+                get("/api/vendors")
+                    .header("Authorization", "Bearer " + oyo2Token))
+            .andExpect(status().isOk())
+            .andReturn();
+    JsonNode oyo2Vendors = objectMapper.readTree(oyo2VendorsRes.getResponse().getContentAsString());
+    boolean foundVendorForOyo2 = false;
+    for (JsonNode v : oyo2Vendors) {
+      if (v.get("id").asLong() == vendorId) {
+        foundVendorForOyo2 = true;
+        assertThat(v.get("createdByEmail").asText()).isEqualTo("oyo1@adjectus.com");
+      }
+    }
+    assertThat(foundVendorForOyo2).isTrue();
+
+    MvcResult oyo2FlRes =
+        mockMvc
+            .perform(
+                get("/api/freelancers")
+                    .header("Authorization", "Bearer " + oyo2Token))
+            .andExpect(status().isOk())
+            .andReturn();
+    JsonNode oyo2Fls = objectMapper.readTree(oyo2FlRes.getResponse().getContentAsString());
+    boolean foundFlForOyo2 = false;
+    for (JsonNode f : oyo2Fls) {
+      if (f.get("id").asLong() == flId) {
+        foundFlForOyo2 = true;
+        assertThat(f.get("createdByEmail").asText()).isEqualTo("oyo1@adjectus.com");
+      }
+    }
+    assertThat(foundFlForOyo2).isTrue();
+
+    // 4. oyo2 can view single vendor and freelancer
+    mockMvc
+        .perform(
+            get("/api/vendors/" + vendorId)
+                .header("Authorization", "Bearer " + oyo2Token))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            get("/api/freelancers/" + flId)
+                .header("Authorization", "Bearer " + oyo2Token))
+        .andExpect(status().isOk());
+
+    // 5. retail PM CANNOT see Oyo vendor or Oyo freelancer
+    MvcResult retailVendorsRes =
+        mockMvc
+            .perform(
+                get("/api/vendors")
+                    .header("Authorization", "Bearer " + retailToken))
+            .andExpect(status().isOk())
+            .andReturn();
+    JsonNode retailVendors = objectMapper.readTree(retailVendorsRes.getResponse().getContentAsString());
+    for (JsonNode v : retailVendors) {
+      assertThat(v.get("id").asLong()).isNotEqualTo(vendorId);
+    }
+
+    MvcResult retailFlRes =
+        mockMvc
+            .perform(
+                get("/api/freelancers")
+                    .header("Authorization", "Bearer " + retailToken))
+            .andExpect(status().isOk())
+            .andReturn();
+    JsonNode retailFls = objectMapper.readTree(retailFlRes.getResponse().getContentAsString());
+    for (JsonNode f : retailFls) {
+      assertThat(f.get("id").asLong()).isNotEqualTo(flId);
+    }
+
+    mockMvc
+        .perform(
+            get("/api/vendors/" + vendorId)
+                .header("Authorization", "Bearer " + retailToken))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            get("/api/freelancers/" + flId)
+                .header("Authorization", "Bearer " + retailToken))
+        .andExpect(status().isNotFound());
+  }
 }

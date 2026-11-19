@@ -31,7 +31,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { format } from "date-fns";
+import { formatIndianDateTime } from "@/lib/formatters";
 import { toast } from "sonner";
 import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../../dataProvider";
@@ -511,7 +511,7 @@ export const AuditorSelfiePage = () => {
                 <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1.5 border-t">
                   <span>
                     {selfie.createdAt
-                      ? format(new Date(selfie.createdAt), "hh:mm a, dd MMM")
+                      ? formatIndianDateTime(selfie.createdAt, false)
                       : "Recently"}
                   </span>
 
@@ -828,7 +828,7 @@ export const AuditorSelfiePage = () => {
                   <span className="text-xs text-white/60 hidden sm:inline">
                     &bull;{" "}
                     {selectedSelfie.createdAt
-                      ? format(new Date(selectedSelfie.createdAt), "hh:mm a, dd MMM yyyy")
+                      ? formatIndianDateTime(selectedSelfie.createdAt, true)
                       : "Recently"}
                   </span>
                 </div>
@@ -951,7 +951,7 @@ export const AuditorSelfiePage = () => {
                     {selfieToDelete.type === "CHECKIN" ? "Check-in selfie" : "Check-out selfie"}
                   </span>
                   <span className="text-[11px] text-muted-foreground">
-                    Uploaded {format(new Date(selfieToDelete.createdAt), "hh:mm a, dd MMM")}
+                    Uploaded {formatIndianDateTime(selfieToDelete.createdAt, false)}
                   </span>
                 </div>
               </div>

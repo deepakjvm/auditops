@@ -51,7 +51,31 @@ public final class SecurityUtils {
         .orElse(false);
   }
 
+  public static boolean isCurrentUserOyoPm() {
+    return getAuthentication()
+        .map(
+            auth ->
+                auth.getAuthorities().stream()
+                    .map(GrantedAuthority::getAuthority)
+                    .anyMatch(a -> "ROLE_OYO_PM".equalsIgnoreCase(a) || "OYO_PM".equalsIgnoreCase(a)))
+        .orElse(false);
+  }
+
   public static String getCurrentPmEmailOrNull() {
     return isCurrentUserPm() ? getCurrentUserEmail().orElse(null) : null;
+  }
+
+  public static String getCurrentOyoPmEmailOrNull() {
+    return isCurrentUserOyoPm() ? getCurrentUserEmail().orElse(null) : null;
+  }
+
+  public static Boolean getOyoPmFilter() {
+    if (isCurrentUserOyoPm()) {
+      return Boolean.TRUE;
+    }
+    if (isCurrentUserPm()) {
+      return Boolean.FALSE;
+    }
+    return null;
   }
 }
