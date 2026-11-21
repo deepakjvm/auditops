@@ -281,11 +281,6 @@ public class AuditUpdateService {
         List<AssignedVariable> vars = varsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
         List<AssignedFreelancer> fls = freelancersByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
 
-        audit.setAssignedEmps(emps);
-        audit.setAssignedVendors(avs);
-        audit.setAssignedVars(vars);
-        audit.setAssignedFreelancers(fls);
-
         String internalTeam =
             emps.stream()
                 .map(ae -> ae.getEmployee() != null ? ae.getEmployee().getName() : (ae.getInternalAuditor() != null ? ae.getInternalAuditor().getName() : ""))
@@ -1167,8 +1162,16 @@ public class AuditUpdateService {
         String internalTeamRaw = getCellStr(row, mapping.internalTeamCol);
         rowMap.put("internalTeam", internalTeamRaw);
         List<String> auditorNames = splitCommaSeparated(internalTeamRaw);
+        Set<String> seenAuditorNames = new HashSet<>();
         for (String an : auditorNames) {
-          if (employeesByName.get(an.trim().toLowerCase(Locale.ROOT)) == null) {
+          String lower = an.trim().toLowerCase(Locale.ROOT);
+          if (!seenAuditorNames.add(lower)) {
+            String msg = "Duplicate internal auditor '" + an.trim() + "' in Internal Auditor(s)";
+            rowErrors.put("internalTeam", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "internalTeam", "Internal Auditor(s)", msg, internalTeamRaw));
+            break;
+          }
+          if (employeesByName.get(lower) == null) {
             String msg = "Internal auditor '" + an + "' not found in database";
             rowErrors.put("internalTeam", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "internalTeam", "Internal Auditor(s)", msg, internalTeamRaw));
@@ -1419,8 +1422,16 @@ public class AuditUpdateService {
       String internalTeamRaw = getCellStr(row, mapping.internalTeamCol);
       rowMap.put("internalTeam", internalTeamRaw);
       List<String> auditorNames = splitCommaSeparated(internalTeamRaw);
+      Set<String> seenAuditorNames = new HashSet<>();
       for (String an : auditorNames) {
-        if (employeesByName.get(an.trim().toLowerCase(Locale.ROOT)) == null) {
+        String lower = an.trim().toLowerCase(Locale.ROOT);
+        if (!seenAuditorNames.add(lower)) {
+          String msg = "Duplicate internal auditor '" + an.trim() + "' in Internal Team";
+          rowErrors.put("internalTeam", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "internalTeam", "Internal Team", msg, internalTeamRaw));
+          break;
+        }
+        if (employeesByName.get(lower) == null) {
           String msg = "Internal auditor '" + an + "' not found in database";
           rowErrors.put("internalTeam", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "internalTeam", "Internal Team", msg, internalTeamRaw));
@@ -1867,19 +1878,24 @@ public class AuditUpdateService {
       List<com.adjectus.auditops.internalauditor.InternalAuditor> allInternalAuditors =
           internalAuditorRepo.findAll();
       List<com.adjectus.auditops.internalauditor.InternalAuditor> newAuditors = new ArrayList<>();
+      Set<Long> seenNewIds = new HashSet<>();
       for (String an : newAuditorNames) {
         allInternalAuditors.stream()
             .filter(ia -> ia.getName() != null && ia.getName().trim().equalsIgnoreCase(an.trim()))
             .findFirst()
-            .ifPresent(newAuditors::add);
+            .ifPresent(ia -> {
+              if (seenNewIds.add(ia.getId())) {
+                newAuditors.add(ia);
+              }
+            });
       }
 
+      // Query existing assignments from repository directly
+      List<AssignedEmployee> existingEmps = assignedEmpRepo.findByAuditIn(List.of(audit));
+
       // Check for removed assignments
-      Set<Long> newEmpIds =
-          newAuditors.stream()
-              .map(com.adjectus.auditops.internalauditor.InternalAuditor::getId)
-              .collect(Collectors.toSet());
-      for (AssignedEmployee ae : new ArrayList<>(audit.getAssignedEmps())) {
+      Set<Long> newEmpIds = seenNewIds;
+      for (AssignedEmployee ae : existingEmps) {
         if (ae.getEmployee() != null && !newEmpIds.contains(ae.getEmployee().getId())) {
           // Employee was unassigned! Record in AuditUnassignedAuditor
           Optional<AuditUnassignedAuditor> existingUnassigned =
@@ -1896,21 +1912,21 @@ public class AuditUpdateService {
             unassignedCount++;
           }
           assignedEmpRepo.delete(ae);
-          audit.getAssignedEmps().remove(ae);
         }
       }
+      assignedEmpRepo.flush();
 
       // Add newly assigned employees
       Set<Long> currentEmpIds =
-          audit.getAssignedEmps().stream()
-              .filter(ae -> ae.getEmployee() != null)
+          existingEmps.stream()
+              .filter(ae -> ae.getEmployee() != null && newEmpIds.contains(ae.getEmployee().getId()))
               .map(ae -> ae.getEmployee().getId())
               .collect(Collectors.toSet());
       for (com.adjectus.auditops.internalauditor.InternalAuditor emp : newAuditors) {
         if (!currentEmpIds.contains(emp.getId())) {
           AssignedEmployee newAe = new AssignedEmployee(null, audit, emp);
           assignedEmpRepo.save(newAe);
-          audit.getAssignedEmps().add(newAe);
+          currentEmpIds.add(emp.getId());
         }
       }
     }
@@ -1921,9 +1937,7 @@ public class AuditUpdateService {
       List<Long> varIds = extractLongList(rowMap.get("variableIds"));
 
       assignedVendorRepo.deleteByAudit(audit);
-      audit.getAssignedVendors().clear();
       assignedVarRepo.deleteByAudit(audit);
-      audit.getAssignedVars().clear();
 
       if (!vendorIds.isEmpty()) {
         for (Long vid : vendorIds) {
@@ -1937,16 +1951,15 @@ public class AuditUpdateService {
             av.setDayFee(matchedVendor.getDayFee());
             av.setNightFee(matchedVendor.getNightFee());
             assignedVendorRepo.save(av);
-            audit.getAssignedVendors().add(av);
           });
         }
         for (Long varId : varIds) {
           variableRepo.findById(varId).ifPresent(matchedVar -> {
             AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
             assignedVarRepo.save(avar);
-            audit.getAssignedVars().add(avar);
           });
         }
+        audit.setVendor(vendorRepo.findById(vendorIds.get(0)).orElse(null));
       } else {
         List<String> vendorNames = splitCommaSeparated(rowMap.get("vendor"));
         List<String> vendorPhones = splitCommaSeparated(rowMap.get("vendorPhone"));
@@ -2009,7 +2022,6 @@ public class AuditUpdateService {
             av.setDayFee(dayFee != null ? dayFee : matchedVendor.getDayFee());
             av.setNightFee(nightFee != null ? nightFee : matchedVendor.getNightFee());
             assignedVendorRepo.save(av);
-            audit.getAssignedVendors().add(av);
           }
 
           // Vendor Agents
@@ -2031,12 +2043,13 @@ public class AuditUpdateService {
               }
               AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
               assignedVarRepo.save(avar);
-              audit.getAssignedVars().add(avar);
             }
           }
+          audit.setVendor(!resolvedVendors.isEmpty() ? resolvedVendors.get(0) : null);
+        } else {
+          audit.setVendor(null);
         }
       }
-      audit.setVendor(!audit.getAssignedVendors().isEmpty() ? audit.getAssignedVendors().get(0).getVendor() : null);
     }
 
     // 6. Freelancers
@@ -2044,7 +2057,6 @@ public class AuditUpdateService {
       List<Long> flIds = extractLongList(rowMap.get("freelancerIds"));
 
       assignedFreelancerRepo.deleteByAudit(audit);
-      audit.getAssignedFreelancers().clear();
 
       if (!flIds.isEmpty()) {
         for (Long flId : flIds) {
@@ -2052,7 +2064,6 @@ public class AuditUpdateService {
             AssignedFreelancer af = new AssignedFreelancer(null, audit, fl);
             af.setFee(fl.getFee() != null ? fl.getFee() : 0);
             assignedFreelancerRepo.save(af);
-            audit.getAssignedFreelancers().add(af);
           });
         }
       } else {
@@ -2084,11 +2095,9 @@ public class AuditUpdateService {
             AssignedFreelancer af = new AssignedFreelancer(null, audit, matchedFl);
             af.setFee(fee != null ? fee : 0);
             assignedFreelancerRepo.save(af);
-            audit.getAssignedFreelancers().add(af);
           }
         }
       }
-      audit.setVendor(!audit.getAssignedVendors().isEmpty() ? audit.getAssignedVendors().get(0).getVendor() : null);
     }
 
     auditRepo.save(audit);
@@ -2175,27 +2184,32 @@ public class AuditUpdateService {
     m.put("SOH", a.getStockQty() != null ? String.valueOf(a.getStockQty()) : "-");
     m.put("Stock Value", a.getStockValue() != null ? String.valueOf(a.getStockValue()) : "-");
     m.put("Sub/Super-stockist", s != null && s.getStockistType() != null ? s.getStockistType().name() : "-");
+    List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(a));
+    List<AssignedVendor> vendors = assignedVendorRepo.findByAuditIn(List.of(a));
+    List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(a));
+    List<AssignedFreelancer> freelancers = assignedFreelancerRepo.findByAuditIn(List.of(a));
+
     m.put(
         "Internal Team",
-        a.getAssignedEmps().stream()
+        emps.stream()
             .map(ae -> ae.getEmployee() != null ? ae.getEmployee().getName() : "")
             .filter(str -> !str.isBlank())
             .collect(Collectors.joining(", ")));
     m.put(
         "Vendor",
-        a.getAssignedVendors().stream()
+        vendors.stream()
             .map(av -> av.getVendor() != null ? av.getVendor().getName() : "")
             .filter(str -> !str.isBlank())
             .collect(Collectors.joining(", ")));
     m.put(
         "Vendor Agents",
-        a.getAssignedVars().stream()
+        vars.stream()
             .map(av -> av.getVariable() != null ? av.getVariable().getName() : "")
             .filter(str -> !str.isBlank())
             .collect(Collectors.joining(", ")));
     m.put(
         "Freelancers",
-        a.getAssignedFreelancers().stream()
+        freelancers.stream()
             .map(af -> af.getFreelancer() != null ? af.getFreelancer().getName() : "")
             .filter(str -> !str.isBlank())
             .collect(Collectors.joining(", ")));

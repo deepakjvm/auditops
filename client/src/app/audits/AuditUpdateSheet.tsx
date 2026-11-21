@@ -20,6 +20,7 @@ import {
   Layers,
   ExternalLink,
   X,
+  ChevronsUpDown,
 } from "lucide-react";
 import { useGetList } from "ra-core";
 
@@ -46,6 +47,19 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import { apiUrl, httpClient } from "../dataProvider";
 import { AuditDetailResponse } from "../types";
 
@@ -138,6 +152,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const [selectedVendorIds, setSelectedVendorIds] = React.useState<number[]>([]);
   const [selectedVariableIds, setSelectedVariableIds] = React.useState<number[]>([]);
   const [selectedFreelancerIds, setSelectedFreelancerIds] = React.useState<number[]>([]);
+  const [vendorSearchOpen, setVendorSearchOpen] = React.useState(false);
+  const [freelancerSearchOpen, setFreelancerSearchOpen] = React.useState(false);
 
   const [updateNote, setUpdateNote] = React.useState("");
   const [updateNoteError, setUpdateNoteError] = React.useState<string | null>(null);
@@ -1019,32 +1035,73 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       <Label className="text-xs text-muted-foreground font-medium">
                         Assign Pre-existing Vendor
                       </Label>
-                      <Select value="" onValueChange={handleAddVendor}>
-                        <SelectTrigger className="h-9 text-xs">
-                          <SelectValue placeholder="Select a registered vendor to assign..." />
-                        </SelectTrigger>
-                        <SelectContent className="max-h-60">
-                          {availableVendorsToAdd.length === 0 ? (
-                            <SelectItem value="__none__" disabled>
-                              No more available vendors
-                            </SelectItem>
-                          ) : (
-                            availableVendorsToAdd.map((v: any) => {
-                              const day = v.dayFee ?? v.fee;
-                              const night = v.nightFee;
-                              const feeParts = [];
-                              if (day != null) feeParts.push(`Day: ₹${day}`);
-                              if (night != null) feeParts.push(`Night: ₹${night}`);
-                              const feeStr = feeParts.length > 0 ? `(${feeParts.join(", ")})` : "";
-                              return (
-                                <SelectItem key={v.id} value={String(v.id)}>
-                                  {v.name} {v.phoneNum ? `[${v.phoneNum}]` : ""} {feeStr}
-                                </SelectItem>
-                              );
-                            })
-                          )}
-                        </SelectContent>
-                      </Select>
+                      <Popover modal={true} open={vendorSearchOpen} onOpenChange={setVendorSearchOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={vendorSearchOpen}
+                            disabled={availableVendorsToAdd.length === 0}
+                            className="w-full justify-between h-9 text-xs font-normal bg-background"
+                          >
+                            <span className="flex items-center gap-2 truncate text-muted-foreground">
+                              <Building2 className="size-3.5 shrink-0" />
+                              <span className="truncate">
+                                {availableVendorsToAdd.length === 0
+                                  ? "No more available vendors"
+                                  : "Select a registered vendor to assign..."}
+                              </span>
+                            </span>
+                            <ChevronsUpDown className="size-3.5 shrink-0 opacity-50 ml-2" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          className="p-0 w-[var(--radix-popover-trigger-width)] min-w-[320px] max-w-[480px] z-[60]"
+                          align="start"
+                          onWheel={(e) => e.stopPropagation()}
+                        >
+                          <Command>
+                            <CommandInput placeholder="Search vendor by name, phone..." className="h-8 text-xs" />
+                            <CommandList className="max-h-60 overflow-y-auto">
+                              <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
+                                No matching vendors found.
+                              </CommandEmpty>
+                              <CommandGroup heading="Available Vendors">
+                                {availableVendorsToAdd.map((v: any) => {
+                                  const day = v.dayFee ?? v.fee;
+                                  const night = v.nightFee;
+                                  const feeParts = [];
+                                  if (day != null) feeParts.push(`Day: ₹${day}`);
+                                  if (night != null) feeParts.push(`Night: ₹${night}`);
+                                  const feeStr = feeParts.length > 0 ? `(${feeParts.join(", ")})` : "";
+                                  const searchValue = `${v.name || ""} ${v.phoneNum || ""} ${v.email || ""} ${feeStr} ${v.id}`;
+                                  return (
+                                    <CommandItem
+                                      key={v.id}
+                                      value={searchValue}
+                                      onSelect={() => {
+                                        handleAddVendor(String(v.id));
+                                        setVendorSearchOpen(false);
+                                      }}
+                                      className="cursor-pointer text-xs py-2 px-2.5 flex items-center justify-between"
+                                    >
+                                      <div className="flex flex-col min-w-0 pr-2">
+                                        <span className="font-medium text-foreground truncate">{v.name}</span>
+                                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                          {v.phoneNum && <span>{v.phoneNum}</span>}
+                                          {v.phoneNum && feeStr && <span>•</span>}
+                                          {feeStr && <span>{feeStr}</span>}
+                                        </div>
+                                      </div>
+                                      <Building2 className="size-3.5 text-muted-foreground/50 shrink-0" />
+                                    </CommandItem>
+                                  );
+                                })}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                     </div>
 
                     {/* Assigned Vendors List */}
@@ -1206,24 +1263,67 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       <Label className="text-xs text-muted-foreground font-medium">
                         Assign Pre-existing Freelancer
                       </Label>
-                      <Select value="" onValueChange={handleAddFreelancer}>
-                        <SelectTrigger className="h-9 text-xs">
-                          <SelectValue placeholder="Select a registered freelancer to assign..." />
-                        </SelectTrigger>
-                        <SelectContent className="max-h-60">
-                          {availableFreelancersToAdd.length === 0 ? (
-                            <SelectItem value="__none__" disabled>
-                              No more available freelancers
-                            </SelectItem>
-                          ) : (
-                            availableFreelancersToAdd.map((fl: any) => (
-                              <SelectItem key={fl.id} value={String(fl.id)}>
-                                {fl.name} {fl.phoneNum ? `(${fl.phoneNum})` : ""} {fl.fee != null ? `- ₹${fl.fee}` : ""}
-                              </SelectItem>
-                            ))
-                          )}
-                        </SelectContent>
-                      </Select>
+                      <Popover modal={true} open={freelancerSearchOpen} onOpenChange={setFreelancerSearchOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={freelancerSearchOpen}
+                            disabled={availableFreelancersToAdd.length === 0}
+                            className="w-full justify-between h-9 text-xs font-normal bg-background"
+                          >
+                            <span className="flex items-center gap-2 truncate text-muted-foreground">
+                              <User className="size-3.5 shrink-0" />
+                              <span className="truncate">
+                                {availableFreelancersToAdd.length === 0
+                                  ? "No more available freelancers"
+                                  : "Select a registered freelancer to assign..."}
+                              </span>
+                            </span>
+                            <ChevronsUpDown className="size-3.5 shrink-0 opacity-50 ml-2" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          className="p-0 w-[var(--radix-popover-trigger-width)] min-w-[320px] max-w-[480px] z-[60]"
+                          align="start"
+                          onWheel={(e) => e.stopPropagation()}
+                        >
+                          <Command>
+                            <CommandInput placeholder="Search freelancer by name, phone, city..." className="h-8 text-xs" />
+                            <CommandList className="max-h-60 overflow-y-auto">
+                              <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
+                                No matching freelancers found.
+                              </CommandEmpty>
+                              <CommandGroup heading="Available Freelancers">
+                                {availableFreelancersToAdd.map((fl: any) => {
+                                  const searchValue = `${fl.name || ""} ${fl.phoneNum || ""} ${fl.location || ""} ${fl.fee != null ? fl.fee : ""} ${fl.id}`;
+                                  return (
+                                    <CommandItem
+                                      key={fl.id}
+                                      value={searchValue}
+                                      onSelect={() => {
+                                        handleAddFreelancer(String(fl.id));
+                                        setFreelancerSearchOpen(false);
+                                      }}
+                                      className="cursor-pointer text-xs py-2 px-2.5 flex items-center justify-between"
+                                    >
+                                      <div className="flex flex-col min-w-0 pr-2">
+                                        <span className="font-medium text-foreground truncate">{fl.name}</span>
+                                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                          {fl.phoneNum && <span>{fl.phoneNum}</span>}
+                                          {fl.location && <span>• {fl.location}</span>}
+                                          {fl.fee != null && <span>• ₹{fl.fee}</span>}
+                                        </div>
+                                      </div>
+                                      <User className="size-3.5 text-muted-foreground/50 shrink-0" />
+                                    </CommandItem>
+                                  );
+                                })}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                     </div>
 
                     {/* Assigned Freelancers List */}

@@ -134,49 +134,6 @@ public class Audit {
           + "(SELECT COUNT(*) FROM assigned_variables av WHERE av.audit_id = id))")
   private Integer mandaysFormula;
 
-  @jakarta.persistence.Transient
-  private boolean assignmentsLoaded = false;
-
-  @jakarta.persistence.Transient
-  private List<AssignedEmployee> assignedEmps = new ArrayList<>();
-
-  @jakarta.persistence.Transient
-  private List<AssignedVariable> assignedVars = new ArrayList<>();
-
-  @jakarta.persistence.Transient
-  private List<AssignedFreelancer> assignedFreelancers = new ArrayList<>();
-
-  @jakarta.persistence.Transient
-  private List<AssignedVendor> assignedVendors = new ArrayList<>();
-
-  public void setAssignedEmps(List<AssignedEmployee> assignedEmps) {
-    this.assignedEmps = assignedEmps;
-    this.assignmentsLoaded = true;
-  }
-
-  public void setAssignedVars(List<AssignedVariable> assignedVars) {
-    this.assignedVars = assignedVars;
-    this.assignmentsLoaded = true;
-  }
-
-  public void setAssignedFreelancers(List<AssignedFreelancer> assignedFreelancers) {
-    this.assignedFreelancers = assignedFreelancers;
-    this.assignmentsLoaded = true;
-  }
-
-  @com.fasterxml.jackson.annotation.JsonProperty("internalEmployees")
-  public List<String> getInternalEmployees() {
-    List<String> names = new ArrayList<>();
-    if (assignedEmps != null) {
-      for (AssignedEmployee ae : assignedEmps) {
-        if (ae.getEmployee() != null && ae.getEmployee().getName() != null) {
-          names.add(ae.getEmployee().getName());
-        }
-      }
-    }
-    return names;
-  }
-
   @com.fasterxml.jackson.annotation.JsonProperty("projectManagerName")
   public String getProjectManagerName() {
     if (proforma != null && proforma.getProjectManager() != null) {
@@ -191,19 +148,6 @@ public class Audit {
 
   @com.fasterxml.jackson.annotation.JsonProperty("mandays")
   public Integer getMandays() {
-    if (assignmentsLoaded) {
-      int count = 0;
-      if (assignedEmps != null) {
-        count += assignedEmps.size();
-      }
-      if (assignedVars != null) {
-        count += assignedVars.size();
-      }
-      if (assignedFreelancers != null) {
-        count += assignedFreelancers.size();
-      }
-      return count;
-    }
     return mandaysFormula != null ? mandaysFormula : 0;
   }
 

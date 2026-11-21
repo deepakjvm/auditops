@@ -352,7 +352,7 @@ export function AppSidebar() {
                                 onClick={handleClick}
                               >
                                 <History className="!size-3.5" />
-                                <span>Change after completion</span>
+                                <span>Change after scheduled</span>
                               </Link>
                             </SidebarMenuSubButton>
                           </SidebarMenuSubItem>

@@ -139,17 +139,17 @@ export const ChangesAfterCompletionPage = () => {
         <Breadcrumb.Item>
           <Link to="/audits">Audits</Link>
         </Breadcrumb.Item>
-        <Breadcrumb.Item>Change after completion</Breadcrumb.Item>
+        <Breadcrumb.Item>Change after scheduled</Breadcrumb.Item>
       </Breadcrumb>
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <History className="h-6 w-6 text-primary" />
-            Changes After Completion
+            Changes After Scheduled
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Audit modifications made after audits were already completed, comparing original values and updated values.
+            Audit modifications made after audits were already scheduled, comparing original values and updated values.
           </p>
         </div>
 

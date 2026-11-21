@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,7 +23,13 @@ import com.adjectus.auditops.internalauditor.InternalAuditor;
 @Getter
 @Setter
 @Entity
-@Table(name = "assigned_employees")
+@Table(
+    name = "assigned_employees",
+    uniqueConstraints = {
+      @UniqueConstraint(
+          name = "uq_assigned_employees_audit_internal_auditor",
+          columnNames = {"audit_id", "internal_auditor_id"})
+    })
 public class AssignedEmployee {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

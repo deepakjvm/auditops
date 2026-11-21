@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { useDataProvider, useNotify, useGetList } from "ra-core";
+import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +38,11 @@ import {
   CheckCircle2,
   ExternalLink,
   Loader2,
+  RefreshCw,
+  History,
+  AlertCircle,
+  Clock,
+  User,
 } from "lucide-react";
 import { apiUrl, httpClient } from "../dataProvider";
 
@@ -51,6 +57,20 @@ export interface BrandItem {
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
+}
+
+export interface BrandCommercialHistoryItem {
+  id: number;
+  commercialNo?: string;
+  commercialType?: string;
+  commercialAgreementUrl?: string;
+  fixedPrice?: number;
+  perPieceMetro?: number;
+  perPieceNonMetro?: number;
+  stockThreshold?: number;
+  archivedAt: string;
+  archivedByName?: string;
+  archivedByEmail?: string;
 }
 
 interface BrandManagerProps {
@@ -97,6 +117,14 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState<BrandItem | null>(null);
 
+  // Renew Commercial dialog state
+  const [renewingBrand, setRenewingBrand] = useState<BrandItem | null>(null);
+
+  // History dialog state
+  const [historyBrand, setHistoryBrand] = useState<BrandItem | null>(null);
+  const [historyList, setHistoryList] = useState<BrandCommercialHistoryItem[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+
   const [formData, setFormData] = useState<BrandFormData>(initialFormData);
   const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -120,6 +148,37 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro: brand.perPieceNonMetro != null ? String(brand.perPieceNonMetro) : "",
       stockThreshold: brand.stockThreshold != null ? String(brand.stockThreshold) : "",
     });
+  };
+
+  const handleOpenRenew = (brand: BrandItem) => {
+    setRenewingBrand(brand);
+    // For renewal, brand name stays fixed, commercial fields start clean for new terms
+    setFormData({
+      name: brand.name || "",
+      commercialNo: "",
+      commercialType: (brand.commercialType as BrandFormData["commercialType"]) || "fixed",
+      commercialAgreementUrl: "",
+      agreementFileName: "",
+      fixedPrice: "",
+      perPieceMetro: "",
+      perPieceNonMetro: "",
+      stockThreshold: "",
+    });
+  };
+
+  const handleOpenHistory = async (brand: BrandItem) => {
+    setHistoryBrand(brand);
+    setIsLoadingHistory(true);
+    setHistoryList([]);
+    try {
+      const response = await httpClient(`${apiUrl}/brands/${brand.id}/commercial-history`);
+      setHistoryList(response.json || []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load commercial history";
+      notify(msg, { type: "warning" });
+    } finally {
+      setIsLoadingHistory(false);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -157,6 +216,53 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
   };
 
+  const validatePricing = (type: BrandFormData["commercialType"]) => {
+    let fixedPrice: number | undefined;
+    let perPieceMetro: number | undefined;
+    let perPieceNonMetro: number | undefined;
+    let stockThreshold: number | undefined;
+
+    if (type === "fixed" || type === "fixed+per-piece") {
+      const fp = parseFloat(formData.fixedPrice);
+      if (isNaN(fp) || fp <= 0) {
+        notify("Fixed Price must be a valid number greater than 0.", { type: "warning" });
+        return null;
+      }
+      fixedPrice = fp;
+    }
+
+    if (type === "fixed+per-piece") {
+      const st = parseInt(formData.stockThreshold, 10);
+      if (isNaN(st) || st <= 0) {
+        notify("Stock Threshold must be a positive integer.", { type: "warning" });
+        return null;
+      }
+      stockThreshold = st;
+    }
+
+    if (type === "per-piece" || type === "fixed+per-piece") {
+      const ppm = parseFloat(formData.perPieceMetro);
+      if (isNaN(ppm) || ppm <= 0) {
+        notify("Per-piece Metro price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      perPieceMetro = ppm;
+
+      const ppnm = parseFloat(formData.perPieceNonMetro);
+      if (isNaN(ppnm) || ppnm <= 0) {
+        notify("Per-piece Non-metro price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      perPieceNonMetro = ppnm;
+    }
+
+    return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold };
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -180,48 +286,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
 
     const type = formData.commercialType;
-    let fixedPrice: number | null = null;
-    let perPieceMetro: number | null = null;
-    let perPieceNonMetro: number | null = null;
-    let stockThreshold: number | null = null;
-
-    if (type === "fixed" || type === "fixed+per-piece") {
-      const fp = parseFloat(formData.fixedPrice);
-      if (isNaN(fp) || fp <= 0) {
-        notify("Fixed Price must be a valid number greater than 0.", { type: "warning" });
-        return;
-      }
-      fixedPrice = fp;
-    }
-
-    if (type === "fixed+per-piece") {
-      const st = parseInt(formData.stockThreshold, 10);
-      if (isNaN(st) || st <= 0) {
-        notify("Stock Threshold must be a positive integer.", { type: "warning" });
-        return;
-      }
-      stockThreshold = st;
-    }
-
-    if (type === "per-piece" || type === "fixed+per-piece") {
-      const ppm = parseFloat(formData.perPieceMetro);
-      if (isNaN(ppm) || ppm <= 0) {
-        notify("Per-piece Metro price must be a valid number greater than 0.", {
-          type: "warning",
-        });
-        return;
-      }
-      perPieceMetro = ppm;
-
-      const ppnm = parseFloat(formData.perPieceNonMetro);
-      if (isNaN(ppnm) || ppnm <= 0) {
-        notify("Per-piece Non-metro price must be a valid number greater than 0.", {
-          type: "warning",
-        });
-        return;
-      }
-      perPieceNonMetro = ppnm;
-    }
+    const pricing = validatePricing(type);
+    if (!pricing) return;
 
     setIsSubmitting(true);
     try {
@@ -231,10 +297,10 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         commercialAgreementUrl: formData.commercialAgreementUrl,
         commercialNo: trimmedCommercialNo,
         commercialType: type,
-        fixedPrice,
-        perPieceMetro,
-        perPieceNonMetro,
-        stockThreshold,
+        fixedPrice: pricing.fixedPrice,
+        perPieceMetro: pricing.perPieceMetro,
+        perPieceNonMetro: pricing.perPieceNonMetro,
+        stockThreshold: pricing.stockThreshold,
       };
 
       if (editingBrand) {
@@ -261,6 +327,58 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
   };
 
+  const handleRenewSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renewingBrand) return;
+
+    if (!formData.commercialAgreementUrl) {
+      notify("New commercial document is mandatory. Please upload the document.", {
+        type: "warning",
+      });
+      return;
+    }
+
+    const trimmedCommercialNo = formData.commercialNo.trim();
+    if (!trimmedCommercialNo) {
+      notify("New Commercial No. is mandatory.", { type: "warning" });
+      return;
+    }
+
+    const type = formData.commercialType;
+    const pricing = validatePricing(type);
+    if (!pricing) return;
+
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        commercialAgreementUrl: formData.commercialAgreementUrl,
+        commercialNo: trimmedCommercialNo,
+        commercialType: type,
+        fixedPrice: pricing.fixedPrice,
+        perPieceMetro: pricing.perPieceMetro,
+        perPieceNonMetro: pricing.perPieceNonMetro,
+        stockThreshold: pricing.stockThreshold,
+      };
+
+      await httpClient(`${apiUrl}/brands/${renewingBrand.id}/renew-commercial`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+
+      notify(
+        `Commercial renewed for "${renewingBrand.name}". Previous commercial data has been safely archived.`,
+        { type: "info" }
+      );
+      setRenewingBrand(null);
+      refetch();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to renew commercial";
+      notify(msg, { type: "warning" });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleDeleteBrand = async (brand: BrandItem) => {
     if (!window.confirm(`Are you sure you want to delete brand "${brand.name}"?`)) {
       return;
@@ -279,7 +397,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
   };
 
-  const formatCommercialPricing = (brand: BrandItem) => {
+  const formatCommercialPricing = (brand: BrandItem | BrandCommercialHistoryItem) => {
     const type = brand.commercialType?.toLowerCase();
     if (type === "fixed") {
       return brand.fixedPrice != null
@@ -331,7 +449,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                 <TableHead>Commercial Type</TableHead>
                 <TableHead>Commercial Pricing</TableHead>
                 <TableHead>Commercial Document</TableHead>
-                <TableHead className="w-28 text-right">Actions</TableHead>
+                <TableHead className="w-44 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -387,6 +505,25 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2 text-xs gap-1 border-primary/40 text-primary hover:bg-primary/10"
+                          onClick={() => handleOpenRenew(brand)}
+                          title="Renew Commercial Agreement"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Renew</span>
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          onClick={() => handleOpenHistory(brand)}
+                          title="View Commercial History"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </Button>
                         <Button
                           size="icon"
                           variant="ghost"
@@ -488,12 +625,11 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                       </>
                     )}
                   </Button>
-
                   {formData.commercialAgreementUrl && (
-                    <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span className="truncate max-w-[240px]">{formData.agreementFileName || "Agreement uploaded"}</span>
-                    </div>
+                    <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium truncate max-w-[260px]">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      {formData.agreementFileName || "Document attached"}
+                    </span>
                   )}
                 </div>
               </div>
@@ -519,6 +655,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   </Label>
                   <select
                     id="commercial-type"
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     value={formData.commercialType}
                     onChange={(e) =>
                       setFormData({
@@ -526,7 +663,6 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                         commercialType: e.target.value as BrandFormData["commercialType"],
                       })
                     }
-                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     required
                   >
                     <option value="fixed">Fixed</option>
@@ -707,7 +843,405 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
             </form>
           </DialogContent>
         </Dialog>
+
+        {/* Renew Commercial Dialog */}
+        <Dialog
+          open={!!renewingBrand}
+          onOpenChange={(open) => {
+            if (!open) {
+              setRenewingBrand(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-semibold flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-primary" />
+                Renew Commercial: {renewingBrand?.name}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                Set up updated commercial terms and upload a new agreement document for this brand.
+              </DialogDescription>
+            </DialogHeader>
+
+            {/* Informational Alert confirming current commercial data is saved */}
+            <div className="p-3 rounded-lg border border-blue-500/30 bg-blue-500/10 text-xs text-blue-900 dark:text-blue-200 flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">All current commercial data will be saved</p>
+                <p className="text-[11px] leading-relaxed text-blue-800 dark:text-blue-300">
+                  When you renew, the current commercial document (No.{" "}
+                  <span className="font-mono font-medium">{renewingBrand?.commercialNo || "N/A"}</span>),
+                  commercial type ({renewingBrand?.commercialType || "N/A"}), and pricing terms will be safely
+                  archived into the Commercial History before the new terms take effect.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleRenewSubmit} className="space-y-4 pt-1">
+              {/* Commercial Document Upload */}
+              <div className="space-y-1.5 p-3 rounded-lg border border-dashed border-border bg-muted/20">
+                <Label htmlFor="renew-commercial-agreement" className="text-xs font-semibold block">
+                  New Commercial Document <span className="text-destructive">*</span>
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Upload the newly signed commercial document (PDF, JPG, PNG up to 5 MB).
+                </p>
+
+                <div className="flex items-center gap-3 mt-2">
+                  <input
+                    ref={fileInputRef}
+                    id="renew-commercial-agreement"
+                    type="file"
+                    accept=".pdf,image/*"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-8 text-xs"
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                        Uploading...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="w-3.5 h-3.5 mr-1.5" />
+                        {formData.commercialAgreementUrl ? "Replace Document" : "Upload New Agreement"}
+                      </>
+                    )}
+                  </Button>
+                  {formData.commercialAgreementUrl && (
+                    <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium truncate max-w-[260px]">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      {formData.agreementFileName || "Document attached"}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Commercial No. & Commercial Type */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="renew-commercial-no" className="text-xs font-semibold">
+                    New Commercial No. <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="renew-commercial-no"
+                    placeholder="e.g. COMM-2027-001"
+                    value={formData.commercialNo}
+                    onChange={(e) => setFormData({ ...formData, commercialNo: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="renew-commercial-type" className="text-xs font-semibold">
+                    Commercial Type <span className="text-destructive">*</span>
+                  </Label>
+                  <select
+                    id="renew-commercial-type"
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    value={formData.commercialType}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        commercialType: e.target.value as BrandFormData["commercialType"],
+                      })
+                    }
+                    required
+                  >
+                    <option value="fixed">Fixed</option>
+                    <option value="per-piece">Per-piece</option>
+                    <option value="fixed+per-piece">Fixed + per-piece</option>
+                    <option value="mandays">Mandays</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Dynamic Pricing Fields */}
+              {formData.commercialType === "fixed" && (
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
+                  <Label htmlFor="renew-fixed-price" className="text-xs font-semibold">
+                    Fixed Price (₹) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="renew-fixed-price"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 15000"
+                    value={formData.fixedPrice}
+                    onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
+                    required
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    A flat fixed price amount charged per audit for this brand.
+                  </p>
+                </div>
+              )}
+
+              {formData.commercialType === "per-piece" && (
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+                  <p className="text-xs font-medium text-foreground">
+                    Enter price per stock item counted by auditors. Metro and non-metro rates will be applied based on audit city.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-per-piece-metro" className="text-xs font-semibold">
+                        Per-piece Metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-per-piece-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 2.50"
+                        value={formData.perPieceMetro}
+                        onChange={(e) => setFormData({ ...formData, perPieceMetro: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-per-piece-non-metro" className="text-xs font-semibold">
+                        Per-piece Non-metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-per-piece-non-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 2.00"
+                        value={formData.perPieceNonMetro}
+                        onChange={(e) => setFormData({ ...formData, perPieceNonMetro: e.target.value })}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {formData.commercialType === "fixed+per-piece" && (
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+                  <p className="text-xs font-medium text-foreground">
+                    Up to the stock threshold, the fixed price applies. On surpassing it: Fixed price + (extra stock × per-piece rate).
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-fixed-price-hybrid" className="text-xs font-semibold">
+                        Fixed Price (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-fixed-price-hybrid"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 10000"
+                        value={formData.fixedPrice}
+                        onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-stock-threshold" className="text-xs font-semibold">
+                        Stock Threshold (pieces) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-stock-threshold"
+                        type="number"
+                        step="1"
+                        min="1"
+                        placeholder="e.g. 5000"
+                        value={formData.stockThreshold}
+                        onChange={(e) => setFormData({ ...formData, stockThreshold: e.target.value })}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-per-piece-metro-hybrid" className="text-xs font-semibold">
+                        Per-piece Metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-per-piece-metro-hybrid"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 2.00"
+                        value={formData.perPieceMetro}
+                        onChange={(e) => setFormData({ ...formData, perPieceMetro: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-per-piece-non-metro-hybrid" className="text-xs font-semibold">
+                        Per-piece Non-metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-per-piece-non-metro-hybrid"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 1.50"
+                        value={formData.perPieceNonMetro}
+                        onChange={(e) => setFormData({ ...formData, perPieceNonMetro: e.target.value })}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {formData.commercialType === "mandays" && (
+                <div className="p-3 bg-muted/40 rounded-lg text-xs text-muted-foreground border">
+                  Standard mandays billing will apply for audits of this brand based on assigned auditor mandays. No additional pricing fields required.
+                </div>
+              )}
+
+              <DialogFooter className="pt-3 border-t">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRenewingBrand(null)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={isSubmitting || isUploading}>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      Renewing...
+                    </>
+                  ) : (
+                    "Save & Renew Commercial"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Commercial History Dialog */}
+        <Dialog
+          open={!!historyBrand}
+          onOpenChange={(open) => {
+            if (!open) {
+              setHistoryBrand(null);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-semibold flex items-center gap-2">
+                <History className="w-5 h-5 text-primary" />
+                Previous Commercial History: {historyBrand?.name}
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                All previously archived commercial terms and documents for this brand.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="py-2">
+              {isLoadingHistory ? (
+                <div className="py-12 text-center text-xs text-muted-foreground flex flex-col items-center gap-2">
+                  <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                  <span>Loading commercial history...</span>
+                </div>
+              ) : historyList.length === 0 ? (
+                <div className="py-10 text-center text-xs text-muted-foreground">
+                  <History className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="font-medium text-foreground">No previous commercial data found</p>
+                  <p className="mt-0.5">
+                    When you renew commercial terms for this brand, previous versions will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {historyList.map((item) => (
+                    <Card key={item.id} className="border bg-card">
+                      <CardHeader className="py-2.5 px-4 bg-muted/20 border-b flex flex-row items-center justify-between">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                          <span className="font-mono">#{item.id}</span>
+                          <span className="text-muted-foreground">•</span>
+                          <span>Commercial No:</span>
+                          <span className="font-mono text-primary font-bold">
+                            {item.commercialNo || "N/A"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                          <span className="flex items-center gap-1">
+                            <User className="w-3 h-3" />
+                            {item.archivedByName || item.archivedByEmail || "PM"}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {item.archivedAt ? format(new Date(item.archivedAt), "dd MMM yyyy, HH:mm") : "-"}
+                          </span>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="p-3 text-xs space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <span className="text-muted-foreground block text-[11px]">Commercial Type</span>
+                            <Badge variant="outline" className="text-[11px] capitalize mt-0.5">
+                              {item.commercialType || "N/A"}
+                            </Badge>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block text-[11px]">Pricing Terms</span>
+                            <span className="font-medium text-foreground text-xs mt-0.5 block">
+                              {formatCommercialPricing(item)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {item.commercialAgreementUrl && (
+                          <div className="pt-2 border-t mt-2 flex items-center justify-between">
+                            <span className="text-muted-foreground text-[11px]">Archived Document</span>
+                            <a
+                              href={item.commercialAgreementUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-medium"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>View Agreement</span>
+                              <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                            </a>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <DialogFooter className="pt-2 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setHistoryBrand(null)}
+              >
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   );
 };
+
+export default BrandManager;

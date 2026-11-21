@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -30,6 +31,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
+import com.adjectus.auditops.audit.dto.AuditResponse;
+import java.util.Collections;
 import com.adjectus.auditops.audit.dto.Upcoming;
 import com.adjectus.auditops.audit.dto.UpcomingFilters;
 import com.adjectus.auditops.city.dto.CityCount;
@@ -688,9 +691,9 @@ public class AuditService {
             assignedEmps.size() + assignedVars.size() + assignedFreelancers.size()));
   }
 
-  public void populateAssignments(List<Audit> audits) {
+  public List<AuditResponse> toAuditResponses(List<Audit> audits) {
     if (audits == null || audits.isEmpty()) {
-      return;
+      return Collections.emptyList();
     }
     List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
     List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
@@ -714,27 +717,33 @@ public class AuditService {
             .filter(av -> av.getAudit() != null)
             .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
 
-    for (Audit audit : audits) {
-      if (audit == null || audit.getId() == null) continue;
-      audit.setAssignedEmps(empsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
-      audit.setAssignedVars(varsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
-      audit.setAssignedFreelancers(freeByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
-      audit.setAssignedVendors(vendorsByAudit.getOrDefault(audit.getId(), new ArrayList<>()));
-    }
+    return audits.stream()
+        .map(
+            audit ->
+                AuditResponse.from(
+                    audit,
+                    empsByAudit.get(audit.getId()),
+                    varsByAudit.get(audit.getId()),
+                    freeByAudit.get(audit.getId()),
+                    vendorsByAudit.get(audit.getId())))
+        .toList();
+  }
+
+  public AuditResponse toAuditResponse(Audit audit) {
+    if (audit == null) return null;
+    return toAuditResponses(List.of(audit)).stream().findFirst().orElse(null);
   }
 
   @Transactional(readOnly = true)
   public Optional<Audit> findById(Long id) {
-    Optional<Audit> auditOpt = repo.findById(id);
-    auditOpt.ifPresent(audit -> populateAssignments(List.of(audit)));
-    return auditOpt;
+    return repo.findById(id);
   }
 
   @Transactional(readOnly = true)
-  public Page<Audit> getAllAudits(Specification<Audit> spec, Pageable pageable) {
+  public Page<AuditResponse> getAllAudits(Specification<Audit> spec, Pageable pageable) {
     Page<Audit> page = repo.findAll(spec, pageable);
-    populateAssignments(page.getContent());
-    return page;
+    List<AuditResponse> responses = toAuditResponses(page.getContent());
+    return new PageImpl<>(responses, pageable, page.getTotalElements());
   }
 
   @Transactional(rollbackFor = Exception.class)

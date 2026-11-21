@@ -468,6 +468,88 @@ public class ClientAndBrandControllerTest {
   }
 
   @Test
+  void testRenewCommercialAndHistory() throws Exception {
+    String pmToken = getPmToken();
+    String bhToken = getBusinessHeadToken();
+
+    // 1. Create client
+    String clientJson =
+        mockMvc
+            .perform(
+                post("/api/clients")
+                    .header("Authorization", "Bearer " + pmToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "Renew Test Client " + System.currentTimeMillis(),
+                                "regionalBizMgr", "RBM Person",
+                                "rbmNum", "9876543210"))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long clientId = objectMapper.readTree(clientJson).get("id").asLong();
+
+    // 2. Create brand with initial commercial
+    String brandJson =
+        mockMvc
+            .perform(
+                post("/api/brands")
+                    .header("Authorization", "Bearer " + pmToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "Initial Brand",
+                                "clientId", clientId,
+                                "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/v1.pdf",
+                                "commercialNo", "COMM-V1",
+                                "commercialType", "fixed",
+                                "fixedPrice", 5000.0))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long brandId = objectMapper.readTree(brandJson).get("id").asLong();
+
+    // 3. Renew commercial with new data
+    mockMvc
+        .perform(
+            post("/api/brands/" + brandId + "/renew-commercial")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/v2.pdf",
+                            "commercialNo", "COMM-V2",
+                            "commercialType", "per-piece",
+                            "perPieceMetro", 4.5,
+                            "perPieceNonMetro", 3.5))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.commercialNo").value("COMM-V2"))
+        .andExpect(jsonPath("$.commercialType").value("per-piece"))
+        .andExpect(jsonPath("$.perPieceMetro").value(4.5));
+
+    // 4. Fetch commercial history
+    mockMvc
+        .perform(
+            get("/api/brands/" + brandId + "/commercial-history")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)))
+        .andExpect(jsonPath("$[0].commercialNo").value("COMM-V1"))
+        .andExpect(jsonPath("$[0].commercialType").value("fixed"))
+        .andExpect(jsonPath("$[0].fixedPrice").value(5000.0));
+
+    // Cleanup
+    mockMvc
+        .perform(delete("/api/clients/" + clientId).header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void testAuditImportTemplateRemovesClientAndCommercialHeaders() throws Exception {
     byte[] templateBytes = proformaService.generateAuditsTemplate();
     try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(templateBytes))) {

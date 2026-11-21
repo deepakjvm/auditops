@@ -263,46 +263,6 @@ public class ScheduledService {
     return false;
   }
 
-  private boolean isAuditPastTimeTo(Audit audit) {
-    if (audit == null || audit.getScheduledDate() == null) {
-      return false;
-    }
-    LocalDate today = LocalDate.now();
-    LocalDate auditDate = audit.getScheduledDate();
-    if (auditDate.isAfter(today)) {
-      return false;
-    }
-    LocalTime now = LocalTime.now();
-    LocalTime from = audit.getTimeFrom();
-    LocalTime to = audit.getTimeTo();
-    boolean isNightShift =
-        (from != null && to != null)
-            ? to.isBefore(from)
-            : (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT);
-
-    if (auditDate.isEqual(today)) {
-      if (to != null) {
-        if (isNightShift) {
-          return false;
-        }
-        return !now.isBefore(to);
-      }
-      if (from != null) {
-        return !now.isBefore(from);
-      }
-      return false;
-    }
-
-    if (auditDate.isEqual(today.minusDays(1))) {
-      if (isNightShift && to != null) {
-        return !now.isBefore(to);
-      }
-      return true;
-    }
-
-    return true;
-  }
-
   public List<InternalAuditor> getFreeEmployees() {
     return getFreeEmployees(null, null);
   }
@@ -702,11 +662,6 @@ public class ScheduledService {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Audit does not have a scheduled date.");
       }
-      if (isAuditPastTimeTo(audit)) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Cannot assign auditors to an audit whose scheduled date has arrived or passed.");
-      }
       targetAudits.add(audit);
     }
 
@@ -952,6 +907,10 @@ public class ScheduledService {
       assignedFreelancerRepo.deleteByAudit(audit);
       assignedVarRepo.deleteByAudit(audit);
       assignedVendorRepo.deleteByAudit(audit);
+      assignedEmpRepo.flush();
+      assignedFreelancerRepo.flush();
+      assignedVarRepo.flush();
+      assignedVendorRepo.flush();
 
       if (!employees.isEmpty()) {
         List<AssignedEmployee> assignedEmps = new ArrayList<>();
@@ -1018,7 +977,6 @@ public class ScheduledService {
         distinctVariableIds);
 
     sendAuditAssignmentNotificationsBulk(savedAudits, employees, variables, freelancers);
-    auditService.populateAssignments(savedAudits);
 
     return savedAudits;
   }
@@ -1172,10 +1130,13 @@ public class ScheduledService {
     assignedFreelancerRepo.deleteByAudit(audit);
     assignedVarRepo.deleteByAudit(audit);
     assignedVendorRepo.deleteByAudit(audit);
+    assignedEmpRepo.flush();
+    assignedFreelancerRepo.flush();
+    assignedVarRepo.flush();
+    assignedVendorRepo.flush();
     audit.setVendor(null);
     audit.setAssignedAt(null);
     Audit saved = repo.save(audit);
-    auditService.populateAssignments(List.of(saved));
     return saved;
   }
 

@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AllocatedFilters;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
+import com.adjectus.auditops.audit.dto.AuditResponse;
 import com.adjectus.auditops.audit.dto.AuditSummaryResponse;
 import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.audit.dto.ScheduledFilters;
@@ -508,7 +509,7 @@ public class ScheduledController {
   }
 
   @PutMapping({"/api/audits/scheduled/{id:[0-9]+}", "/api/audits/unassigned/{id:[0-9]+}"})
-  public Audit assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
+  public AuditResponse assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (reqBody.containsKey("scheduledDate")
         && !reqBody.containsKey("employeeIds")
         && !reqBody.containsKey("vendorId")
@@ -518,10 +519,11 @@ public class ScheduledController {
       LocalDate date = dateVal != null ? LocalDate.parse(dateVal.toString()) : null;
       String reason =
           reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
-      return svc.setScheduledDate(id, date, reason);
+      Audit scheduled = svc.setScheduledDate(id, date, reason);
+      return auditService.toAuditResponse(scheduled);
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
-    return svc.assignAuditors(
+    Audit updated = svc.assignAuditors(
         id,
         assignReq.employeeIds(),
         assignReq.getEffectiveVendorIds(),
@@ -529,6 +531,7 @@ public class ScheduledController {
         assignReq.freelancerIds(),
         assignReq.getParsedTimeFrom(),
         assignReq.getParsedTimeTo());
+    return auditService.toAuditResponse(updated);
   }
 
   @GetMapping({
@@ -763,7 +766,7 @@ public class ScheduledController {
   }
 
   @PutMapping("/api/audits/assigned/{id:[0-9]+}")
-  public Audit reassignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
+  public AuditResponse reassignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (reqBody.containsKey("scheduledDate")
         && !reqBody.containsKey("employeeIds")
         && !reqBody.containsKey("vendorId")
@@ -776,10 +779,11 @@ public class ScheduledController {
               : null;
       String reason =
           reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
-      return svc.setScheduledDate(id, date, reason);
+      Audit scheduled = svc.setScheduledDate(id, date, reason);
+      return auditService.toAuditResponse(scheduled);
     }
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
-    return svc.assignAuditors(
+    Audit updated = svc.assignAuditors(
         id,
         assignReq.employeeIds(),
         assignReq.getEffectiveVendorIds(),
@@ -787,5 +791,6 @@ public class ScheduledController {
         assignReq.freelancerIds(),
         assignReq.getParsedTimeFrom(),
         assignReq.getParsedTimeTo());
+    return auditService.toAuditResponse(updated);
   }
 }

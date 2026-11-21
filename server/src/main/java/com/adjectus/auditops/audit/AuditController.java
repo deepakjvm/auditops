@@ -34,6 +34,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
+import com.adjectus.auditops.audit.dto.AuditResponse;
 import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
 import com.adjectus.auditops.audit.dto.AuditReschedulingResponse;
 import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
@@ -105,7 +106,7 @@ public class AuditController {
   }
 
   @GetMapping("/api/audits")
-  public ResponseEntity<List<Audit>> getAllAudits(
+  public ResponseEntity<List<AuditResponse>> getAllAudits(
       @RequestParam(required = false, defaultValue = "[0,49]") String range,
       @RequestParam(required = false, defaultValue = "[\"createdAt\",\"DESC\"]") String sort,
       @RequestParam(required = false, defaultValue = "{}") String filter,
@@ -210,7 +211,7 @@ public class AuditController {
       }
     }
 
-    Page<Audit> page = svc.getAllAudits(spec, pageable);
+    Page<AuditResponse> page = svc.getAllAudits(spec, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -571,10 +572,11 @@ public class AuditController {
   }
 
   @PutMapping({"/api/audits/{id:[0-9]+}/assign", "/api/audits/{id:[0-9]+}"})
-  public ResponseEntity<Audit> assignAuditors(
+  public ResponseEntity<?> assignAuditors(
       @PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (Boolean.TRUE.equals(reqBody.get("unassign"))) {
-      return ResponseEntity.ok(scheduledService.unassignAudit(id));
+      Audit unassigned = scheduledService.unassignAudit(id);
+      return ResponseEntity.ok(svc.toAuditResponse(unassigned));
     }
 
     if (reqBody.containsKey("scheduledDate")
@@ -590,7 +592,8 @@ public class AuditController {
               : null;
       String reason =
           reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
-      return ResponseEntity.ok(scheduledService.setScheduledDate(id, date, reason));
+      Audit scheduled = scheduledService.setScheduledDate(id, date, reason);
+      return ResponseEntity.ok(svc.toAuditResponse(scheduled));
     }
 
     AssignAuditorsRequest assignReq = mapper.convertValue(reqBody, AssignAuditorsRequest.class);
@@ -606,7 +609,8 @@ public class AuditController {
             || (freelancerIds != null && !freelancerIds.isEmpty());
 
     if (!hasAnyAssignee) {
-      return ResponseEntity.ok(scheduledService.unassignAudit(id));
+      Audit unassigned = scheduledService.unassignAudit(id);
+      return ResponseEntity.ok(svc.toAuditResponse(unassigned));
     }
 
     Audit updated =
@@ -618,7 +622,7 @@ public class AuditController {
             freelancerIds,
             assignReq.getParsedTimeFrom(),
             assignReq.getParsedTimeTo());
-    return ResponseEntity.ok(updated);
+    return ResponseEntity.ok(svc.toAuditResponse(updated));
   }
 
   @GetMapping(value = {"/api/audits/{id}/selfies/{selfieId}/file", "/api/audits/{id}/selfies/{selfieId}/image"})

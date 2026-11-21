@@ -42,20 +42,26 @@ public class BrandController {
   private final BrandService svc;
   private final ClientService clientSvc;
   private final StorageService storageService;
+  private final BrandCommercialHistoryRepository commercialHistoryRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   @Autowired
   public BrandController(
       BrandService brandService,
       ClientService clientService,
-      @Autowired(required = false) StorageService storageService) {
+      @Autowired(required = false) StorageService storageService,
+      BrandCommercialHistoryRepository commercialHistoryRepo) {
     this.svc = brandService;
     this.clientSvc = clientService;
     this.storageService = storageService;
+    this.commercialHistoryRepo = commercialHistoryRepo;
   }
 
-  public BrandController(BrandService brandService, ClientService clientService) {
-    this(brandService, clientService, null);
+  public BrandController(
+      BrandService brandService,
+      ClientService clientService,
+      BrandCommercialHistoryRepository commercialHistoryRepo) {
+    this(brandService, clientService, null, commercialHistoryRepo);
   }
 
   @GetMapping("/api/brands")
@@ -373,5 +379,107 @@ public class BrandController {
     }
     svc.delete(brand);
     return ResponseEntity.ok().body(brand);
+  }
+
+  @GetMapping("/api/brands/{id}/commercial-history")
+  public ResponseEntity<List<BrandCommercialHistory>> getCommercialHistory(@PathVariable long id) {
+    Optional<Brand> optional = svc.getOne(id);
+    if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    Brand brand = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (brand.getClient() != null
+          && brand.getClient().getCreatedByEmail() != null
+          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You are not authorized to view commercial history for this brand");
+      }
+    }
+
+    List<BrandCommercialHistory> historyList =
+        commercialHistoryRepo.findByBrandId(id, Sort.by(Sort.Direction.DESC, "archivedAt"));
+
+    if (storageService != null) {
+      for (BrandCommercialHistory h : historyList) {
+        if (h.getCommercialAgreementUrl() != null && !h.getCommercialAgreementUrl().isBlank()) {
+          try {
+            String presigned =
+                storageService.generatePresignedUrl(h.getCommercialAgreementUrl(), Duration.ofHours(24));
+            if (presigned != null && !presigned.isBlank()) {
+              h.setCommercialAgreementUrl(presigned);
+            }
+          } catch (Exception ignored) {
+          }
+        }
+      }
+    }
+
+    return ResponseEntity.ok(historyList);
+  }
+
+  @PostMapping("/api/brands/{id}/renew-commercial")
+  public ResponseEntity<Brand> renewCommercial(
+      @PathVariable long id, @RequestBody BrandRequest req) {
+    Optional<Brand> optional = svc.getOne(id);
+    if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    Brand brand = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (brand.getClient() != null
+          && brand.getClient().getCreatedByEmail() != null
+          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You are not authorized to renew commercial terms for this brand");
+      }
+    }
+
+    // 1. Archive previous commercial data if present
+    if (brand.getCommercialAgreementUrl() != null
+        || brand.getCommercialNo() != null
+        || brand.getCommercialType() != null) {
+      BrandCommercialHistory history = new BrandCommercialHistory();
+      history.setBrand(brand);
+      history.setCommercialAgreementUrl(brand.getCommercialAgreementUrl());
+      history.setCommercialNo(brand.getCommercialNo());
+      history.setCommercialType(brand.getCommercialType());
+      history.setFixedPrice(brand.getFixedPrice());
+      history.setPerPieceMetro(brand.getPerPieceMetro());
+      history.setPerPieceNonMetro(brand.getPerPieceNonMetro());
+      history.setStockThreshold(brand.getStockThreshold());
+      history.setArchivedAt(java.time.LocalDateTime.now());
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      history.setArchivedByName(!pmEmail.isBlank() ? pmEmail : "PM");
+      history.setArchivedByEmail(pmEmail);
+      commercialHistoryRepo.save(history);
+    }
+
+    // 2. Validate new commercial data
+    if (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Commercial agreement document is required");
+    }
+    if (req.commercialNo() == null || req.commercialNo().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Commercial number is required");
+    }
+    if (req.commercialType() == null || req.commercialType().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Commercial type is required");
+    }
+    validateCommercialTypeFields(req);
+
+    // 3. Update brand with new commercial values
+    brand.setCommercialAgreementUrl(req.commercialAgreementUrl());
+    brand.setCommercialNo(req.commercialNo().trim());
+    brand.setCommercialType(req.commercialType().trim().toLowerCase());
+    brand.setFixedPrice(req.fixedPrice());
+    brand.setPerPieceMetro(req.perPieceMetro());
+    brand.setPerPieceNonMetro(req.perPieceNonMetro());
+    brand.setStockThreshold(req.stockThreshold());
+
+    Brand updated = svc.update(brand);
+    return ResponseEntity.ok(updated);
   }
 }
