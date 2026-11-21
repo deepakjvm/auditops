@@ -1,14 +1,20 @@
 package com.adjectus.auditops.brand;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,7 +23,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,16 +34,28 @@ import com.adjectus.auditops.brand.dto.BrandRequest;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.ClientService;
 import com.adjectus.auditops.common.util.RaQueryParser;
+import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.storage.StorageService;
 
 @RestController
 public class BrandController {
   private final BrandService svc;
   private final ClientService clientSvc;
+  private final StorageService storageService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
-  public BrandController(BrandService brandService, ClientService clientService) {
+  @Autowired
+  public BrandController(
+      BrandService brandService,
+      ClientService clientService,
+      @Autowired(required = false) StorageService storageService) {
     this.svc = brandService;
     this.clientSvc = clientService;
+    this.storageService = storageService;
+  }
+
+  public BrandController(BrandService brandService, ClientService clientService) {
+    this(brandService, clientService, null);
   }
 
   @GetMapping("/api/brands")
@@ -65,6 +86,19 @@ public class BrandController {
       }
     }
 
+    if (clientId != null && SecurityUtils.isCurrentUserPm()) {
+      Optional<Client> clientOpt = clientSvc.getOne(clientId);
+      if (clientOpt.isEmpty()) {
+        return ResponseEntity.notFound().build();
+      }
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      Client client = clientOpt.get();
+      if (client.getCreatedByEmail() != null
+          && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        return ResponseEntity.ok().headers(new HttpHeaders()).body(List.of());
+      }
+    }
+
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
@@ -88,26 +122,181 @@ public class BrandController {
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add("Content-Range", "brands " + start + "-" + end + "/" + page.getTotalElements());
 
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    List<Brand> list = page.getContent();
+    if (storageService != null) {
+      for (Brand b : list) {
+        if (b.getCommercialAgreementUrl() != null && !b.getCommercialAgreementUrl().isBlank()) {
+          try {
+            String presigned = storageService.generatePresignedUrl(b.getCommercialAgreementUrl(), Duration.ofHours(24));
+            if (presigned != null && !presigned.isBlank()) {
+              b.setCommercialAgreementUrl(presigned);
+            }
+          } catch (Exception ignored) {
+          }
+        }
+      }
+    }
+
+    return ResponseEntity.ok().headers(headers).body(list);
   }
 
   @GetMapping("/api/brands/{id}")
   public ResponseEntity<Brand> getOne(@PathVariable long id) {
-    return svc.getOne(id)
-        .map(ResponseEntity::ok)
-        .orElseGet(() -> ResponseEntity.notFound().build());
+    Optional<Brand> optional = svc.getOne(id);
+    if (optional.isEmpty()) {
+      return ResponseEntity.notFound().build();
+    }
+    Brand brand = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (brand.getClient() != null
+          && brand.getClient().getCreatedByEmail() != null
+          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        return ResponseEntity.notFound().build();
+      }
+    }
+    if (brand.getCommercialAgreementUrl() != null && !brand.getCommercialAgreementUrl().isBlank() && storageService != null) {
+      try {
+        String presigned = storageService.generatePresignedUrl(brand.getCommercialAgreementUrl(), Duration.ofHours(24));
+        if (presigned != null && !presigned.isBlank()) {
+          brand.setCommercialAgreementUrl(presigned);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    return ResponseEntity.ok(brand);
+  }
+
+  @PostMapping(value = "/api/brands/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public ResponseEntity<Map<String, String>> uploadBrandDocument(
+      @RequestPart("file") MultipartFile file) throws IOException {
+    if (file == null || file.isEmpty()) {
+      return ResponseEntity.badRequest().body(Map.of("error", "No file provided"));
+    }
+    if (storageService == null) {
+      return ResponseEntity.internalServerError().body(Map.of("error", "StorageService not available"));
+    }
+    String url = storageService.upload(file, "brand-agreements");
+    String presigned = null;
+    try {
+      presigned = storageService.generatePresignedUrl(url, Duration.ofHours(24));
+    } catch (Exception ignored) {
+    }
+    return ResponseEntity.ok(
+        Map.of(
+            "url", url,
+            "presignedUrl", presigned != null ? presigned : url,
+            "fileName",
+            file.getOriginalFilename() != null ? file.getOriginalFilename() : "commercial-agreement"));
+  }
+
+  private void validateBrandRequest(BrandRequest req) {
+    if (req.name() == null || req.name().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Brand name is required");
+    }
+    if (req.clientId() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client ID is required");
+    }
+
+    if (SecurityUtils.isCurrentUserPm()
+        || req.commercialAgreementUrl() != null
+        || req.commercialNo() != null
+        || req.commercialType() != null) {
+      if (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Commercial agreement document is required");
+      }
+      if (req.commercialNo() == null || req.commercialNo().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Commercial number is required");
+      }
+      if (req.commercialType() == null || req.commercialType().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Commercial type is required");
+      }
+      validateCommercialTypeFields(req);
+    }
+  }
+
+  private void validateCommercialTypeFields(BrandRequest req) {
+    String type = req.commercialType().trim().toLowerCase();
+    switch (type) {
+      case "fixed" -> {
+        if (req.fixedPrice() == null || req.fixedPrice() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Fixed price must be greater than 0");
+        }
+      }
+      case "per-piece" -> {
+        if (req.perPieceMetro() == null || req.perPieceMetro() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-piece metro price must be greater than 0");
+        }
+        if (req.perPieceNonMetro() == null || req.perPieceNonMetro() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-piece non-metro price must be greater than 0");
+        }
+      }
+      case "fixed+per-piece" -> {
+        if (req.fixedPrice() == null || req.fixedPrice() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Fixed price must be greater than 0");
+        }
+        if (req.stockThreshold() == null || req.stockThreshold() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Stock threshold must be greater than 0");
+        }
+        if (req.perPieceMetro() == null || req.perPieceMetro() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-piece metro price must be greater than 0");
+        }
+        if (req.perPieceNonMetro() == null || req.perPieceNonMetro() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-piece non-metro price must be greater than 0");
+        }
+      }
+      case "mandays" -> {
+        // No additional fields required
+      }
+      default -> throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Invalid commercial type '"
+              + req.commercialType()
+              + "'. Allowed options: fixed, per-piece, fixed+per-piece, mandays");
+    }
   }
 
   @PostMapping("/api/brands")
   public ResponseEntity<Brand> create(@RequestBody BrandRequest req) throws URISyntaxException {
+    validateBrandRequest(req);
+
     Client client = null;
     if (req.clientId() != null) {
       Optional<Client> clientOpt = clientSvc.getOne(req.clientId());
-      if (clientOpt.isPresent()) {
-        client = clientOpt.get();
+      if (clientOpt.isEmpty()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client not found");
+      }
+      client = clientOpt.get();
+      if (SecurityUtils.isCurrentUserPm()) {
+        String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+        if (client.getCreatedByEmail() != null
+            && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+          throw new ResponseStatusException(
+              HttpStatus.FORBIDDEN, "You are not authorized to add brands for this client");
+        }
       }
     }
-    Brand brand = new Brand(null, req.name(), client);
+
+    Brand brand = new Brand();
+    brand.setName(req.name().trim());
+    brand.setClient(client);
+    brand.setCommercialAgreementUrl(req.commercialAgreementUrl());
+    brand.setCommercialNo(req.commercialNo() != null ? req.commercialNo().trim() : null);
+    brand.setCommercialType(
+        req.commercialType() != null ? req.commercialType().trim().toLowerCase() : null);
+    brand.setFixedPrice(req.fixedPrice());
+    brand.setPerPieceMetro(req.perPieceMetro());
+    brand.setPerPieceNonMetro(req.perPieceNonMetro());
+    brand.setStockThreshold(req.stockThreshold());
+
     Brand created = svc.create(brand);
     return ResponseEntity.created(new URI("/api/brands/" + created.getId())).body(created);
   }
@@ -119,11 +308,49 @@ public class BrandController {
       return ResponseEntity.notFound().build();
     }
     Brand brand = optional.get();
-    brand.setName(req.name());
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (brand.getClient() != null
+          && brand.getClient().getCreatedByEmail() != null
+          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You are not authorized to update this brand");
+      }
+    }
+
+    if (req.name() != null) {
+      if (req.name().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Brand name cannot be blank");
+      }
+      brand.setName(req.name().trim());
+    }
     if (req.clientId() != null) {
       Optional<Client> clientOpt = clientSvc.getOne(req.clientId());
       clientOpt.ifPresent(brand::setClient);
     }
+    if (req.commercialAgreementUrl() != null) {
+      brand.setCommercialAgreementUrl(req.commercialAgreementUrl());
+    }
+    if (req.commercialNo() != null) {
+      brand.setCommercialNo(req.commercialNo().trim());
+    }
+    if (req.commercialType() != null) {
+      validateCommercialTypeFields(req);
+      brand.setCommercialType(req.commercialType().trim().toLowerCase());
+    }
+    if (req.fixedPrice() != null) {
+      brand.setFixedPrice(req.fixedPrice());
+    }
+    if (req.perPieceMetro() != null) {
+      brand.setPerPieceMetro(req.perPieceMetro());
+    }
+    if (req.perPieceNonMetro() != null) {
+      brand.setPerPieceNonMetro(req.perPieceNonMetro());
+    }
+    if (req.stockThreshold() != null) {
+      brand.setStockThreshold(req.stockThreshold());
+    }
+
     Brand updated = svc.update(brand);
     return ResponseEntity.ok().body(updated);
   }
@@ -134,7 +361,17 @@ public class BrandController {
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
-    svc.delete(optional.get());
-    return ResponseEntity.ok().body(optional.get());
+    Brand brand = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (brand.getClient() != null
+          && brand.getClient().getCreatedByEmail() != null
+          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        throw new ResponseStatusException(
+            HttpStatus.FORBIDDEN, "You are not authorized to delete this brand");
+      }
+    }
+    svc.delete(brand);
+    return ResponseEntity.ok().body(brand);
   }
 }

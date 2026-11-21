@@ -126,9 +126,6 @@ public class AuditUpdateService {
 
   public static final String[] UPDATE_HEADERS = {
     "Audit ID",
-    "Client*",
-    "RBM",
-    "RBM No.",
     "PI No.*",
     "PI Amount",
     "Party Code",
@@ -145,7 +142,6 @@ public class AuditUpdateService {
     "Type (Warehouse, Store, ...)*",
     "SOH",
     "Stock Value",
-    "Commercial*",
     "Sub/Super-stockist (Distributor)",
     "Internal Team",
     "Vendor",
@@ -411,100 +407,88 @@ public class AuditUpdateService {
           // 0: Audit ID
           row.createCell(0).setCellValue(audit.getId());
 
-          // 1: Client
-          row.createCell(1).setCellValue(client != null && client.getName() != null ? client.getName() : "");
+          // 1: PI No.
+          row.createCell(1).setCellValue(pi != null && pi.getNumber() != null ? pi.getNumber() : "");
 
-          // 2: RBM
-          row.createCell(2).setCellValue(client != null && client.getRegionalBizMgr() != null ? client.getRegionalBizMgr() : "");
+          // 2: PI Amount
+          row.createCell(2).setCellValue(pi != null && pi.getAmount() != null ? String.valueOf(pi.getAmount()) : "");
 
-          // 3: RBM No.
-          row.createCell(3).setCellValue(client != null && client.getRbmNum() != null ? client.getRbmNum() : "");
+          // 3: Party Code
+          row.createCell(3).setCellValue(store != null && store.getCode() != null ? store.getCode() : "");
 
-          // 4: PI No.
-          row.createCell(4).setCellValue(pi != null && pi.getNumber() != null ? pi.getNumber() : "");
+          // 4: Party Name
+          row.createCell(4).setCellValue(store != null && store.getName() != null ? store.getName() : "");
 
-          // 5: PI Amount
-          row.createCell(5).setCellValue(pi != null && pi.getAmount() != null ? String.valueOf(pi.getAmount()) : "");
+          // 5: Audit Date
+          row.createCell(5).setCellValue(audit.getScheduledDate() != null ? audit.getScheduledDate().toString() : "");
 
-          // 6: Party Code
-          row.createCell(6).setCellValue(store != null && store.getCode() != null ? store.getCode() : "");
-
-          // 7: Party Name
-          row.createCell(7).setCellValue(store != null && store.getName() != null ? store.getName() : "");
-
-          // 8: Audit Date
-          row.createCell(8).setCellValue(audit.getScheduledDate() != null ? audit.getScheduledDate().toString() : "");
-
-          // 9: Shift
+          // 6: Shift
           String shiftStr = "";
           if (store != null && store.getShift() != null) {
             shiftStr = store.getShift() == Shift.DAY_SHIFT ? "Day shift" : "Night shift";
           }
-          row.createCell(9).setCellValue(shiftStr);
+          row.createCell(6).setCellValue(shiftStr);
 
-          // 10: From Time
-          row.createCell(10).setCellValue(audit.getTimeFrom() != null ? audit.getTimeFrom().toString() : "");
+          // 7: From Time
+          row.createCell(7).setCellValue(audit.getTimeFrom() != null ? audit.getTimeFrom().toString() : "");
 
-          // 11: To Time
-          row.createCell(11).setCellValue(audit.getTimeTo() != null ? audit.getTimeTo().toString() : "");
+          // 8: To Time
+          row.createCell(8).setCellValue(audit.getTimeTo() != null ? audit.getTimeTo().toString() : "");
 
-          // 12: Brand
-          row.createCell(12).setCellValue(brand != null && brand.getName() != null ? brand.getName() : "");
+          // 9: Brand
+          row.createCell(9).setCellValue(brand != null && brand.getName() != null ? brand.getName() : "");
 
-          // 13: City
-          row.createCell(13).setCellValue(store != null && store.getCity() != null ? store.getCity().getName() : "");
+          // 10: City
+          row.createCell(10).setCellValue(store != null && store.getCity() != null ? store.getCity().getName() : "");
 
-          // 14: Phone
-          row.createCell(14).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
+          // 11: Phone
+          row.createCell(11).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
 
-          // 15: Email
-          row.createCell(15).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
+          // 12: Email
+          row.createCell(12).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
 
-          // 16: Address
-          row.createCell(16).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
+          // 13: Address
+          row.createCell(13).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
 
-          // 17: Type
-          row.createCell(17).setCellValue(store != null && store.getStoreType() != null ? store.getStoreType().getName() : "");
+          // 14: Type
+          row.createCell(14).setCellValue(store != null && store.getStoreType() != null ? store.getStoreType().getName() : "");
 
-          // 18: SOH
-          row.createCell(18).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
+          // 15: SOH
+          row.createCell(15).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
 
-          // 19: Stock Value
-          row.createCell(19).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+          // 16: Stock Value
+          row.createCell(16).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
 
-          // 20: Commercial
-          row.createCell(20).setCellValue(audit.getCommercial() != null ? audit.getCommercial() : "");
-
-          // 21: Sub/Super-stockist
+          // 17: Sub/Super-stockist
           String stockistStr = "";
           if (store != null && store.getStockistType() != null) {
             stockistStr = store.getStockistType() == StockistType.SUPER_STOCKIST ? "Super-stockist" : "Sub-stockist";
           }
-          row.createCell(21).setCellValue(stockistStr);
+          row.createCell(17).setCellValue(stockistStr);
 
-          // 22: Internal Team
-          row.createCell(22).setCellValue(internalTeam);
+          // 18: Internal Team
+          row.createCell(18).setCellValue(internalTeam);
 
-          // 23: Vendor, 24: Vendor Phone No.s, 25: Vendor Day Fee, 26: Vendor Night Fee
-          row.createCell(23).setCellValue(String.join(", ", vendorNamesList));
-          row.createCell(24).setCellValue(String.join(", ", vendorPhonesList));
-          row.createCell(25).setCellValue(String.join(", ", vendorDayFeesList));
-          row.createCell(26).setCellValue(String.join(", ", vendorNightFeesList));
+          // 19: Vendor, 20: Vendor Phone No.s, 21: Vendor Day Fee, 22: Vendor Night Fee
+          row.createCell(19).setCellValue(String.join(", ", vendorNamesList));
+          row.createCell(20).setCellValue(String.join(", ", vendorPhonesList));
+          row.createCell(21).setCellValue(String.join(", ", vendorDayFeesList));
+          row.createCell(22).setCellValue(String.join(", ", vendorNightFeesList));
 
-          // 27: Vendor Agents, 28: Vendor Agent Phone No.s
-          row.createCell(27).setCellValue(String.join(", ", agentNamesList));
-          row.createCell(28).setCellValue(String.join(", ", agentPhonesList));
+          // 23: Vendor Agents, 24: Vendor Agent Phone No.s
+          row.createCell(23).setCellValue(String.join(", ", agentNamesList));
+          row.createCell(24).setCellValue(String.join(", ", agentPhonesList));
 
-          // 29: Freelancers, 30: Freelancers Phone No.s, 31: Freelancers Fee
-          row.createCell(29).setCellValue(String.join(", ", flNamesList));
-          row.createCell(30).setCellValue(String.join(", ", flPhonesList));
-          row.createCell(31).setCellValue(String.join(", ", flFeesList));
+          // 25: Freelancers, 26: Freelancers Phone No.s, 27: Freelancers Fee
+          row.createCell(25).setCellValue(String.join(", ", flNamesList));
+          row.createCell(26).setCellValue(String.join(", ", flPhonesList));
+          row.createCell(27).setCellValue(String.join(", ", flFeesList));
 
-          // 32: Note
-          row.createCell(32).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 28: Note
+          row.createCell(28).setCellValue(audit.getNote() != null ? audit.getNote() : "");
 
-          // 33: Update note (leave blank for PM)
-          row.createCell(33).setCellValue("");
+          // 29: Update note (leave blank for PM)
+          row.createCell(29).setCellValue("");
         }
       }
 
@@ -919,9 +903,6 @@ public class AuditUpdateService {
                 "updateNote")
             : List.of(
                 "auditId",
-                "client",
-                "rbm",
-                "rbmNum",
                 "proformaNum",
                 "proformaAmount",
                 "partyCode",
@@ -938,7 +919,6 @@ public class AuditUpdateService {
                 "type",
                 "soh",
                 "stockValue",
-                "commercial",
                 "stockistType",
                 "internalTeam",
                 "vendor",
@@ -1185,38 +1165,6 @@ public class AuditUpdateService {
         continue;
       }
 
-      // 3. Client, RBM, RBM No.
-      String clientRaw = getCellStr(row, mapping.clientCol);
-      String rbmRaw = getCellStr(row, mapping.rbmCol);
-      String rbmNumRaw = getCellStr(row, mapping.rbmNumCol);
-      rowMap.put("client", clientRaw);
-      rowMap.put("rbm", rbmRaw);
-      rowMap.put("rbmNum", rbmNumRaw);
-
-      if (clientRaw.isBlank()) {
-        String msg = "Client is required";
-        rowErrors.put("client", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, clientRaw));
-      } else {
-        Client existingClient = clientsByName.get(clientRaw.trim().toLowerCase(Locale.ROOT));
-        if (existingClient != null) {
-          // If the client already exists, don't accept changes to RBM and RBM No.
-          String existingRbm = existingClient.getRegionalBizMgr() != null ? existingClient.getRegionalBizMgr().trim() : "";
-          String existingRbmNum = existingClient.getRbmNum() != null ? normalizePhone(existingClient.getRbmNum()) : "";
-
-          if (!rbmRaw.isBlank() && !existingRbm.isBlank() && !rbmRaw.equalsIgnoreCase(existingRbm)) {
-            String msg = "Client '" + existingClient.getName() + "' already exists; changing RBM is not allowed";
-            rowErrors.put("rbm", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbm", "RBM", msg, rbmRaw));
-          }
-          if (!rbmNumRaw.isBlank() && !existingRbmNum.isBlank() && !normalizePhone(rbmNumRaw).equals(existingRbmNum)) {
-            String msg = "Client '" + existingClient.getName() + "' already exists; changing RBM No. is not allowed";
-            rowErrors.put("rbmNum", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbmNum", "RBM No.", msg, rbmNumRaw));
-          }
-        }
-      }
-
       // 4. PI No. & PI Amount (New PI number or amount are disallowed!)
       String proformaNumRaw = getCellStr(row, mapping.proformaNumCol);
       String proformaAmountRaw = getCellStr(row, mapping.proformaAmountCol);
@@ -1315,6 +1263,13 @@ public class AuditUpdateService {
         String msg = "Brand is required";
         rowErrors.put("brand", msg);
         cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, brandRaw));
+      } else {
+        Optional<Brand> brandMatch = brandRepo.findFirstByNameIgnoreCase(brandRaw.trim());
+        if (brandMatch.isEmpty()) {
+          String msg = "Brand '" + brandRaw.trim() + "' does not exist. Please create it under your client in the Client Directory first.";
+          rowErrors.put("brand", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, brandRaw));
+        }
       }
 
       if (cityRaw.isBlank()) {
@@ -1479,25 +1434,31 @@ public class AuditUpdateService {
     }
 
     // Validation rules
-    String clientRaw = rowMap.get("client") != null ? String.valueOf(rowMap.get("client")).trim() : "";
-    String rbmRaw = rowMap.get("rbm") != null ? String.valueOf(rowMap.get("rbm")).trim() : "";
-    String rbmNumRaw = rowMap.get("rbmNum") != null ? String.valueOf(rowMap.get("rbmNum")).trim() : "";
-    if (!clientRaw.isBlank()) {
-      Optional<Client> existingClient = clientRepo.findByNameIgnoreCase(clientRaw);
-      if (existingClient.isPresent()) {
-        Client ec = existingClient.get();
-        String existingRbm = ec.getRegionalBizMgr() != null ? ec.getRegionalBizMgr().trim() : "";
-        String existingRbmNum = ec.getRbmNum() != null ? normalizePhone(ec.getRbmNum()) : "";
-        if (!rbmRaw.isBlank() && !existingRbm.isBlank() && !rbmRaw.equalsIgnoreCase(existingRbm)) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST,
-              "Client '" + ec.getName() + "' already exists; changing RBM is not allowed");
-        }
-        if (!rbmNumRaw.isBlank() && !existingRbmNum.isBlank() && !normalizePhone(rbmNumRaw).equals(existingRbmNum)) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST,
-              "Client '" + ec.getName() + "' already exists; changing RBM No. is not allowed");
-        }
+    if (rowMap.containsKey("brand") && rowMap.get("brand") != null && !String.valueOf(rowMap.get("brand")).isBlank()) {
+      String brandStr = String.valueOf(rowMap.get("brand")).trim();
+      Client client = null;
+      if (rowMap.containsKey("client") && rowMap.get("client") != null && !String.valueOf(rowMap.get("client")).isBlank()) {
+        String clientStr = String.valueOf(rowMap.get("client")).trim();
+        client = clientRepo.findByNameIgnoreCase(clientStr).orElse(null);
+      }
+      if (client == null && audit.getStore() != null && audit.getStore().getBrand() != null) {
+        client = audit.getStore().getBrand().getClient();
+      }
+
+      Brand brand = null;
+      if (client != null) {
+        brand = brandRepo.findByNameIgnoreCaseAndClient(brandStr, client).orElse(null);
+      }
+      if (brand == null) {
+        brand = brandRepo.findFirstByNameIgnoreCase(brandStr).orElse(null);
+      }
+
+      if (brand == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Brand '"
+                + brandStr
+                + "' does not exist. Please create it under your client in the Client Directory first.");
       }
     }
 
@@ -1769,48 +1730,28 @@ public class AuditUpdateService {
       }
 
       // Client and Brand
-      String clientStr =
-          rowMap.get("client") != null ? String.valueOf(rowMap.get("client")).trim() : "";
-      String rbmStr =
-          rowMap.get("rbm") != null ? String.valueOf(rowMap.get("rbm")).trim() : "";
-      String rbmNumStr =
-          rowMap.get("rbmNum") != null ? String.valueOf(rowMap.get("rbmNum")).trim() : "";
       String brandStr =
           rowMap.get("brand") != null ? String.valueOf(rowMap.get("brand")).trim() : "";
 
-      if (!clientStr.isBlank()) {
-        Client client =
-            clientRepo
-                .findByNameIgnoreCase(clientStr.trim())
-                .orElseGet(
-                    () -> {
-                      Client nc = new Client();
-                      nc.setName(clientStr.trim());
-                      nc.setRegionalBizMgr(!rbmStr.isBlank() ? rbmStr.trim() : null);
-                      nc.setRbmNum(!rbmNumStr.isBlank() ? normalizePhone(rbmNumStr) : null);
-                      return clientRepo.save(nc);
-                    });
-
-        if (!brandStr.isBlank()) {
-          Brand brand =
-              brandRepo
-                  .findByNameAndClient(brandStr.trim(), client)
-                  .or(
-                      () ->
-                          brandRepo.findByClientId(client.getId()).stream()
-                              .filter(
-                                  b ->
-                                      b.getName() != null
-                                          && b.getName().equalsIgnoreCase(brandStr.trim()))
-                              .findFirst())
-                  .orElseGet(
-                      () -> {
-                        Brand nb = new Brand();
-                        nb.setName(brandStr.trim());
-                        nb.setClient(client);
-                        return brandRepo.save(nb);
-                      });
-          store.setBrand(brand);
+      if (!brandStr.isBlank()) {
+        Client currentClient = store.getBrand() != null ? store.getBrand().getClient() : null;
+        Brand brand = null;
+        if (currentClient != null) {
+          brand = brandRepo.findByNameIgnoreCaseAndClient(brandStr, currentClient).orElse(null);
+        }
+        if (brand == null) {
+          brand = brandRepo.findFirstByNameIgnoreCase(brandStr).orElse(null);
+        }
+        if (brand == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Brand '"
+                  + brandStr
+                  + "' does not exist. Please create it under your client in the Client Directory first.");
+        }
+        store.setBrand(brand);
+        if (brand.getCommercialType() != null) {
+          audit.setCommercial(brand.getCommercialType());
         }
       }
       storeRepo.save(store);

@@ -310,7 +310,7 @@ export function AppSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={isAuditsActive}
-                      tooltip={isBusinessHead ? "Retail Audits" : isOyoPM ? "Oyo Audits" : "Audits"}
+                      tooltip={isBusinessHead ? "Retail Audits" : "Audits"}
                     >
                       <Link
                         to="/audits"
@@ -318,7 +318,7 @@ export function AppSidebar() {
                         onClick={handleClick}
                       >
                         <ClipboardCheck />
-                        <span>{isBusinessHead ? "Retail Audits" : isOyoPM ? "Oyo Audits" : "Audits"}</span>
+                        <span>{isBusinessHead ? "Retail Audits" : "Audits"}</span>
                       </Link>
                     </SidebarMenuButton>
 

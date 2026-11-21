@@ -28,16 +28,29 @@ public class ClientService {
   }
 
   public Page<Client> getAllWithFilter(String q, Pageable pageable) {
-    return getAllWithFilter(q, null, pageable);
+    return getAllWithFilter(q, null, null, pageable);
   }
 
   public Page<Client> getAllWithFilter(String q, Boolean active, Pageable pageable) {
-    if ((q == null || q.isBlank()) && active == null) {
+    return getAllWithFilter(q, active, null, pageable);
+  }
+
+  public Page<Client> getAllWithFilter(
+      String q, Boolean active, String createdByEmail, Pageable pageable) {
+    if ((q == null || q.isBlank())
+        && active == null
+        && (createdByEmail == null || createdByEmail.isBlank())) {
       return repo.findAll(pageable);
     }
     return repo.findAll(
         (root, query, cb) -> {
           List<Predicate> predicates = new ArrayList<>();
+          if (createdByEmail != null && !createdByEmail.isBlank()) {
+            predicates.add(
+                cb.equal(
+                    cb.lower(root.get("createdByEmail")),
+                    createdByEmail.trim().toLowerCase()));
+          }
           if (q != null && !q.isBlank()) {
             String search = "%" + q.trim().toLowerCase() + "%";
             var name = cb.like(cb.lower(root.get("name")), search);

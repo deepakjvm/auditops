@@ -27,6 +27,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.auth.BusinessHeadRepository;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
 import com.adjectus.auditops.client.dto.ClientRequest;
@@ -38,6 +40,8 @@ public class ClientController {
   private final ClientService svc;
   private final BrandRepository brandRepo;
   private final AuditRepository auditRepo;
+  private final ProjectMgrRepository projectMgrRepo;
+  private final BusinessHeadRepository businessHeadRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   @org.springframework.beans.factory.annotation.Autowired
@@ -45,14 +49,20 @@ public class ClientController {
       ClientService clientService,
       BrandRepository brandRepository,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
-          AuditRepository auditRepo) {
+          AuditRepository auditRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          ProjectMgrRepository projectMgrRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          BusinessHeadRepository businessHeadRepo) {
     this.svc = clientService;
     this.brandRepo = brandRepository;
     this.auditRepo = auditRepo;
+    this.projectMgrRepo = projectMgrRepo;
+    this.businessHeadRepo = businessHeadRepo;
   }
 
   public ClientController(ClientService clientService, BrandRepository brandRepository) {
-    this(clientService, brandRepository, null);
+    this(clientService, brandRepository, null, null, null);
   }
 
   @GetMapping("/api/clients")
@@ -103,14 +113,16 @@ public class ClientController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Client> page;
-    if (isManagedByMe && SecurityUtils.isCurrentUserPm()) {
+    String createdByFilter = null;
+    if (SecurityUtils.isCurrentUserPm()) {
+      createdByFilter = SecurityUtils.getCurrentUserEmail().orElse("");
+    }
+
+    if (isManagedByMe && SecurityUtils.isCurrentUserPm() && createdByFilter == null) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
       page = svc.getClientsManagedByPm(pmEmail, q, pageable);
     } else {
-      page =
-          (q != null && !q.isBlank())
-              ? svc.getAllWithFilter(q, activeFilter, pageable)
-              : svc.getAll(activeFilter, pageable);
+      page = svc.getAllWithFilter(q, activeFilter, createdByFilter, pageable);
     }
 
     if (auditRepo != null) {
@@ -136,6 +148,12 @@ public class ClientController {
       return ResponseEntity.notFound().build();
     }
     Client client = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (client.getCreatedByEmail() != null && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        return ResponseEntity.notFound().build();
+      }
+    }
     if (auditRepo != null) {
       client.setHasOngoingAudits(auditRepo.hasOngoingAuditsForClient(id));
     }
@@ -146,10 +164,43 @@ public class ClientController {
   @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<Client> create(@RequestBody ClientRequest reqBody)
       throws URISyntaxException {
-    String rbm = reqBody.regionalBizMgr() != null ? reqBody.regionalBizMgr() : "";
-    String rbmNum = reqBody.rbmNum() != null ? reqBody.rbmNum() : "";
-    Client client = new Client(null, reqBody.name(), rbm, rbmNum);
+    if (reqBody.name() == null || reqBody.name().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client name is required");
+    }
+    if (reqBody.regionalBizMgr() == null || reqBody.regionalBizMgr().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Regional Business Manager is required");
+    }
+    if (reqBody.rbmNum() == null || reqBody.rbmNum().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RBM Phone Number is required");
+    }
+    String cleaned = reqBody.rbmNum().replaceAll("[^0-9]", "");
+    String digits = cleaned.length() == 12 && cleaned.startsWith("91") ? cleaned.substring(2) : cleaned;
+    if (digits.length() != 10) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RBM phone number must be 10 digits");
+    }
+
+    Client client =
+        new Client(
+            null,
+            reqBody.name().trim(),
+            reqBody.regionalBizMgr().trim(),
+            reqBody.rbmNum().trim());
     client.setActive(reqBody.active() != null ? reqBody.active() : true);
+
+    String userEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+    client.setCreatedByEmail(userEmail);
+    if (userEmail != null) {
+      if (projectMgrRepo != null) {
+        projectMgrRepo.findByEmailIgnoreCase(userEmail).ifPresent(pm -> client.setCreatedByName(pm.getName()));
+      }
+      if (client.getCreatedByName() == null && businessHeadRepo != null) {
+        businessHeadRepo.findByEmailIgnoreCase(userEmail).ifPresent(bh -> client.setCreatedByName(bh.getName()));
+      }
+      if (client.getCreatedByName() == null) {
+        client.setCreatedByName(userEmail);
+      }
+    }
+
     Client createdClient = svc.create(client);
 
     List<String> brandNames = reqBody.extractBrandNames();
@@ -175,14 +226,35 @@ public class ClientController {
     }
 
     Client client = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (client.getCreatedByEmail() != null && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to update this client");
+      }
+    }
+
     if (reqBody.name() != null) {
-      client.setName(reqBody.name());
+      if (reqBody.name().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client name cannot be blank");
+      }
+      client.setName(reqBody.name().trim());
     }
     if (reqBody.regionalBizMgr() != null) {
-      client.setRegionalBizMgr(reqBody.regionalBizMgr());
+      if (reqBody.regionalBizMgr().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Regional Business Manager cannot be blank");
+      }
+      client.setRegionalBizMgr(reqBody.regionalBizMgr().trim());
     }
     if (reqBody.rbmNum() != null) {
-      client.setRbmNum(reqBody.rbmNum());
+      if (reqBody.rbmNum().isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RBM Phone Number cannot be blank");
+      }
+      String cleaned = reqBody.rbmNum().replaceAll("[^0-9]", "");
+      String digits = cleaned.length() == 12 && cleaned.startsWith("91") ? cleaned.substring(2) : cleaned;
+      if (digits.length() != 10) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RBM phone number must be 10 digits");
+      }
+      client.setRbmNum(reqBody.rbmNum().trim());
     }
     if (reqBody.active() != null && !reqBody.active()) {
       if (auditRepo != null && auditRepo.hasOngoingAuditsForClient(id)) {
@@ -222,7 +294,14 @@ public class ClientController {
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
-    svc.delete(optional.get());
-    return ResponseEntity.ok().body(optional.get());
+    Client client = optional.get();
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      if (client.getCreatedByEmail() != null && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to delete this client");
+      }
+    }
+    svc.delete(client);
+    return ResponseEntity.ok().body(client);
   }
 }

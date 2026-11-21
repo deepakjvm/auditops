@@ -230,7 +230,23 @@ public class AuditSpecifications {
     };
   }
 
+  public static Specification<Audit> isOyoPool() {
+    return (root, query, cb) -> {
+      var clientJoin = root.join("store", jakarta.persistence.criteria.JoinType.LEFT)
+          .join("brand", jakarta.persistence.criteria.JoinType.LEFT)
+          .join("client", jakarta.persistence.criteria.JoinType.LEFT);
+      var pmJoin = root.join("proforma", jakarta.persistence.criteria.JoinType.LEFT)
+          .join("projectManager", jakarta.persistence.criteria.JoinType.LEFT);
+      return cb.or(
+          cb.equal(cb.lower(clientJoin.get("name")), "oyo"),
+          cb.isTrue(pmJoin.get("isOyo")));
+    };
+  }
+
   public static Specification<Audit> scopeToCurrentUser() {
+    if (SecurityUtils.isCurrentUserOyoPm()) {
+      return isOyoPool();
+    }
     if (SecurityUtils.isCurrentUserPm()) {
       return SecurityUtils.getCurrentUserEmail()
           .map(

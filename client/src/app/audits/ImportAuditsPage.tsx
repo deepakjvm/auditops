@@ -95,26 +95,6 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     notes: "Audit ID is received from the application and it need not be changed.",
   },
   {
-    header: "Client*",
-    requirement: "required",
-    format: "Text",
-    description: "Name of the client enterprise in the system.",
-    notes: "Must match an existing registered Client.",
-  },
-  {
-    header: "RBM",
-    requirement: "optional",
-    format: "Text",
-    description: "Regional Business Manager name responsible for this region / account.",
-  },
-  {
-    header: "RBM No.",
-    requirement: "optional",
-    format: "10-digit number",
-    description: "Contact mobile number of the Regional Business Manager.",
-    notes: "Must be a valid 10-digit number if provided.",
-  },
-  {
     header: "PI No.*",
     requirement: "required",
     format: "Alphanumeric text",
@@ -171,7 +151,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "required",
     format: "Text",
     description: "Brand associated with the audit location.",
-    notes: "Must belong to the specified Client.",
+    notes:
+      "Must match an existing Brand created in the Client Directory under your client (client and commercial terms are automatically derived from the brand).",
   },
   {
     header: "City*",
@@ -203,13 +184,6 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "required",
     format: "Text",
     description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
-  },
-  {
-    header: "Commercial*",
-    requirement: "required",
-    format: "Stock-based | Fixed | Fixed+Stock | Mandays",
-    description: "Commercial pricing terms for the audit.",
-    notes: "Mandatory. Must be one of Stock-based, Fixed, Fixed+Stock, or Mandays.",
   },
   {
     header: "SOH",

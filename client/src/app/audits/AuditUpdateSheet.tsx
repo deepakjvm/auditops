@@ -11,7 +11,6 @@ import {
   User,
   Users,
   Briefcase,
-  Lock,
   Loader2,
   Trash2,
   CheckCircle2,
@@ -72,6 +71,11 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
     sort: { field: "name", order: "ASC" },
   });
 
+  const { data: brandsData = [] } = useGetList("brands", {
+    pagination: { page: 1, perPage: 2000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
   const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "name", order: "ASC" },
@@ -124,8 +128,6 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 
   const [clientName, setClientName] = React.useState("");
   const [brandName, setBrandName] = React.useState("");
-  const [rbm, setRbm] = React.useState("");
-  const [rbmNum, setRbmNum] = React.useState("");
 
   const [soh, setSoh] = React.useState("");
   const [stockValue, setStockValue] = React.useState("");
@@ -167,11 +169,11 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       setPhone(audit.store?.phoneNum || "");
       setEmail(audit.store?.email || "");
 
-      const client = audit.store?.brand?.client;
-      setClientName(client?.name || "");
-      setBrandName(audit.store?.brand?.name || "");
-      setRbm(client?.regionalBizMgr || "");
-      setRbmNum(client?.rbmNum || "");
+      const rawBrand = audit.store?.brand;
+      const initialClient = rawBrand?.client?.name || audit.proforma?.client?.name || "";
+      const initialBrand = rawBrand?.name || "";
+      setClientName(initialClient);
+      setBrandName(initialBrand);
 
       setSoh(audit.stockQty != null ? String(audit.stockQty) : "");
       setStockValue(audit.stockValue != null ? String(audit.stockValue) : "");
@@ -224,25 +226,63 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
     }
   }, [audit]);
 
-  // Check if client is an existing registered client
-  const matchedExistingClient = React.useMemo(() => {
-    if (!clientName.trim()) return null;
-    return clientsData.find(
-      (c: any) => c.name?.trim().toLowerCase() === clientName.trim().toLowerCase()
-    );
-  }, [clientName, clientsData]);
+  // Sync client & brand when brandsData/clientsData load if audit had them
+  React.useEffect(() => {
+    if (audit?.store?.brand) {
+      const b = audit.store.brand;
+      const curClientName = b.client?.name || audit.proforma?.client?.name || "";
+      const curBrandName = b.name || "";
 
-  const isExistingClient = !!matchedExistingClient;
+      if (!clientName && curClientName) {
+        setClientName(curClientName);
+      }
+      if (!brandName && curBrandName) {
+        setBrandName(curBrandName);
+      }
 
-  // Handle client selection / typing change
-  const handleClientChange = (name: string) => {
-    setClientName(name);
-    const match = clientsData.find(
-      (c: any) => c.name?.trim().toLowerCase() === name.trim().toLowerCase()
+      if ((!clientName || !brandName) && (brandsData as any[]).length > 0) {
+        const matched = (brandsData as any[]).find(
+          (item: any) =>
+            (b.id && item.id === b.id) ||
+            (b.name && item.name?.trim().toLowerCase() === b.name.trim().toLowerCase())
+        );
+        if (matched) {
+          if (!brandName && matched.name) setBrandName(matched.name);
+          if (!clientName && matched.client?.name) {
+            setClientName(matched.client.name);
+          }
+        }
+      }
+    }
+  }, [audit, brandsData, clientsData]);
+
+  // Filter brands by the currently selected client
+  const availableBrandsForClient = React.useMemo(() => {
+    if (!clientName.trim()) return [];
+    const matchedClient = (clientsData as any[]).find(
+      (c) => c.name?.trim().toLowerCase() === clientName.trim().toLowerCase()
     );
-    if (match) {
-      setRbm(match.regionalBizMgr || "");
-      setRbmNum(match.rbmNum || "");
+    if (!matchedClient) return [];
+    return (brandsData as any[]).filter(
+      (b) => b.client?.id === matchedClient.id || b.clientId === matchedClient.id
+    );
+  }, [clientName, clientsData, brandsData]);
+
+  const handleClientSelect = (selectedName: string) => {
+    setClientName(selectedName);
+    const matchedClient = (clientsData as any[]).find(
+      (c) => c.name?.trim().toLowerCase() === selectedName.trim().toLowerCase()
+    );
+    const clientBrands = matchedClient
+      ? (brandsData as any[]).filter(
+          (b) => b.client?.id === matchedClient.id || b.clientId === matchedClient.id
+        )
+      : [];
+    const currentStillValid = clientBrands.some(
+      (b) => b.name?.trim().toLowerCase() === brandName.trim().toLowerCase()
+    );
+    if (!currentStillValid) {
+      setBrandName(clientBrands.length > 0 ? clientBrands[0].name : "");
     }
   };
 
@@ -411,8 +451,6 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         email: email || null,
         client: clientName || null,
         brand: brandName || null,
-        rbm: rbm || null,
-        rbmNum: rbmNum || null,
         soh: soh || null,
         stockValue: stockValue || null,
         note: note || null,
@@ -690,71 +728,52 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1.5">
-                        <Label htmlFor="clientName" className="text-xs font-medium">Client Name *</Label>
-                        <Input
-                          id="clientName"
-                          type="text"
-                          placeholder="Client organization"
+                        <Label htmlFor="clientSelect" className="text-xs font-medium">Client *</Label>
+                        <Select
                           value={clientName}
-                          onChange={(e) => handleClientChange(e.target.value)}
-                          className="h-9 text-xs"
-                          required
-                        />
+                          onValueChange={handleClientSelect}
+                        >
+                          <SelectTrigger id="clientSelect" className="h-9 text-xs">
+                            <SelectValue placeholder="Select client" />
+                          </SelectTrigger>
+                          <SelectContent className="max-h-60">
+                            {(clientsData as any[]).map((c) => (
+                              <SelectItem key={c.id} value={c.name} className="text-xs">
+                                {c.name}
+                              </SelectItem>
+                            ))}
+                            {clientName && !(clientsData as any[]).some((c) => c.name?.toLowerCase() === clientName.toLowerCase()) && (
+                              <SelectItem value={clientName} className="text-xs">
+                                {clientName}
+                              </SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <div className="space-y-1.5">
-                        <Label htmlFor="brandName" className="text-xs font-medium">Brand Name *</Label>
-                        <Input
-                          id="brandName"
-                          type="text"
-                          placeholder="Brand name"
+                        <Label htmlFor="brandSelect" className="text-xs font-medium">Brand *</Label>
+                        <Select
                           value={brandName}
-                          onChange={(e) => setBrandName(e.target.value)}
-                          className="h-9 text-xs"
-                          required
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor="rbm" className="text-xs font-medium flex items-center gap-1">
-                          Regional Biz Manager (RBM)
-                          {isExistingClient && <Lock className="size-3 text-muted-foreground ml-1" />}
-                        </Label>
-                        <Input
-                          id="rbm"
-                          type="text"
-                          placeholder="RBM Name"
-                          value={rbm}
-                          onChange={(e) => setRbm(e.target.value)}
-                          disabled={isExistingClient}
-                          className="h-9 text-xs disabled:bg-muted/50"
-                        />
-                        {isExistingClient && (
-                          <span className="text-[10px] text-muted-foreground">
-                            Locked for existing client
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor="rbmNum" className="text-xs font-medium flex items-center gap-1">
-                          RBM Phone No.
-                          {isExistingClient && <Lock className="size-3 text-muted-foreground ml-1" />}
-                        </Label>
-                        <Input
-                          id="rbmNum"
-                          type="text"
-                          placeholder="10-digit phone"
-                          value={rbmNum}
-                          onChange={(e) => setRbmNum(e.target.value)}
-                          disabled={isExistingClient}
-                          className="h-9 text-xs font-mono disabled:bg-muted/50"
-                        />
-                        {isExistingClient && (
-                          <span className="text-[10px] text-muted-foreground">
-                            Locked for existing client
-                          </span>
-                        )}
+                          onValueChange={(val) => setBrandName(val)}
+                          disabled={!clientName && !brandName}
+                        >
+                          <SelectTrigger id="brandSelect" className="h-9 text-xs">
+                            <SelectValue placeholder={!clientName ? "Select client first" : availableBrandsForClient.length === 0 ? "No brands for this client" : "Select brand"} />
+                          </SelectTrigger>
+                          <SelectContent className="max-h-60">
+                            {availableBrandsForClient.map((b) => (
+                              <SelectItem key={b.id} value={b.name} className="text-xs">
+                                {b.name}
+                              </SelectItem>
+                            ))}
+                            {brandName && !availableBrandsForClient.some((b) => b.name?.toLowerCase() === brandName.toLowerCase()) && (
+                              <SelectItem value={brandName} className="text-xs">
+                                {brandName}
+                              </SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                   </div>

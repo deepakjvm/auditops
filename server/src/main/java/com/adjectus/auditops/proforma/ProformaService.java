@@ -371,9 +371,6 @@ public class ProformaService {
       headerStyle.setFont(font);
 
       String[] headers = {
-        "Client*",
-        "RBM",
-        "RBM No.",
         "PI No.*",
         "PI Amount",
         "Party Code",
@@ -390,7 +387,6 @@ public class ProformaService {
         "Type (Warehouse, Store, ...)*",
         "SOH",
         "Stock Value",
-        "Commercial*",
         "Sub/Super-stockist (Distributor)",
         "Internal Team",
         "Vendor",
@@ -506,7 +502,6 @@ public class ProformaService {
     } else if (!mapping.isLegacy) {
       List<String> missingCols = new ArrayList<>();
       if (hasImportHeaders) {
-        if (mapping.clientCol == -1) missingCols.add("Client*");
         if (mapping.proformaNumCol == -1) missingCols.add("PI No.*");
       }
       if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
@@ -1171,18 +1166,63 @@ public class ProformaService {
         Cell flFeeCell = mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null;
         Cell noteCell = mapping.noteCol != -1 ? row.getCell(mapping.noteCol) : null;
 
+        Brand matchedBrand = null;
+        if (brandName != null && !brandName.isBlank()) {
+          String trimmedBrand = brandName.trim();
+          List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
+          if (matchedBrands.isEmpty()) {
+            String msg =
+                "Brand '"
+                    + trimmedBrand
+                    + "' does not exist. Please create it under your client in the Client Directory first.";
+            rowErrors.put("brand", msg);
+            cellErrors.add(
+                new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, brandName));
+          } else {
+            if (isCurrentPmRetail && currentPm != null) {
+              final String pmEmailFilter = currentPm.getEmail();
+              matchedBrand =
+                  matchedBrands.stream()
+                      .filter(
+                          b ->
+                              b.getClient() != null
+                                  && b.getClient().getCreatedByEmail() != null
+                                  && b.getClient()
+                                      .getCreatedByEmail()
+                                      .equalsIgnoreCase(pmEmailFilter))
+                      .findFirst()
+                      .orElse(null);
+            }
+            if (matchedBrand == null) {
+              matchedBrand = matchedBrands.get(0);
+            }
+          }
+        }
+
         if (hasImportHeaders) {
           String clientVal = mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+          if ((clientVal == null || clientVal.isBlank()) && matchedBrand != null && matchedBrand.getClient() != null) {
+            clientVal = matchedBrand.getClient().getName();
+          }
           if (clientVal == null || clientVal.isBlank()) {
             clientVal = clientName;
           }
           String rbmVal = mapping.rbmCol != -1 ? getString(row.getCell(mapping.rbmCol)) : null;
+          if ((rbmVal == null || rbmVal.isBlank()) && matchedBrand != null && matchedBrand.getClient() != null) {
+            rbmVal = matchedBrand.getClient().getRegionalBizMgr();
+          }
           if (rbmVal == null || rbmVal.isBlank()) {
             rbmVal = regionalBizMgr;
           }
           String rbmNumVal = mapping.rbmNumCol != -1 ? getString(row.getCell(mapping.rbmNumCol)) : null;
+          if ((rbmNumVal == null || rbmNumVal.isBlank()) && matchedBrand != null && matchedBrand.getClient() != null) {
+            rbmNumVal = matchedBrand.getClient().getRbmNum();
+          }
           if (rbmNumVal == null || rbmNumVal.isBlank()) {
             rbmNumVal = rbmNum;
+          }
+          if ((commercialStr == null || commercialStr.isBlank()) && matchedBrand != null && matchedBrand.getCommercialType() != null) {
+            commercialStr = matchedBrand.getCommercialType();
           }
           String proformaNumVal = mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
           Cell proformaAmountCell = mapping.proformaAmountCol != -1 ? row.getCell(mapping.proformaAmountCol) : null;
@@ -1194,22 +1234,28 @@ public class ProformaService {
           rowData.put("proformaNum", proformaNumVal != null ? proformaNumVal : "");
           rowData.put("proformaAmount", proformaAmountRaw);
 
-          if (clientVal == null || clientVal.isBlank()) {
+          if ((clientVal == null || clientVal.isBlank()) && !rowErrors.containsKey("brand")) {
             String msg = "Client is required";
             rowErrors.put("client", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, ""));
-          } else if (clientVal.trim().equalsIgnoreCase("OYO")) {
+          } else if (clientVal != null && clientVal.trim().equalsIgnoreCase("OYO")) {
             String msg = "Client 'OYO' cannot be used in retail audit imports. Please use the Oyo audits import.";
             rowErrors.put("client", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, clientVal));
           }
 
-          if (rbmNumVal != null && !rbmNumVal.isBlank()) {
-            String cleanPhone = rbmNumVal.replaceAll("[^0-9]", "");
-            if (cleanPhone.length() != 10) {
-              String msg = "RBM phone number must be 10 digits";
-              rowErrors.put("rbmNum", msg);
-              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbmNum", "RBM No.", msg, rbmNumVal));
+          if (mapping.rbmNumCol != -1) {
+            String cellVal = getString(row.getCell(mapping.rbmNumCol));
+            if (cellVal != null && !cellVal.isBlank()) {
+              String cleanPhone = cellVal.replaceAll("[^0-9]", "");
+              if (cleanPhone.length() == 12 && cleanPhone.startsWith("91")) {
+                cleanPhone = cleanPhone.substring(2);
+              }
+              if (cleanPhone.length() != 10) {
+                String msg = "RBM phone number must be 10 digits";
+                rowErrors.put("rbmNum", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "rbmNum", "RBM No.", msg, cellVal));
+              }
             }
           }
 
@@ -2167,6 +2213,13 @@ public class ProformaService {
       commonPiDocUrl = storageService.upload(commonPiDoc, "invoices");
     }
 
+    String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+    ProjectManager currentPm =
+        currentUserEmail != null
+            ? projectMgrRepo.findByEmailIgnoreCase(currentUserEmail).orElse(null)
+            : null;
+    boolean isCurrentPmRetail = currentPm != null && !Boolean.TRUE.equals(currentPm.getIsOyo());
+
     if (SecurityUtils.isCurrentUserPm() && validation.rows() != null) {
       Set<String> missingPiDocs = new LinkedHashSet<>();
       for (Map<String, Object> rowMap : validation.rows()) {
@@ -2391,13 +2444,59 @@ public class ProformaService {
           continue;
         }
 
-        String clientName =
-            mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
-        if (clientName == null || clientName.isBlank()) {
-          clientName = "Default Client";
+        String brandName =
+            mapping.brandCol != -1 ? getString(row.getCell(mapping.brandCol)) : null;
+        if (brandName == null || brandName.isBlank()) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Brand is required at row " + (rowNum + 1));
         }
-        String rbm = mapping.rbmCol != -1 ? getString(row.getCell(mapping.rbmCol)) : null;
-        String rbmNum = mapping.rbmNumCol != -1 ? getString(row.getCell(mapping.rbmNumCol)) : null;
+        String trimmedBrand = brandName.trim();
+        List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
+        if (matchedBrands.isEmpty()) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Brand '"
+                  + trimmedBrand
+                  + "' does not exist. Please create it under your client in the Client Directory first (row "
+                  + (rowNum + 1)
+                  + ").");
+        }
+        Brand resolvedBrand = null;
+        if (isCurrentPmRetail && currentPm != null) {
+          final String pmEmailFilter = currentPm.getEmail();
+          resolvedBrand =
+              matchedBrands.stream()
+                  .filter(
+                      b ->
+                          b.getClient() != null
+                              && b.getClient().getCreatedByEmail() != null
+                              && b.getClient()
+                                  .getCreatedByEmail()
+                                  .equalsIgnoreCase(pmEmailFilter))
+                  .findFirst()
+                  .orElse(null);
+        }
+        if (resolvedBrand == null) {
+          resolvedBrand = matchedBrands.get(0);
+        }
+
+        Client client = resolvedBrand.getClient();
+        if (client == null) {
+          String clientName =
+              mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+          if (clientName != null && !clientName.isBlank()) {
+            client = clientRepo.findByNameIgnoreCase(clientName.trim()).orElse(null);
+          }
+        }
+        if (client == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Brand '"
+                  + trimmedBrand
+                  + "' is not associated with any client (row "
+                  + (rowNum + 1)
+                  + ").");
+        }
 
         String proformaNum =
             mapping.proformaNumCol != -1 ? getString(row.getCell(mapping.proformaNumCol)) : null;
@@ -2418,35 +2517,6 @@ public class ProformaService {
             }
           } catch (Exception ignored) {
           }
-        }
-
-        final String trimmedClient = clientName.trim();
-        final String finalRbm = rbm != null && !rbm.isBlank() ? rbm.trim() : null;
-        final String finalRbmNum = rbmNum != null && !rbmNum.isBlank() ? rbmNum.trim() : null;
-
-        Client client =
-            clientMap.computeIfAbsent(
-                trimmedClient.toLowerCase(Locale.ROOT),
-                k -> {
-                  return clientRepo
-                      .findByNameIgnoreCase(trimmedClient)
-                      .orElseGet(
-                          () -> {
-                            Client newC = new Client();
-                            newC.setName(trimmedClient);
-                            newC.setRegionalBizMgr(finalRbm);
-                            newC.setRbmNum(finalRbmNum);
-                            return clientRepo.save(newC);
-                          });
-                });
-
-        if (finalRbm != null && client.getRegionalBizMgr() == null) {
-          client.setRegionalBizMgr(finalRbm);
-          client = clientRepo.save(client);
-        }
-        if (finalRbmNum != null && client.getRbmNum() == null) {
-          client.setRbmNum(finalRbmNum);
-          client = clientRepo.save(client);
         }
 
         Long existingClientIdForPi = piClientIdInImport.get(normalizedPiNum);
@@ -2472,10 +2542,6 @@ public class ProformaService {
                       + "' is an Oyo PI number. Retail PI numbers cannot be the same as Oyo PI numbers.");
             }
             if (SecurityUtils.isCurrentUserPm()) {
-              ProjectManager currentPm =
-                  SecurityUtils.getCurrentUserEmail()
-                      .flatMap(projectMgrRepo::findByEmailIgnoreCase)
-                      .orElse(null);
               if (currentPm != null
                   && !Boolean.TRUE.equals(currentPm.getIsOyo())
                   && proforma.getProjectManager() != null
@@ -3095,16 +3161,21 @@ public class ProformaService {
           HttpStatus.BAD_REQUEST, "Brand is required at row " + (rowNum + 1));
     }
     String trimmedBrand = brandName.trim();
+    List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
+    if (matchedBrands.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Brand '"
+              + trimmedBrand
+              + "' does not exist. Please create it under your client in the Client Directory first (row "
+              + (rowNum + 1)
+              + ").");
+    }
     Brand brand =
-        brandRepo
-            .findByNameAndClient(trimmedBrand, client)
-            .orElseGet(
-                () -> {
-                  Brand b = new Brand();
-                  b.setName(trimmedBrand);
-                  b.setClient(client);
-                  return brandRepo.save(b);
-                });
+        matchedBrands.stream()
+            .filter(b -> b.getClient() != null && b.getClient().getId().equals(client.getId()))
+            .findFirst()
+            .orElse(matchedBrands.get(0));
 
     Integer soh =
         mapping.sohCol != -1
@@ -3243,6 +3314,9 @@ public class ProformaService {
           commercial = rawComm.trim();
         }
       }
+    }
+    if ((commercial == null || commercial.isBlank()) && brand.getCommercialType() != null) {
+      commercial = brand.getCommercialType();
     }
 
     String note = null;
@@ -3398,6 +3472,9 @@ public class ProformaService {
           commercial = rawComm.trim();
         }
       }
+    }
+    if ((commercial == null || commercial.isBlank()) && brand.getCommercialType() != null) {
+      commercial = brand.getCommercialType();
     }
 
     String note = null;

@@ -1,14 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import {
-  DataTable,
   ExportButton,
   List,
-  ListPagination,
   CreateButton,
   SearchInput,
-  EditButton,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
+import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,9 +15,18 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { Trash2, Ban, UserCheck, UserX } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, usePermissions } from "ra-core";
+import { AgGridReact } from "ag-grid-react";
+import {
+  AllCommunityModule,
+  ColDef,
+  ModuleRegistry,
+  RowDoubleClickedEvent,
+} from "ag-grid-community";
+import { Trash2, Ban, UserCheck, UserX, Pencil } from "lucide-react";
+import { useDataProvider, useNotify, useRefresh, usePermissions, useListContext } from "ra-core";
 import { Freelancer } from "../types";
+
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 const freelancerFilters = [
   <SearchInput
@@ -28,6 +36,315 @@ const freelancerFilters = [
     key="q"
   />,
 ];
+
+interface FreelancerGridProps {
+  isBusinessHead: boolean;
+  onOpenToggleActive: (fl: Freelancer, status: boolean) => void;
+  onOpenDelete: (fl: Freelancer) => void;
+}
+
+const FreelancerGrid = ({
+  isBusinessHead,
+  onOpenToggleActive,
+  onOpenDelete,
+}: FreelancerGridProps) => {
+  const { data = [], isPending } = useListContext<Freelancer>();
+  const navigate = useNavigate();
+  const { theme } = useTheme();
+
+  const gridThemeClass =
+    theme === "dark" ? "ag-theme-alpine-dark" : "ag-theme-alpine";
+
+  const columnDefs = useMemo<ColDef<Freelancer>[]>(
+    () => [
+      {
+        field: "name",
+        headerName: "Name",
+        minWidth: 160,
+        flex: 1.2,
+        cellRenderer: (params: any) => (
+          <span className="font-medium text-foreground">{params.value || "—"}</span>
+        ),
+      },
+      {
+        field: "phoneNum",
+        headerName: "Phone No.",
+        minWidth: 130,
+        cellRenderer: (params: any) => (
+          params.value ? (
+            <a
+              href={`tel:${params.value}`}
+              onClick={(e) => e.stopPropagation()}
+              className="hover:underline text-foreground text-xs"
+            >
+              {params.value}
+            </a>
+          ) : (
+            <span className="text-muted-foreground italic text-xs">None</span>
+          )
+        ),
+      },
+      {
+        field: "location",
+        headerName: "Location",
+        minWidth: 130,
+        cellRenderer: (params: any) => (
+          <span className="text-xs">
+            {params.value || <span className="text-muted-foreground italic">None</span>}
+          </span>
+        ),
+      },
+      {
+        field: "fee",
+        headerName: "Audit Fee",
+        minWidth: 110,
+        cellRenderer: (params: any) => (
+          <span className="text-xs font-semibold">
+            {params.value !== undefined && params.value !== null
+              ? `₹${Number(params.value).toLocaleString("en-IN")}`
+              : "—"}
+          </span>
+        ),
+      },
+      {
+        field: "email",
+        headerName: "Email",
+        minWidth: 160,
+        cellRenderer: (params: any) => (
+          <span className="text-xs text-muted-foreground">{params.value || "—"}</span>
+        ),
+      },
+      {
+        headerName: "Created By",
+        minWidth: 130,
+        valueGetter: (params) =>
+          params.data?.createdByName || params.data?.createdByEmail || "—",
+        cellRenderer: (params: any) => (
+          <span className="text-xs text-muted-foreground">{params.value}</span>
+        ),
+      },
+      {
+        field: "createdAt",
+        headerName: "Created Date",
+        minWidth: 120,
+        cellRenderer: (params: any) => {
+          if (!params.value) return <span className="text-xs text-muted-foreground">—</span>;
+          const d = new Date(params.value);
+          const formatted = isNaN(d.getTime())
+            ? params.value
+            : d.toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              });
+          return <span className="text-xs text-muted-foreground">{formatted}</span>;
+        },
+      },
+      {
+        field: "hasCompletedAudits",
+        headerName: "Audits",
+        minWidth: 110,
+        cellRenderer: (params: any) =>
+          params.value ? (
+            <Badge
+              variant="secondary"
+              className="text-[10px] font-normal text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40"
+            >
+              Completed
+            </Badge>
+          ) : (
+            <span className="text-xs text-muted-foreground italic">None</span>
+          ),
+      },
+      {
+        field: "active",
+        headerName: "Status",
+        minWidth: 100,
+        cellRenderer: (params: any) =>
+          params.value === false ? (
+            <Badge
+              variant="outline"
+              className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
+            >
+              Inactive
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
+            >
+              Active
+            </Badge>
+          ),
+      },
+      {
+        headerName: "Actions",
+        width: isBusinessHead ? 135 : 100,
+        minWidth: isBusinessHead ? 130 : 95,
+        pinned: "right",
+        sortable: false,
+        filter: false,
+        resizable: false,
+        cellStyle: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          paddingLeft: "4px",
+          paddingRight: "8px",
+        },
+        cellRenderer: (params: any) => {
+          const record = params.data;
+          if (!record) return null;
+          return (
+            <div
+              className="flex items-center justify-end gap-1 h-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="outline" size="icon" className="h-7 w-7" asChild>
+                    <Link to={`/freelancers/${record.id}`} onClick={(e) => e.stopPropagation()}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  <p className="text-xs">Edit</p>
+                </TooltipContent>
+              </Tooltip>
+
+              {isBusinessHead && (
+                record?.active === false ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => onOpenToggleActive(record, true)}
+                        className="h-7 w-7 text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:border-emerald-800"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      <p className="text-xs">Mark Active</p>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : record?.hasOngoingAudits ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-block cursor-not-allowed">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          disabled
+                          className="h-7 w-7 text-amber-700/50 border-amber-200/50 dark:text-amber-400/50 dark:border-amber-800/50 pointer-events-none"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      <p className="text-xs">
+                        Cannot mark inactive: assigned to ongoing audits
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => onOpenToggleActive(record, false)}
+                        className="h-7 w-7 text-amber-700 border-amber-200 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-800"
+                      >
+                        <UserX className="w-3.5 h-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      <p className="text-xs">Mark Inactive</p>
+                    </TooltipContent>
+                  </Tooltip>
+                )
+              )}
+              {record?.hasCompletedAudits ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex items-center p-1.5 text-muted-foreground/40 cursor-not-allowed">
+                      <Ban className="w-4 h-4" />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    <p className="text-xs">
+                      Cannot delete: freelancer has completed audits
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onOpenDelete(record)}
+                      className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    <p className="text-xs">Delete Freelancer</p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [isBusinessHead, onOpenToggleActive, onOpenDelete]
+  );
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: true,
+      filter: true,
+      resizable: true,
+    }),
+    []
+  );
+
+  const onRowDoubleClicked = (event: RowDoubleClickedEvent<Freelancer>) => {
+    if (event.data?.id) {
+      navigate(`/freelancers/${event.data.id}`);
+    }
+  };
+
+  return (
+    <div className="w-full space-y-2 mb-4">
+      <div className={`w-full h-[620px] rounded-md border shadow-xs ${gridThemeClass}`}>
+        <AgGridReact<Freelancer>
+          rowData={data}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          suppressCellFocus={true}
+          pagination={true}
+          paginationPageSize={25}
+          paginationPageSizeSelector={[10, 25, 50, 100]}
+          enableCellTextSelection={true}
+          animateRows={true}
+          loading={isPending}
+          onRowDoubleClicked={onRowDoubleClicked}
+        />
+      </div>
+      <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
+        <span>Tip: Double-click any row to edit freelancer details.</span>
+        <span>Showing {data.length} freelancer(s)</span>
+      </div>
+    </div>
+  );
+};
 
 export const FreelancerList = () => {
   const dataProvider = useDataProvider();
@@ -120,7 +437,7 @@ export const FreelancerList = () => {
   return (
     <List
       filters={freelancerFilters}
-      perPage={25}
+      perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
       actions={
@@ -130,195 +447,11 @@ export const FreelancerList = () => {
         </div>
       }
     >
-      <div className="w-full min-w-0 max-w-full mb-4">
-        <DataTable rowClick="edit">
-          <DataTable.Col source="name" label="Name" />
-          <DataTable.Col source="phoneNum" label="Phone No." />
-          <DataTable.Col
-            source="location"
-            label="Location"
-            render={(record: Freelancer) => (
-              <span className="text-xs">
-                {record?.location || (
-                  <span className="text-muted-foreground italic">None</span>
-                )}
-              </span>
-            )}
-          />
-          <DataTable.Col
-            source="fee"
-            label="Audit Fee"
-            render={(record: Freelancer) => (
-              <span className="text-xs font-semibold">
-                {record?.fee !== undefined && record?.fee !== null
-                  ? `₹${record.fee}`
-                  : "-"}
-              </span>
-            )}
-          />
-          <DataTable.Col
-            source="email"
-            label="Email"
-            render={(record: Freelancer) => (
-              <span className="text-xs text-muted-foreground">
-                {record?.email || "-"}
-              </span>
-            )}
-          />
-          <DataTable.Col
-            label="Created By"
-            render={(record: Freelancer) => {
-              const creator = record?.createdByName || record?.createdByEmail;
-              return (
-                <span className="text-xs text-muted-foreground">
-                  {creator || "-"}
-                </span>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Created Date"
-            render={(record: Freelancer) => {
-              if (!record?.createdAt) {
-                return <span className="text-xs text-muted-foreground">-</span>;
-              }
-              const d = new Date(record.createdAt);
-              const dateFormatted = isNaN(d.getTime())
-                ? record.createdAt
-                : d.toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  });
-              return (
-                <span className="text-xs text-muted-foreground">
-                  {dateFormatted}
-                </span>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Audits"
-            render={(record: Freelancer) =>
-              record?.hasCompletedAudits ? (
-                <Badge
-                  variant="secondary"
-                  className="text-[10px] font-normal text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40"
-                >
-                  Completed
-                </Badge>
-              ) : (
-                <span className="text-xs text-muted-foreground italic">
-                  None
-                </span>
-              )
-            }
-          />
-          <DataTable.Col
-            source="active"
-            label="Status"
-            render={(record: Freelancer) =>
-              record?.active === false ? (
-                <Badge
-                  variant="outline"
-                  className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
-                >
-                  Inactive
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
-                >
-                  Active
-                </Badge>
-              )
-            }
-          />
-          <DataTable.Col
-            label="Actions"
-            className="text-right"
-            render={(record: Freelancer) => (
-              <div
-                className="flex items-center justify-end gap-1"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <EditButton record={record} />
-                {isBusinessHead && (
-                  record?.active === false ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenToggleActive(record, true)}
-                      className="h-7 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:border-emerald-800"
-                      title="Mark Active"
-                    >
-                      <UserCheck className="w-3.5 h-3.5 mr-1" />
-                      Mark Active
-                    </Button>
-                  ) : record?.hasOngoingAudits ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="inline-block cursor-not-allowed">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled
-                            className="h-7 text-xs text-amber-700/50 border-amber-200/50 dark:text-amber-400/50 dark:border-amber-800/50 pointer-events-none"
-                          >
-                            <UserX className="w-3.5 h-3.5 mr-1" />
-                            Mark Inactive
-                          </Button>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="top">
-                        <p className="text-xs">
-                          Cannot mark inactive: assigned to ongoing audits
-                        </p>
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenToggleActive(record, false)}
-                      className="h-7 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-800"
-                    >
-                      <UserX className="w-3.5 h-3.5 mr-1" />
-                      Mark Inactive
-                    </Button>
-                  )
-                )}
-                {record?.hasCompletedAudits ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex p-1.5 text-muted-foreground/40 cursor-not-allowed">
-                        <Ban className="w-4 h-4" />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                      <p className="text-xs">
-                        Cannot delete freelancer who has completed audits
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleOpenDelete(record)}
-                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    title="Delete freelancer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                )}
-              </div>
-            )}
-          />
-        </DataTable>
-        <ListPagination className="justify-start mt-2" />
-      </div>
+      <FreelancerGrid
+        isBusinessHead={isBusinessHead}
+        onOpenToggleActive={handleOpenToggleActive}
+        onOpenDelete={handleOpenDelete}
+      />
 
       <Confirm
         isOpen={activeConfirmOpen}
@@ -327,7 +460,7 @@ export const FreelancerList = () => {
         content={
           targetStatus
             ? `Are you sure you want to restore active association with freelancer "${freelancerToToggle?.name}"?`
-            : `Are you sure you want to mark freelancer "${freelancerToToggle?.name}" as inactive? The freelancer will no longer be available for upcoming audit assignments.`
+            : `Are you sure you want to mark freelancer "${freelancerToToggle?.name}" as inactive? They will not appear for new audit assignments.`
         }
         onConfirm={handleConfirmToggleActive}
         onClose={() => setActiveConfirmOpen(false)}

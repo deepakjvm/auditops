@@ -39,6 +39,8 @@ import com.adjectus.auditops.auth.ProjectMgrRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.brand.BrandRepository;
 import com.adjectus.auditops.city.City;
 import com.adjectus.auditops.city.CityRepository;
 import com.adjectus.auditops.client.Client;
@@ -51,6 +53,7 @@ public class ProformaAuditsControllerTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private ClientRepository clientRepository;
+  @Autowired private BrandRepository brandRepository;
   @Autowired private CityRepository cityRepository;
   @Autowired private AuditRepository auditRepository;
   @Autowired private ProformaRepository proformaRepository;
@@ -219,6 +222,25 @@ public class ProformaAuditsControllerTest {
     String pmToken = getPmToken();
     City city = cityRepository.findAll().get(0);
 
+    Client importClient =
+        clientRepository
+            .findFirstByNameIgnoreCase("New Import Client")
+            .orElseGet(
+                () -> {
+                  Client c = new Client(null, "New Import Client", "Import RBM", "9876543210");
+                  c.setCreatedByEmail("deepak.pm@adjectus.com");
+                  return clientRepository.save(c);
+                });
+    brandRepository
+        .findByNameIgnoreCaseAndClient("Import Brand", importClient)
+        .orElseGet(
+            () -> {
+              Brand b = new Brand(null, "Import Brand", importClient);
+              b.setCommercialType("fixed");
+              b.setFixedPrice(5000.0);
+              return brandRepository.save(b);
+            });
+
     String piNum = "PI-IMP-" + System.currentTimeMillis();
     String storeCode = "STORE-IMP-" + System.currentTimeMillis();
 
@@ -271,7 +293,7 @@ public class ProformaAuditsControllerTest {
       row.createCell(14).setCellValue("456 Import Street");
       row.createCell(15).setCellValue(80);
       row.createCell(16).setCellValue(120000);
-      row.createCell(17).setCellValue("2026-11-20");
+      row.createCell(17).setCellValue(LocalDate.now().plusDays(5).toString());
 
       wb.write(baos);
     }
@@ -700,14 +722,35 @@ public class ProformaAuditsControllerTest {
       }
       for (int r = 0; r < rowsData.size(); r++) {
         Map<String, Object> data = rowsData.get(r);
+        String clientVal = String.valueOf(data.getOrDefault("client", "Test Client"));
+        String brandVal = String.valueOf(data.getOrDefault("brand", "Test Brand"));
+        Client client =
+            clientRepository
+                .findFirstByNameIgnoreCase(clientVal)
+                .orElseGet(
+                    () -> {
+                      Client c = new Client(null, clientVal, "Test RBM", "9876543210");
+                      c.setCreatedByEmail("deepak.pm@adjectus.com");
+                      return clientRepository.save(c);
+                    });
+        brandRepository
+            .findByNameIgnoreCaseAndClient(brandVal, client)
+            .orElseGet(
+                () -> {
+                  Brand b = new Brand(null, brandVal, client);
+                  b.setCommercialType("fixed");
+                  b.setFixedPrice(5000.0);
+                  return brandRepository.save(b);
+                });
+
         Row row = sheet.createRow(r + 1);
-        row.createCell(0).setCellValue(String.valueOf(data.getOrDefault("client", "Test Client")));
+        row.createCell(0).setCellValue(clientVal);
         row.createCell(1).setCellValue(String.valueOf(data.getOrDefault("rbm", "Test RBM")));
         row.createCell(2).setCellValue(String.valueOf(data.getOrDefault("rbmNum", "9876543210")));
         row.createCell(3).setCellValue(String.valueOf(data.getOrDefault("proformaNum", "PI-TEST-1")));
         row.createCell(4).setCellValue(Double.parseDouble(String.valueOf(data.getOrDefault("proformaAmount", "10000"))));
         row.createCell(5).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
-        row.createCell(6).setCellValue(String.valueOf(data.getOrDefault("brand", "Test Brand")));
+        row.createCell(6).setCellValue(brandVal);
         row.createCell(7).setCellValue(String.valueOf(data.getOrDefault("city", "Delhi")));
         row.createCell(8).setCellValue(String.valueOf(data.getOrDefault("shift", "Day shift")));
         row.createCell(9).setCellValue(String.valueOf(data.getOrDefault("store", "Test Store " + r)));
@@ -718,7 +761,7 @@ public class ProformaAuditsControllerTest {
         row.createCell(14).setCellValue("123 Street");
         row.createCell(15).setCellValue(10);
         row.createCell(16).setCellValue(5000);
-        row.createCell(17).setCellValue("2026-11-20");
+        row.createCell(17).setCellValue(LocalDate.now().plusDays(5).toString());
       }
       wb.write(baos);
     }
@@ -826,11 +869,17 @@ public class ProformaAuditsControllerTest {
     String pmToken = getPmToken();
     String uniquePi = "PI-MULTI-CLI-" + System.currentTimeMillis();
 
+    Client clientAlpha = clientRepository.save(new Client(null, "Client Alpha", "RBM Alpha", "9876543210"));
+    brandRepository.save(new Brand(null, "Brand Alpha", clientAlpha));
+
+    Client clientBeta = clientRepository.save(new Client(null, "Client Beta", "RBM Beta", "9876543211"));
+    brandRepository.save(new Brand(null, "Brand Beta", clientBeta));
+
     byte[] excel =
         createRetailAuditExcel(
             List.of(
-                Map.of("client", "Client Alpha", "proformaNum", uniquePi, "proformaAmount", "15000", "city", "Delhi"),
-                Map.of("client", "Client Beta", "proformaNum", uniquePi, "proformaAmount", "15000", "city", "Delhi")));
+                Map.of("client", "Client Alpha", "brand", "Brand Alpha", "proformaNum", uniquePi, "proformaAmount", "15000", "city", "Delhi"),
+                Map.of("client", "Client Beta", "brand", "Brand Beta", "proformaNum", uniquePi, "proformaAmount", "15000", "city", "Delhi")));
 
     MockMultipartFile file =
         new MockMultipartFile(
@@ -856,11 +905,17 @@ public class ProformaAuditsControllerTest {
     String uniquePi = "PI-DIFF-CLI-" + System.currentTimeMillis();
     String normalizedPi = ProformaService.normalizeInvoiceNumber(uniquePi);
 
+    Client clientOrig = clientRepository.save(new Client(null, "Client Original", "RBM 1", "9876543210"));
+    brandRepository.save(new Brand(null, "Brand Original", clientOrig));
+
+    Client clientDiff = clientRepository.save(new Client(null, "Client New Different", "RBM 2", "9876543211"));
+    brandRepository.save(new Brand(null, "Brand Different", clientDiff));
+
     // 1. Create audit under Client Original
     byte[] excel1 =
         createRetailAuditExcel(
             List.of(
-                Map.of("client", "Client Original", "proformaNum", uniquePi, "proformaAmount", "30000", "city", "Delhi")));
+                Map.of("client", "Client Original", "brand", "Brand Original", "proformaNum", uniquePi, "proformaAmount", "30000", "city", "Delhi")));
 
     MockMultipartFile file1 =
         new MockMultipartFile(
@@ -884,7 +939,7 @@ public class ProformaAuditsControllerTest {
     byte[] excel2 =
         createRetailAuditExcel(
             List.of(
-                Map.of("client", "Client New Different", "proformaNum", uniquePi, "proformaAmount", "30000", "city", "Delhi")));
+                Map.of("client", "Client New Different", "brand", "Brand Different", "proformaNum", uniquePi, "proformaAmount", "30000", "city", "Delhi")));
 
     MockMultipartFile file2 =
         new MockMultipartFile(

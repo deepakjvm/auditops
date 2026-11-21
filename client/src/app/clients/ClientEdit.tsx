@@ -65,7 +65,11 @@ export const ClientEdit = () => {
             label="Regional Business Manager"
             validate={required()}
           />
-          <TextInput source="rbmNum" label="RBM Phone No." validate={[phoneNumber()]} />
+          <TextInput
+            source="rbmNum"
+            label="RBM Phone No."
+            validate={[required(), phoneNumber()]}
+          />
           <ClientStatusField />
         </SimpleForm>
       </Edit>

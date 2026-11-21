@@ -3,8 +3,6 @@ import {
   Create,
   SimpleForm,
   TextInput,
-  ArrayInput,
-  SimpleFormIterator,
 } from "@/components/admin";
 import { Link } from "react-router";
 import { required } from "ra-core";
@@ -33,14 +31,14 @@ export const ClientCreate = () => {
             label="Regional Business Manager"
             validate={required()}
           />
-          <TextInput source="rbmNum" label="RBM Phone No." validate={[phoneNumber()]} />
+          <TextInput
+            source="rbmNum"
+            label="RBM Phone No."
+            validate={[required(), phoneNumber()]}
+          />
 
-          <div className="pt-2 border-t mt-2">
-            <ArrayInput source="brands" label="Initial Brands (optional)">
-              <SimpleFormIterator inline getItemLabel={(index) => `Brand #${index + 1}`}>
-                <TextInput source="name" label="Brand Name" />
-              </SimpleFormIterator>
-            </ArrayInput>
+          <div className="pt-3 border-t mt-3 text-xs text-muted-foreground bg-muted/40 p-3 rounded-md">
+            Brands and mandatory commercial documents (commercial document, commercial number, commercial type, and pricing) can be added from the client details page immediately after creation.
           </div>
         </SimpleForm>
       </Create>

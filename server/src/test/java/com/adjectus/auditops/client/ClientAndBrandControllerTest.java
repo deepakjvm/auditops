@@ -13,20 +13,32 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.adjectus.auditops.proforma.ProformaService;
+import java.io.ByteArrayInputStream;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.springframework.mock.web.MockMultipartFile;
+
 @SpringBootTest
 @ActiveProfiles("dev")
 public class ClientAndBrandControllerTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
+  @Autowired private ProformaService proformaService;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -191,5 +203,292 @@ public class ClientAndBrandControllerTest {
                 .header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray());
+  }
+
+  @Test
+  void testPmClientCreationValidationAndScoping() throws Exception {
+    String pmToken = getPmToken();
+    String bhToken = getBusinessHeadToken();
+
+    // 1. Missing RBM -> 400 Bad Request
+    Map<String, Object> reqNoRbm =
+        Map.of("name", "Test Client No RBM", "rbmNum", "9876543210");
+    mockMvc
+        .perform(
+            post("/api/clients")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reqNoRbm))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 2. Missing RBM Number -> 400 Bad Request
+    Map<String, Object> reqNoPhone =
+        Map.of("name", "Test Client No Phone", "regionalBizMgr", "RBM Person");
+    mockMvc
+        .perform(
+            post("/api/clients")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reqNoPhone))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 3. Invalid RBM Number (< 10 digits) -> 400 Bad Request
+    Map<String, Object> reqBadPhone =
+        Map.of("name", "Test Client Bad Phone", "regionalBizMgr", "RBM Person", "rbmNum", "12345");
+    mockMvc
+        .perform(
+            post("/api/clients")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(reqBadPhone))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 4. Valid creation by PM -> 201 Created and sets createdByEmail
+    Map<String, Object> validReq =
+        Map.of(
+            "name", "Unique PM Scoped Client",
+            "regionalBizMgr", "Jane RBM",
+            "rbmNum", "9876543210");
+
+    MvcResult res =
+        mockMvc
+            .perform(
+                post("/api/clients")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(validReq))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("Unique PM Scoped Client"))
+            .andExpect(jsonPath("$.regionalBizMgr").value("Jane RBM"))
+            .andExpect(jsonPath("$.rbmNum").value("9876543210"))
+            .andExpect(jsonPath("$.createdByEmail").value("deepak.pm@adjectus.com"))
+            .andReturn();
+
+    long clientId =
+        objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asLong();
+
+    // 5. PM queries clients -> sees this client
+    mockMvc
+        .perform(
+            get("/api/clients")
+                .param("filter", "{\"q\":\"Unique PM Scoped Client\"}")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].name").value("Unique PM Scoped Client"));
+
+    // Cleanup
+    mockMvc
+        .perform(delete("/api/clients/" + clientId).header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void testPmBrandCommercialAgreementAndTypes() throws Exception {
+    String pmToken = getPmToken();
+    String bhToken = getBusinessHeadToken();
+
+    // 1. Create client for PM
+    Map<String, Object> clientReq =
+        Map.of(
+            "name", "Brand Test Client",
+            "regionalBizMgr", "RBM Manager",
+            "rbmNum", "9876501234");
+    MvcResult clientRes =
+        mockMvc
+            .perform(
+                post("/api/clients")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(clientReq))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andReturn();
+    long clientId =
+        objectMapper.readTree(clientRes.getResponse().getContentAsString()).get("id").asLong();
+
+    // 2. Upload commercial agreement document
+    MockMultipartFile agreementFile =
+        new MockMultipartFile(
+            "file", "agreement.pdf", "application/pdf", "%PDF-1.4 dummy content".getBytes());
+    MvcResult uploadRes =
+        mockMvc
+            .perform(
+                multipart("/api/brands/upload")
+                    .file(agreementFile)
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.url").isNotEmpty())
+            .andReturn();
+
+    String agreementUrl =
+        objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("url").asText();
+
+    // 3. Brand creation fails without commercial agreement document
+    Map<String, Object> noDocReq =
+        Map.of(
+            "name", "Brand No Doc",
+            "clientId", clientId,
+            "commercialNo", "COMM-001",
+            "commercialType", "fixed",
+            "fixedPrice", 12000.0);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noDocReq))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 4. Brand creation fails without commercial no
+    Map<String, Object> noCommNoReq =
+        Map.of(
+            "name", "Brand No CommNo",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialType", "fixed",
+            "fixedPrice", 12000.0);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(noCommNoReq))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 5. Commercial type 'fixed' without fixedPrice fails
+    Map<String, Object> fixedNoPrice =
+        Map.of(
+            "name", "Brand Fixed Missing Price",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-FIXED-BAD",
+            "commercialType", "fixed");
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(fixedNoPrice))
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // 6. Commercial type 'fixed' succeeds with fixedPrice
+    Map<String, Object> fixedGood =
+        Map.of(
+            "name", "Brand Fixed Good",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-FIXED-01",
+            "commercialType", "fixed",
+            "fixedPrice", 15000.0);
+    MvcResult fixedRes =
+        mockMvc
+            .perform(
+                post("/api/brands")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(fixedGood))
+                    .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value("Brand Fixed Good"))
+            .andExpect(jsonPath("$.fixedPrice").value(15000.0))
+            .andReturn();
+    long fixedBrandId =
+        objectMapper.readTree(fixedRes.getResponse().getContentAsString()).get("id").asLong();
+
+    // 7. Verify brand details returns presigned S3 URL for commercial agreement
+    mockMvc
+        .perform(
+            get("/api/brands/" + fixedBrandId)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.commercialAgreementUrl").value(org.hamcrest.Matchers.containsString("brand-agreements")));
+
+    // 8. Commercial type 'per-piece' succeeds with metro and non-metro
+    Map<String, Object> perPieceGood =
+        Map.of(
+            "name", "Brand Per Piece Good",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-PP-01",
+            "commercialType", "per-piece",
+            "perPieceMetro", 2.50,
+            "perPieceNonMetro", 2.00);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(perPieceGood))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.commercialType").value("per-piece"))
+            .andExpect(jsonPath("$.perPieceMetro").value(2.50))
+            .andExpect(jsonPath("$.perPieceNonMetro").value(2.00));
+
+    // 9. Commercial type 'fixed+per-piece' succeeds with all required fields
+    Map<String, Object> hybridGood =
+        Map.of(
+            "name", "Brand Hybrid Good",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-HYBRID-01",
+            "commercialType", "fixed+per-piece",
+            "fixedPrice", 10000.0,
+            "stockThreshold", 5000,
+            "perPieceMetro", 2.00,
+            "perPieceNonMetro", 1.50);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(hybridGood))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.commercialType").value("fixed+per-piece"))
+            .andExpect(jsonPath("$.stockThreshold").value(5000));
+
+    // 10. Commercial type 'mandays' succeeds with no extra fields
+    Map<String, Object> mandaysGood =
+        Map.of(
+            "name", "Brand Mandays Good",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-MD-01",
+            "commercialType", "mandays");
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(mandaysGood))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.commercialType").value("mandays"));
+
+    // Cleanup
+    mockMvc
+        .perform(delete("/api/clients/" + clientId).header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void testAuditImportTemplateRemovesClientAndCommercialHeaders() throws Exception {
+    byte[] templateBytes = proformaService.generateAuditsTemplate();
+    try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(templateBytes))) {
+      Sheet sheet = wb.getSheetAt(0);
+      Row headerRow = sheet.getRow(0);
+      List<String> headerNames = new java.util.ArrayList<>();
+      for (int i = 0; i < headerRow.getLastCellNum(); i++) {
+        Cell c = headerRow.getCell(i);
+        if (c != null) headerNames.add(c.getStringCellValue().trim());
+      }
+
+      // Assert removed headers
+      assertThat(headerNames).doesNotContain("Client*");
+      assertThat(headerNames).doesNotContain("Client");
+      assertThat(headerNames).doesNotContain("RBM");
+      assertThat(headerNames).doesNotContain("RBM No.");
+      assertThat(headerNames).doesNotContain("Commercial*");
+      assertThat(headerNames).doesNotContain("Commercial");
+
+      // Assert retained headers
+      assertThat(headerNames).contains("PI No.*", "Brand*", "City*", "Shift*", "Type (Warehouse, Store, ...)*");
+    }
   }
 }

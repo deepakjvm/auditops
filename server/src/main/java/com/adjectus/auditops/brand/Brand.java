@@ -31,4 +31,18 @@ public class Brand {
   @JoinColumn(name = "client_id")
   @JsonIgnoreProperties("brands")
   private Client client;
+
+  private String commercialAgreementUrl;
+  private String commercialNo;
+  private String commercialType;
+  private Double fixedPrice;
+  private Double perPieceMetro;
+  private Double perPieceNonMetro;
+  private Integer stockThreshold;
+
+  public Brand(Long id, String name, Client client) {
+    this.id = id;
+    this.name = name;
+    this.client = client;
+  }
 }

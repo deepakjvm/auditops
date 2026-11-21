@@ -58,6 +58,20 @@ public class AuditReschedulingSpecifications {
     return (root, cq, cb) -> cb.equal(root.get("audit").get("id"), auditId);
   }
 
+  public static Specification<AuditRescheduling> forOyoAudits() {
+    return (root, cq, cb) -> {
+      var audit = root.join("audit", JoinType.INNER);
+      var clientJoin = audit.join("store", JoinType.LEFT)
+                            .join("brand", JoinType.LEFT)
+                            .join("client", JoinType.LEFT);
+      var pmJoin = audit.join("proforma", JoinType.LEFT)
+                        .join("projectManager", JoinType.LEFT);
+      return cb.or(
+          cb.equal(cb.lower(clientJoin.get("name")), "oyo"),
+          cb.isTrue(pmJoin.get("isOyo")));
+    };
+  }
+
   public static Specification<AuditRescheduling> forProjectManagerEmail(String email) {
     if (email == null || email.isBlank()) return null;
     return (root, cq, cb) ->

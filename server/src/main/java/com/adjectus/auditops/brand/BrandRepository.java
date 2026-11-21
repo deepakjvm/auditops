@@ -14,6 +14,12 @@ public interface BrandRepository
 
   Optional<Brand> findByNameAndClient(String name, Client client);
 
+  Optional<Brand> findByNameIgnoreCaseAndClient(String name, Client client);
+
+  List<Brand> findByNameIgnoreCase(String name);
+
+  Optional<Brand> findFirstByNameIgnoreCase(String name);
+
   List<Brand> findByClientId(Long clientId);
 
   Page<Brand> findByClientId(Long clientId, Pageable pageable);

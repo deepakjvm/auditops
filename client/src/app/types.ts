@@ -27,6 +27,13 @@ export interface Brand extends RaRecord {
   name: string;
   client?: Client;
   clientName?: string;
+  commercialAgreementUrl?: string;
+  commercialNo?: string;
+  commercialType?: "fixed" | "per-piece" | "fixed+per-piece" | "mandays" | string;
+  fixedPrice?: number;
+  perPieceMetro?: number;
+  perPieceNonMetro?: number;
+  stockThreshold?: number;
 }
 
 export interface Client extends RaRecord {
@@ -39,6 +46,8 @@ export interface Client extends RaRecord {
   brands?: Brand[];
   auditsCnt?: number;
   latestScheduledAt?: string;
+  createdByName?: string;
+  createdByEmail?: string;
 }
 
 export interface StoreType extends RaRecord {

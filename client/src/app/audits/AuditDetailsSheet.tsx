@@ -752,29 +752,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                           </span>
                         </div>
                       )}
-                      {audit.store?.brand?.client?.regionalBizMgr && (
-                        <div className="sm:col-span-2 bg-muted/30 p-2.5 rounded border text-xs flex justify-between items-center">
-                          <div>
-                            <span className="text-muted-foreground block">
-                              Regional Business Manager (RBM)
-                            </span>
-                            <span className="font-semibold text-foreground">
-                              {audit.store.brand.client.regionalBizMgr}
-                            </span>
-                          </div>
-                          {audit.store.brand.client.rbmNum && (
-                            <div className="text-right">
-                              <span className="text-muted-foreground block">
-                                RBM Contact
-                              </span>
-                              <span className="font-medium flex items-center gap-1">
-                                <Phone className="h-3 w-3 text-muted-foreground" />
-                                {audit.store.brand.client.rbmNum}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </>
                   )}
                 </div>

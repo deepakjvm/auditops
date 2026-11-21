@@ -139,16 +139,16 @@ export const authProvider: AuthProvider = {
         if (resource === "internal-auditors" || resource === "project-managers") {
           return false;
         }
-        if (
-          resource === "cities" ||
-          resource === "clients" ||
-          resource === "brands"
-        ) {
+        if (resource === "cities") {
           return (
             action === "read" ||
             action === "show" ||
+            action === "list" ||
             !action
           );
+        }
+        if (resource === "clients" || resource === "brands") {
+          return true;
         }
         return true;
       }

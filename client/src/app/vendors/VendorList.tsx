@@ -1,15 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import {
-  DataTable,
   ExportButton,
   List,
-  ListPagination,
   CreateButton,
   SearchInput,
-  EditButton,
-  ShowButton,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
+import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,9 +15,18 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { FileText, Trash2, Ban, UserCheck, UserX } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, usePermissions } from "ra-core";
+import { AgGridReact } from "ag-grid-react";
+import {
+  AllCommunityModule,
+  ColDef,
+  ModuleRegistry,
+  RowDoubleClickedEvent,
+} from "ag-grid-community";
+import { FileText, Trash2, Ban, UserCheck, UserX, Eye, Pencil } from "lucide-react";
+import { useDataProvider, useNotify, useRefresh, usePermissions, useListContext } from "ra-core";
 import { Vendor } from "../types";
+
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 const vendorFilters = [
   <SearchInput
@@ -29,6 +36,408 @@ const vendorFilters = [
     key="q"
   />,
 ];
+
+interface VendorGridProps {
+  isBusinessHead: boolean;
+  onOpenToggleActive: (vendor: Vendor, status: boolean) => void;
+  onOpenDelete: (vendor: Vendor) => void;
+}
+
+const VendorGrid = ({
+  isBusinessHead,
+  onOpenToggleActive,
+  onOpenDelete,
+}: VendorGridProps) => {
+  const { data = [], isPending } = useListContext<Vendor>();
+  const navigate = useNavigate();
+  const { theme } = useTheme();
+
+  const gridThemeClass =
+    theme === "dark" ? "ag-theme-alpine-dark" : "ag-theme-alpine";
+
+  const columnDefs = useMemo<ColDef<Vendor>[]>(
+    () => [
+      {
+        field: "name",
+        headerName: "Vendor Name",
+        minWidth: 170,
+        flex: 1.2,
+        cellRenderer: (params: any) => (
+          <span className="font-medium text-foreground">{params.value || "—"}</span>
+        ),
+      },
+      {
+        field: "phoneNum",
+        headerName: "Phone No.",
+        minWidth: 130,
+        cellRenderer: (params: any) => (
+          params.value ? (
+            <a
+              href={`tel:${params.value}`}
+              onClick={(e) => e.stopPropagation()}
+              className="hover:underline text-foreground text-xs"
+            >
+              {params.value}
+            </a>
+          ) : (
+            <span className="text-muted-foreground italic text-xs">None</span>
+          )
+        ),
+      },
+      {
+        headerName: "Day Fee",
+        minWidth: 110,
+        valueGetter: (params) => {
+          const rec = params.data;
+          if (!rec) return null;
+          return rec.dayFee != null ? rec.dayFee : rec.fee != null ? rec.fee : null;
+        },
+        cellRenderer: (params: any) => (
+          <span className="text-xs font-medium">
+            {params.value != null
+              ? `₹${Number(params.value).toLocaleString("en-IN")}`
+              : <span className="text-muted-foreground italic">—</span>}
+          </span>
+        ),
+      },
+      {
+        field: "nightFee",
+        headerName: "Night Fee",
+        minWidth: 110,
+        cellRenderer: (params: any) => (
+          <span className="text-xs font-medium">
+            {params.value != null
+              ? `₹${Number(params.value).toLocaleString("en-IN")}`
+              : <span className="text-muted-foreground italic">—</span>}
+          </span>
+        ),
+      },
+      {
+        headerName: "Vendor Agents",
+        minWidth: 200,
+        flex: 1.5,
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: any) => {
+          const variables = params.data?.variables || [];
+          if (variables.length === 0) {
+            return (
+              <span className="text-muted-foreground text-xs italic">
+                No vendor agents
+              </span>
+            );
+          }
+          const display = variables.slice(0, 3);
+          const remaining = variables.length - display.length;
+          return (
+            <div className="flex flex-wrap items-center gap-1 py-1">
+              {display.map((v: { id?: number; name: string }, i: number) => (
+                <Badge
+                  key={v.id ?? i}
+                  variant="secondary"
+                  className="text-[11px] font-normal"
+                >
+                  {v.name}
+                </Badge>
+              ))}
+              {remaining > 0 && (
+                <span className="text-[11px] text-muted-foreground font-medium">
+                  +{remaining} more
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        field: "lastUsedForAuditingDate",
+        headerName: "Last Used",
+        minWidth: 130,
+        cellRenderer: (params: any) => {
+          if (!params.value) {
+            return <span className="text-xs text-muted-foreground italic">Never</span>;
+          }
+          const d = new Date(params.value);
+          const formatted = isNaN(d.getTime())
+            ? params.value
+            : d.toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              });
+          return <span className="text-xs font-medium text-foreground">{formatted}</span>;
+        },
+      },
+      {
+        headerName: "Created By",
+        minWidth: 130,
+        valueGetter: (params) =>
+          params.data?.createdByName || params.data?.createdByEmail || "—",
+        cellRenderer: (params: any) => (
+          <span className="text-xs text-muted-foreground">{params.value}</span>
+        ),
+      },
+      {
+        field: "createdAt",
+        headerName: "Created Date",
+        minWidth: 120,
+        cellRenderer: (params: any) => {
+          if (!params.value) return <span className="text-xs text-muted-foreground">—</span>;
+          const d = new Date(params.value);
+          const formatted = isNaN(d.getTime())
+            ? params.value
+            : d.toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              });
+          return <span className="text-xs text-muted-foreground">{formatted}</span>;
+        },
+      },
+      {
+        field: "agreementUrl",
+        headerName: "Agreement",
+        minWidth: 110,
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: any) => {
+          if (!params.value) {
+            return <span className="text-xs text-muted-foreground italic">None</span>;
+          }
+          return (
+            <a
+              href={params.value}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              View
+            </a>
+          );
+        },
+      },
+      {
+        field: "commercialUrl",
+        headerName: "Commercial",
+        minWidth: 110,
+        sortable: false,
+        filter: false,
+        cellRenderer: (params: any) => {
+          if (!params.value) {
+            return <span className="text-xs text-muted-foreground italic">None</span>;
+          }
+          return (
+            <a
+              href={params.value}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              View
+            </a>
+          );
+        },
+      },
+      {
+        field: "active",
+        headerName: "Status",
+        minWidth: 100,
+        cellRenderer: (params: any) =>
+          params.value === false ? (
+            <Badge
+              variant="outline"
+              className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
+            >
+              Inactive
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
+            >
+              Active
+            </Badge>
+          ),
+      },
+      {
+        headerName: "Actions",
+        width: isBusinessHead ? 135 : 100,
+        minWidth: isBusinessHead ? 130 : 95,
+        pinned: "right",
+        sortable: false,
+        filter: false,
+        resizable: false,
+        cellStyle: {
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          paddingLeft: "4px",
+          paddingRight: "8px",
+        },
+        cellRenderer: (params: any) => {
+          const record = params.data;
+          if (!record) return null;
+          return (
+            <div
+              className="flex items-center justify-end gap-1 h-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="outline" size="icon" className="h-7 w-7" asChild>
+                    <Link to={`/vendors/${record.id}/show`} onClick={(e) => e.stopPropagation()}>
+                      <Eye className="w-3.5 h-3.5" />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  <p className="text-xs">View Details</p>
+                </TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="outline" size="icon" className="h-7 w-7" asChild>
+                    <Link to={`/vendors/${record.id}`} onClick={(e) => e.stopPropagation()}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  <p className="text-xs">Edit</p>
+                </TooltipContent>
+              </Tooltip>
+
+              {isBusinessHead && (
+                record?.active === false ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => onOpenToggleActive(record, true)}
+                        className="h-7 w-7 text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:border-emerald-800"
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      <p className="text-xs">Mark Active</p>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : record?.hasOngoingAudits ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-block cursor-not-allowed">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          disabled
+                          className="h-7 w-7 text-amber-700/50 border-amber-200/50 dark:text-amber-400/50 dark:border-amber-800/50 pointer-events-none"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      <p className="text-xs">
+                        Cannot mark inactive: assigned to ongoing audits
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => onOpenToggleActive(record, false)}
+                        className="h-7 w-7 text-amber-700 border-amber-200 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-800"
+                      >
+                        <UserX className="w-3.5 h-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">
+                      <p className="text-xs">Mark Inactive</p>
+                    </TooltipContent>
+                  </Tooltip>
+                )
+              )}
+              {record?.hasCompletedAudits ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex items-center p-1.5 text-muted-foreground/40 cursor-not-allowed">
+                      <Ban className="w-4 h-4" />
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">
+                    <p className="text-xs">
+                      Cannot delete: vendor agents have completed audits
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onOpenDelete(record)}
+                  className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                  title="Delete vendor"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [isBusinessHead, onOpenToggleActive, onOpenDelete]
+  );
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: true,
+      filter: true,
+      resizable: true,
+    }),
+    []
+  );
+
+  const onRowDoubleClicked = (event: RowDoubleClickedEvent<Vendor>) => {
+    if (event.data?.id) {
+      navigate(`/vendors/${event.data.id}/show`);
+    }
+  };
+
+  return (
+    <div className="w-full space-y-2 mb-4">
+      <div className={`w-full h-[620px] rounded-md border shadow-xs ${gridThemeClass}`}>
+        <AgGridReact<Vendor>
+          rowData={data}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          suppressCellFocus={true}
+          pagination={true}
+          paginationPageSize={25}
+          paginationPageSizeSelector={[10, 25, 50, 100]}
+          enableCellTextSelection={true}
+          animateRows={true}
+          loading={isPending}
+          onRowDoubleClicked={onRowDoubleClicked}
+        />
+      </div>
+      <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
+        <span>Tip: Double-click any row to view full vendor profile and agents.</span>
+        <span>Showing {data.length} vendor(s)</span>
+      </div>
+    </div>
+  );
+};
 
 export const VendorList = () => {
   const dataProvider = useDataProvider();
@@ -121,7 +530,7 @@ export const VendorList = () => {
   return (
     <List
       filters={vendorFilters}
-      perPage={25}
+      perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
       actions={
@@ -131,296 +540,11 @@ export const VendorList = () => {
         </div>
       }
     >
-      <div className="w-full min-w-0 max-w-full mb-4">
-        <DataTable rowClick="show">
-          <DataTable.Col source="name" label="Vendor Name" />
-          <DataTable.Col
-            source="phoneNum"
-            label="Phone No."
-            render={(record: Vendor) => (
-              <span className="text-xs">
-                {record?.phoneNum ? (
-                  <a
-                    href={`tel:${record.phoneNum}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="hover:underline text-foreground"
-                  >
-                    {record.phoneNum}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground italic">None</span>
-                )}
-              </span>
-            )}
-          />
-          <DataTable.Col
-            label="Day Fee"
-            render={(record: Vendor) => (
-              <span className="text-xs font-medium">
-                {record?.dayFee != null
-                  ? `₹${Number(record.dayFee).toLocaleString("en-IN")}`
-                  : record?.fee != null
-                  ? `₹${Number(record.fee).toLocaleString("en-IN")}`
-                  : <span className="text-muted-foreground italic">-</span>}
-              </span>
-            )}
-          />
-          <DataTable.Col
-            label="Night Fee"
-            render={(record: Vendor) => (
-              <span className="text-xs font-medium">
-                {record?.nightFee != null
-                  ? `₹${Number(record.nightFee).toLocaleString("en-IN")}`
-                  : <span className="text-muted-foreground italic">-</span>}
-              </span>
-            )}
-          />
-          <DataTable.Col
-            label="Vendor Agents"
-            render={(record: Vendor) => {
-              const variables = record?.variables || [];
-              if (variables.length === 0) {
-                return (
-                  <span className="text-muted-foreground text-xs italic">
-                    No vendor agents
-                  </span>
-                );
-              }
-              const display = variables.slice(0, 3);
-              const remaining = variables.length - display.length;
-              return (
-                <div className="flex flex-wrap items-center gap-1.5 max-w-sm py-1">
-                  {display.map(
-                    (v: { id?: number; name: string }, i: number) => (
-                      <Badge
-                        key={v.id ?? i}
-                        variant="secondary"
-                        className="text-xs font-normal"
-                      >
-                        {v.name}
-                      </Badge>
-                    )
-                  )}
-                  {remaining > 0 && (
-                    <span className="text-xs text-muted-foreground font-medium">
-                      +{remaining} more
-                    </span>
-                  )}
-                </div>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Last Used for Auditing"
-            render={(record: Vendor) => {
-              if (!record?.lastUsedForAuditingDate) {
-                return (
-                  <span className="text-xs text-muted-foreground italic">
-                    Never
-                  </span>
-                );
-              }
-              const d = new Date(record.lastUsedForAuditingDate);
-              const dateFormatted = isNaN(d.getTime())
-                ? record.lastUsedForAuditingDate
-                : d.toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  });
-              return (
-                <span className="text-xs font-medium text-foreground">
-                  {dateFormatted}
-                </span>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Created By"
-            render={(record: Vendor) => {
-              const creator = record?.createdByName || record?.createdByEmail;
-              return (
-                <span className="text-xs text-muted-foreground">
-                  {creator || "-"}
-                </span>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Created Date"
-            render={(record: Vendor) => {
-              if (!record?.createdAt) {
-                return <span className="text-xs text-muted-foreground">-</span>;
-              }
-              const d = new Date(record.createdAt);
-              const dateFormatted = isNaN(d.getTime())
-                ? record.createdAt
-                : d.toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  });
-              return (
-                <span className="text-xs text-muted-foreground">
-                  {dateFormatted}
-                </span>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Agreement"
-            render={(record: Vendor) => {
-              if (!record?.agreementUrl) {
-                return (
-                  <span className="text-xs text-muted-foreground italic">
-                    None
-                  </span>
-                );
-              }
-              return (
-                <a
-                  href={record.agreementUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  View
-                </a>
-              );
-            }}
-          />
-          <DataTable.Col
-            label="Commercial"
-            render={(record: Vendor) => {
-              if (!record?.commercialUrl) {
-                return (
-                  <span className="text-xs text-muted-foreground italic">
-                    None
-                  </span>
-                );
-              }
-              return (
-                <a
-                  href={record.commercialUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  View
-                </a>
-              );
-            }}
-          />
-          <DataTable.Col
-            source="active"
-            label="Status"
-            render={(record: Vendor) =>
-              record?.active === false ? (
-                <Badge
-                  variant="outline"
-                  className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
-                >
-                  Inactive
-                </Badge>
-              ) : (
-                <Badge
-                  variant="outline"
-                  className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
-                >
-                  Active
-                </Badge>
-              )
-            }
-          />
-          <DataTable.Col
-            label="Actions"
-            className="text-right"
-            render={(record: Vendor) => (
-              <div
-                className="flex items-center justify-end gap-1"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ShowButton record={record} />
-                <EditButton record={record} />
-                {isBusinessHead && (
-                  record?.active === false ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenToggleActive(record, true)}
-                      className="h-7 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:border-emerald-800"
-                      title="Mark Active"
-                    >
-                      <UserCheck className="w-3.5 h-3.5 mr-1" />
-                      Mark Active
-                    </Button>
-                  ) : record?.hasOngoingAudits ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="inline-block cursor-not-allowed">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled
-                            className="h-7 text-xs text-amber-700/50 border-amber-200/50 dark:text-amber-400/50 dark:border-amber-800/50 pointer-events-none"
-                          >
-                            <UserX className="w-3.5 h-3.5 mr-1" />
-                            Mark Inactive
-                          </Button>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="top">
-                        <p className="text-xs">
-                          Cannot mark inactive: assigned to ongoing audits
-                        </p>
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleOpenToggleActive(record, false)}
-                      className="h-7 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-800"
-                    >
-                      <UserX className="w-3.5 h-3.5 mr-1" />
-                      Mark Inactive
-                    </Button>
-                  )
-                )}
-                {record?.hasCompletedAudits ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="inline-flex items-center p-1.5 text-muted-foreground/40 cursor-not-allowed">
-                        <Ban className="w-4 h-4" />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent side="top">
-                      <p className="text-xs">
-                        Cannot delete: vendor agents have completed audits
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleOpenDelete(record)}
-                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
-                    title="Delete vendor"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                )}
-              </div>
-            )}
-          />
-        </DataTable>
-        <ListPagination className="justify-start mt-2" />
-      </div>
+      <VendorGrid
+        isBusinessHead={isBusinessHead}
+        onOpenToggleActive={handleOpenToggleActive}
+        onOpenDelete={handleOpenDelete}
+      />
 
       <Confirm
         isOpen={activeConfirmOpen}

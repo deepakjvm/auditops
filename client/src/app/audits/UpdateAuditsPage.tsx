@@ -91,27 +91,6 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     notes: "Audit ID is received from the application and it need not be changed.",
   },
   {
-    header: "Client*",
-    requirement: "required",
-    format: "Text",
-    description: "Name of the client enterprise in the system.",
-    notes: "If client exists, RBM and RBM No cannot be changed. If client is new, a new client is registered.",
-  },
-  {
-    header: "RBM",
-    requirement: "optional",
-    format: "Text",
-    description: "Regional Business Manager name.",
-    notes: "Immutable for existing clients.",
-  },
-  {
-    header: "RBM No.",
-    requirement: "optional",
-    format: "10-digit number",
-    description: "Contact mobile number of the Regional Business Manager.",
-    notes: "Immutable for existing clients.",
-  },
-  {
     header: "PI No.*",
     requirement: "required",
     format: "Alphanumeric text",
@@ -167,6 +146,7 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "required",
     format: "Text",
     description: "Brand associated with the audit location.",
+    notes: "The brand must already exist in the Client Directory under your client. Cannot create new brands through bulk update.",
   },
   {
     header: "City*",
@@ -197,12 +177,6 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "required",
     format: "Text",
     description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
-  },
-  {
-    header: "Commercial*",
-    requirement: "required",
-    format: "Stock-based | Fixed | Fixed+Stock | Mandays",
-    description: "Commercial pricing terms for the audit.",
   },
   {
     header: "SOH",

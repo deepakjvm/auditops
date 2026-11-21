@@ -978,7 +978,9 @@ public class AuditController {
 
     Specification<AuditRescheduling> spec = (root, query, cb) -> cb.conjunction();
 
-    if (SecurityUtils.isCurrentUserPm()) {
+    if (SecurityUtils.isCurrentUserOyoPm()) {
+      spec = spec.and(AuditReschedulingSpecifications.forOyoAudits());
+    } else if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
       if (pmEmail != null) {
         spec = spec.and(AuditReschedulingSpecifications.forProjectManagerEmail(pmEmail));

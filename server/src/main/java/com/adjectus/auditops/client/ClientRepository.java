@@ -15,6 +15,8 @@ public interface ClientRepository
 
   Optional<Client> findByNameIgnoreCase(String name);
 
+  Optional<Client> findFirstByNameIgnoreCase(String name);
+
   List<Client> findByIdIn(List<Long> ids);
 
   Page<Client> findByNameContainingIgnoreCaseOrRegionalBizMgrContainingIgnoreCase(

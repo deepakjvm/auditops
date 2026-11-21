@@ -21,6 +21,20 @@ public class ProformaSpecifications {
   }
 
   public static Specification<ProformaInvoice> scopeToCurrentUser() {
+    if (SecurityUtils.isCurrentUserOyoPm()) {
+      return (root, query, cb) -> {
+        Subquery<Audit> subquery = query.subquery(Audit.class);
+        Root<Audit> audit = subquery.from(Audit.class);
+        subquery
+            .select(audit)
+            .where(
+                cb.equal(audit.get("proforma"), root),
+                cb.equal(cb.lower(audit.get("store").get("brand").get("client").get("name")), "oyo"));
+        return cb.or(
+            cb.isTrue(root.get("projectManager").get("isOyo")),
+            cb.exists(subquery));
+      };
+    }
     if (SecurityUtils.isCurrentUserPm()) {
       return SecurityUtils.getCurrentUserEmail()
           .map(ProformaSpecifications::forProjectManager)

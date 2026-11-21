@@ -32,6 +32,9 @@ public class Client {
   private String regionalBizMgr;
   private String rbmNum;
 
+  private String createdByName;
+  private String createdByEmail;
+
   @jakarta.persistence.Column(name = "active", nullable = false)
   private Boolean active = true;
 

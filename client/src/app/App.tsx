@@ -206,7 +206,7 @@ function App() {
             <Resource {...vendors} />
             <Resource {...freelancers} />
             <Resource name="cities" recordRepresentation="name" />
-            <Resource name="clients" recordRepresentation="name" />
+            <Resource {...clients} />
             <Resource {...internalAuditors} />
             <Resource {...projectManagers} />
             <Resource name="brands" recordRepresentation="name" />
