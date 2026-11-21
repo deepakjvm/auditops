@@ -26,6 +26,10 @@ public class AssignedEmpSeeder {
 
     // 2000 completed audits (indices 0 to 1999)
     for (int i = 0; i < Math.min(2000, audits.size()); i++) {
+      if (i == 0) {
+        // Explicit primary employee assignment is handled below
+        continue;
+      }
       AssignedEmployee assignedEmp = new AssignedEmployee();
       assignedEmp.setAudit(audits.get(i));
       assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
@@ -67,12 +71,34 @@ public class AssignedEmpSeeder {
 
     if (audits.size() >= 2500) {
       InternalAuditor primaryEmp = employees.get(0);
-      assignedEmps.add(new AssignedEmployee(null, audits.get(0), primaryEmp));
-      assignedEmps.add(new AssignedEmployee(null, audits.get(2000), primaryEmp));
-      assignedEmps.add(new AssignedEmployee(null, audits.get(2001), primaryEmp));
-      assignedEmps.add(new AssignedEmployee(null, audits.get(2002), primaryEmp));
+      if (assignedEmps.stream().noneMatch(ae -> ae.getAudit().equals(audits.get(0)) && ae.getEmployee().equals(primaryEmp))) {
+        assignedEmps.add(new AssignedEmployee(null, audits.get(0), primaryEmp));
+      }
+      if (assignedEmps.stream().noneMatch(ae -> ae.getAudit().equals(audits.get(2000)) && ae.getEmployee().equals(primaryEmp))) {
+        assignedEmps.add(new AssignedEmployee(null, audits.get(2000), primaryEmp));
+      }
+      if (assignedEmps.stream().noneMatch(ae -> ae.getAudit().equals(audits.get(2001)) && ae.getEmployee().equals(primaryEmp))) {
+        assignedEmps.add(new AssignedEmployee(null, audits.get(2001), primaryEmp));
+      }
+      if (assignedEmps.stream().noneMatch(ae -> ae.getAudit().equals(audits.get(2002)) && ae.getEmployee().equals(primaryEmp))) {
+        assignedEmps.add(new AssignedEmployee(null, audits.get(2002), primaryEmp));
+      }
     }
 
-    return assignedEmpRepo.saveAll(assignedEmps);
+    // Deduplicate any audit-employee pairs defensively
+    List<AssignedEmployee> uniqueAssignedEmps = new ArrayList<>();
+    java.util.Set<String> seenPairs = new java.util.HashSet<>();
+    for (AssignedEmployee ae : assignedEmps) {
+      Audit a = ae.getAudit();
+      InternalAuditor e = ae.getEmployee();
+      if (a != null && e != null) {
+        String key = System.identityHashCode(a) + "_" + (e.getId() != null ? e.getId() : System.identityHashCode(e));
+        if (seenPairs.add(key)) {
+          uniqueAssignedEmps.add(ae);
+        }
+      }
+    }
+
+    return assignedEmpRepo.saveAll(uniqueAssignedEmps);
   }
 }

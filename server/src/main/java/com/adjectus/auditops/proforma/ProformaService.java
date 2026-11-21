@@ -2739,11 +2739,14 @@ public class ProformaService {
     for (int i = 0; i < savedAudits.size(); i++) {
       Audit audit = savedAudits.get(i);
       List<InternalAuditor> auditors = auditorsPerRow.get(i);
+      Set<Long> seenAuditorIds = new HashSet<>();
       for (InternalAuditor auditor : auditors) {
-        AssignedEmployee ae = new AssignedEmployee();
-        ae.setAudit(audit);
-        ae.setEmployee(auditor);
-        assignedEmployeesToSave.add(ae);
+        if (auditor != null && (auditor.getId() == null || seenAuditorIds.add(auditor.getId()))) {
+          AssignedEmployee ae = new AssignedEmployee();
+          ae.setAudit(audit);
+          ae.setEmployee(auditor);
+          assignedEmployeesToSave.add(ae);
+        }
       }
       for (ResolvedVendorAssignment rva : vendorsPerRow.get(i)) {
         AssignedVendor av = new AssignedVendor();
@@ -3018,11 +3021,14 @@ public class ProformaService {
     for (int i = 0; i < savedAudits.size(); i++) {
       Audit audit = savedAudits.get(i);
       List<InternalAuditor> auditors = auditorsPerRow.get(i);
+      Set<Long> seenAuditorIds = new HashSet<>();
       for (InternalAuditor auditor : auditors) {
-        AssignedEmployee ae = new AssignedEmployee();
-        ae.setAudit(audit);
-        ae.setEmployee(auditor);
-        assignedEmployeesToSave.add(ae);
+        if (auditor != null && (auditor.getId() == null || seenAuditorIds.add(auditor.getId()))) {
+          AssignedEmployee ae = new AssignedEmployee();
+          ae.setAudit(audit);
+          ae.setEmployee(auditor);
+          assignedEmployeesToSave.add(ae);
+        }
       }
       for (ResolvedVendorAssignment rva : vendorsPerRow.get(i)) {
         AssignedVendor av = new AssignedVendor();

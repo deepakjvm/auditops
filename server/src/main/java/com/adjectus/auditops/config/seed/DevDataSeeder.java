@@ -245,12 +245,12 @@ public class DevDataSeeder implements CommandLineRunner {
     // Specific auditor assignments for developer accounts across In-Review, Approved, and Scheduled audits
     if (developerEmp != null && audits.size() > 50) {
       // In-review audits assigned to developer employee auditor
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(0), developerEmp));
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(5), developerEmp));
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(10), developerEmp));
+      saveAssignedEmpIfNotPresent(audits.get(0), developerEmp);
+      saveAssignedEmpIfNotPresent(audits.get(5), developerEmp);
+      saveAssignedEmpIfNotPresent(audits.get(10), developerEmp);
 
       // Approved completed audit assigned to developer employee auditor (available in Billing)
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(50), developerEmp));
+      saveAssignedEmpIfNotPresent(audits.get(50), developerEmp);
 
       // In-review audits assigned to developer vendor agent auditor
       if (developerVar != null && developerVar.getVendor() != null) {
@@ -266,7 +266,7 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     if (developerEmp != null && audits.size() > 2004) {
-      assignedEmpRepo.save(new AssignedEmployee(null, audits.get(2004), developerEmp));
+      saveAssignedEmpIfNotPresent(audits.get(2004), developerEmp);
     }
 
     if (developerVar != null && audits.size() > 2003 && developerVar.getVendor() != null) {
@@ -348,6 +348,16 @@ public class DevDataSeeder implements CommandLineRunner {
                 developerEmp.getName(),
                 developerEmp.getEmail()));
       }
+    }
+  }
+
+  private void saveAssignedEmpIfNotPresent(Audit audit, InternalAuditor emp) {
+    if (audit == null || emp == null) return;
+    boolean exists =
+        assignedEmpRepo.findByAuditIn(List.of(audit)).stream()
+            .anyMatch(ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(emp.getId()));
+    if (!exists) {
+      assignedEmpRepo.save(new AssignedEmployee(null, audit, emp));
     }
   }
 

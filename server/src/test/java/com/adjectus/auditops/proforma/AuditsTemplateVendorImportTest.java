@@ -48,6 +48,10 @@ import com.adjectus.auditops.audit.AssignedVariable;
 import com.adjectus.auditops.audit.AssignedVarRepository;
 import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
+import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.brand.BrandRepository;
+import com.adjectus.auditops.client.Client;
+import com.adjectus.auditops.client.ClientRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 
@@ -57,6 +61,8 @@ import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 public class AuditsTemplateVendorImportTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
+  @Autowired private ClientRepository clientRepository;
+  @Autowired private BrandRepository brandRepository;
   @Autowired private VendorRepository vendorRepository;
   @Autowired private VariableRepository variableRepository;
   @Autowired private FreelancerRepository freelancerRepository;
@@ -142,6 +148,28 @@ public class AuditsTemplateVendorImportTest {
 @Test
   void testDirectCreationOfNewVendorFreelancerAndSingleVendorAgent() throws Exception {
     String pmToken = getPmToken();
+
+    Client client =
+        clientRepository
+            .findByNameIgnoreCase("Test Client")
+            .orElseGet(
+                () -> {
+                  Client c = new Client();
+                  c.setName("Test Client");
+                  c.setRegionalBizMgr("Test RBM");
+                  c.setRbmNum("9876543210");
+                  c.setActive(true);
+                  return clientRepository.save(c);
+                });
+    brandRepository
+        .findByNameIgnoreCaseAndClient("Test Brand", client)
+        .orElseGet(
+            () -> {
+              Brand b = new Brand(null, "Test Brand", client);
+              b.setCommercialType("fixed");
+              b.setFixedPrice(5000.0);
+              return brandRepository.save(b);
+            });
 
     long vendorCountBefore = vendorRepository.count();
     long varCountBefore = variableRepository.count();
