@@ -130,10 +130,11 @@ public class AuditUpdateService {
     "PI Amount",
     "Party Code",
     "Party Name",
-    "Audit Date",
+    "From Date*",
+    "To Date*",
+    "From Time*",
+    "To Time*",
     "Shift*",
-    "From Time",
-    "To Time",
     "Brand*",
     "City*",
     "Phone",
@@ -419,15 +420,19 @@ public class AuditUpdateService {
           // 4: Party Name
           row.createCell(4).setCellValue(store != null && store.getName() != null ? store.getName() : "");
 
-          // 5: Audit Date
+          // 5: From Date
           row.createCell(5).setCellValue(audit.getScheduledDate() != null ? audit.getScheduledDate().toString() : "");
 
-          // 6: Shift
-          String shiftStr = "";
-          if (store != null && store.getShift() != null) {
-            shiftStr = store.getShift() == Shift.DAY_SHIFT ? "Day shift" : "Night shift";
+          // 6: To Date
+          String toDateVal = "";
+          if (audit.getScheduledDate() != null) {
+            if (audit.getTimeFrom() != null && audit.getTimeTo() != null && audit.getTimeTo().isBefore(audit.getTimeFrom())) {
+              toDateVal = audit.getScheduledDate().plusDays(1).toString();
+            } else {
+              toDateVal = audit.getScheduledDate().toString();
+            }
           }
-          row.createCell(6).setCellValue(shiftStr);
+          row.createCell(6).setCellValue(toDateVal);
 
           // 7: From Time
           row.createCell(7).setCellValue(audit.getTimeFrom() != null ? audit.getTimeFrom().toString() : "");
@@ -435,60 +440,67 @@ public class AuditUpdateService {
           // 8: To Time
           row.createCell(8).setCellValue(audit.getTimeTo() != null ? audit.getTimeTo().toString() : "");
 
-          // 9: Brand
-          row.createCell(9).setCellValue(brand != null && brand.getName() != null ? brand.getName() : "");
+          // 9: Shift
+          String shiftStr = "";
+          if (store != null && store.getShift() != null) {
+            shiftStr = store.getShift() == Shift.DAY_SHIFT ? "Day shift" : "Night shift";
+          }
+          row.createCell(9).setCellValue(shiftStr);
 
-          // 10: City
-          row.createCell(10).setCellValue(store != null && store.getCity() != null ? store.getCity().getName() : "");
+          // 10: Brand
+          row.createCell(10).setCellValue(brand != null && brand.getName() != null ? brand.getName() : "");
 
-          // 11: Phone
-          row.createCell(11).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
+          // 11: City
+          row.createCell(11).setCellValue(store != null && store.getCity() != null ? store.getCity().getName() : "");
 
-          // 12: Email
-          row.createCell(12).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
+          // 12: Phone
+          row.createCell(12).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
 
-          // 13: Address
-          row.createCell(13).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
+          // 13: Email
+          row.createCell(13).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
 
-          // 14: Type
-          row.createCell(14).setCellValue(store != null && store.getStoreType() != null ? store.getStoreType().getName() : "");
+          // 14: Address
+          row.createCell(14).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
 
-          // 15: SOH
-          row.createCell(15).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
+          // 15: Type
+          row.createCell(15).setCellValue(store != null && store.getStoreType() != null ? store.getStoreType().getName() : "");
 
-          // 16: Stock Value
-          row.createCell(16).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+          // 16: SOH
+          row.createCell(16).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
 
-          // 17: Sub/Super-stockist
+          // 17: Stock Value
+          row.createCell(17).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+
+          // 18: Sub/Super-stockist
           String stockistStr = "";
           if (store != null && store.getStockistType() != null) {
             stockistStr = store.getStockistType() == StockistType.SUPER_STOCKIST ? "Super-stockist" : "Sub-stockist";
           }
-          row.createCell(17).setCellValue(stockistStr);
+          row.createCell(18).setCellValue(stockistStr);
 
-          // 18: Internal Team
-          row.createCell(18).setCellValue(internalTeam);
+          // 19: Internal Team
+          row.createCell(19).setCellValue(internalTeam);
 
-          // 19: Vendor, 20: Vendor Phone No.s, 21: Vendor Day Fee, 22: Vendor Night Fee
-          row.createCell(19).setCellValue(String.join(", ", vendorNamesList));
-          row.createCell(20).setCellValue(String.join(", ", vendorPhonesList));
-          row.createCell(21).setCellValue(String.join(", ", vendorDayFeesList));
-          row.createCell(22).setCellValue(String.join(", ", vendorNightFeesList));
+          // 20: Vendor, 21: Vendor Phone No.s, 22: Vendor Day Fee, 23: Vendor Night Fee
+          row.createCell(20).setCellValue(String.join(", ", vendorNamesList));
+          row.createCell(21).setCellValue(String.join(", ", vendorPhonesList));
+          row.createCell(22).setCellValue(String.join(", ", vendorDayFeesList));
+          row.createCell(23).setCellValue(String.join(", ", vendorNightFeesList));
 
-          // 23: Vendor Agents, 24: Vendor Agent Phone No.s
-          row.createCell(23).setCellValue(String.join(", ", agentNamesList));
-          row.createCell(24).setCellValue(String.join(", ", agentPhonesList));
+          // 24: Vendor Agents, 25: Vendor Agent Phone No.s
+          row.createCell(24).setCellValue(String.join(", ", agentNamesList));
+          row.createCell(25).setCellValue(String.join(", ", agentPhonesList));
 
-          // 25: Freelancers, 26: Freelancers Phone No.s, 27: Freelancers Fee
-          row.createCell(25).setCellValue(String.join(", ", flNamesList));
-          row.createCell(26).setCellValue(String.join(", ", flPhonesList));
-          row.createCell(27).setCellValue(String.join(", ", flFeesList));
+          // 26: Freelancers, 27: Freelancers Phone No.s, 28: Freelancers Fee
+          row.createCell(26).setCellValue(String.join(", ", flNamesList));
+          row.createCell(27).setCellValue(String.join(", ", flPhonesList));
+          row.createCell(28).setCellValue(String.join(", ", flFeesList));
 
-          // 28: Note
-          row.createCell(28).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 29: Note
+          row.createCell(29).setCellValue(audit.getNote() != null ? audit.getNote() : "");
 
-          // 29: Update note (leave blank for PM)
-          row.createCell(29).setCellValue("");
+          // 30: Update note (leave blank for PM)
+          row.createCell(30).setCellValue("");
         }
       }
 
@@ -524,6 +536,8 @@ public class AuditUpdateService {
     public int landmarkCol = -1;
     public int pinCol = -1;
     public int mapLinkCol = -1;
+    public int fromDateCol = -1;
+    public int toDateCol = -1;
     public int scheduledDateCol = -1;
     public int shiftCol = -1;
     public int fromTimeCol = -1;
@@ -712,7 +726,18 @@ public class AuditUpdateService {
           case "scheduleddate":
           case "auditdate":
           case "date":
-            if (m.scheduledDateCol == -1) m.scheduledDateCol = i;
+          case "fromdate":
+          case "fromauditdate":
+          case "startdate":
+            if (m.fromDateCol == -1) {
+              m.fromDateCol = i;
+              m.scheduledDateCol = i;
+            }
+            break;
+          case "todate":
+          case "toauditdate":
+          case "enddate":
+            if (m.toDateCol == -1) m.toDateCol = i;
             break;
           case "fromtime":
           case "timefrom":
@@ -864,6 +889,21 @@ public class AuditUpdateService {
       if (mapping.updateNoteCol == -1) {
         fileErrors.add("Missing required column: 'Update note*' is mandatory for updating audits");
       }
+      if (mapping.fromDateCol == -1) {
+        fileErrors.add("Missing required column: 'From Date*' is mandatory for updating audits");
+      }
+      if (mapping.toDateCol == -1) {
+        fileErrors.add("Missing required column: 'To Date*' is mandatory for updating audits");
+      }
+      if (mapping.fromTimeCol == -1) {
+        fileErrors.add("Missing required column: 'From Time*' is mandatory for updating audits");
+      }
+      if (mapping.toTimeCol == -1) {
+        fileErrors.add("Missing required column: 'To Time*' is mandatory for updating audits");
+      }
+      if (mapping.shiftCol == -1) {
+        fileErrors.add("Missing required column: 'Shift*' is mandatory for updating audits");
+      }
     }
 
     if (!fileErrors.isEmpty()) {
@@ -907,10 +947,11 @@ public class AuditUpdateService {
                 "proformaAmount",
                 "partyCode",
                 "partyName",
-                "auditDate",
-                "shift",
+                "fromDate",
+                "toDate",
                 "fromTime",
                 "toTime",
+                "shift",
                 "brand",
                 "city",
                 "phone",
@@ -1198,16 +1239,45 @@ public class AuditUpdateService {
       rowMap.put("partyCode", partyCodeRaw);
       rowMap.put("partyName", partyNameRaw);
 
-      // 6. Audit Date (Can be set to ANY date past, present, or future!)
-      String auditDateRaw = getCellStr(row, mapping.scheduledDateCol);
-      rowMap.put("auditDate", auditDateRaw);
-      LocalDate parsedDate = null;
-      if (!auditDateRaw.isBlank()) {
-        parsedDate = parseAnyDate(auditDateRaw);
-        if (parsedDate == null) {
-          String msg = "Invalid audit date '" + auditDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY";
+      // 6. From Date & To Date (Mandatory for retail bulk update)
+      String fromDateRaw = getCellStr(row, mapping.fromDateCol != -1 ? mapping.fromDateCol : mapping.scheduledDateCol);
+      String toDateRaw = getCellStr(row, mapping.toDateCol);
+      rowMap.put("fromDate", fromDateRaw);
+      rowMap.put("toDate", toDateRaw);
+      rowMap.put("auditDate", fromDateRaw);
+
+      LocalDate parsedFromDate = null;
+      if (fromDateRaw.isBlank()) {
+        String msg = "From date is required";
+        rowErrors.put("fromDate", msg);
+        rowErrors.put("auditDate", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date*", msg, ""));
+      } else {
+        parsedFromDate = parseAnyDate(fromDateRaw);
+        if (parsedFromDate == null) {
+          String msg = "Invalid from date '" + fromDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY";
+          rowErrors.put("fromDate", msg);
           rowErrors.put("auditDate", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "auditDate", "Audit Date", msg, auditDateRaw));
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date*", msg, fromDateRaw));
+        }
+      }
+      LocalDate parsedDate = parsedFromDate;
+
+      LocalDate parsedToDate = null;
+      if (toDateRaw.isBlank()) {
+        String msg = "To date is required";
+        rowErrors.put("toDate", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date*", msg, ""));
+      } else {
+        parsedToDate = parseAnyDate(toDateRaw);
+        if (parsedToDate == null) {
+          String msg = "Invalid to date '" + toDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY";
+          rowErrors.put("toDate", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date*", msg, toDateRaw));
+        } else if (parsedFromDate != null && parsedToDate.isBefore(parsedFromDate)) {
+          String msg = "To date cannot be earlier than From date";
+          rowErrors.put("toDate", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date*", msg, toDateRaw));
         }
       }
 
@@ -1218,17 +1288,21 @@ public class AuditUpdateService {
       if (isDateChanged && updateNoteRaw.isBlank()) {
         String msg = "Update note required when changing audit date";
         rowErrors.put("updateNote", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note", msg, updateNoteRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note*", msg, updateNoteRaw));
       } else if (wasCompleted && updateNoteRaw.isBlank()) {
         String msg = "Update note required for updating completed audits";
         rowErrors.put("updateNote", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note", msg, updateNoteRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "updateNote", "Update note*", msg, updateNoteRaw));
       }
 
-      // 7. Shift (Can be changed)
+      // 7. Shift (Mandatory)
       String shiftRaw = getCellStr(row, mapping.shiftCol);
       rowMap.put("shift", shiftRaw);
-      if (!shiftRaw.isBlank()) {
+      if (shiftRaw.isBlank()) {
+        String msg = "Shift is required ('Day shift' or 'Night shift')";
+        rowErrors.put("shift", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "shift", "Shift*", msg, ""));
+      } else {
         Shift s = parseShift(shiftRaw);
         if (s == null) {
           String msg = "Invalid shift '" + shiftRaw + "'. Expected 'Day shift' or 'Night shift'";
@@ -1237,20 +1311,46 @@ public class AuditUpdateService {
         }
       }
 
-      // 8. From Time & To Time (Can be changed)
+      // 8. From Time & To Time (Mandatory)
       String fromTimeRaw = getCellStr(row, mapping.fromTimeCol);
       String toTimeRaw = getCellStr(row, mapping.toTimeCol);
       rowMap.put("fromTime", fromTimeRaw);
       rowMap.put("toTime", toTimeRaw);
-      if (!fromTimeRaw.isBlank() && parseAnyTime(fromTimeRaw) == null) {
-        String msg = "Invalid from time '" + fromTimeRaw + "'";
+      LocalTime parsedFrom = null;
+      LocalTime parsedTo = null;
+
+      if (fromTimeRaw.isBlank()) {
+        String msg = "From time is required";
         rowErrors.put("fromTime", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, fromTimeRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, ""));
+      } else {
+        parsedFrom = parseAnyTime(fromTimeRaw);
+        if (parsedFrom == null) {
+          String msg = "Invalid from time '" + fromTimeRaw + "'";
+          rowErrors.put("fromTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, fromTimeRaw));
+        }
       }
-      if (!toTimeRaw.isBlank() && parseAnyTime(toTimeRaw) == null) {
-        String msg = "Invalid to time '" + toTimeRaw + "'";
+
+      if (toTimeRaw.isBlank()) {
+        String msg = "To time is required";
         rowErrors.put("toTime", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, ""));
+      } else {
+        parsedTo = parseAnyTime(toTimeRaw);
+        if (parsedTo == null) {
+          String msg = "Invalid to time '" + toTimeRaw + "'";
+          rowErrors.put("toTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, toTimeRaw));
+        }
+      }
+
+      if (parsedFromDate != null && parsedToDate != null && parsedFromDate.isEqual(parsedToDate) && parsedFrom != null && parsedTo != null) {
+        if (parsedTo.equals(parsedFrom)) {
+          String msg = "Departure time cannot be the same as arrival time";
+          rowErrors.put("toTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, toTimeRaw));
+        }
       }
 
       // 9. Brand & City (Can be changed)
@@ -1529,9 +1629,13 @@ public class AuditUpdateService {
     int unassignedCount = 0;
 
     // 1. Audit Date change
-    if (rowMap.containsKey("auditDate")) {
+    if (rowMap.containsKey("fromDate") || rowMap.containsKey("auditDate")) {
       String auditDateStr =
-          rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
+          rowMap.containsKey("fromDate") && rowMap.get("fromDate") != null
+              ? String.valueOf(rowMap.get("fromDate")).trim()
+              : rowMap.containsKey("auditDate") && rowMap.get("auditDate") != null
+                  ? String.valueOf(rowMap.get("auditDate")).trim()
+                  : "";
       LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
       LocalDate previousDate = audit.getScheduledDate();
       if (!Objects.equals(newDate, previousDate)) {

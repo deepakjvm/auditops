@@ -117,29 +117,36 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Store, warehouse, or destination party name. Can be updated.",
   },
   {
-    header: "Audit Date",
-    requirement: "optional",
+    header: "From Date*",
+    requirement: "required",
     format: "YYYY-MM-DD or DD/MM/YYYY",
-    description: "Scheduled target date. Can be set to any date (past, present, or future).",
+    description: "Scheduled target start date. Can be set to any date (past, present, or future).",
     notes: "Rescheduling an audit (changing an existing date) gets logged and reflected in the BH Rescheduled audits view.",
+  },
+  {
+    header: "To Date*",
+    requirement: "required",
+    format: "YYYY-MM-DD or DD/MM/YYYY",
+    description: "Scheduled target end date. Can be set to any date (past, present, or future).",
+    notes: "Must be on or after From Date.",
+  },
+  {
+    header: "From Time*",
+    requirement: "required",
+    format: "HH:MM or HH:MM AM/PM",
+    description: "Scheduled start or arrival time.",
+  },
+  {
+    header: "To Time*",
+    requirement: "required",
+    format: "HH:MM or HH:MM AM/PM",
+    description: "Scheduled end or departure time.",
   },
   {
     header: "Shift*",
     requirement: "required",
     format: "Text",
     description: "Audit shift (Day Shift, Night Shift).",
-  },
-  {
-    header: "From Time",
-    requirement: "optional",
-    format: "HH:MM or HH:MM AM/PM",
-    description: "Scheduled start or arrival time.",
-  },
-  {
-    header: "To Time",
-    requirement: "optional",
-    format: "HH:MM or HH:MM AM/PM",
-    description: "Scheduled end or departure time.",
   },
   {
     header: "Brand*",
@@ -785,10 +792,12 @@ export const UpdateAuditsPage = () => {
       else if (colKey === "address") displayName = isOyoCols ? "Address*" : "Address";
       else if (colKey === "pin") displayName = "PIN";
       else if (colKey === "mapLink") displayName = "Map Link";
-      else if (colKey === "auditDate") displayName = "Audit Date";
+      else if (colKey === "fromDate") displayName = "From Date*";
+      else if (colKey === "toDate") displayName = "To Date*";
+      else if (colKey === "auditDate") displayName = "From Date*";
       else if (colKey === "shift") displayName = "Shift*";
-      else if (colKey === "fromTime") displayName = "From Time";
-      else if (colKey === "toTime") displayName = "To Time";
+      else if (colKey === "fromTime") displayName = "From Time*";
+      else if (colKey === "toTime") displayName = "To Time*";
       else if (colKey === "brand") displayName = "Brand*";
       else if (colKey === "phone") displayName = "Phone";
       else if (colKey === "email") displayName = "Email";

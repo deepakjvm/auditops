@@ -112,6 +112,11 @@ public class AuditsTemplateVendorImportTest {
       }
 
       assertThat(headers).contains(
+          "From Date*",
+          "To Date*",
+          "From Time*",
+          "To Time*",
+          "Shift*",
           "Vendor",
           "Vendor Phone No.s",
           "Vendor Day Fee",
@@ -123,9 +128,12 @@ public class AuditsTemplateVendorImportTest {
           "Freelancers Fee",
           "Note"
       );
-      assertThat(headers).hasSize(28);
+      assertThat(headers).hasSize(29);
       assertThat(headers).doesNotContain("Client*", "RBM", "RBM No.", "Commercial*");
-      assertThat(headers.indexOf("Shift*")).isLessThan(headers.indexOf("From Time"));
+      assertThat(headers.indexOf("From Date*")).isLessThan(headers.indexOf("To Date*"));
+      assertThat(headers.indexOf("To Date*")).isLessThan(headers.indexOf("From Time*"));
+      assertThat(headers.indexOf("From Time*")).isLessThan(headers.indexOf("To Time*"));
+      assertThat(headers.indexOf("To Time*")).isLessThan(headers.indexOf("Shift*"));
       assertThat(headers.indexOf("Type (Warehouse, Store, ...)*")).isGreaterThan(headers.indexOf("Address"));
       assertThat(headers.get(headers.size() - 1)).isEqualTo("Note");
     }
@@ -144,9 +152,9 @@ public class AuditsTemplateVendorImportTest {
       Row headerRow = sheet.createRow(0);
       String[] headers = {
         "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
-        "Type (Warehouse, Store, ...)*", "Brand*", "City*", "Shift*",
-        "Party name", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
-        "Address", "SOH", "Stock Value", "Scheduled Date", "From Time", "To Time",
+        "Party name", "From Date*", "To Date*", "From Time*", "To Time*", "Shift*",
+        "Brand*", "City*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
+        "Type (Warehouse, Store, ...)*", "Address", "SOH", "Stock Value",
         "Internal Team", "Vendor", "Vendor Phone No.s", "Vendor Fee",
         "Vendor Agents", "Vendor Agent Phone No.s", "Freelancers", "Freelancers Phone No.s", "Freelancers Fee"
       };
@@ -158,27 +166,30 @@ public class AuditsTemplateVendorImportTest {
       row.createCell(0).setCellValue("Test Client");
       row.createCell(3).setCellValue("PI-DIRECT-NEW-01");
       row.createCell(4).setCellValue("6000");
-      row.createCell(5).setCellValue("Retail");
-      row.createCell(6).setCellValue("Test Brand");
-      row.createCell(7).setCellValue("New Delhi");
-      row.createCell(8).setCellValue("Day shift");
-      row.createCell(9).setCellValue("Store Direct New");
-      row.createCell(10).setCellValue("SC-DIR-NEW-01");
-      row.createCell(17).setCellValue(LocalDate.now().plusDays(3).toString());
+      row.createCell(5).setCellValue("Store Direct New");
+      row.createCell(6).setCellValue(LocalDate.now().plusDays(3).toString());
+      row.createCell(7).setCellValue(LocalDate.now().plusDays(3).toString());
+      row.createCell(8).setCellValue("10:00");
+      row.createCell(9).setCellValue("18:00");
+      row.createCell(10).setCellValue("Day shift");
+      row.createCell(11).setCellValue("Test Brand");
+      row.createCell(12).setCellValue("New Delhi");
+      row.createCell(13).setCellValue("SC-DIR-NEW-01");
+      row.createCell(17).setCellValue("Retail");
 
       // Single new vendor
-      row.createCell(21).setCellValue("Brand New Prime Vendor");
-      row.createCell(22).setCellValue("9888812345");
-      row.createCell(23).setCellValue("1800");
+      row.createCell(22).setCellValue("Brand New Prime Vendor");
+      row.createCell(23).setCellValue("9888812345");
+      row.createCell(24).setCellValue("1800");
 
       // New vendor agent (associated with the single new vendor)
-      row.createCell(24).setCellValue("Agent Of Prime Vendor");
-      row.createCell(25).setCellValue("9888867890");
+      row.createCell(25).setCellValue("Agent Of Prime Vendor");
+      row.createCell(26).setCellValue("9888867890");
 
       // New freelancer
-      row.createCell(26).setCellValue("Brand New Independent Freelancer");
-      row.createCell(27).setCellValue("9777712345");
-      row.createCell(28).setCellValue("950");
+      row.createCell(27).setCellValue("Brand New Independent Freelancer");
+      row.createCell(28).setCellValue("9777712345");
+      row.createCell(29).setCellValue("950");
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -328,47 +339,59 @@ public class AuditsTemplateVendorImportTest {
     try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
       Sheet sheet = wb.getSheet("Audit Updates");
       assertThat(sheet).isNotNull();
+
+      Row headerRow = sheet.getRow(0);
+      assertThat(headerRow).isNotNull();
+      assertThat(headerRow.getLastCellNum()).isEqualTo((short) 31);
+      assertThat(headerRow.getCell(4).getStringCellValue()).isEqualTo("Party Name");
+      assertThat(headerRow.getCell(5).getStringCellValue()).isEqualTo("From Date*");
+      assertThat(headerRow.getCell(6).getStringCellValue()).isEqualTo("To Date*");
+      assertThat(headerRow.getCell(7).getStringCellValue()).isEqualTo("From Time*");
+      assertThat(headerRow.getCell(8).getStringCellValue()).isEqualTo("To Time*");
+      assertThat(headerRow.getCell(9).getStringCellValue()).isEqualTo("Shift*");
+      assertThat(headerRow.getCell(10).getStringCellValue()).isEqualTo("Brand*");
+
       Row row = sheet.getRow(1);
       assertThat(row).isNotNull();
 
-      // Col 18: Internal Team
+      // Col 19: Internal Team
       if (allAuditors.size() >= 2) {
-        String teamStr = row.getCell(18).getStringCellValue();
+        String teamStr = row.getCell(19).getStringCellValue();
         assertThat(teamStr).contains(allAuditors.get(0).getName());
         assertThat(teamStr).contains(allAuditors.get(1).getName());
         assertThat(teamStr).contains(", ");
       }
 
-      // Col 19: Vendor
-      String vendorStr = row.getCell(19).getStringCellValue();
+      // Col 20: Vendor
+      String vendorStr = row.getCell(20).getStringCellValue();
       assertThat(vendorStr).contains("Test Bulk Vendor 1, Test Bulk Vendor 2");
 
-      // Col 20: Vendor Phone
-      String vendorPhoneStr = row.getCell(20).getStringCellValue();
+      // Col 21: Vendor Phone
+      String vendorPhoneStr = row.getCell(21).getStringCellValue();
       assertThat(vendorPhoneStr).contains("9811100001, 9811100002");
 
-      // Col 21: Vendor Day Fee
-      String vendorFeeStr = row.getCell(21).getStringCellValue();
+      // Col 22: Vendor Day Fee
+      String vendorFeeStr = row.getCell(22).getStringCellValue();
       assertThat(vendorFeeStr).contains("1500, 2500");
 
-      // Col 23: Vendor Agents
-      String agentStr = row.getCell(23).getStringCellValue();
+      // Col 24: Vendor Agents
+      String agentStr = row.getCell(24).getStringCellValue();
       assertThat(agentStr).contains("Test Bulk Agent 1, Test Bulk Agent 2");
 
-      // Col 24: Vendor Agent Phone
-      String agentPhoneStr = row.getCell(24).getStringCellValue();
+      // Col 25: Vendor Agent Phone
+      String agentPhoneStr = row.getCell(25).getStringCellValue();
       assertThat(agentPhoneStr).contains("9822200001, 9822200002");
 
-      // Col 25: Freelancers
-      String flStr = row.getCell(25).getStringCellValue();
+      // Col 26: Freelancers
+      String flStr = row.getCell(26).getStringCellValue();
       assertThat(flStr).contains("Test Bulk Freelancer 1, Test Bulk Freelancer 2");
 
-      // Col 26: Freelancer Phone
-      String flPhoneStr = row.getCell(26).getStringCellValue();
+      // Col 27: Freelancer Phone
+      String flPhoneStr = row.getCell(27).getStringCellValue();
       assertThat(flPhoneStr).contains("9833300001, 9833300002");
 
-      // Col 27: Freelancer Fee
-      String flFeeStr = row.getCell(27).getStringCellValue();
+      // Col 28: Freelancer Fee
+      String flFeeStr = row.getCell(28).getStringCellValue();
       assertThat(flFeeStr).contains("1200, 1800");
     }
   }

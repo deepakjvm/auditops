@@ -488,7 +488,7 @@ public class ClientAndBrandControllerTest {
       assertThat(headerNames).doesNotContain("Commercial");
 
       // Assert retained headers
-      assertThat(headerNames).contains("PI No.*", "Brand*", "City*", "Shift*", "Type (Warehouse, Store, ...)*");
+      assertThat(headerNames).contains("PI No.*", "Brand*", "City*", "Shift*", "Type (Warehouse, Store, ...)*", "From Date*", "To Date*", "From Time*", "To Time*");
     }
   }
 }

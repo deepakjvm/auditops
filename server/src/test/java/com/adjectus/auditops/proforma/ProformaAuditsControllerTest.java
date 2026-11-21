@@ -254,21 +254,22 @@ public class ProformaAuditsControllerTest {
         "RBM No.",
         "PI No.*",
         "PI Amount",
-        "Type (Warehouse, Store, ...)*",
+        "Party name",
+        "From Date*",
+        "To Date*",
+        "From Time*",
+        "To Time*",
+        "Shift*",
         "Brand*",
         "City*",
-        "Shift*",
-        "Party name",
         "Store Code",
         "Phone",
         "Email",
         "Super/Sub-stockist (Warehouse)",
+        "Type (Warehouse, Store, ...)*",
         "Address",
         "SOH",
         "Stock Value",
-        "Scheduled Date",
-        "From Time",
-        "To Time",
         "Internal Team"
       };
       for (int i = 0; i < headers.length; i++) {
@@ -281,19 +282,22 @@ public class ProformaAuditsControllerTest {
       row.createCell(2).setCellValue("9876543210");
       row.createCell(3).setCellValue(piNum);
       row.createCell(4).setCellValue(250000);
-      row.createCell(5).setCellValue("Retail Store");
-      row.createCell(6).setCellValue("Import Brand");
-      row.createCell(7).setCellValue(city.getName());
-      row.createCell(8).setCellValue("Day shift");
-      row.createCell(9).setCellValue("Import Store Party");
-      row.createCell(10).setCellValue(storeCode);
-      row.createCell(11).setCellValue("9123456780");
-      row.createCell(12).setCellValue("import@store.com");
-      row.createCell(13).setCellValue("Super stockist");
-      row.createCell(14).setCellValue("456 Import Street");
-      row.createCell(15).setCellValue(80);
-      row.createCell(16).setCellValue(120000);
-      row.createCell(17).setCellValue(LocalDate.now().plusDays(5).toString());
+      row.createCell(5).setCellValue("Import Store Party");
+      row.createCell(6).setCellValue(LocalDate.now().plusDays(5).toString());
+      row.createCell(7).setCellValue(LocalDate.now().plusDays(5).toString());
+      row.createCell(8).setCellValue("10:00");
+      row.createCell(9).setCellValue("18:00");
+      row.createCell(10).setCellValue("Day shift");
+      row.createCell(11).setCellValue("Import Brand");
+      row.createCell(12).setCellValue(city.getName());
+      row.createCell(13).setCellValue(storeCode);
+      row.createCell(14).setCellValue("9123456780");
+      row.createCell(15).setCellValue("import@store.com");
+      row.createCell(16).setCellValue("Super stockist");
+      row.createCell(17).setCellValue("Retail Store");
+      row.createCell(18).setCellValue("456 Import Street");
+      row.createCell(19).setCellValue(80);
+      row.createCell(20).setCellValue(120000);
 
       wb.write(baos);
     }
@@ -360,6 +364,15 @@ public class ProformaAuditsControllerTest {
 
     Client client = clientRepository.findAll().get(0);
     City city = cityRepository.findAll().get(0);
+    brandRepository
+        .findByNameIgnoreCaseAndClient("Standard Brand", client)
+        .orElseGet(
+            () -> {
+              Brand b = new Brand(null, "Standard Brand", client);
+              b.setCommercialType("fixed");
+              b.setFixedPrice(5000.0);
+              return brandRepository.save(b);
+            });
 
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     try (Workbook wb = new XSSFWorkbook()) {
@@ -457,6 +470,15 @@ public class ProformaAuditsControllerTest {
 
     Client client = clientRepository.findAll().get(0);
     City city = cityRepository.findAll().get(0);
+    brandRepository
+        .findByNameIgnoreCaseAndClient("Scheduled Brand", client)
+        .orElseGet(
+            () -> {
+              Brand b = new Brand(null, "Scheduled Brand", client);
+              b.setCommercialType("fixed");
+              b.setFixedPrice(5000.0);
+              return brandRepository.save(b);
+            });
 
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     LocalDate futureDate = LocalDate.now().plusDays(5);
@@ -570,6 +592,15 @@ public class ProformaAuditsControllerTest {
     String pmToken = getPmToken();
     Client client = clientRepository.findAll().get(0);
     City city = cityRepository.findAll().get(0);
+    brandRepository
+        .findByNameIgnoreCaseAndClient("Assigned Brand", client)
+        .orElseGet(
+            () -> {
+              Brand b = new Brand(null, "Assigned Brand", client);
+              b.setCommercialType("fixed");
+              b.setFixedPrice(5000.0);
+              return brandRepository.save(b);
+            });
     List<com.adjectus.auditops.internalauditor.InternalAuditor> auditors = internalAuditorRepository.findAll();
     assertThat(auditors.size()).isGreaterThanOrEqualTo(2);
     String auditor1 = auditors.get(0).getName();
@@ -703,19 +734,22 @@ public class ProformaAuditsControllerTest {
         "RBM No.",
         "PI No.*",
         "PI Amount",
-        "Type (Warehouse, Store, ...)*",
+        "Party name",
+        "From Date*",
+        "To Date*",
+        "From Time*",
+        "To Time*",
+        "Shift*",
         "Brand*",
         "City*",
-        "Shift*",
-        "Store*",
         "Store Code",
         "Phone",
         "Email",
         "Super/Sub-stockist (Warehouse)",
+        "Type (Warehouse, Store, ...)*",
         "Address",
         "SOH",
-        "Stock Value",
-        "Scheduled Date"
+        "Stock Value"
       };
       for (int i = 0; i < headers.length; i++) {
         header.createCell(i).setCellValue(headers[i]);
@@ -749,19 +783,22 @@ public class ProformaAuditsControllerTest {
         row.createCell(2).setCellValue(String.valueOf(data.getOrDefault("rbmNum", "9876543210")));
         row.createCell(3).setCellValue(String.valueOf(data.getOrDefault("proformaNum", "PI-TEST-1")));
         row.createCell(4).setCellValue(Double.parseDouble(String.valueOf(data.getOrDefault("proformaAmount", "10000"))));
-        row.createCell(5).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
-        row.createCell(6).setCellValue(brandVal);
-        row.createCell(7).setCellValue(String.valueOf(data.getOrDefault("city", "Delhi")));
-        row.createCell(8).setCellValue(String.valueOf(data.getOrDefault("shift", "Day shift")));
-        row.createCell(9).setCellValue(String.valueOf(data.getOrDefault("store", "Test Store " + r)));
-        row.createCell(10).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
-        row.createCell(11).setCellValue("9123456780");
-        row.createCell(12).setCellValue("test@store.com");
-        row.createCell(13).setCellValue("Super stockist");
-        row.createCell(14).setCellValue("123 Street");
-        row.createCell(15).setCellValue(10);
-        row.createCell(16).setCellValue(5000);
-        row.createCell(17).setCellValue(LocalDate.now().plusDays(5).toString());
+        row.createCell(5).setCellValue(String.valueOf(data.getOrDefault("store", "Test Store " + r)));
+        row.createCell(6).setCellValue(String.valueOf(data.getOrDefault("fromDate", LocalDate.now().plusDays(5).toString())));
+        row.createCell(7).setCellValue(String.valueOf(data.getOrDefault("toDate", LocalDate.now().plusDays(5).toString())));
+        row.createCell(8).setCellValue(String.valueOf(data.getOrDefault("fromTime", "10:00")));
+        row.createCell(9).setCellValue(String.valueOf(data.getOrDefault("toTime", "18:00")));
+        row.createCell(10).setCellValue(String.valueOf(data.getOrDefault("shift", "Day shift")));
+        row.createCell(11).setCellValue(brandVal);
+        row.createCell(12).setCellValue(String.valueOf(data.getOrDefault("city", "Delhi")));
+        row.createCell(13).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
+        row.createCell(14).setCellValue("9123456780");
+        row.createCell(15).setCellValue("test@store.com");
+        row.createCell(16).setCellValue("Super stockist");
+        row.createCell(17).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
+        row.createCell(18).setCellValue("123 Street");
+        row.createCell(19).setCellValue(10);
+        row.createCell(20).setCellValue(5000);
       }
       wb.write(baos);
     }
