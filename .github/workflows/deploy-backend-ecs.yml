@@ -58,6 +58,7 @@ jobs:
       - name: Run Maven Tests
         env:
           STORAGE_ENDPOINT: in-memory
+          MAVEN_OPTS: "-Duser.timezone=Asia/Kolkata"
         run: mvn -B -f server/pom.xml test
 
   deploy:
