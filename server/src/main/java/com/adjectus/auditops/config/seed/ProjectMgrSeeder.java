@@ -29,6 +29,8 @@ public class ProjectMgrSeeder {
             createProjectManager(
                 "Demo PM 6", "EMP0016", "9000000016", "pm6@example.com", null, true),
             createProjectManager(
+                "Demo PM 7", "EMP0017", "9000000017", "pm7@example.com", null, true),
+            createProjectManager(
                 "Demo PM 8", "EMP0018", "9000000018", "pm8@example.com", null, true),
             createProjectManager(
                 "Demo PM 9", "EMP0019", "9000000019", "pm9@example.com", null, true));
