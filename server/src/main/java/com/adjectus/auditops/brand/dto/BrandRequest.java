@@ -12,4 +12,5 @@ public record BrandRequest(
     Double fixedPrice,
     Double perPieceMetro,
     Double perPieceNonMetro,
-    Integer stockThreshold) {}
+    Integer stockThreshold,
+    Double perAuditorPrice) {}

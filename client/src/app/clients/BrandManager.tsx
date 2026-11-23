@@ -57,6 +57,10 @@ export interface BrandItem {
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
+  perAuditorPrice?: number;
+  commercialCreatedByName?: string;
+  commercialCreatedByEmail?: string;
+  commercialCreatedAt?: string;
 }
 
 export interface BrandCommercialHistoryItem {
@@ -68,6 +72,10 @@ export interface BrandCommercialHistoryItem {
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
+  perAuditorPrice?: number;
+  commercialCreatedByName?: string;
+  commercialCreatedByEmail?: string;
+  commercialCreatedAt?: string;
   archivedAt: string;
   archivedByName?: string;
   archivedByEmail?: string;
@@ -88,6 +96,7 @@ interface BrandFormData {
   perPieceMetro: string;
   perPieceNonMetro: string;
   stockThreshold: string;
+  perAuditorPrice: string;
 }
 
 const initialFormData: BrandFormData = {
@@ -100,6 +109,7 @@ const initialFormData: BrandFormData = {
   perPieceMetro: "",
   perPieceNonMetro: "",
   stockThreshold: "",
+  perAuditorPrice: "",
 };
 
 export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
@@ -147,6 +157,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceMetro: brand.perPieceMetro != null ? String(brand.perPieceMetro) : "",
       perPieceNonMetro: brand.perPieceNonMetro != null ? String(brand.perPieceNonMetro) : "",
       stockThreshold: brand.stockThreshold != null ? String(brand.stockThreshold) : "",
+      perAuditorPrice: brand.perAuditorPrice != null ? String(brand.perAuditorPrice) : "",
     });
   };
 
@@ -163,6 +174,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceMetro: "",
       perPieceNonMetro: "",
       stockThreshold: "",
+      perAuditorPrice: "",
     });
   };
 
@@ -221,6 +233,16 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     let perPieceMetro: number | undefined;
     let perPieceNonMetro: number | undefined;
     let stockThreshold: number | undefined;
+    let perAuditorPrice: number | undefined;
+
+    if (type === "mandays") {
+      const pap = parseFloat(formData.perAuditorPrice);
+      if (isNaN(pap) || pap <= 0) {
+        notify("Per-auditor price must be a valid number greater than 0.", { type: "warning" });
+        return null;
+      }
+      perAuditorPrice = pap;
+    }
 
     if (type === "fixed" || type === "fixed+per-piece") {
       const fp = parseFloat(formData.fixedPrice);
@@ -260,7 +282,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro = ppnm;
     }
 
-    return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold };
+    return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold, perAuditorPrice };
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -301,6 +323,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         perPieceMetro: pricing.perPieceMetro,
         perPieceNonMetro: pricing.perPieceNonMetro,
         stockThreshold: pricing.stockThreshold,
+        perAuditorPrice: pricing.perAuditorPrice,
       };
 
       if (editingBrand) {
@@ -358,6 +381,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         perPieceMetro: pricing.perPieceMetro,
         perPieceNonMetro: pricing.perPieceNonMetro,
         stockThreshold: pricing.stockThreshold,
+        perAuditorPrice: pricing.perAuditorPrice,
       };
 
       await httpClient(`${apiUrl}/brands/${renewingBrand.id}/renew-commercial`, {
@@ -413,7 +437,9 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       return `${fixedStr}${threshStr} + Metro: ₹${brand.perPieceMetro ?? "-"} / Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
     }
     if (type === "mandays") {
-      return "Mandays";
+      return brand.perAuditorPrice != null
+        ? `Mandays: ₹${brand.perAuditorPrice.toLocaleString("en-IN")}/auditor`
+        : "Mandays";
     }
     return brand.commercialType || "N/A";
   };
@@ -809,8 +835,23 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
               )}
 
               {formData.commercialType === "mandays" && (
-                <div className="p-3 bg-muted/40 rounded-lg text-xs text-muted-foreground border">
-                  Standard mandays billing will apply for audits of this brand based on assigned auditor mandays. No additional pricing fields required.
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
+                  <Label htmlFor="per-auditor-price" className="text-xs font-semibold">
+                    Per-auditor price (₹) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="per-auditor-price"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 1500"
+                    value={formData.perAuditorPrice}
+                    onChange={(e) => setFormData({ ...formData, perAuditorPrice: e.target.value })}
+                    required
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Billing rate charged per auditor per day for audits of this brand.
+                  </p>
                 </div>
               )}
 
@@ -1101,8 +1142,23 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
               )}
 
               {formData.commercialType === "mandays" && (
-                <div className="p-3 bg-muted/40 rounded-lg text-xs text-muted-foreground border">
-                  Standard mandays billing will apply for audits of this brand based on assigned auditor mandays. No additional pricing fields required.
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
+                  <Label htmlFor="renew-per-auditor-price" className="text-xs font-semibold">
+                    Per-auditor price (₹) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="renew-per-auditor-price"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 1500"
+                    value={formData.perAuditorPrice}
+                    onChange={(e) => setFormData({ ...formData, perAuditorPrice: e.target.value })}
+                    required
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    New billing rate charged per auditor per day for audits of this brand.
+                  </p>
                 </div>
               )}
 
@@ -1180,12 +1236,21 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                         </div>
                         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
                           <span className="flex items-center gap-1">
-                            <User className="w-3 h-3" />
-                            {item.archivedByName || item.archivedByEmail || "PM"}
+                            <User className="w-3.5 h-3.5 text-primary" />
+                            <span>
+                              Created by:{" "}
+                              <strong className="text-foreground font-semibold">
+                                {item.commercialCreatedByName || item.commercialCreatedByEmail || item.archivedByName || item.archivedByEmail || "PM"}
+                              </strong>
+                            </span>
                           </span>
                           <span className="flex items-center gap-1">
                             <Clock className="w-3 h-3" />
-                            {item.archivedAt ? format(new Date(item.archivedAt), "dd MMM yyyy, HH:mm") : "-"}
+                            {item.commercialCreatedAt
+                              ? format(new Date(item.commercialCreatedAt), "dd MMM yyyy")
+                              : item.archivedAt
+                              ? format(new Date(item.archivedAt), "dd MMM yyyy")
+                              : "-"}
                           </span>
                         </div>
                       </CardHeader>
@@ -1203,6 +1268,13 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                               {formatCommercialPricing(item)}
                             </span>
                           </div>
+                        </div>
+
+                        <div className="text-[11px] text-muted-foreground/80 flex items-center justify-between pt-1 border-t">
+                          <span>
+                            Archived on: {item.archivedAt ? format(new Date(item.archivedAt), "dd MMM yyyy, HH:mm") : "-"}
+                            {item.archivedByName || item.archivedByEmail ? ` by ${item.archivedByName || item.archivedByEmail}` : ""}
+                          </span>
                         </div>
 
                         {item.commercialAgreementUrl && (

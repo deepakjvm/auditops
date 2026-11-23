@@ -174,15 +174,20 @@ public class AuditorControllerTest {
             .orElseThrow();
     String token2 = getAuditorToken(emp2.getEmail());
 
-    Audit audit = auditRepository.findAll().get(0);
+    Audit audit =
+        auditRepository.findAll().stream()
+            .filter(a -> assignedEmpRepository.findByAudit(a).isEmpty())
+            .findFirst()
+            .orElseGet(() -> auditRepository.findAll().get(0));
     audit.setCompleted(null);
     audit.setCancelled(null);
     audit.setScheduledDate(LocalDate.now());
     audit.setTimeFrom(null);
-    auditRepository.save(audit);
+    audit = auditRepository.save(audit);
 
     auditSelfieRepository.deleteByAuditId(audit.getId());
     assignedEmpRepository.deleteByAudit(audit);
+    assignedEmpRepository.flush();
 
     assignedEmpRepository.save(new AssignedEmployee(null, audit, emp1));
     assignedEmpRepository.save(new AssignedEmployee(null, audit, emp2));

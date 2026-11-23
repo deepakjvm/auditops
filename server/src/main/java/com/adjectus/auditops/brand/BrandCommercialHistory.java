@@ -37,6 +37,11 @@ public class BrandCommercialHistory {
   private Double perPieceMetro;
   private Double perPieceNonMetro;
   private Integer stockThreshold;
+  private Double perAuditorPrice;
+
+  private String commercialCreatedByName;
+  private String commercialCreatedByEmail;
+  private LocalDateTime commercialCreatedAt;
 
   private LocalDateTime archivedAt;
   private String archivedByName;

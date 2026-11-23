@@ -40,6 +40,11 @@ public class Brand {
   private Double perPieceNonMetro;
   private Integer stockThreshold;
 
+  private Double perAuditorPrice;
+  private String commercialCreatedByName;
+  private String commercialCreatedByEmail;
+  private java.time.LocalDateTime commercialCreatedAt;
+
   public Brand(Long id, String name, Client client) {
     this.id = id;
     this.name = name;

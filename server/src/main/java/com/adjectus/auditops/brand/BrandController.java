@@ -30,6 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.auth.BusinessHeadRepository;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.brand.dto.BrandRequest;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.ClientService;
@@ -43,6 +45,8 @@ public class BrandController {
   private final ClientService clientSvc;
   private final StorageService storageService;
   private final BrandCommercialHistoryRepository commercialHistoryRepo;
+  private final ProjectMgrRepository projectMgrRepo;
+  private final BusinessHeadRepository businessHeadRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   @Autowired
@@ -50,18 +54,39 @@ public class BrandController {
       BrandService brandService,
       ClientService clientService,
       @Autowired(required = false) StorageService storageService,
-      BrandCommercialHistoryRepository commercialHistoryRepo) {
+      BrandCommercialHistoryRepository commercialHistoryRepo,
+      ProjectMgrRepository projectMgrRepo,
+      BusinessHeadRepository businessHeadRepo) {
     this.svc = brandService;
     this.clientSvc = clientService;
     this.storageService = storageService;
     this.commercialHistoryRepo = commercialHistoryRepo;
+    this.projectMgrRepo = projectMgrRepo;
+    this.businessHeadRepo = businessHeadRepo;
   }
 
   public BrandController(
       BrandService brandService,
       ClientService clientService,
-      BrandCommercialHistoryRepository commercialHistoryRepo) {
-    this(brandService, clientService, null, commercialHistoryRepo);
+      BrandCommercialHistoryRepository commercialHistoryRepo,
+      ProjectMgrRepository projectMgrRepo,
+      BusinessHeadRepository businessHeadRepo) {
+    this(brandService, clientService, null, commercialHistoryRepo, projectMgrRepo, businessHeadRepo);
+  }
+
+  private String resolveUserDisplayName(String email) {
+    if (email == null || email.isBlank()) {
+      return null;
+    }
+    var pmOpt = projectMgrRepo.findByEmail(email);
+    if (pmOpt.isPresent()) {
+      return pmOpt.get().getName();
+    }
+    var bhOpt = businessHeadRepo.findByEmailIgnoreCase(email);
+    if (bhOpt.isPresent()) {
+      return bhOpt.get().getName();
+    }
+    return email;
   }
 
   @GetMapping("/api/brands")
@@ -257,7 +282,10 @@ public class BrandController {
         }
       }
       case "mandays" -> {
-        // No additional fields required
+        if (req.perAuditorPrice() == null || req.perAuditorPrice() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-auditor price must be greater than 0");
+        }
       }
       default -> throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
@@ -298,6 +326,12 @@ public class BrandController {
     brand.setPerPieceMetro(req.perPieceMetro());
     brand.setPerPieceNonMetro(req.perPieceNonMetro());
     brand.setStockThreshold(req.stockThreshold());
+    brand.setPerAuditorPrice(req.perAuditorPrice());
+
+    String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+    brand.setCommercialCreatedByEmail(currentUserEmail);
+    brand.setCommercialCreatedByName(resolveUserDisplayName(currentUserEmail));
+    brand.setCommercialCreatedAt(java.time.LocalDateTime.now());
 
     Brand created = svc.create(brand);
     return ResponseEntity.created(new URI("/api/brands/" + created.getId())).body(created);
@@ -350,6 +384,17 @@ public class BrandController {
     }
     if (req.stockThreshold() != null) {
       brand.setStockThreshold(req.stockThreshold());
+    }
+    if (req.perAuditorPrice() != null) {
+      brand.setPerAuditorPrice(req.perAuditorPrice());
+    }
+    if (req.commercialType() != null || req.commercialNo() != null || req.commercialAgreementUrl() != null) {
+      if (brand.getCommercialCreatedAt() == null) {
+        String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+        brand.setCommercialCreatedByEmail(currentUserEmail);
+        brand.setCommercialCreatedByName(resolveUserDisplayName(currentUserEmail));
+        brand.setCommercialCreatedAt(java.time.LocalDateTime.now());
+      }
     }
 
     Brand updated = svc.update(brand);
@@ -442,10 +487,17 @@ public class BrandController {
       history.setPerPieceMetro(brand.getPerPieceMetro());
       history.setPerPieceNonMetro(brand.getPerPieceNonMetro());
       history.setStockThreshold(brand.getStockThreshold());
+      history.setPerAuditorPrice(brand.getPerAuditorPrice());
+
+      // Preserve creator metadata of the commercial being archived
+      history.setCommercialCreatedByName(brand.getCommercialCreatedByName());
+      history.setCommercialCreatedByEmail(brand.getCommercialCreatedByEmail());
+      history.setCommercialCreatedAt(brand.getCommercialCreatedAt());
+
       history.setArchivedAt(java.time.LocalDateTime.now());
-      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      history.setArchivedByName(!pmEmail.isBlank() ? pmEmail : "PM");
-      history.setArchivedByEmail(pmEmail);
+      String actingEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      history.setArchivedByName(resolveUserDisplayName(actingEmail));
+      history.setArchivedByEmail(actingEmail);
       commercialHistoryRepo.save(history);
     }
 
@@ -470,6 +522,12 @@ public class BrandController {
     brand.setPerPieceMetro(req.perPieceMetro());
     brand.setPerPieceNonMetro(req.perPieceNonMetro());
     brand.setStockThreshold(req.stockThreshold());
+    brand.setPerAuditorPrice(req.perAuditorPrice());
+
+    String actingEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+    brand.setCommercialCreatedByEmail(actingEmail);
+    brand.setCommercialCreatedByName(resolveUserDisplayName(actingEmail));
+    brand.setCommercialCreatedAt(java.time.LocalDateTime.now());
 
     Brand updated = svc.update(brand);
     return ResponseEntity.ok(updated);

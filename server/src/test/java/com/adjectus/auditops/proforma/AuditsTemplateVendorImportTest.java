@@ -308,15 +308,20 @@ public class AuditsTemplateVendorImportTest {
   void testExportUpdateTemplateWithCommaSeparatedTeam() throws Exception {
     String pmToken = getPmToken();
 
-    // 1. Pick an existing audit or create one
+    // 1. Pick an existing audit or create one not already assigned
     List<Audit> allAudits = auditRepository.findAll();
     assertThat(allAudits).isNotEmpty();
-    Audit audit = allAudits.get(0);
+    Audit audit =
+        allAudits.stream()
+            .filter(a -> assignedEmpRepo.findByAudit(a).isEmpty())
+            .findFirst()
+            .orElse(allAudits.get(0));
 
     // 2. Assign 2 internal auditors
     List<InternalAuditor> allAuditors = internalAuditorRepository.findAll();
     if (allAuditors.size() >= 2) {
       assignedEmpRepo.deleteByAudit(audit);
+      assignedEmpRepo.flush();
       assignedEmpRepo.save(new AssignedEmployee(null, audit, allAuditors.get(0)));
       assignedEmpRepo.save(new AssignedEmployee(null, audit, allAuditors.get(1)));
     }

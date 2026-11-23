@@ -452,14 +452,31 @@ public class ClientAndBrandControllerTest {
             .andExpect(jsonPath("$.commercialType").value("fixed+per-piece"))
             .andExpect(jsonPath("$.stockThreshold").value(5000));
 
-    // 10. Commercial type 'mandays' succeeds with no extra fields
+    // 10. Commercial type 'mandays' without perAuditorPrice -> 400 Bad Request
+    Map<String, Object> mandaysMissingPrice =
+        Map.of(
+            "name", "Brand Mandays Bad",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-MD-BAD",
+            "commercialType", "mandays");
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(mandaysMissingPrice))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isBadRequest());
+
+    // 11. Commercial type 'mandays' with perAuditorPrice -> 201 Created
     Map<String, Object> mandaysGood =
         Map.of(
             "name", "Brand Mandays Good",
             "clientId", clientId,
             "commercialAgreementUrl", agreementUrl,
             "commercialNo", "COMM-MD-01",
-            "commercialType", "mandays");
+            "commercialType", "mandays",
+            "perAuditorPrice", 1500.0);
     mockMvc
         .perform(
             post("/api/brands")
@@ -467,7 +484,8 @@ public class ClientAndBrandControllerTest {
                 .content(objectMapper.writeValueAsString(mandaysGood))
                 .header("Authorization", "Bearer " + pmToken))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.commercialType").value("mandays"));
+            .andExpect(jsonPath("$.commercialType").value("mandays"))
+            .andExpect(jsonPath("$.perAuditorPrice").value(1500.0));
 
     // Cleanup
     mockMvc
@@ -516,12 +534,13 @@ public class ClientAndBrandControllerTest {
                                 "commercialType", "fixed",
                                 "fixedPrice", 5000.0))))
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.commercialCreatedByEmail").value("deepak.pm@adjectus.com"))
             .andReturn()
             .getResponse()
             .getContentAsString();
     Long brandId = objectMapper.readTree(brandJson).get("id").asLong();
 
-    // 3. Renew commercial with new data
+    // 3. Renew commercial with new data (per-piece)
     mockMvc
         .perform(
             post("/api/brands/" + brandId + "/renew-commercial")
@@ -538,9 +557,10 @@ public class ClientAndBrandControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.commercialNo").value("COMM-V2"))
         .andExpect(jsonPath("$.commercialType").value("per-piece"))
-        .andExpect(jsonPath("$.perPieceMetro").value(4.5));
+        .andExpect(jsonPath("$.perPieceMetro").value(4.5))
+        .andExpect(jsonPath("$.commercialCreatedByEmail").value("deepak.pm@adjectus.com"));
 
-    // 4. Fetch commercial history
+    // 4. Fetch commercial history after first renewal
     mockMvc
         .perform(
             get("/api/brands/" + brandId + "/commercial-history")
@@ -549,7 +569,42 @@ public class ClientAndBrandControllerTest {
         .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)))
         .andExpect(jsonPath("$[0].commercialNo").value("COMM-V1"))
         .andExpect(jsonPath("$[0].commercialType").value("fixed"))
-        .andExpect(jsonPath("$[0].fixedPrice").value(5000.0));
+        .andExpect(jsonPath("$[0].fixedPrice").value(5000.0))
+        .andExpect(jsonPath("$[0].commercialCreatedByEmail").value("deepak.pm@adjectus.com"));
+
+    // 5. Renew commercial again with mandays & perAuditorPrice
+    mockMvc
+        .perform(
+            post("/api/brands/" + brandId + "/renew-commercial")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/v3.pdf",
+                            "commercialNo", "COMM-V3",
+                            "commercialType", "mandays",
+                            "perAuditorPrice", 1800.0))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.commercialNo").value("COMM-V3"))
+        .andExpect(jsonPath("$.commercialType").value("mandays"))
+        .andExpect(jsonPath("$.perAuditorPrice").value(1800.0))
+        .andExpect(jsonPath("$.commercialCreatedByEmail").value("deepak.pm@adjectus.com"));
+
+    // 6. Fetch commercial history and assert both archived versions exist with creator details
+    mockMvc
+        .perform(
+            get("/api/brands/" + brandId + "/commercial-history")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(2)))
+        .andExpect(jsonPath("$[0].commercialNo").value("COMM-V2"))
+        .andExpect(jsonPath("$[0].commercialType").value("per-piece"))
+        .andExpect(jsonPath("$[0].perPieceMetro").value(4.5))
+        .andExpect(jsonPath("$[0].commercialCreatedByEmail").value("deepak.pm@adjectus.com"))
+        .andExpect(jsonPath("$[1].commercialNo").value("COMM-V1"))
+        .andExpect(jsonPath("$[1].commercialType").value("fixed"))
+        .andExpect(jsonPath("$[1].commercialCreatedByEmail").value("deepak.pm@adjectus.com"));
 
     // Cleanup
     mockMvc
