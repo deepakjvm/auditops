@@ -113,16 +113,11 @@ public class ClientController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<Client> page;
-    String createdByFilter = null;
     if (SecurityUtils.isCurrentUserPm()) {
-      createdByFilter = SecurityUtils.getCurrentUserEmail().orElse("");
-    }
-
-    if (isManagedByMe && SecurityUtils.isCurrentUserPm() && createdByFilter == null) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      page = svc.getClientsManagedByPm(pmEmail, q, pageable);
+      page = svc.getClientsManagedByPm(pmEmail, q, activeFilter, pageable);
     } else {
-      page = svc.getAllWithFilter(q, activeFilter, createdByFilter, pageable);
+      page = svc.getAllWithFilter(q, activeFilter, null, pageable);
     }
 
     if (auditRepo != null) {
@@ -150,7 +145,7 @@ public class ClientController {
     Client client = optional.get();
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      if (client.getCreatedByEmail() != null && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+      if (!svc.isClientManagedOrCreatedByPm(id, pmEmail)) {
         return ResponseEntity.notFound().build();
       }
     }
@@ -228,7 +223,7 @@ public class ClientController {
     Client client = optional.get();
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      if (client.getCreatedByEmail() != null && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+      if (!svc.isClientManagedOrCreatedByPm(id, pmEmail)) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to update this client");
       }
     }
@@ -297,7 +292,7 @@ public class ClientController {
     Client client = optional.get();
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      if (client.getCreatedByEmail() != null && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+      if (!svc.isClientManagedOrCreatedByPm(id, pmEmail)) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to delete this client");
       }
     }

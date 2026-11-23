@@ -67,7 +67,7 @@ export const AuditorDueAggregates = () => {
             }
           }}
           icon={Clock}
-          title="Due audits"
+          title="Running audits"
           subtitle={data.auditsCount}
           iconBgClass="bg-amber-100 dark:bg-amber-950/60"
           iconColorClass="text-amber-600 dark:text-amber-400"
@@ -133,7 +133,7 @@ export const AuditorDueAggregates = () => {
       </div>
       <div>
         <CardWithIcon
-          to="/auditor/due?tab=clients"
+          to="/auditor/due"
           icon={BriefcaseBusiness}
           title="Clients"
           subtitle={data.clientsCount}

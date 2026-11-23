@@ -10,7 +10,7 @@ export const auditorDue: ResourceProps = {
   show: AuditorDueShow,
   recordRepresentation: "id",
   icon: Clock,
-  options: { label: "Due audits" },
+  options: { label: "Running audits" },
 };
 
 export { AuditorDueList, AuditorDueShow };

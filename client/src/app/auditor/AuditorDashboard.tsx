@@ -145,7 +145,7 @@ export const AuditorDashboard = () => {
         <CardWithIcon
           to="/auditor/due"
           icon={Clock}
-          title="Due audits"
+          title="Running audits"
           subtitle={stats?.dueCount ?? stats?.todayCount ?? 0}
           iconBgClass="bg-amber-100 dark:bg-amber-950/60"
           iconColorClass="text-amber-600 dark:text-amber-400"
@@ -236,7 +236,7 @@ export const AuditorDashboard = () => {
                 <Link to="/auditor/upcoming">View Upcoming Audits</Link>
               </Button>
               <Button size="sm" asChild variant="outline" className="text-xs">
-                <Link to="/auditor/due">View Due Audits</Link>
+                <Link to="/auditor/due">View Running Audits</Link>
               </Button>
               <Button size="sm" asChild variant="outline" className="text-xs">
                 <Link to="/auditor/billing">View Billing</Link>

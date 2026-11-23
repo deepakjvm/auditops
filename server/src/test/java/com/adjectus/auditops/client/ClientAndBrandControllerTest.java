@@ -195,7 +195,15 @@ public class ClientAndBrandControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray());
 
-    // 2. PM listing clients with managedByMe=true succeeds and returns array
+    // 2. PM listing clients without params succeeds and returns array
+    mockMvc
+        .perform(
+            get("/api/clients")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    // 3. PM listing clients with managedByMe=true succeeds and returns array
     mockMvc
         .perform(
             get("/api/clients")

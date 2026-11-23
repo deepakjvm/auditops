@@ -334,7 +334,7 @@ export const AuditorDueOverview = () => {
         disableSyncWithLocation
         filters={filters}
         filterDefaultValues={filterDefaultValues}
-        title="Due audits"
+        title="Running audits"
       >
         <AuditorDueAggregates />
         <AuditorDueGrid

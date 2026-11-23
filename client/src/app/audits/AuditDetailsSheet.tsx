@@ -61,7 +61,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../dataProvider";
 import { CancelDialog } from "./CancelDialog";
-import { ResetToPendingDialog } from "../cancelled/ResetToPendingDialog";
+import { ResetToPendingDialog } from "./ResetToPendingDialog";
 import { DeleteAuditDialog } from "./DeleteAuditDialog";
 import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
 import { formatStockistType } from "@/lib/formatters";

@@ -9,7 +9,6 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { AuditorBillingGroupByClient } from "./AuditorBillingGroupByClient";
 import { AuditorBillingOverview } from "./AuditorBillingOverview";
 import { AuditorBillingNotReceived } from "./AuditorBillingNotReceived";
 import { AuditorBillingDisputed } from "./AuditorBillingDisputed";
@@ -19,13 +18,11 @@ export const AuditorBillingList = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const activeTab =
-    tabParam === "clients"
-      ? "clients"
-      : tabParam === "not-received"
-        ? "not-received"
-        : tabParam === "disputed"
-          ? "disputed"
-          : "overview";
+    tabParam === "not-received"
+      ? "not-received"
+      : tabParam === "disputed"
+        ? "disputed"
+        : "overview";
 
   const { data: aggregates } = useQuery({
     queryKey: ["pm", "billing", "aggregates", "tabCounts"],
@@ -63,7 +60,6 @@ export const AuditorBillingList = () => {
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="not-received">Not received</TabsTrigger>
-          <TabsTrigger value="clients">Group by Client</TabsTrigger>
           <TabsTrigger value="disputed" className="gap-1.5 font-medium">
             <span>Disputed</span>
             {disputedCount > 0 && (
@@ -81,9 +77,6 @@ export const AuditorBillingList = () => {
         </TabsContent>
         <TabsContent value="not-received">
           <AuditorBillingNotReceived />
-        </TabsContent>
-        <TabsContent value="clients">
-          <AuditorBillingGroupByClient />
         </TabsContent>
         <TabsContent value="disputed">
           <AuditorBillingDisputed />

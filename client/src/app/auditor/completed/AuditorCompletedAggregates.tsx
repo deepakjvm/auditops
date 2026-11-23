@@ -45,7 +45,7 @@ export const AuditorCompletedAggregates = () => {
       </div>
       <div>
         <CardWithIcon
-          to="/auditor/completed?tab=clients"
+          to="/auditor/completed"
           icon={BriefcaseBusiness}
           title="Clients"
           subtitle={data.clientsCount}

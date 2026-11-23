@@ -179,7 +179,7 @@ export function AppSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={isDueActive}
-                      tooltip="Due Audits"
+                      tooltip="Running Audits"
                     >
                       <Link
                         to="/auditor/due"
@@ -187,7 +187,7 @@ export function AppSidebar() {
                         onClick={handleClick}
                       >
                         <Clock />
-                        <span>Due Audits</span>
+                        <span>Running Audits</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

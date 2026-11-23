@@ -65,12 +65,24 @@ public class ClientService {
         pageable);
   }
 
-  public Page<Client> getClientsManagedByPm(String pmEmail, String q, Pageable pageable) {
+  public Page<Client> getClientsManagedByPm(
+      String pmEmail, String q, Boolean active, Pageable pageable) {
     if (pmEmail == null || pmEmail.isBlank()) {
       return Page.empty(pageable);
     }
     String query = (q != null && !q.isBlank()) ? q.trim() : null;
-    return repo.findClientsManagedByPm(pmEmail.trim(), query, pageable);
+    return repo.findClientsManagedByPm(pmEmail.trim(), query, active, pageable);
+  }
+
+  public Page<Client> getClientsManagedByPm(String pmEmail, String q, Pageable pageable) {
+    return getClientsManagedByPm(pmEmail, q, null, pageable);
+  }
+
+  public boolean isClientManagedOrCreatedByPm(Long id, String pmEmail) {
+    if (id == null || pmEmail == null || pmEmail.isBlank()) {
+      return false;
+    }
+    return repo.isClientManagedOrCreatedByPm(id, pmEmail.trim());
   }
 
   public Optional<Client> getOne(long id) {

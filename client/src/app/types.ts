@@ -1,16 +1,6 @@
-import * as DataGenerator from "data-generator-retail";
 import type { RaRecord } from "ra-core";
 
 export type ThemeName = "light" | "dark";
-
-// Retail demo types (preserved for backward compatibility)
-export type Category = DataGenerator.Category;
-export type Product = DataGenerator.Product;
-export type Customer = DataGenerator.Customer;
-export type Order = DataGenerator.Order;
-export type Invoice = DataGenerator.Invoice;
-export type Review = DataGenerator.Review;
-export type BasketItem = DataGenerator.BasketItem;
 
 // ==========================================
 // Audit Ops Domain Types & Interfaces

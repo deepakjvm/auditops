@@ -34,6 +34,8 @@ public class AuditReschedulingTest {
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AuditReschedulingRepository reschedulingRepository;
+  @Autowired private com.adjectus.auditops.vendor.VendorRepository vendorRepository;
+  @Autowired private com.adjectus.auditops.vendor.VariableRepository variableRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -211,5 +213,41 @@ public class AuditReschedulingTest {
         .andExpect(jsonPath("$.rescheduled").value(false));
 
     assertThat(reschedulingRepository.findByAuditIdOrderByRescheduledAtDesc(auditId2)).isEmpty();
+  }
+
+  @Test
+  @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+  void updateAuditDetails_withVendorAndVariables_succeedsWithoutTransactionError() throws Exception {
+    String pmToken = getPmToken();
+    Audit audit = findScheduledFutureAudit();
+    Long auditId = audit.getId();
+
+    var vendors = vendorRepository.findAll();
+    if (!vendors.isEmpty()) {
+      var vendor = vendors.get(0);
+      var variables =
+          variableRepository.findAll().stream()
+              .filter(v -> v.getVendor() != null && v.getVendor().getId().equals(vendor.getId()))
+              .toList();
+      List<Long> varIds =
+          variables.stream().map(com.adjectus.auditops.vendor.Variable::getId).toList();
+
+      mockMvc
+          .perform(
+              put("/api/audits/" + auditId + "/update-details")
+                  .header("Authorization", "Bearer " + pmToken)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      objectMapper.writeValueAsString(
+                          Map.of(
+                              "vendorIds", List.of(vendor.getId()),
+                              "variableIds", varIds,
+                              "updateNote", "Assigning vendor agent test",
+                              "client", audit.getStore().getBrand().getClient().getName(),
+                              "brand", audit.getStore().getBrand().getName(),
+                              "city", audit.getStore().getCity().getName()))))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.success").value(true));
+    }
   }
 }

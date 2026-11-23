@@ -303,7 +303,7 @@ export const AuditorDueShow = () => {
     <div className="space-y-4">
       <ClientAuditBreadcrumb
         clientId={clientId}
-        parentTitle="Due audits"
+        parentTitle="Running audits"
         parentPath="/auditor/due"
       />
 
@@ -337,7 +337,7 @@ export const AuditorDueShow = () => {
         perPage={50000}
         resource={`auditor/due/forClient/${clientId}`}
         sort={{ field: "scheduledDate", order: "ASC" }}
-        title="Due audits for client"
+        title="Running audits for client"
       >
         <AuditorDueClientGrid
           onSelectAudit={setSelectedAuditId}

@@ -29,7 +29,7 @@ import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
-import { PiDetailsSheet } from "../proformas/PiDetailsSheet";
+import { PiDetailsSheet } from "./PiDetailsSheet";
 import { cn } from "@/lib/utils";
 
 // Register AG Grid Community Modules

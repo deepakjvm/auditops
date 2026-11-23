@@ -25,26 +25,63 @@ public interface ClientRepository
   @Query(
       value = """
         SELECT DISTINCT c FROM Client c
-        WHERE EXISTS (
-          SELECT 1 FROM Audit a
-          JOIN a.store s
-          JOIN s.brand b
-          LEFT JOIN a.proforma pi
-          LEFT JOIN pi.projectManager pm
-          WHERE b.client = c
-            AND (
-              (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
-              OR EXISTS (
-                SELECT 1 FROM AssignedEmployee ae
-                WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
+        WHERE (
+          (c.createdByEmail IS NOT NULL AND LOWER(TRIM(c.createdByEmail)) = LOWER(TRIM(:pmEmail)))
+          OR EXISTS (
+            SELECT 1 FROM Audit a
+            JOIN a.store s
+            JOIN s.brand b
+            LEFT JOIN a.proforma pi
+            LEFT JOIN pi.projectManager pm
+            WHERE b.client = c
+              AND (
+                (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
+                OR EXISTS (
+                  SELECT 1 FROM AssignedEmployee ae
+                  WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
+                )
               )
-            )
+          )
         )
+        AND (:active IS NULL OR c.active = :active)
         AND (:q IS NULL OR :q = '' OR LOWER(c.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(c.regionalBizMgr) LIKE LOWER(CONCAT('%', :q, '%')))
       """,
       countQuery = """
         SELECT COUNT(DISTINCT c.id) FROM Client c
-        WHERE EXISTS (
+        WHERE (
+          (c.createdByEmail IS NOT NULL AND LOWER(TRIM(c.createdByEmail)) = LOWER(TRIM(:pmEmail)))
+          OR EXISTS (
+            SELECT 1 FROM Audit a
+            JOIN a.store s
+            JOIN s.brand b
+            LEFT JOIN a.proforma pi
+            LEFT JOIN pi.projectManager pm
+            WHERE b.client = c
+              AND (
+                (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
+                OR EXISTS (
+                  SELECT 1 FROM AssignedEmployee ae
+                  WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
+                )
+              )
+          )
+        )
+        AND (:active IS NULL OR c.active = :active)
+        AND (:q IS NULL OR :q = '' OR LOWER(c.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(c.regionalBizMgr) LIKE LOWER(CONCAT('%', :q, '%')))
+      """)
+  Page<Client> findClientsManagedByPm(
+      @Param("pmEmail") String pmEmail,
+      @Param("q") String q,
+      @Param("active") Boolean active,
+      Pageable pageable);
+
+  @Query("""
+    SELECT CASE WHEN COUNT(c) > 0 THEN true ELSE false END
+    FROM Client c
+    WHERE c.id = :id
+      AND (
+        (c.createdByEmail IS NOT NULL AND LOWER(TRIM(c.createdByEmail)) = LOWER(TRIM(:pmEmail)))
+        OR EXISTS (
           SELECT 1 FROM Audit a
           JOIN a.store s
           JOIN s.brand b
@@ -59,8 +96,7 @@ public interface ClientRepository
               )
             )
         )
-        AND (:q IS NULL OR :q = '' OR LOWER(c.name) LIKE LOWER(CONCAT('%', :q, '%')) OR LOWER(c.regionalBizMgr) LIKE LOWER(CONCAT('%', :q, '%')))
-      """)
-  Page<Client> findClientsManagedByPm(
-      @Param("pmEmail") String pmEmail, @Param("q") String q, Pageable pageable);
+      )
+  """)
+  boolean isClientManagedOrCreatedByPm(@Param("id") Long id, @Param("pmEmail") String pmEmail);
 }

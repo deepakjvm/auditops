@@ -16,7 +16,6 @@ export const auditorBilling: ResourceProps = {
 export { AuditorBillingList } from "./AuditorBillingList";
 export { AuditorBillingShow } from "./AuditorBillingShow";
 export { AuditorBillingOverview } from "./AuditorBillingOverview";
-export { AuditorBillingGroupByClient } from "./AuditorBillingGroupByClient";
 export { AuditorBillingAggregates } from "./AuditorBillingAggregates";
 export { AuditorBillingDisputed } from "./AuditorBillingDisputed";
 export { BillingRequestPage } from "./BillingRequestPage";

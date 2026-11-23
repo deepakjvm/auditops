@@ -1515,6 +1515,7 @@ public class AuditUpdateService {
       boolean postCompletionChangeLogged,
       int unassignedCount) {}
 
+  @Transactional(rollbackFor = Exception.class)
   public Map<String, Object> updateSingleAudit(Long auditId, Map<String, Object> rowMap) {
     Audit audit =
         auditRepo

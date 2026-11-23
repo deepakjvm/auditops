@@ -26,7 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiUrl, httpClient } from "../dataProvider";
-import type { ProformaItem } from "../proformas2/ProformaList2";
+import type { ProformaItem } from "./ProformaList2";
 
 interface PiDetailsSheetProps {
   proforma?: ProformaItem | null;

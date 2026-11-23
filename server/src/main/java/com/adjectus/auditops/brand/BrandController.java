@@ -98,9 +98,7 @@ public class BrandController {
         return ResponseEntity.notFound().build();
       }
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      Client client = clientOpt.get();
-      if (client.getCreatedByEmail() != null
-          && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+      if (!clientSvc.isClientManagedOrCreatedByPm(clientId, pmEmail)) {
         return ResponseEntity.ok().headers(new HttpHeaders()).body(List.of());
       }
     }
@@ -156,8 +154,7 @@ public class BrandController {
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
       if (brand.getClient() != null
-          && brand.getClient().getCreatedByEmail() != null
-          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+          && !clientSvc.isClientManagedOrCreatedByPm(brand.getClient().getId(), pmEmail)) {
         return ResponseEntity.notFound().build();
       }
     }
@@ -283,8 +280,7 @@ public class BrandController {
       client = clientOpt.get();
       if (SecurityUtils.isCurrentUserPm()) {
         String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-        if (client.getCreatedByEmail() != null
-            && !client.getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+        if (!clientSvc.isClientManagedOrCreatedByPm(client.getId(), pmEmail)) {
           throw new ResponseStatusException(
               HttpStatus.FORBIDDEN, "You are not authorized to add brands for this client");
         }
@@ -317,8 +313,7 @@ public class BrandController {
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
       if (brand.getClient() != null
-          && brand.getClient().getCreatedByEmail() != null
-          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+          && !clientSvc.isClientManagedOrCreatedByPm(brand.getClient().getId(), pmEmail)) {
         throw new ResponseStatusException(
             HttpStatus.FORBIDDEN, "You are not authorized to update this brand");
       }
@@ -371,8 +366,7 @@ public class BrandController {
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
       if (brand.getClient() != null
-          && brand.getClient().getCreatedByEmail() != null
-          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+          && !clientSvc.isClientManagedOrCreatedByPm(brand.getClient().getId(), pmEmail)) {
         throw new ResponseStatusException(
             HttpStatus.FORBIDDEN, "You are not authorized to delete this brand");
       }
@@ -391,8 +385,7 @@ public class BrandController {
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
       if (brand.getClient() != null
-          && brand.getClient().getCreatedByEmail() != null
-          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+          && !clientSvc.isClientManagedOrCreatedByPm(brand.getClient().getId(), pmEmail)) {
         throw new ResponseStatusException(
             HttpStatus.FORBIDDEN, "You are not authorized to view commercial history for this brand");
       }
@@ -430,8 +423,7 @@ public class BrandController {
     if (SecurityUtils.isCurrentUserPm()) {
       String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
       if (brand.getClient() != null
-          && brand.getClient().getCreatedByEmail() != null
-          && !brand.getClient().getCreatedByEmail().equalsIgnoreCase(pmEmail)) {
+          && !clientSvc.isClientManagedOrCreatedByPm(brand.getClient().getId(), pmEmail)) {
         throw new ResponseStatusException(
             HttpStatus.FORBIDDEN, "You are not authorized to renew commercial terms for this brand");
       }
