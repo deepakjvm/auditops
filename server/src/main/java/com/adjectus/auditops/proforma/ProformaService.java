@@ -1729,13 +1729,6 @@ public class ProformaService {
           } else {
             rowData.put("fromDate", parsedFromDate.toString());
             rowData.put("scheduledDate", parsedFromDate.toString());
-            LocalDate today = LocalDate.now();
-            if (parsedFromDate.isBefore(today)) {
-              String msg = "From date must be after the current date (" + today + ") or today with a future from time.";
-              rowErrors.put("fromDate", msg);
-              rowErrors.put("scheduledDate", msg);
-              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date*", msg, fromDateRaw));
-            }
           }
         }
         LocalDate parsedDate = parsedFromDate;
@@ -1817,13 +1810,6 @@ public class ProformaService {
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, fromTimeRaw));
           } else {
             rowData.put("fromTime", parsedFrom.format(DateTimeFormatter.ofPattern("HH:mm")));
-            if (parsedFromDate != null && parsedFromDate.isEqual(LocalDate.now())) {
-              if (!parsedFrom.isAfter(LocalTime.now())) {
-                String msg = "For audits scheduled today, from time must be in the future (after " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ").";
-                rowErrors.put("fromTime", msg);
-                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, fromTimeRaw));
-              }
-            }
           }
         }
 
@@ -3343,27 +3329,6 @@ public class ProformaService {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           "Departure time cannot be the same as arrival time at row " + (rowNum + 1) + ".");
-    }
-
-    if (scheduledDate != null) {
-      LocalDate today = LocalDate.now();
-      if (scheduledDate.isBefore(today)) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "From date must be after the current date at row " + (rowNum + 1) + ".");
-      }
-      if (scheduledDate.isEqual(today)) {
-        if (fromTime == null) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST,
-              "For audits scheduled today, a future from time is required at row " + (rowNum + 1) + ".");
-        }
-        if (!fromTime.isAfter(LocalTime.now())) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST,
-              "For audits scheduled today, from time must be in the future at row " + (rowNum + 1) + ".");
-        }
-      }
     }
 
     List<InternalAuditor> internalAuditors =

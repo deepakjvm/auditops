@@ -27,6 +27,7 @@ public class BrandCommercialHistory {
 
   @ManyToOne
   @JoinColumn(name = "brand_id", nullable = false)
+  @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
   @JsonIgnoreProperties({"client", "commercialAgreementUrl"})
   private Brand brand;
 

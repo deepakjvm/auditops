@@ -39,6 +39,7 @@ import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.notification.NotificationService;
+import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.store.Shift;
 
@@ -66,6 +67,8 @@ public class AuditService {
   private com.adjectus.auditops.billing.BillingItemRepository billingItemRepo;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private CompletedRepository completedRepo;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private com.adjectus.auditops.proforma.ProformaRepository proformaRepo;
 
   public AuditService(
       AuditRepository auditRepository,
@@ -922,11 +925,13 @@ public class AuditService {
       return;
     }
 
-    if (audit.getScheduledDate() != null || audit.getCancelled() != null || audit.getCompleted() != null) {
+    if ("completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "Only pending audits can be deleted (Audit ID: " + audit.getId() + " is " + audit.getStatus() + ").");
+          "Cannot delete audit with completed status (Audit ID: " + audit.getId() + ").");
     }
+
+    ProformaInvoice pi = audit.getProforma();
 
     if (assignedEmpRepo != null) assignedEmpRepo.deleteByAudit(audit);
     if (assignedVarRepo != null) assignedVarRepo.deleteByAudit(audit);
@@ -959,6 +964,14 @@ public class AuditService {
 
     repo.delete(audit);
     repo.flush();
+
+    if (pi != null && proformaRepo != null) {
+      long remainingAudits = repo.countByProforma(pi);
+      if (remainingAudits == 0) {
+        proformaRepo.delete(pi);
+        proformaRepo.flush();
+      }
+    }
   }
 
   @Transactional(rollbackFor = Exception.class)

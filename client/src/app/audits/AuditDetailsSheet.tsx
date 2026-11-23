@@ -27,7 +27,6 @@ import {
   Loader2,
   Camera,
   Video,
-  Trash2,
   Copy,
   RefreshCw,
   Share2,
@@ -60,9 +59,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../dataProvider";
-import { CancelDialog } from "./CancelDialog";
 import { ResetToPendingDialog } from "./ResetToPendingDialog";
-import { DeleteAuditDialog } from "./DeleteAuditDialog";
 import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
 import { formatStockistType } from "@/lib/formatters";
 import { compressImageIfNeeded } from "@/lib/imageCompression";
@@ -92,8 +89,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
       ? canRescheduleProp
       : !isAuditor && !isBusinessHead && permissions === "ROLE_PROJECT_MANAGER";
 
-  const [cancelOpen, setCancelOpen] = React.useState(false);
-  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [resetOpen, setResetOpen] = React.useState(false);
   const [approveOpen, setApproveOpen] = React.useState(false);
   const [approving, setApproving] = React.useState(false);
@@ -1534,16 +1529,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
 
         {/* Footer */}
         <SheetFooter className="p-4 border-t bg-muted/10 flex flex-row items-center justify-end gap-2">
-          {canReschedule && audit && !audit.completed && !audit.cancelled && (
-            <Button
-              variant="outline"
-              onClick={() => setCancelOpen(true)}
-              className="cursor-pointer gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            >
-              <XCircle className="h-4 w-4" />
-              Cancel audit
-            </Button>
-          )}
           {canReschedule && audit && audit.cancelled && (
             <Button
               variant="outline"
@@ -1554,19 +1539,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               Reset to unscheduled
             </Button>
           )}
-          {canReschedule &&
-            audit &&
-            (audit.status?.toLowerCase() === "pending" ||
-              audit.status?.toLowerCase() === "assigned") && (
-              <Button
-                variant="outline"
-                onClick={() => setDeleteOpen(true)}
-                className="cursor-pointer gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete audit
-              </Button>
-            )}
           {isAuditor &&
             audit &&
             audit.completed?.status === "REJECTED" && (
@@ -1585,18 +1557,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
         </SheetFooter>
       </SheetContent>
     </Sheet>
-    {cancelOpen && audit && (
-      <CancelDialog
-        open={cancelOpen}
-        onClose={() => setCancelOpen(false)}
-        type="audit"
-        ids={[audit.id]}
-        onSuccess={() => {
-          setCancelOpen(false);
-          onClose();
-        }}
-      />
-    )}
     {resetOpen && audit && (
       <ResetToPendingDialog
         open={resetOpen}
@@ -1791,17 +1751,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    )}
-    {deleteOpen && audit && (
-      <DeleteAuditDialog
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        ids={[audit.id]}
-        onSuccess={() => {
-          setDeleteOpen(false);
-          onClose();
-        }}
-      />
     )}
   </>
   );

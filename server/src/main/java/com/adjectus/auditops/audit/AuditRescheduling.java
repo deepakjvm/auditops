@@ -33,6 +33,7 @@ public class AuditRescheduling {
 
   @ManyToOne(fetch = FetchType.EAGER)
   @JoinColumn(name = "audit_id", nullable = false)
+  @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.CASCADE)
   @JsonIgnoreProperties({"reschedulings", "hibernateLazyInitializer", "handler"})
   private Audit audit;
 

@@ -20,9 +20,10 @@ import {
   Layers,
   ExternalLink,
   X,
+  XCircle,
   ChevronsUpDown,
 } from "lucide-react";
-import { useGetList } from "ra-core";
+import { useGetList, usePermissions } from "ra-core";
 
 import {
   Sheet,
@@ -62,6 +63,8 @@ import {
 } from "@/components/ui/command";
 import { apiUrl, httpClient } from "../dataProvider";
 import { AuditDetailResponse } from "../types";
+import { CancelDialog } from "./CancelDialog";
+import { DeleteAuditDialog } from "./DeleteAuditDialog";
 
 interface AuditUpdateSheetProps {
   auditId: number | string | null;
@@ -78,6 +81,13 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { permissions } = usePermissions();
+  const isBusinessHead =
+    permissions === "ROLE_BUSINESS_HEAD" ||
+    (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
+
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [cancelOpen, setCancelOpen] = React.useState(false);
 
   // Reference data
   const { data: clientsData = [] } = useGetList("clients", {
@@ -518,7 +528,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   };
 
   return (
-    <Sheet open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <>
+      <Sheet open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <SheetContent
         side="right"
         className="sm:max-w-xl md:max-w-2xl lg:max-w-3xl w-full flex flex-col p-0 overflow-hidden"
@@ -1448,40 +1459,102 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <SheetFooter className="p-4 border-t bg-muted/20 flex flex-row items-center justify-between gap-3 sm:justify-between">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="text-xs"
-          >
-            Cancel
-          </Button>
-
-          <Button
-            type="submit"
-            form="audit-update-form"
-            size="sm"
-            disabled={isSubmitting || isLoading}
-            className="text-xs gap-1.5"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin" />
-                Updating...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="size-3.5" />
-                Save Changes
-              </>
+        <SheetFooter className="p-4 border-t bg-muted/20 flex flex-row items-center justify-between gap-3 sm:justify-between flex-wrap">
+          <div className="flex items-center gap-2">
+            {audit && !audit.completed && !audit.cancelled && !isBusinessHead && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCancelOpen(true)}
+                disabled={isSubmitting}
+                className="text-xs gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+              >
+                <XCircle className="size-3.5" />
+                Cancel audit
+              </Button>
             )}
-          </Button>
+            {audit && !isBusinessHead && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeleteOpen(true)}
+                disabled={isSubmitting || audit.status?.toLowerCase() === "completed" || !!audit.completed}
+                title={
+                  audit.status?.toLowerCase() === "completed" || !!audit.completed
+                    ? "Completed audits cannot be deleted"
+                    : "Delete audit"
+                }
+                className="text-xs gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="size-3.5" />
+                Delete audit
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="text-xs cursor-pointer"
+            >
+              Cancel
+            </Button>
+
+            <Button
+              type="submit"
+              form="audit-update-form"
+              size="sm"
+              disabled={isSubmitting || isLoading}
+              className="text-xs gap-1.5 cursor-pointer"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Updating...
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="size-3.5" />
+                  Save Changes
+                </>
+              )}
+            </Button>
+          </div>
         </SheetFooter>
       </SheetContent>
     </Sheet>
+    {cancelOpen && audit && (
+      <CancelDialog
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        type="audit"
+        ids={[audit.id]}
+        onSuccess={() => {
+          setCancelOpen(false);
+          onSuccess?.();
+          onClose();
+        }}
+      />
+    )}
+    {deleteOpen && audit && (
+      <DeleteAuditDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        ids={[audit.id]}
+        onSuccess={() => {
+          setDeleteOpen(false);
+          onSuccess?.();
+          onClose();
+        }}
+      />
+    )}
+  </>
   );
 };
 

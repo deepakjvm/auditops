@@ -86,7 +86,7 @@ public class Audit {
     }
   }
 
-  @OneToOne
+  @ManyToOne
   @JoinColumn(name = "store_id")
   private Store store;
 
@@ -98,11 +98,11 @@ public class Audit {
   @JoinColumn(name = "proforma_id")
   private ProformaInvoice proforma;
 
-  @OneToOne
+  @OneToOne(cascade = CascadeType.ALL)
   @JoinColumn(name = "completed_id")
   private Completed completed;
 
-  @OneToOne
+  @OneToOne(cascade = CascadeType.ALL)
   @JoinColumn(name = "cancelled_id")
   private Cancelled cancelled;
 

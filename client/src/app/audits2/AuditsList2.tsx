@@ -123,15 +123,13 @@ const isDueAudit = (audit: Audit): boolean => {
   return diff != null && diff <= 0;
 };
 
-const isPendingAudit = (
-  audit?: Audit | { status?: string | null; scheduledDate?: string | null; cancelled?: any; completed?: any } | null
+const isDeletableAudit = (
+  audit?: Audit | { status?: string | null; completed?: any } | null
 ): boolean => {
   if (!audit) return false;
-  if ("cancelled" in audit && audit.cancelled) return false;
   if ("completed" in audit && audit.completed) return false;
-  if ("scheduledDate" in audit && audit.scheduledDate) return false;
   const s = audit.status?.toLowerCase().trim();
-  return s === "pending" || s === "unscheduled" || !s;
+  return s !== "completed";
 };
 
 export const AuditsList2 = () => {
@@ -1057,15 +1055,15 @@ export const AuditsList2 = () => {
     (urlFilter?.status && urlFilter.status.toLowerCase() !== "all")
   );
 
-  // Bulk Delete Action Handler (pending audits only)
+  // Bulk Delete Action Handler (non-completed audits)
   const handleBulkDelete = () => {
     if (isBusinessHead) {
       toast.error("Business Heads have view-only access to audits");
       return;
     }
-    const pendingIds = selectedAudits.filter(isPendingAudit).map((a) => a.id);
-    if (pendingIds.length === 0) return;
-    setDeleteAuditIds(pendingIds);
+    const deletableIds = selectedAudits.filter(isDeletableAudit).map((a) => a.id);
+    if (deletableIds.length === 0) return;
+    setDeleteAuditIds(deletableIds);
     setDeleteDialogOpen(true);
   };
 
@@ -1629,9 +1627,9 @@ export const AuditsList2 = () => {
                 <Badge variant="default" className="font-semibold text-xs">
                   {selectedAudits.length} Selected
                 </Badge>
-                {selectedAudits.some(isPendingAudit) && (
+                {selectedAudits.some(isDeletableAudit) && (
                   <span className="text-xs text-muted-foreground hidden sm:inline">
-                    {selectedAudits.filter(isPendingAudit).length} pending audit(s) eligible for deletion
+                    {selectedAudits.filter(isDeletableAudit).length} audit(s) eligible for deletion
                   </span>
                 )}
               </div>
@@ -1655,16 +1653,16 @@ export const AuditsList2 = () => {
                     variant="destructive"
                     size="sm"
                     className="h-8 text-xs gap-1.5 cursor-pointer"
-                    disabled={!selectedAudits.some(isPendingAudit)}
+                    disabled={!selectedAudits.some(isDeletableAudit)}
                     onClick={handleBulkDelete}
                     title={
-                      selectedAudits.some(isPendingAudit)
-                        ? `Delete ${selectedAudits.filter(isPendingAudit).length} selected pending audit(s)`
-                        : "Delete is only available for pending audits"
+                      selectedAudits.some(isDeletableAudit)
+                        ? `Delete ${selectedAudits.filter(isDeletableAudit).length} selected audit(s)`
+                        : "Completed audits cannot be deleted"
                     }
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    Delete {selectedAudits.filter(isPendingAudit).length > 0 ? `(${selectedAudits.filter(isPendingAudit).length})` : ""}
+                    Delete {selectedAudits.filter(isDeletableAudit).length > 0 ? `(${selectedAudits.filter(isDeletableAudit).length})` : ""}
                   </Button>
                 )}
 

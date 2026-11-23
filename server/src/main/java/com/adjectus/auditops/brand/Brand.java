@@ -13,6 +13,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import com.adjectus.auditops.client.Client;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.OneToMany;
+import java.util.ArrayList;
+import java.util.List;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -31,6 +35,10 @@ public class Brand {
   @JoinColumn(name = "client_id")
   @JsonIgnoreProperties("brands")
   private Client client;
+
+  @OneToMany(mappedBy = "brand", cascade = CascadeType.ALL, orphanRemoval = true)
+  @JsonIgnoreProperties("brand")
+  private List<BrandCommercialHistory> commercialHistories = new ArrayList<>();
 
   private String commercialAgreementUrl;
   private String commercialNo;

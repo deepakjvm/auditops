@@ -91,6 +91,8 @@ public class FieldActivityTest {
         .orElseThrow();
 
     // Reset audit completed and selfies to test from clean slate
+    auditSelfieRepository.deleteAll(auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit));
+    auditQcMediaRepository.deleteAll(auditQcMediaRepository.findByAuditOrderByCreatedAtAsc(audit));
     audit.setCompleted(null);
     audit.setScheduledDate(LocalDate.now());
     audit = auditRepository.save(audit);

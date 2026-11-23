@@ -1046,4 +1046,58 @@ public class ProformaAuditsControllerTest {
         .andExpect(jsonPath("$.errors[0].field").value("proformaNum"))
         .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("is an Oyo PI number")));
   }
+
+  @Test
+  void testValidateAndImportAuditScheduledForAnyDayOrTime() throws Exception {
+    String pmToken = getPmToken();
+    String piNum = "PI-PAST-DATE-TIME-" + System.currentTimeMillis();
+    String pastDateStr = LocalDate.now().minusDays(5).toString();
+    String pastFromTime = "00:01";
+
+    byte[] excel =
+        createRetailAuditExcel(
+            List.of(
+                Map.of(
+                    "client", "Past Time Client",
+                    "proformaNum", piNum,
+                    "proformaAmount", "25000",
+                    "city", "Delhi",
+                    "fromDate", pastDateStr,
+                    "toDate", pastDateStr,
+                    "fromTime", pastFromTime,
+                    "toTime", "23:59")));
+
+    MockMultipartFile file =
+        new MockMultipartFile(
+            "auditsFile",
+            "past_date_time.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            excel);
+
+    // 1. Validate should be valid (not rejected for past date or past time)
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(file)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true));
+
+    // 2. Import should succeed
+    MockMultipartFile piDoc =
+        new MockMultipartFile(
+            "piDoc_" + piNum,
+            "invoice.pdf",
+            "application/pdf",
+            "dummy invoice content".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(file)
+                .file(piDoc)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(1));
+  }
 }

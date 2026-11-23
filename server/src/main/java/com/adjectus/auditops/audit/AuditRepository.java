@@ -572,6 +572,8 @@ public interface AuditRepository
 
   List<Audit> findByProforma(ProformaInvoice proforma);
 
+  long countByProforma(ProformaInvoice proforma);
+
   @Query("SELECT DISTINCT a.store.brand.client FROM Audit a WHERE a.proforma = :proforma")
   List<Client> findClientsByProforma(@Param("proforma") ProformaInvoice proforma);
 
