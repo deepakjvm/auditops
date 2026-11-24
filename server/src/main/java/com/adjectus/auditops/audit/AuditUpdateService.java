@@ -1551,7 +1551,7 @@ public class AuditUpdateService {
       Client client = null;
       if (rowMap.containsKey("client") && rowMap.get("client") != null && !String.valueOf(rowMap.get("client")).isBlank()) {
         String clientStr = String.valueOf(rowMap.get("client")).trim();
-        client = clientRepo.findByNameIgnoreCase(clientStr).orElse(null);
+        client = clientRepo.findFirstByNameIgnoreCase(clientStr).orElse(null);
       }
       if (client == null && audit.getStore() != null && audit.getStore().getBrand() != null) {
         client = audit.getStore().getBrand().getClient();
@@ -1559,7 +1559,7 @@ public class AuditUpdateService {
 
       Brand brand = null;
       if (client != null) {
-        brand = brandRepo.findByNameIgnoreCaseAndClient(brandStr, client).orElse(null);
+        brand = brandRepo.findFirstByNameIgnoreCaseAndClient(brandStr, client).orElse(null);
       }
       if (brand == null) {
         brand = brandRepo.findFirstByNameIgnoreCase(brandStr).orElse(null);
@@ -1853,7 +1853,7 @@ public class AuditUpdateService {
         Client currentClient = store.getBrand() != null ? store.getBrand().getClient() : null;
         Brand brand = null;
         if (currentClient != null) {
-          brand = brandRepo.findByNameIgnoreCaseAndClient(brandStr, currentClient).orElse(null);
+          brand = brandRepo.findFirstByNameIgnoreCaseAndClient(brandStr, currentClient).orElse(null);
         }
         if (brand == null) {
           brand = brandRepo.findFirstByNameIgnoreCase(brandStr).orElse(null);
@@ -2250,7 +2250,7 @@ public class AuditUpdateService {
       }
     }
     // If exact name matches
-    return vendorRepo.findByNameIgnoreCase(name.trim()).orElse(null);
+    return vendorRepo.findFirstByNameIgnoreCase(name.trim()).orElse(null);
   }
 
   private Variable findMatchingVariable(String name, String phone, Long vendorId) {
@@ -2287,7 +2287,7 @@ public class AuditUpdateService {
         return f;
       }
     }
-    return freelancerRepo.findByNameIgnoreCase(name.trim()).orElse(null);
+    return freelancerRepo.findFirstByNameIgnoreCase(name.trim()).orElse(null);
   }
 
   private boolean fuzzyNameMatch(String n1, String n2) {

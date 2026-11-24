@@ -17,6 +17,8 @@ public interface FreelancerRepository
 
   Optional<Freelancer> findByNameIgnoreCase(String name);
 
+  Optional<Freelancer> findFirstByNameIgnoreCase(String name);
+
   Page<Freelancer>
       findByNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumContainingOrLocationContainingIgnoreCase(
           String name, String email, String phone, String location, Pageable pageable);

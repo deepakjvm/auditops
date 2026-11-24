@@ -7,4 +7,6 @@ public interface StoreTypeRepository extends JpaRepository<StoreType, Long> {
   Optional<StoreType> findByName(String name);
 
   Optional<StoreType> findByNameIgnoreCase(String name);
+
+  Optional<StoreType> findFirstByNameIgnoreCase(String name);
 }

@@ -1,9 +1,10 @@
 package com.adjectus.auditops.config.seed;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Set;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
 import com.adjectus.auditops.brand.Brand;
@@ -21,12 +22,19 @@ public class BrandSeeder {
 
   public List<Brand> seed(List<Client> clients) {
     List<Brand> brands = new ArrayList<>();
+    Random random = new Random(42);
 
     for (Client client : clients) {
-      int random = ThreadLocalRandom.current().nextInt(1, 3);
-      for (int j = 0; j < random; j++) {
+      int count = random.nextInt(2) + 1;
+      Set<String> usedNames = new HashSet<>();
+      for (int j = 0; j < count; j++) {
+        String name = faker.brand().sport();
+        while (usedNames.contains(name.toLowerCase())) {
+          name = faker.brand().sport() + " " + faker.company().buzzword();
+        }
+        usedNames.add(name.toLowerCase());
         Brand brand = new Brand();
-        brand.setName(faker.brand().sport());
+        brand.setName(name);
         brand.setClient(client);
         brands.add(brand);
       }
