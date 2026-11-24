@@ -11,9 +11,12 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -46,6 +49,9 @@ public class StorageService {
   private final String region;
   private final boolean inMemory;
   private final Map<String, byte[]> inMemoryStorage = new ConcurrentHashMap<>();
+
+  @Autowired(required = false)
+  private PdfCompressionService pdfCompressionService;
 
   public StorageService(
       @Value("${storage.minio.endpoint:}") String endpoint,
@@ -170,6 +176,26 @@ public class StorageService {
   }
 
   public String upload(MultipartFile file, String folder) throws IOException {
+    if (file == null || file.isEmpty()) {
+      return null;
+    }
+
+    if (pdfCompressionService != null) {
+      if (isPdfFolder(folder)) {
+        file = pdfCompressionService.validateAndCompressPdf(file, folder);
+      } else if ("variance-reports".equals(folder)) {
+        if (file.getSize() > 5L * 1024 * 1024) {
+          double sizeMb = (double) file.getSize() / (1024 * 1024);
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              String.format(
+                  "Variance report file '%s' exceeds the 5 MB limit (%.2f MB).",
+                  file.getOriginalFilename(),
+                  sizeMb));
+        }
+      }
+    }
+
     String originalFilename = file.getOriginalFilename();
     String safeFilename =
         originalFilename != null ? originalFilename.replaceAll("[^a-zA-Z0-9._-]", "_") : "file";
@@ -194,6 +220,17 @@ public class StorageService {
     String url = getUrl(key);
     log.info("Uploaded file '{}' ({} bytes, content-type: {}) to '{}'", safeFilename, file.getSize(), file.getContentType(), url);
     return url;
+  }
+
+  public boolean isPdfFolder(String folder) {
+    if (folder == null) return false;
+    return folder.equals("brand-agreements")
+        || folder.equals("vendor-documents")
+        || folder.equals("invoices")
+        || folder.equals("purchase-orders")
+        || folder.equals("sign-offs")
+        || folder.equals("sign-off-copies")
+        || folder.equals("billing-bills");
   }
 
   public String extractKey(String url) {

@@ -143,7 +143,9 @@ public class AuditorControllerTest {
         """
         {
           "date": "%s",
-          "notes": "Physical count verified with store manager"
+          "notes": "Physical count verified with store manager",
+          "signOffCopyUrl": "https://example.com/sign-off.pdf",
+          "varianceReportUrl": "https://example.com/variance.xlsx"
         }
         """
             .formatted(LocalDate.now());
@@ -278,11 +280,43 @@ public class AuditorControllerTest {
         new AuditQcMedia(
             audit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp1.getId(), emp1.getName(), emp1.getEmail()));
 
+    // Attempting submit without sign-off copy -> 400 Bad Request
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                {
+                  "date": "%s",
+                  "notes": "Missing signoff",
+                  "varianceReportUrl": "https://example.com/variance.xlsx"
+                }
+                """.formatted(LocalDate.now()))
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isBadRequest());
+
+    // Attempting submit without variance report -> 400 Bad Request
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                {
+                  "date": "%s",
+                  "notes": "Missing variance",
+                  "signOffCopyUrl": "https://example.com/sign-off.pdf"
+                }
+                """.formatted(LocalDate.now()))
+                .header("Authorization", "Bearer " + token1))
+        .andExpect(status().isBadRequest());
+
     String requestJson =
         """
         {
           "date": "%s",
-          "notes": "Completed after selfies uploaded"
+          "notes": "Completed after selfies uploaded",
+          "signOffCopyUrl": "https://example.com/sign-off.pdf",
+          "varianceReportUrl": "https://example.com/variance.xlsx"
         }
         """.formatted(LocalDate.now());
 
@@ -357,7 +391,9 @@ public class AuditorControllerTest {
         """
         {
           "date": "%s",
-          "notes": "Submitted for PM review"
+          "notes": "Submitted for PM review",
+          "signOffCopyUrl": "https://example.com/sign-off.pdf",
+          "varianceReportUrl": "https://example.com/variance.xlsx"
         }
         """
             .formatted(LocalDate.now());

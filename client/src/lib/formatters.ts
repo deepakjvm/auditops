@@ -16,9 +16,10 @@ export function formatStockistType(type?: string | null): string {
 }
 
 /**
- * Parses a date string or Date object. If the string is in ISO format
- * without an explicit timezone (e.g. "2026-11-19T09:24:00" stored in UTC by the server),
- * appends "Z" so it is parsed as UTC/GMT before conversion to Indian Standard Time (IST).
+ * Parses a date string or Date object.
+ * Server timestamps generated in IST without an explicit timezone (e.g. "2026-11-23T14:25:22.270651")
+ * are parsed with Indian Standard Time (+05:30) offset so that local time is preserved.
+ * Timestamps with explicit timezone offsets (like "Z" or "+05:30") are parsed as-is.
  */
 export function parseAsUtc(dateInput: string | Date | null | undefined): Date | null {
   if (!dateInput) return null;
@@ -26,7 +27,9 @@ export function parseAsUtc(dateInput: string | Date | null | undefined): Date | 
   let s = String(dateInput).trim();
   if (!s) return null;
   if (!s.endsWith("Z") && !/[+-]\d{2}(:?\d{2})?$/.test(s)) {
-    s += "Z";
+    if (s.includes("T") || s.includes(" ")) {
+      s = s.replace(" ", "T") + "+05:30";
+    }
   }
   const d = new Date(s);
   return isNaN(d.getTime()) ? null : d;

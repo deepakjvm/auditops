@@ -38,12 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Breadcrumb } from "@/components/admin";
-import {
-  compressImageIfNeeded,
-  isCompressibleImage,
-  isPdfFile,
-  MAX_FILE_UPLOAD_SIZE_BYTES,
-} from "@/lib/imageCompression";
+import { isPdfFile } from "@/lib/imageCompression";
 import {
   Dialog,
   DialogContent,
@@ -167,19 +162,8 @@ export const BillingRequestPage: React.FC = () => {
 
   // Upload file directly to MinIO
   const handleUploadFile = async (index: number, file: File) => {
-    if (isPdfFile(file) && file.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
-      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-      toast.warning(
-        `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
-      );
-      return;
-    }
-
-    if (file.size > MAX_FILE_UPLOAD_SIZE_BYTES && !isCompressibleImage(file)) {
-      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-      toast.warning(
-        `File "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a file under 5 MB.`
-      );
+    if (!isPdfFile(file)) {
+      toast.warning(`File "${file.name}" is not a PDF. Only PDF documents are allowed for bill receipts.`);
       return;
     }
 
@@ -190,10 +174,8 @@ export const BillingRequestPage: React.FC = () => {
     });
 
     try {
-      const fileToUpload = await compressImageIfNeeded(file);
-
       const formData = new FormData();
-      formData.append("file", fileToUpload);
+      formData.append("file", file);
 
       const token = localStorage.getItem("token");
       const headers: Record<string, string> = {};
@@ -218,13 +200,13 @@ export const BillingRequestPage: React.FC = () => {
         copy[index] = {
           ...copy[index],
           fileUrl: resData.url,
-          fileName: resData.fileName || fileToUpload.name,
+          fileName: resData.fileName || file.name,
           isUploading: false,
         };
         return copy;
       });
 
-      toast.success(`Bill proof "${fileToUpload.name}" uploaded successfully to MinIO.`);
+      toast.success(`Bill proof "${file.name}" uploaded successfully to MinIO.`);
     } catch (err: any) {
       setActiveItems((prev) => {
         const copy = [...prev];
@@ -1445,7 +1427,7 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
             <input
               type="file"
               ref={fileInputRef}
-              accept="image/*,application/pdf"
+              accept=".pdf,application/pdf"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];

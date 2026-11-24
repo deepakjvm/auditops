@@ -91,9 +91,6 @@ export const isMissedAudit = (audit: Audit): boolean => {
       }
       return nowTimeStr >= normTo;
     }
-    if (normFrom) {
-      return nowTimeStr >= normFrom;
-    }
     return false;
   }
 

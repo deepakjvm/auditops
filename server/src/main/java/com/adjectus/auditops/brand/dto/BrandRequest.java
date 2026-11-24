@@ -1,6 +1,7 @@
 package com.adjectus.auditops.brand.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import tools.jackson.databind.JsonNode;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record BrandRequest(
@@ -13,4 +14,5 @@ public record BrandRequest(
     Double perPieceMetro,
     Double perPieceNonMetro,
     Integer stockThreshold,
-    Double perAuditorPrice) {}
+    Double perAuditorPrice,
+    JsonNode commercialSlabs) {}

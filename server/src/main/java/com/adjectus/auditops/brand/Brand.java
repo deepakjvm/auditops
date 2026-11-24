@@ -49,6 +49,8 @@ public class Brand {
   private Integer stockThreshold;
 
   private Double perAuditorPrice;
+  @jakarta.persistence.Column(name = "commercial_slabs", columnDefinition = "TEXT")
+  private String commercialSlabs;
   private String commercialCreatedByName;
   private String commercialCreatedByEmail;
   private java.time.LocalDateTime commercialCreatedAt;

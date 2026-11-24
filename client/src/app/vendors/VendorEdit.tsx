@@ -198,7 +198,7 @@ const VendorEditForm = () => {
                   ? "Upload New Agreement (replaces current)"
                   : "Agreement Document"
               }
-              accept={{ "application/pdf": [".pdf"], "image/*": [".jpg", ".jpeg", ".png"] }}
+              accept={{ "application/pdf": [".pdf"] }}
             >
               <FileField source="src" title="title" />
             </FileInput>
@@ -219,7 +219,7 @@ const VendorEditForm = () => {
                   ? "Upload New Commercial (replaces current)"
                   : "Commercial Document"
               }
-              accept={{ "application/pdf": [".pdf"], "image/*": [".jpg", ".jpeg", ".png"] }}
+              accept={{ "application/pdf": [".pdf"] }}
             >
               <FileField source="src" title="title" />
             </FileInput>

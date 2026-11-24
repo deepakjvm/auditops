@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { useDataProvider, useNotify, useGetList } from "ra-core";
 import { format } from "date-fns";
+import { isPdfFile } from "@/lib/imageCompression";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,18 +47,28 @@ import {
 } from "lucide-react";
 import { apiUrl, httpClient } from "../dataProvider";
 
+export interface CommercialSlabItem {
+  minQty: number | string;
+  maxQty?: number | string | null;
+  slabType: "fixed" | "per-piece";
+  fixedPrice?: number | string;
+  perPieceMetro?: number | string;
+  perPieceNonMetro?: number | string;
+}
+
 export interface BrandItem {
   id: number;
   name: string;
   clientId?: number;
   commercialAgreementUrl?: string;
   commercialNo?: string;
-  commercialType?: "fixed" | "per-piece" | "fixed+per-piece" | "mandays" | string;
+  commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
   perAuditorPrice?: number;
+  commercialSlabs?: string;
   commercialCreatedByName?: string;
   commercialCreatedByEmail?: string;
   commercialCreatedAt?: string;
@@ -73,6 +84,7 @@ export interface BrandCommercialHistoryItem {
   perPieceNonMetro?: number;
   stockThreshold?: number;
   perAuditorPrice?: number;
+  commercialSlabs?: string;
   commercialCreatedByName?: string;
   commercialCreatedByEmail?: string;
   commercialCreatedAt?: string;
@@ -89,7 +101,7 @@ interface BrandManagerProps {
 interface BrandFormData {
   name: string;
   commercialNo: string;
-  commercialType: "fixed" | "per-piece" | "fixed+per-piece" | "mandays";
+  commercialType: "fixed" | "per-piece" | "slab" | "mandays";
   commercialAgreementUrl: string;
   agreementFileName: string;
   fixedPrice: string;
@@ -97,6 +109,7 @@ interface BrandFormData {
   perPieceNonMetro: string;
   stockThreshold: string;
   perAuditorPrice: string;
+  commercialSlabs: CommercialSlabItem[];
 }
 
 const initialFormData: BrandFormData = {
@@ -110,6 +123,32 @@ const initialFormData: BrandFormData = {
   perPieceNonMetro: "",
   stockThreshold: "",
   perAuditorPrice: "",
+  commercialSlabs: [
+    { minQty: "0", maxQty: "1000", slabType: "fixed", fixedPrice: "", perPieceMetro: "", perPieceNonMetro: "" },
+  ],
+};
+
+const parseBrandSlabs = (slabsJson?: string): CommercialSlabItem[] => {
+  if (slabsJson) {
+    try {
+      const parsed = JSON.parse(slabsJson);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((s) => ({
+          minQty: s.minQty != null ? String(s.minQty) : "0",
+          maxQty: s.maxQty != null ? String(s.maxQty) : "",
+          slabType: s.slabType === "per-piece" ? "per-piece" : "fixed",
+          fixedPrice: s.fixedPrice != null ? String(s.fixedPrice) : "",
+          perPieceMetro: s.perPieceMetro != null ? String(s.perPieceMetro) : "",
+          perPieceNonMetro: s.perPieceNonMetro != null ? String(s.perPieceNonMetro) : "",
+        }));
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return [
+    { minQty: "0", maxQty: "1000", slabType: "fixed", fixedPrice: "", perPieceMetro: "", perPieceNonMetro: "" },
+  ];
 };
 
 export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
@@ -158,6 +197,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro: brand.perPieceNonMetro != null ? String(brand.perPieceNonMetro) : "",
       stockThreshold: brand.stockThreshold != null ? String(brand.stockThreshold) : "",
       perAuditorPrice: brand.perAuditorPrice != null ? String(brand.perAuditorPrice) : "",
+      commercialSlabs: parseBrandSlabs(brand.commercialSlabs),
     });
   };
 
@@ -175,7 +215,50 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro: "",
       stockThreshold: "",
       perAuditorPrice: "",
+      commercialSlabs: parseBrandSlabs(brand.commercialSlabs),
     });
+  };
+
+  const handleAddSlab = () => {
+    setFormData((prev) => {
+      const lastSlab = prev.commercialSlabs[prev.commercialSlabs.length - 1];
+      let nextMin = "0";
+      if (lastSlab && lastSlab.maxQty !== "" && lastSlab.maxQty !== null && lastSlab.maxQty !== undefined) {
+        nextMin = String(parseInt(String(lastSlab.maxQty), 10) + 1);
+      }
+      return {
+        ...prev,
+        commercialSlabs: [
+          ...prev.commercialSlabs,
+          {
+            minQty: nextMin,
+            maxQty: "",
+            slabType: "fixed",
+            fixedPrice: "",
+            perPieceMetro: "",
+            perPieceNonMetro: "",
+          },
+        ],
+      };
+    });
+  };
+
+  const handleRemoveSlab = (index: number) => {
+    if (formData.commercialSlabs.length <= 1) {
+      notify("At least one quantity slab is required.", { type: "warning" });
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      commercialSlabs: prev.commercialSlabs.filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleUpdateSlab = (index: number, updates: Partial<CommercialSlabItem>) => {
+    setFormData((prev) => ({
+      ...prev,
+      commercialSlabs: prev.commercialSlabs.map((s, i) => (i === index ? { ...s, ...updates } : s)),
+    }));
   };
 
   const handleOpenHistory = async (brand: BrandItem) => {
@@ -196,6 +279,12 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!isPdfFile(file)) {
+      notify("Only PDF documents are allowed for commercial agreements.", { type: "warning" });
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
 
     if (file.size > 5 * 1024 * 1024) {
       notify("Agreement document must be smaller than 5 MB.", { type: "warning" });
@@ -234,6 +323,111 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     let perPieceNonMetro: number | undefined;
     let stockThreshold: number | undefined;
     let perAuditorPrice: number | undefined;
+    let commercialSlabs: string | undefined;
+
+    if (type === "slab") {
+      if (!formData.commercialSlabs || formData.commercialSlabs.length === 0) {
+        notify("At least one quantity slab is required.", { type: "warning" });
+        return null;
+      }
+      for (let i = 0; i < formData.commercialSlabs.length; i++) {
+        const slab = formData.commercialSlabs[i];
+        const num = i + 1;
+        const minQ = parseInt(String(slab.minQty), 10);
+        if (isNaN(minQ) || minQ < 0) {
+          notify(`Slab #${num}: Min quantity must be 0 or greater.`, { type: "warning" });
+          return null;
+        }
+        let maxQ: number | null = null;
+        if (slab.maxQty !== "" && slab.maxQty !== null && slab.maxQty !== undefined) {
+          maxQ = parseInt(String(slab.maxQty), 10);
+          if (isNaN(maxQ) || maxQ < minQ) {
+            notify(`Slab #${num}: Max quantity (${slab.maxQty}) cannot be less than Min quantity (${minQ}).`, {
+              type: "warning",
+            });
+            return null;
+          }
+        }
+        if (slab.slabType === "fixed") {
+          const fp = parseFloat(String(slab.fixedPrice));
+          if (isNaN(fp) || fp <= 0) {
+            notify(`Slab #${num}: Fixed price must be a valid number greater than 0.`, { type: "warning" });
+            return null;
+          }
+        } else if (slab.slabType === "per-piece") {
+          const ppm = parseFloat(String(slab.perPieceMetro));
+          if (isNaN(ppm) || ppm <= 0) {
+            notify(`Slab #${num}: Per-piece metro rate must be a valid number greater than 0.`, {
+              type: "warning",
+            });
+            return null;
+          }
+          const ppnm = parseFloat(String(slab.perPieceNonMetro));
+          if (isNaN(ppnm) || ppnm <= 0) {
+            notify(`Slab #${num}: Per-piece non-metro rate must be a valid number greater than 0.`, {
+              type: "warning",
+            });
+            return null;
+          }
+        } else {
+          notify(`Slab #${num}: Please choose a rate type (Fixed or Per-Piece).`, { type: "warning" });
+          return null;
+        }
+      }
+
+      // Check for non-intersecting ranges
+      for (let i = 0; i < formData.commercialSlabs.length; i++) {
+        const s1 = formData.commercialSlabs[i];
+        const min1 = parseInt(String(s1.minQty), 10);
+        const max1 =
+          s1.maxQty !== "" && s1.maxQty !== null && s1.maxQty !== undefined
+            ? parseInt(String(s1.maxQty), 10)
+            : null;
+
+        for (let j = i + 1; j < formData.commercialSlabs.length; j++) {
+          const s2 = formData.commercialSlabs[j];
+          const min2 = parseInt(String(s2.minQty), 10);
+          const max2 =
+            s2.maxQty !== "" && s2.maxQty !== null && s2.maxQty !== undefined
+              ? parseInt(String(s2.maxQty), 10)
+              : null;
+
+          let overlaps = false;
+          if (max1 === null && max2 === null) {
+            overlaps = true;
+          } else if (max1 === null && max2 !== null) {
+            overlaps = max2 >= min1;
+          } else if (max2 === null && max1 !== null) {
+            overlaps = max1 >= min2;
+          } else if (max1 !== null && max2 !== null) {
+            overlaps = min1 <= max2 && min2 <= max1;
+          }
+
+          if (overlaps) {
+            const r1 = `${min1} - ${max1 !== null ? max1 : "unbounded"}`;
+            const r2 = `${min2} - ${max2 !== null ? max2 : "unbounded"}`;
+            notify(
+              `Slab ranges must not intersect: Slab #${i + 1} (${r1}) overlaps with Slab #${j + 1} (${r2}).`,
+              { type: "warning" }
+            );
+            return null;
+          }
+        }
+      }
+
+      const formatted = formData.commercialSlabs.map((s) => ({
+        minQty: parseInt(String(s.minQty), 10),
+        maxQty:
+          s.maxQty !== "" && s.maxQty !== null && s.maxQty !== undefined
+            ? parseInt(String(s.maxQty), 10)
+            : null,
+        slabType: s.slabType,
+        fixedPrice: s.slabType === "fixed" ? parseFloat(String(s.fixedPrice)) : null,
+        perPieceMetro: s.slabType === "per-piece" ? parseFloat(String(s.perPieceMetro)) : null,
+        perPieceNonMetro: s.slabType === "per-piece" ? parseFloat(String(s.perPieceNonMetro)) : null,
+      }));
+      commercialSlabs = JSON.stringify(formatted);
+    }
 
     if (type === "mandays") {
       const pap = parseFloat(formData.perAuditorPrice);
@@ -244,7 +438,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perAuditorPrice = pap;
     }
 
-    if (type === "fixed" || type === "fixed+per-piece") {
+    if (type === "fixed") {
       const fp = parseFloat(formData.fixedPrice);
       if (isNaN(fp) || fp <= 0) {
         notify("Fixed Price must be a valid number greater than 0.", { type: "warning" });
@@ -253,16 +447,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       fixedPrice = fp;
     }
 
-    if (type === "fixed+per-piece") {
-      const st = parseInt(formData.stockThreshold, 10);
-      if (isNaN(st) || st <= 0) {
-        notify("Stock Threshold must be a positive integer.", { type: "warning" });
-        return null;
-      }
-      stockThreshold = st;
-    }
-
-    if (type === "per-piece" || type === "fixed+per-piece") {
+    if (type === "per-piece") {
       const ppm = parseFloat(formData.perPieceMetro);
       if (isNaN(ppm) || ppm <= 0) {
         notify("Per-piece Metro price must be a valid number greater than 0.", {
@@ -282,7 +467,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro = ppnm;
     }
 
-    return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold, perAuditorPrice };
+    return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold, perAuditorPrice, commercialSlabs };
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -324,6 +509,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         perPieceNonMetro: pricing.perPieceNonMetro,
         stockThreshold: pricing.stockThreshold,
         perAuditorPrice: pricing.perAuditorPrice,
+        commercialSlabs: pricing.commercialSlabs,
       };
 
       if (editingBrand) {
@@ -382,6 +568,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         perPieceNonMetro: pricing.perPieceNonMetro,
         stockThreshold: pricing.stockThreshold,
         perAuditorPrice: pricing.perAuditorPrice,
+        commercialSlabs: pricing.commercialSlabs,
       };
 
       await httpClient(`${apiUrl}/brands/${renewingBrand.id}/renew-commercial`, {
@@ -428,6 +615,33 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         ? `Fixed Price: ₹${brand.fixedPrice.toLocaleString("en-IN")}`
         : "Fixed Price";
     }
+    if (type === "slab") {
+      if (brand.commercialSlabs) {
+        try {
+          const slabs: CommercialSlabItem[] = JSON.parse(brand.commercialSlabs);
+          if (Array.isArray(slabs) && slabs.length > 0) {
+            return slabs
+              .map((s) => {
+                const minQ = s.minQty != null ? Number(s.minQty).toLocaleString("en-IN") : "0";
+                const maxQ =
+                  s.maxQty !== null && s.maxQty !== undefined && s.maxQty !== ""
+                    ? Number(s.maxQty).toLocaleString("en-IN")
+                    : null;
+                const rangeStr = maxQ ? `${minQ}-${maxQ} pcs` : `> ${minQ} pcs`;
+                const rateStr =
+                  s.slabType === "per-piece"
+                    ? `₹${s.perPieceMetro ?? "-"} Metro / ₹${s.perPieceNonMetro ?? "-"} Non-metro`
+                    : `Fixed ₹${s.fixedPrice != null ? Number(s.fixedPrice).toLocaleString("en-IN") : "-"}`;
+                return `${rangeStr} (${rateStr})`;
+              })
+              .join("; ");
+          }
+        } catch {
+          // ignore
+        }
+      }
+      return "Slab Pricing";
+    }
     if (type === "per-piece") {
       return `Metro: ₹${brand.perPieceMetro ?? "-"} | Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
     }
@@ -443,6 +657,176 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
     return brand.commercialType || "N/A";
   };
+
+  const renderSlabBuilder = (idPrefix: string) => (
+    <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-xs font-semibold text-foreground">
+            Quantity Slabs (Physical Stock SOH)
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Audit price depends on the physical stock slab (e.g. fixed or per-piece).
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleAddSlab}
+          className="h-7 text-xs px-2 gap-1 border-primary/40 text-primary hover:bg-primary/10"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Add Slab
+        </Button>
+      </div>
+
+      <div className="space-y-3">
+        {formData.commercialSlabs.map((slab, idx) => (
+          <div
+            key={idx}
+            className="p-3 rounded-md border bg-card/60 dark:bg-card/40 space-y-2.5 relative"
+          >
+            <div className="flex items-center justify-between border-b pb-1.5">
+              <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <Badge variant="secondary" className="text-[10px] h-5 px-1.5">
+                  Slab #{idx + 1}
+                </Badge>
+                <span className="text-muted-foreground text-[11px]">
+                  {slab.maxQty !== "" && slab.maxQty !== null && slab.maxQty !== undefined
+                    ? `${slab.minQty || 0} to ${slab.maxQty} pieces`
+                    : `Above ${slab.minQty || 0} pieces`}
+                </span>
+              </span>
+              {formData.commercialSlabs.length > 1 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-destructive hover:text-destructive/80"
+                  onClick={() => handleRemoveSlab(idx)}
+                  title="Remove slab"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </Button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="space-y-1">
+                <Label htmlFor={`${idPrefix}-slab-min-${idx}`} className="text-[11px] font-semibold">
+                  Min Qty <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id={`${idPrefix}-slab-min-${idx}`}
+                  type="number"
+                  min="0"
+                  placeholder="e.g. 0"
+                  value={slab.minQty}
+                  onChange={(e) => handleUpdateSlab(idx, { minQty: e.target.value })}
+                  required
+                  className="h-8 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor={`${idPrefix}-slab-max-${idx}`} className="text-[11px] font-semibold">
+                  Max Qty
+                </Label>
+                <Input
+                  id={`${idPrefix}-slab-max-${idx}`}
+                  type="number"
+                  min="0"
+                  placeholder="Blank for above"
+                  value={slab.maxQty ?? ""}
+                  onChange={(e) => handleUpdateSlab(idx, { maxQty: e.target.value })}
+                  className="h-8 text-xs"
+                />
+                <p className="text-[10px] text-muted-foreground">Blank = unbounded (above min)</p>
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor={`${idPrefix}-slab-type-${idx}`} className="text-[11px] font-semibold">
+                  Rate Type <span className="text-destructive">*</span>
+                </Label>
+                <select
+                  id={`${idPrefix}-slab-type-${idx}`}
+                  className="flex h-8 w-full rounded-md border border-input bg-transparent px-2.5 py-1 text-xs shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  value={slab.slabType}
+                  onChange={(e) =>
+                    handleUpdateSlab(idx, {
+                      slabType: e.target.value as CommercialSlabItem["slabType"],
+                    })
+                  }
+                >
+                  <option value="fixed">Fixed Price (₹)</option>
+                  <option value="per-piece">Per-Piece Rate (₹)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Pricing fields for this slab */}
+            {slab.slabType === "fixed" ? (
+              <div className="space-y-1 pt-1">
+                <Label htmlFor={`${idPrefix}-slab-price-${idx}`} className="text-[11px] font-semibold">
+                  Fixed Price (₹) <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id={`${idPrefix}-slab-price-${idx}`}
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="e.g. 5000"
+                  value={slab.fixedPrice ?? ""}
+                  onChange={(e) => handleUpdateSlab(idx, { fixedPrice: e.target.value })}
+                  required
+                  className="h-8 text-xs max-w-sm"
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  Flat price charged if physical stock quantity falls in this slab.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="space-y-1">
+                  <Label htmlFor={`${idPrefix}-slab-metro-${idx}`} className="text-[11px] font-semibold">
+                    Metro Rate (₹ / piece) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id={`${idPrefix}-slab-metro-${idx}`}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 80"
+                    value={slab.perPieceMetro ?? ""}
+                    onChange={(e) => handleUpdateSlab(idx, { perPieceMetro: e.target.value })}
+                    required
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`${idPrefix}-slab-non-metro-${idx}`} className="text-[11px] font-semibold">
+                    Non-Metro Rate (₹ / piece) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id={`${idPrefix}-slab-non-metro-${idx}`}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 100"
+                    value={slab.perPieceNonMetro ?? ""}
+                    onChange={(e) => handleUpdateSlab(idx, { perPieceNonMetro: e.target.value })}
+                    required
+                    className="h-8 text-xs"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <Card className="w-full">
@@ -619,7 +1003,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   Commercial Document <span className="text-destructive">*</span>
                 </Label>
                 <p className="text-[11px] text-muted-foreground">
-                  Upload commercial document (PDF, JPG, PNG up to 5 MB).
+                  Upload commercial document (PDF only, up to 5 MB).
                 </p>
 
                 <div className="flex items-center gap-3 mt-2">
@@ -627,7 +1011,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                     ref={fileInputRef}
                     id="commercial-agreement"
                     type="file"
-                    accept=".pdf,image/*"
+                    accept=".pdf,application/pdf"
                     onChange={handleFileUpload}
                     className="hidden"
                   />
@@ -693,7 +1077,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   >
                     <option value="fixed">Fixed</option>
                     <option value="per-piece">Per-piece</option>
-                    <option value="fixed+per-piece">Fixed + per-piece</option>
+                    <option value="slab">Slab</option>
                     <option value="mandays">Mandays</option>
                   </select>
                 </div>
@@ -761,78 +1145,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                 </div>
               )}
 
-              {formData.commercialType === "fixed+per-piece" && (
-                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
-                  <p className="text-xs font-medium text-foreground">
-                    Up to the stock threshold, the fixed price applies. On surpassing it: Fixed price + (extra stock × per-piece rate).
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="fixed-price-hybrid" className="text-xs font-semibold">
-                        Fixed Price (₹) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="fixed-price-hybrid"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 10000"
-                        value={formData.fixedPrice}
-                        onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="stock-threshold" className="text-xs font-semibold">
-                        Stock Threshold (pieces) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="stock-threshold"
-                        type="number"
-                        step="1"
-                        min="1"
-                        placeholder="e.g. 5000"
-                        value={formData.stockThreshold}
-                        onChange={(e) => setFormData({ ...formData, stockThreshold: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="per-piece-metro-hybrid" className="text-xs font-semibold">
-                        Per-piece Metro (₹) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="per-piece-metro-hybrid"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 2.00"
-                        value={formData.perPieceMetro}
-                        onChange={(e) => setFormData({ ...formData, perPieceMetro: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="per-piece-non-metro-hybrid" className="text-xs font-semibold">
-                        Per-piece Non-metro (₹) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="per-piece-non-metro-hybrid"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 1.50"
-                        value={formData.perPieceNonMetro}
-                        onChange={(e) => setFormData({ ...formData, perPieceNonMetro: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
+              {formData.commercialType === "slab" && renderSlabBuilder("create")}
 
               {formData.commercialType === "mandays" && (
                 <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
@@ -926,7 +1239,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   New Commercial Document <span className="text-destructive">*</span>
                 </Label>
                 <p className="text-[11px] text-muted-foreground">
-                  Upload the newly signed commercial document (PDF, JPG, PNG up to 5 MB).
+                  Upload the newly signed commercial document (PDF only, up to 5 MB).
                 </p>
 
                 <div className="flex items-center gap-3 mt-2">
@@ -934,7 +1247,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                     ref={fileInputRef}
                     id="renew-commercial-agreement"
                     type="file"
-                    accept=".pdf,image/*"
+                    accept=".pdf,application/pdf"
                     onChange={handleFileUpload}
                     className="hidden"
                   />
@@ -1000,7 +1313,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   >
                     <option value="fixed">Fixed</option>
                     <option value="per-piece">Per-piece</option>
-                    <option value="fixed+per-piece">Fixed + per-piece</option>
+                    <option value="slab">Slab</option>
                     <option value="mandays">Mandays</option>
                   </select>
                 </div>
@@ -1068,78 +1381,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                 </div>
               )}
 
-              {formData.commercialType === "fixed+per-piece" && (
-                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
-                  <p className="text-xs font-medium text-foreground">
-                    Up to the stock threshold, the fixed price applies. On surpassing it: Fixed price + (extra stock × per-piece rate).
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="renew-fixed-price-hybrid" className="text-xs font-semibold">
-                        Fixed Price (₹) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="renew-fixed-price-hybrid"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 10000"
-                        value={formData.fixedPrice}
-                        onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="renew-stock-threshold" className="text-xs font-semibold">
-                        Stock Threshold (pieces) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="renew-stock-threshold"
-                        type="number"
-                        step="1"
-                        min="1"
-                        placeholder="e.g. 5000"
-                        value={formData.stockThreshold}
-                        onChange={(e) => setFormData({ ...formData, stockThreshold: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="renew-per-piece-metro-hybrid" className="text-xs font-semibold">
-                        Per-piece Metro (₹) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="renew-per-piece-metro-hybrid"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 2.00"
-                        value={formData.perPieceMetro}
-                        onChange={(e) => setFormData({ ...formData, perPieceMetro: e.target.value })}
-                        required
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="renew-per-piece-non-metro-hybrid" className="text-xs font-semibold">
-                        Per-piece Non-metro (₹) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        id="renew-per-piece-non-metro-hybrid"
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="e.g. 1.50"
-                        value={formData.perPieceNonMetro}
-                        onChange={(e) => setFormData({ ...formData, perPieceNonMetro: e.target.value })}
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
+              {formData.commercialType === "slab" && renderSlabBuilder("renew")}
 
               {formData.commercialType === "mandays" && (
                 <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">

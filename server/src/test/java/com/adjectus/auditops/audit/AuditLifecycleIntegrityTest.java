@@ -156,4 +156,20 @@ public class AuditLifecycleIntegrityTest {
       }
     }
   }
+
+  @Test
+  void testUnassignedAuditScheduledTodayHasUnassignedStatusNotRunning() {
+    Audit unassignedAudit = new Audit();
+    unassignedAudit.setScheduledDate(LocalDate.now());
+    unassignedAudit.setTimeFrom(java.time.LocalTime.now().minusHours(1));
+    unassignedAudit.setTimeTo(java.time.LocalTime.now().plusHours(2));
+
+    // Must be unassigned, not running
+    assertThat(unassignedAudit.getStatus()).isEqualTo("unassigned");
+
+    // Once assigned to an employee or vendor, it becomes running
+    unassignedAudit.setVendor(new com.adjectus.auditops.vendor.Vendor());
+
+    assertThat(unassignedAudit.getStatus()).isEqualTo("running");
+  }
 }

@@ -30,6 +30,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { isPdfFile } from "@/lib/imageCompression";
 import { apiUrl } from "../dataProvider";
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -764,6 +765,12 @@ export const ImportAuditsPage = () => {
   );
 
   const handlePiFileSelect = useCallback((proformaNum: string, piFile: File) => {
+    if (!isPdfFile(piFile)) {
+      notify("Only PDF documents are allowed for PI documents. Please upload a .pdf file.", {
+        type: "warning",
+      });
+      return;
+    }
     const norm = normalizeInvoiceNumber(proformaNum);
     if (!norm) return;
     setPiFiles((prev) => {
@@ -773,10 +780,16 @@ export const ImportAuditsPage = () => {
     setTimeout(() => {
       gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
     }, 50);
-  }, [gridApi]);
+  }, [gridApi, notify]);
 
   const handleApplyPiDocToSelectedAudits = useCallback(
     (piFile: File) => {
+      if (!isPdfFile(piFile)) {
+        notify("Only PDF documents are allowed for PI documents. Please upload a .pdf file.", {
+          type: "warning",
+        });
+        return;
+      }
       const selectedNodes = gridApi?.getSelectedNodes() || [];
       if (selectedNodes.length === 0) {
         notify("Please select one or more audits to attach this PI document.", {
@@ -990,7 +1003,7 @@ export const ImportAuditsPage = () => {
                   <span>Attach PDF *</span>
                   <input
                     type="file"
-                    accept=".pdf,.png,.jpg,.jpeg"
+                    accept=".pdf,application/pdf"
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -1397,7 +1410,7 @@ export const ImportAuditsPage = () => {
                 <span>Attach PDF *</span>
                 <input
                   type="file"
-                  accept=".pdf,image/*,.doc,.docx"
+                  accept=".pdf,application/pdf"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -2183,7 +2196,7 @@ export const ImportAuditsPage = () => {
                   <span>Attach PI Doc to Selected ({selectedRowsCount})</span>
                   <input
                     type="file"
-                    accept=".pdf,image/*,.doc,.docx"
+                    accept=".pdf,application/pdf"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];

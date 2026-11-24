@@ -144,10 +144,18 @@ public class ExternalAuditWorkflowTest {
                 .param("mediaType", "IMAGE"))
         .andExpect(status().isOk());
 
-    // 8. Submit report via external link
+    // 7b. Attempt submit without variance report -> 400 Bad Request
     MockMultipartFile signOffFile =
         new MockMultipartFile(
             "signOffCopy", "signoff.pdf", MediaType.APPLICATION_PDF_VALUE, "dummy signoff".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/public/audits/" + token + "/complete")
+                .file(signOffFile)
+                .param("notes", "Missing variance"))
+        .andExpect(status().isBadRequest());
+
+    // 8. Submit report via external link with both sign-off copy and variance report
     MockMultipartFile varianceFile =
         new MockMultipartFile(
             "varianceReport", "var.xlsx", MediaType.APPLICATION_OCTET_STREAM_VALUE, "dummy xlsx".getBytes());

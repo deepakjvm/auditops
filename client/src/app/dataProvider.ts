@@ -3,7 +3,7 @@ import { fetchUtils, type DataProvider } from "ra-core";
 import {
   compressImageIfNeeded,
   isPdfFile,
-  MAX_FILE_UPLOAD_SIZE_BYTES,
+  MAX_RAW_PDF_UPLOAD_SIZE_BYTES,
 } from "@/lib/imageCompression";
 import { toast } from "sonner";
 
@@ -65,12 +65,12 @@ const createFormData = async (data: Record<string, any>): Promise<FormData> => {
           ? value
           : null;
 
-    if (rawFile && isPdfFile(rawFile) && rawFile.size > MAX_FILE_UPLOAD_SIZE_BYTES) {
+    if (rawFile && isPdfFile(rawFile) && rawFile.size > MAX_RAW_PDF_UPLOAD_SIZE_BYTES) {
       const sizeMb = (rawFile.size / (1024 * 1024)).toFixed(1);
       toast.warning(
-        `PDF file "${rawFile.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+        `PDF file "${rawFile.name}" exceeds 50 MB (${sizeMb} MB). Please upload a smaller file.`
       );
-      throw new Error(`PDF file "${rawFile.name}" exceeds the 5 MB limit.`);
+      throw new Error(`PDF file "${rawFile.name}" exceeds the maximum 50 MB limit.`);
     }
 
     if (rawFile) {

@@ -229,7 +229,7 @@ export const VendorCreate = () => {
             <FileInput
               source="agreement"
               label="Agreement Document"
-              accept={{ "application/pdf": [".pdf"], "image/*": [".jpg", ".jpeg", ".png"] }}
+              accept={{ "application/pdf": [".pdf"] }}
             >
               <FileField source="src" title="title" />
             </FileInput>
@@ -237,7 +237,7 @@ export const VendorCreate = () => {
             <FileInput
               source="commercial"
               label="Commercial Document"
-              accept={{ "application/pdf": [".pdf"], "image/*": [".jpg", ".jpeg", ".png"] }}
+              accept={{ "application/pdf": [".pdf"] }}
             >
               <FileField source="src" title="title" />
             </FileInput>

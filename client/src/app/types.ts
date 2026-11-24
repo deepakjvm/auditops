@@ -19,11 +19,13 @@ export interface Brand extends RaRecord {
   clientName?: string;
   commercialAgreementUrl?: string;
   commercialNo?: string;
-  commercialType?: "fixed" | "per-piece" | "fixed+per-piece" | "mandays" | string;
+  commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
+  perAuditorPrice?: number;
+  commercialSlabs?: string;
 }
 
 export interface Client extends RaRecord {

@@ -17,7 +17,7 @@ class StorageServiceTest {
   void testUploadAndDownload() throws Exception {
     byte[] content = "test invoice image content".getBytes();
     MockMultipartFile file =
-        new MockMultipartFile("invoiceDocument", "test-invoice.png", "image/png", content);
+        new MockMultipartFile("invoiceDocument", "test-invoice.pdf", "application/pdf", content);
 
     String url = storageService.upload(file, "invoices");
     assertThat(url).isNotNull();

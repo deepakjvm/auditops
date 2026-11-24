@@ -7,6 +7,13 @@ export const MAX_FILE_UPLOAD_SIZE_MB = 5;
 export const MAX_FILE_UPLOAD_SIZE_BYTES = MAX_FILE_UPLOAD_SIZE_MB * 1024 * 1024;
 
 /**
+ * Maximum raw PDF upload limit in megabytes allowed for backend compression (50 MB).
+ */
+export const MAX_RAW_PDF_UPLOAD_SIZE_MB = 50;
+export const MAX_RAW_PDF_UPLOAD_SIZE_BYTES =
+  MAX_RAW_PDF_UPLOAD_SIZE_MB * 1024 * 1024;
+
+/**
  * Maximum compressed image target size in megabytes for the front-end (2 MB).
  * Images exceeding this limit will be compressed down to 2MB before upload.
  */

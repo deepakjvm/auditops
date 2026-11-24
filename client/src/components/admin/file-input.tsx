@@ -30,6 +30,7 @@ import {
   compressImageIfNeeded,
   isPdfFile,
   MAX_FILE_UPLOAD_SIZE_BYTES,
+  MAX_RAW_PDF_UPLOAD_SIZE_BYTES,
   COMPRESSED_IMAGE_MAX_SIZE_BYTES,
   COMPRESSED_IMAGE_MAX_SIZE_MB,
 } from "@/lib/imageCompression";
@@ -163,11 +164,15 @@ export const FileInput = (props: FileInputProps) => {
       // Allow compressible image through so it can be compressed if exceeding limit
       return null;
     }
-    if (isPdfFile(file) && file.size > effectiveMaxSizeBytes) {
-      return {
-        code: "pdf-too-large",
-        message: `PDF file "${file.name}" exceeds the 5 MB limit.`,
-      };
+    if (isPdfFile(file)) {
+      // Allow PDFs up to 50 MB through so backend compression can compress them to <= 5 MB
+      if (file.size > MAX_RAW_PDF_UPLOAD_SIZE_BYTES) {
+        return {
+          code: "file-too-large",
+          message: `PDF file exceeds the 50 MB limit.`,
+        };
+      }
+      return null;
     }
     if (effectiveMaxSizeBytes && file.size > effectiveMaxSizeBytes) {
       return {
@@ -192,11 +197,11 @@ export const FileInput = (props: FileInputProps) => {
       for (const rejection of rejectedFiles) {
         if (
           isPdfFile(rejection.file) &&
-          rejection.file.size > effectiveMaxSizeBytes
+          rejection.file.size > MAX_RAW_PDF_UPLOAD_SIZE_BYTES
         ) {
           const sizeMb = (rejection.file.size / (1024 * 1024)).toFixed(1);
           toast.warning(
-            `PDF file "${rejection.file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+            `PDF file "${rejection.file.name}" exceeds 50 MB (${sizeMb} MB). Please upload a smaller file.`
           );
           finalRejected.push(rejection);
           continue;
@@ -206,6 +211,12 @@ export const FileInput = (props: FileInputProps) => {
           (err) => err.code === "file-too-large"
         );
         if (isCompressibleImage(rejection.file) && isOnlyTooLarge) {
+          filesToRescue.push(rejection.file);
+        } else if (
+          isPdfFile(rejection.file) &&
+          isOnlyTooLarge &&
+          rejection.file.size <= MAX_RAW_PDF_UPLOAD_SIZE_BYTES
+        ) {
           filesToRescue.push(rejection.file);
         } else {
           finalRejected.push(rejection);
@@ -217,18 +228,18 @@ export const FileInput = (props: FileInputProps) => {
         if (
           file instanceof File &&
           isPdfFile(file) &&
-          file.size > effectiveMaxSizeBytes
+          file.size > MAX_RAW_PDF_UPLOAD_SIZE_BYTES
         ) {
           const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
           toast.warning(
-            `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`
+            `PDF file "${file.name}" exceeds 50 MB (${sizeMb} MB). Please upload a smaller file.`
           );
           finalRejected.push({
             file,
             errors: [
               {
-                code: "pdf-too-large",
-                message: `PDF file "${file.name}" exceeds the 5 MB limit.`,
+                code: "file-too-large",
+                message: `PDF file "${file.name}" exceeds 50 MB.`,
               },
             ],
           });

@@ -33,6 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.auth.BusinessHeadRepository;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.brand.dto.BrandRequest;
+import com.adjectus.auditops.brand.dto.CommercialSlab;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.ClientService;
 import com.adjectus.auditops.common.util.RaQueryParser;
@@ -218,6 +219,16 @@ public class BrandController {
             file.getOriginalFilename() != null ? file.getOriginalFilename() : "commercial-agreement"));
   }
 
+  private String extractCommercialSlabs(JsonNode node) {
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    if (node.isTextual()) {
+      return node.asText();
+    }
+    return node.toString();
+  }
+
   private void validateBrandRequest(BrandRequest req) {
     if (req.name() == null || req.name().isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Brand name is required");
@@ -253,25 +264,91 @@ public class BrandController {
               HttpStatus.BAD_REQUEST, "Fixed price must be greater than 0");
         }
       }
-      case "per-piece" -> {
-        if (req.perPieceMetro() == null || req.perPieceMetro() <= 0) {
+      case "slab" -> {
+        String slabsJson = extractCommercialSlabs(req.commercialSlabs());
+        if (slabsJson == null || slabsJson.isBlank()) {
           throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Per-piece metro price must be greater than 0");
+              HttpStatus.BAD_REQUEST, "At least one commercial slab is required for slab pricing");
         }
-        if (req.perPieceNonMetro() == null || req.perPieceNonMetro() <= 0) {
+        try {
+          List<CommercialSlab> slabs =
+              mapper.readValue(slabsJson, new TypeReference<List<CommercialSlab>>() {});
+          if (slabs == null || slabs.isEmpty()) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "At least one commercial slab is required for slab pricing");
+          }
+          for (int i = 0; i < slabs.size(); i++) {
+            CommercialSlab slab = slabs.get(i);
+            int slabNum = i + 1;
+            if (slab.minQty() == null || slab.minQty() < 0) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": min quantity must be 0 or greater");
+            }
+            if (slab.maxQty() != null && slab.maxQty() < slab.minQty()) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "Slab #" + slabNum + ": max quantity (" + slab.maxQty() + ") cannot be less than min quantity (" + slab.minQty() + ")");
+            }
+            if (slab.slabType() == null || slab.slabType().isBlank()) {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": pricing type ('fixed' or 'per-piece') is required");
+            }
+            String slabType = slab.slabType().trim().toLowerCase();
+            if ("fixed".equals(slabType)) {
+              if (slab.fixedPrice() == null || slab.fixedPrice() <= 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": fixed price must be greater than 0");
+              }
+            } else if ("per-piece".equals(slabType)) {
+              if (slab.perPieceMetro() == null || slab.perPieceMetro() <= 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": per-piece metro rate must be greater than 0");
+              }
+              if (slab.perPieceNonMetro() == null || slab.perPieceNonMetro() <= 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": per-piece non-metro rate must be greater than 0");
+              }
+            } else {
+              throw new ResponseStatusException(
+                  HttpStatus.BAD_REQUEST,
+                  "Slab #" + slabNum + ": invalid slab type '" + slab.slabType() + "'. Allowed: fixed, per-piece");
+            }
+          }
+
+          // Validate that quantity ranges do not intersect
+          for (int i = 0; i < slabs.size(); i++) {
+            CommercialSlab s1 = slabs.get(i);
+            for (int j = i + 1; j < slabs.size(); j++) {
+              CommercialSlab s2 = slabs.get(j);
+              boolean s1Unbounded = (s1.maxQty() == null);
+              boolean s2Unbounded = (s2.maxQty() == null);
+              boolean overlaps;
+              if (s1Unbounded && s2Unbounded) {
+                overlaps = true;
+              } else if (s1Unbounded) {
+                overlaps = (s2.maxQty() >= s1.minQty());
+              } else if (s2Unbounded) {
+                overlaps = (s1.maxQty() >= s2.minQty());
+              } else {
+                overlaps = (s1.minQty() <= s2.maxQty() && s2.minQty() <= s1.maxQty());
+              }
+              if (overlaps) {
+                String r1 = s1.minQty() + " - " + (s1.maxQty() != null ? s1.maxQty() : "unbounded");
+                String r2 = s2.minQty() + " - " + (s2.maxQty() != null ? s2.maxQty() : "unbounded");
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Slab ranges must not intersect: Slab #" + (i + 1) + " (" + r1 + ") overlaps with Slab #" + (j + 1) + " (" + r2 + ")");
+              }
+            }
+          }
+        } catch (ResponseStatusException rse) {
+          throw rse;
+        } catch (Exception e) {
           throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Per-piece non-metro price must be greater than 0");
+              HttpStatus.BAD_REQUEST, "Invalid commercial slabs format: " + e.getMessage());
         }
       }
-      case "fixed+per-piece" -> {
-        if (req.fixedPrice() == null || req.fixedPrice() <= 0) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Fixed price must be greater than 0");
-        }
-        if (req.stockThreshold() == null || req.stockThreshold() <= 0) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Stock threshold must be greater than 0");
-        }
+      case "per-piece" -> {
         if (req.perPieceMetro() == null || req.perPieceMetro() <= 0) {
           throw new ResponseStatusException(
               HttpStatus.BAD_REQUEST, "Per-piece metro price must be greater than 0");
@@ -291,7 +368,7 @@ public class BrandController {
           HttpStatus.BAD_REQUEST,
           "Invalid commercial type '"
               + req.commercialType()
-              + "'. Allowed options: fixed, per-piece, fixed+per-piece, mandays");
+              + "'. Allowed options: fixed, per-piece, slab, mandays");
     }
   }
 
@@ -327,6 +404,7 @@ public class BrandController {
     brand.setPerPieceNonMetro(req.perPieceNonMetro());
     brand.setStockThreshold(req.stockThreshold());
     brand.setPerAuditorPrice(req.perAuditorPrice());
+    brand.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
 
     String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
     brand.setCommercialCreatedByEmail(currentUserEmail);
@@ -387,6 +465,9 @@ public class BrandController {
     }
     if (req.perAuditorPrice() != null) {
       brand.setPerAuditorPrice(req.perAuditorPrice());
+    }
+    if (req.commercialSlabs() != null) {
+      brand.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
     }
     if (req.commercialType() != null || req.commercialNo() != null || req.commercialAgreementUrl() != null) {
       if (brand.getCommercialCreatedAt() == null) {
@@ -488,6 +569,7 @@ public class BrandController {
       history.setPerPieceNonMetro(brand.getPerPieceNonMetro());
       history.setStockThreshold(brand.getStockThreshold());
       history.setPerAuditorPrice(brand.getPerAuditorPrice());
+      history.setCommercialSlabs(brand.getCommercialSlabs());
 
       // Preserve creator metadata of the commercial being archived
       history.setCommercialCreatedByName(brand.getCommercialCreatedByName());
@@ -523,6 +605,7 @@ public class BrandController {
     brand.setPerPieceNonMetro(req.perPieceNonMetro());
     brand.setStockThreshold(req.stockThreshold());
     brand.setPerAuditorPrice(req.perAuditorPrice());
+    brand.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
 
     String actingEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
     brand.setCommercialCreatedByEmail(actingEmail);

@@ -1624,6 +1624,24 @@ public class AuditorService {
             HttpStatus.BAD_REQUEST,
             "At least one quality check media file (QC image or QC video) must be uploaded by the auditors before submitting the audit report");
       }
+
+      boolean hasSignOff = (signOffCopy != null && !signOffCopy.isEmpty())
+          || (request != null && request.signOffCopyUrl() != null && !request.signOffCopyUrl().isBlank())
+          || (audit.getCompleted() != null && audit.getCompleted().getSignOffCopyUrl() != null && !audit.getCompleted().getSignOffCopyUrl().isBlank());
+      if (!hasSignOff) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Sign-off copy document is required to submit audit report");
+      }
+
+      boolean hasVariance = (varianceReport != null && !varianceReport.isEmpty())
+          || (request != null && request.varianceReportUrl() != null && !request.varianceReportUrl().isBlank())
+          || (audit.getCompleted() != null && audit.getCompleted().getVarianceReportUrl() != null && !audit.getCompleted().getVarianceReportUrl().isBlank());
+      if (!hasVariance) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Variance report document is required to submit audit report");
+      }
     }
 
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();

@@ -455,10 +455,19 @@ public class ExternalAuditController {
     // Validation: Sign-off copy is mandatory (either newly uploaded or already on record)
     boolean hasSignOffCopy =
         (signOffCopy != null && !signOffCopy.isEmpty())
-            || (audit.getCompleted() != null && audit.getCompleted().getSignOffCopyUrl() != null);
+            || (audit.getCompleted() != null && audit.getCompleted().getSignOffCopyUrl() != null && !audit.getCompleted().getSignOffCopyUrl().isBlank());
     if (!hasSignOffCopy) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Sign-off copy document is required to submit audit report");
+    }
+
+    // Validation: Variance report is mandatory (either newly uploaded or already on record)
+    boolean hasVarianceReport =
+        (varianceReport != null && !varianceReport.isEmpty())
+            || (audit.getCompleted() != null && audit.getCompleted().getVarianceReportUrl() != null && !audit.getCompleted().getVarianceReportUrl().isBlank());
+    if (!hasVarianceReport) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Variance report document is required to submit audit report");
     }
 
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();

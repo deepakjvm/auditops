@@ -23,7 +23,7 @@ import {
   Download,
 } from "lucide-react";
 import { apiUrl } from "../dataProvider";
-import { compressImageIfNeeded } from "@/lib/imageCompression";
+import { isPdfFile } from "@/lib/imageCompression";
 import {
   Card,
   CardContent,
@@ -163,6 +163,7 @@ export const ExternalAuditPage: React.FC = () => {
   const hasCheckOut = checkOutSelfies.length > 0;
   const hasQc = audit.qcMediaCount > 0;
   const hasSignOff = Boolean(signOffFile || audit.completed?.signOffCopyUrl);
+  const hasVariance = Boolean(varianceFile || audit.completed?.varianceReportUrl);
 
   const isRejected = audit.completed?.status === "REJECTED";
   const isInReview = audit.completed?.status === "IN_REVIEW";
@@ -189,15 +190,28 @@ export const ExternalAuditPage: React.FC = () => {
       toast.error("Please upload the signed store sign-off copy before submitting.");
       return;
     }
+    if (!hasVariance) {
+      toast.error("Please upload the variance report before submitting.");
+      return;
+    }
 
     try {
       setSubmittingReport(true);
       const formData = new FormData();
       if (signOffFile) {
-        const fileToUpload = await compressImageIfNeeded(signOffFile);
-        formData.append("signOffCopy", fileToUpload);
+        if (!isPdfFile(signOffFile)) {
+          toast.error("Only PDF documents are allowed for the store sign-off copy.");
+          setSubmittingReport(false);
+          return;
+        }
+        formData.append("signOffCopy", signOffFile);
       }
       if (varianceFile) {
+        if (varianceFile.size > 5 * 1024 * 1024) {
+          toast.error("Variance report must not exceed 5 MB.");
+          setSubmittingReport(false);
+          return;
+        }
         formData.append("varianceReport", varianceFile);
       }
       if (notes.trim()) {
@@ -523,7 +537,7 @@ export const ExternalAuditPage: React.FC = () => {
             <CardDescription className="text-xs">
               {isReadOnly
                 ? "Physical sign-off copy, variance report, and field activity details submitted for this audit."
-                : "Upload the signed store sign-off copy, variance report (if applicable), and submit your field activity to the Project Manager for approval."}
+                : "Upload the signed store sign-off copy, variance report, and submit your field activity to the Project Manager for approval."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -619,9 +633,18 @@ export const ExternalAuditPage: React.FC = () => {
                 <input
                   ref={signOffInputRef}
                   type="file"
-                  accept="image/*,application/pdf"
+                  accept=".pdf,application/pdf"
                   className="hidden"
-                  onChange={(e) => setSignOffFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f && !isPdfFile(f)) {
+                      toast.error("Only PDF documents are allowed for the store sign-off copy. Please select a .pdf file.");
+                      e.target.value = "";
+                      setSignOffFile(null);
+                      return;
+                    }
+                    setSignOffFile(f || null);
+                  }}
                 />
                 <div
                   onClick={() => signOffInputRef.current?.click()}
@@ -665,7 +688,16 @@ export const ExternalAuditPage: React.FC = () => {
                   type="file"
                   accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                   className="hidden"
-                  onChange={(e) => setVarianceFile(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f && f.size > 5 * 1024 * 1024) {
+                      toast.error(`Variance report "${f.name}" exceeds the 5 MB limit. Please upload a file under 5 MB.`);
+                      e.target.value = "";
+                      setVarianceFile(null);
+                      return;
+                    }
+                    setVarianceFile(f || null);
+                  }}
                 />
                 <div
                   onClick={() => varianceInputRef.current?.click()}
@@ -684,7 +716,7 @@ export const ExternalAuditPage: React.FC = () => {
                     <div className="space-y-1">
                       <Upload className="size-5 text-slate-400 mx-auto" />
                       <p className="text-xs font-medium text-slate-700">
-                        Click to upload Excel variance report (Optional)
+                        Click to upload Excel variance report (Required)
                       </p>
                     </div>
                   )}
@@ -709,7 +741,7 @@ export const ExternalAuditPage: React.FC = () => {
               <div className="pt-2">
                 <Button
                   type="submit"
-                  disabled={submittingReport || !hasCheckIn || !hasCheckOut || !hasQc || !hasSignOff}
+                  disabled={submittingReport || !hasCheckIn || !hasCheckOut || !hasQc || !hasSignOff || !hasVariance}
                   className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer h-10 gap-2"
                 >
                   {submittingReport ? (
@@ -726,9 +758,9 @@ export const ExternalAuditPage: React.FC = () => {
                     </>
                   )}
                 </Button>
-                {(!hasCheckIn || !hasCheckOut || !hasQc || !hasSignOff) && (
+                {(!hasCheckIn || !hasCheckOut || !hasQc || !hasSignOff || !hasVariance) && (
                   <p className="text-xs text-rose-600 text-center mt-2">
-                    * Please upload at least one check-in selfie, check-out selfie, QC media, and store sign-off copy using the links above before submitting.
+                    * Please upload at least one check-in selfie, check-out selfie, QC media, store sign-off copy, and variance report using the links above before submitting.
                   </p>
                 )}
               </div>

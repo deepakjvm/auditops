@@ -62,7 +62,7 @@ import { apiUrl, httpClient } from "../dataProvider";
 import { ResetToPendingDialog } from "./ResetToPendingDialog";
 import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
 import { formatStockistType } from "@/lib/formatters";
-import { compressImageIfNeeded } from "@/lib/imageCompression";
+import { isPdfFile } from "@/lib/imageCompression";
 import { AuditDetailResponse } from "../types";
 
 interface AuditDetailsSheetProps {
@@ -123,6 +123,11 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const handleVarianceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !audit) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(`Variance report "${file.name}" exceeds the 5 MB limit. Please upload a file under 5 MB.`);
+      e.target.value = "";
+      return;
+    }
     try {
       setUploadingDoc(true);
       const formData = new FormData();
@@ -144,11 +149,15 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const handleSignOffUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !audit) return;
+    if (!isPdfFile(file)) {
+      toast.error("Only PDF documents are allowed for the store sign-off copy. Please select a .pdf file.");
+      e.target.value = "";
+      return;
+    }
     try {
       setUploadingDoc(true);
-      const processedFile = await compressImageIfNeeded(file);
       const formData = new FormData();
-      formData.append("file", processedFile);
+      formData.append("file", file);
       await httpClient(`${apiUrl}/audits/${audit.id}/sign-off-copy`, {
         method: "POST",
         body: formData,
@@ -1350,7 +1359,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             type="file"
                             id={`signoff-upload-${audit.id}`}
                             className="hidden"
-                            accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
+                            accept=".pdf,application/pdf"
                             onChange={handleSignOffUpload}
                             disabled={uploadingDoc}
                           />

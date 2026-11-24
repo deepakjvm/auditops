@@ -430,10 +430,10 @@ public class ClientAndBrandControllerTest {
             .andExpect(jsonPath("$.perPieceMetro").value(2.50))
             .andExpect(jsonPath("$.perPieceNonMetro").value(2.00));
 
-    // 9. Commercial type 'fixed+per-piece' succeeds with all required fields
+    // 9. Commercial type 'fixed+per-piece' is removed and fails -> 400 Bad Request
     Map<String, Object> hybridGood =
         Map.of(
-            "name", "Brand Hybrid Good",
+            "name", "Brand Hybrid Removed",
             "clientId", clientId,
             "commercialAgreementUrl", agreementUrl,
             "commercialNo", "COMM-HYBRID-01",
@@ -448,9 +448,7 @@ public class ClientAndBrandControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(hybridGood))
                 .header("Authorization", "Bearer " + pmToken))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.commercialType").value("fixed+per-piece"))
-            .andExpect(jsonPath("$.stockThreshold").value(5000));
+            .andExpect(status().isBadRequest());
 
     // 10. Commercial type 'mandays' without perAuditorPrice -> 400 Bad Request
     Map<String, Object> mandaysMissingPrice =
@@ -486,6 +484,92 @@ public class ClientAndBrandControllerTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.commercialType").value("mandays"))
             .andExpect(jsonPath("$.perAuditorPrice").value(1500.0));
+
+    // 12. Commercial type 'slab' without commercialSlabs fails -> 400 Bad Request
+    Map<String, Object> slabMissingSlabs =
+        Map.of(
+            "name", "Brand Slab Bad",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-SLAB-BAD",
+            "commercialType", "slab");
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(slabMissingSlabs))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isBadRequest());
+
+    // 13. Commercial type 'slab' with valid slabs (user's context example) -> 201 Created
+    List<Map<String, Object>> exampleSlabs =
+        List.of(
+            Map.of("minQty", 0, "maxQty", 1000, "slabType", "fixed", "fixedPrice", 5000.0),
+            Map.of("minQty", 1001, "maxQty", 10000, "slabType", "fixed", "fixedPrice", 10000.0),
+            Map.of("minQty", 10001, "slabType", "per-piece", "perPieceMetro", 80.0, "perPieceNonMetro", 100.0));
+
+    Map<String, Object> slabGood =
+        Map.of(
+            "name", "Brand Slab Good",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-SLAB-01",
+            "commercialType", "slab",
+            "commercialSlabs", exampleSlabs);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(slabGood))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.commercialType").value("slab"))
+            .andExpect(jsonPath("$.commercialSlabs").isNotEmpty())
+            .andExpect(jsonPath("$.commercialSlabs").value(org.hamcrest.Matchers.containsString("5000")))
+            .andExpect(jsonPath("$.commercialSlabs").value(org.hamcrest.Matchers.containsString("10000")))
+            .andExpect(jsonPath("$.commercialSlabs").value(org.hamcrest.Matchers.containsString("80.0")));
+
+    // 14. Commercial type 'slab' with intersecting ranges fails -> 400 Bad Request
+    List<Map<String, Object>> intersectingSlabs =
+        List.of(
+            Map.of("minQty", 0, "maxQty", 1000, "slabType", "fixed", "fixedPrice", 5000.0),
+            Map.of("minQty", 500, "maxQty", 2000, "slabType", "fixed", "fixedPrice", 8000.0));
+    Map<String, Object> slabIntersecting =
+        Map.of(
+            "name", "Brand Slab Intersecting",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-SLAB-INTERSECT",
+            "commercialType", "slab",
+            "commercialSlabs", intersectingSlabs);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(slabIntersecting))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isBadRequest());
+
+    // 15. Commercial type 'slab' overlapping with unbounded slab fails -> 400 Bad Request
+    List<Map<String, Object>> unboundedIntersectingSlabs =
+        List.of(
+            Map.of("minQty", 0, "maxQty", 1000, "slabType", "fixed", "fixedPrice", 5000.0),
+            Map.of("minQty", 1000, "slabType", "per-piece", "perPieceMetro", 80.0, "perPieceNonMetro", 100.0));
+    Map<String, Object> slabUnboundedIntersecting =
+        Map.of(
+            "name", "Brand Slab Unbounded Intersecting",
+            "clientId", clientId,
+            "commercialAgreementUrl", agreementUrl,
+            "commercialNo", "COMM-SLAB-UNBOUNDED-INTERSECT",
+            "commercialType", "slab",
+            "commercialSlabs", unboundedIntersectingSlabs);
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(slabUnboundedIntersecting))
+                .header("Authorization", "Bearer " + pmToken))
+            .andExpect(status().isBadRequest());
 
     // Cleanup
     mockMvc
@@ -605,6 +689,40 @@ public class ClientAndBrandControllerTest {
         .andExpect(jsonPath("$[1].commercialNo").value("COMM-V1"))
         .andExpect(jsonPath("$[1].commercialType").value("fixed"))
         .andExpect(jsonPath("$[1].commercialCreatedByEmail").value("deepak.pm@adjectus.com"));
+
+    // 7. Renew commercial again with slab pricing
+    List<Map<String, Object>> renewSlabs =
+        List.of(
+            Map.of("minQty", 0, "maxQty", 500, "slabType", "fixed", "fixedPrice", 3000.0),
+            Map.of("minQty", 501, "slabType", "per-piece", "perPieceMetro", 50.0, "perPieceNonMetro", 70.0));
+    mockMvc
+        .perform(
+            post("/api/brands/" + brandId + "/renew-commercial")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/v4.pdf",
+                            "commercialNo", "COMM-V4",
+                            "commercialType", "slab",
+                            "commercialSlabs", renewSlabs))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.commercialNo").value("COMM-V4"))
+        .andExpect(jsonPath("$.commercialType").value("slab"))
+        .andExpect(jsonPath("$.commercialSlabs").value(org.hamcrest.Matchers.containsString("3000")))
+        .andExpect(jsonPath("$.commercialCreatedByEmail").value("deepak.pm@adjectus.com"));
+
+    // 8. Commercial history now has 3 archived versions, with COMM-V3 having mandays
+    mockMvc
+        .perform(
+            get("/api/brands/" + brandId + "/commercial-history")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(3)))
+        .andExpect(jsonPath("$[0].commercialNo").value("COMM-V3"))
+        .andExpect(jsonPath("$[0].commercialType").value("mandays"))
+        .andExpect(jsonPath("$[0].perAuditorPrice").value(1800.0));
 
     // Cleanup
     mockMvc

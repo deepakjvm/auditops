@@ -39,6 +39,8 @@ public class BrandCommercialHistory {
   private Double perPieceNonMetro;
   private Integer stockThreshold;
   private Double perAuditorPrice;
+  @jakarta.persistence.Column(name = "commercial_slabs", columnDefinition = "TEXT")
+  private String commercialSlabs;
 
   private String commercialCreatedByName;
   private String commercialCreatedByEmail;

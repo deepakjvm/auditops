@@ -205,12 +205,15 @@ public class Audit {
         }
       }
 
-      if (isCurrentlyRunning) {
-        return "running";
+      if (isAssigned) {
+        if (isCurrentlyRunning) {
+          return "running";
+        }
+        return "assigned";
       }
 
-      if (isAssigned) {
-        return "assigned";
+      if (isCurrentlyRunning) {
+        return "unassigned";
       }
 
       if (this.scheduledDate.isBefore(today)) {
@@ -224,10 +227,6 @@ public class Audit {
       } else if (this.scheduledDate.isEqual(today)) {
         if (this.timeTo != null) {
           if (!isNightShift && !now.isBefore(this.timeTo)) {
-            return "missed";
-          }
-        } else if (this.timeFrom != null) {
-          if (!now.isBefore(this.timeFrom)) {
             return "missed";
           }
         }

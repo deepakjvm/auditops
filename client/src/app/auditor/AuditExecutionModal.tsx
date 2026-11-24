@@ -30,7 +30,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  compressImageIfNeeded,
   isPdfFile,
   MAX_FILE_UPLOAD_SIZE_BYTES,
 } from "@/lib/imageCompression";
@@ -59,7 +58,6 @@ export const AuditExecutionModal = ({
     null,
   );
   const [submitting, setSubmitting] = useState(false);
-  const [compressing, setCompressing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [currentVarianceUrl, setCurrentVarianceUrl] = useState<string | null>(
@@ -139,7 +137,17 @@ export const AuditExecutionModal = ({
       : !!audit?.hasCheckOutSelfie || !!audit?.leavingSelfieUrl;
   const hasQcMedia =
     !!audit?.hasQcMedia || (audit?.qcMediaCount && audit.qcMediaCount > 0);
-  const canSubmit = isManager || (hasCheckIn && hasCheckOut && hasQcMedia);
+  const hasSignOff = Boolean(
+    signOffFile || currentSignOffUrl || audit?.completed?.signOffCopyUrl,
+  );
+  const hasVariance = Boolean(
+    varianceReportFile ||
+      currentVarianceUrl ||
+      audit?.completed?.varianceReportUrl,
+  );
+  const canSubmit =
+    isManager ||
+    (hasCheckIn && hasCheckOut && hasQcMedia && hasSignOff && hasVariance);
 
   const getVarianceReportViewUrl = () => {
     if (!currentVarianceUrl) return null;
@@ -200,12 +208,15 @@ export const AuditExecutionModal = ({
 
   const handleSaveSignOffIndividually = async () => {
     if (!signOffFile || !audit?.id) return;
+    if (!isPdfFile(signOffFile)) {
+      setError("Only PDF documents are allowed for the store sign-off copy.");
+      return;
+    }
     setUploadingSignOff(true);
     setError(null);
     try {
-      const fileToUpload = await compressImageIfNeeded(signOffFile);
       const formData = new FormData();
-      formData.append("file", fileToUpload);
+      formData.append("file", signOffFile);
       const { json: data } = await httpClient(
         `${apiUrl}/auditor/audits/${audit.id}/sign-off-copy`,
         {
@@ -248,6 +259,18 @@ export const AuditExecutionModal = ({
         );
         return;
       }
+      if (!hasSignOff) {
+        setError(
+          "Cannot submit report: Store sign-off copy is required before submitting report.",
+        );
+        return;
+      }
+      if (!hasVariance) {
+        setError(
+          "Cannot submit report: Variance report is required before submitting report.",
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -259,8 +282,12 @@ export const AuditExecutionModal = ({
         formData.append("varianceReport", varianceReportFile);
       }
       if (signOffFile) {
-        const fileToUpload = await compressImageIfNeeded(signOffFile);
-        formData.append("signOffCopy", fileToUpload);
+        if (!isPdfFile(signOffFile)) {
+          setError("Only PDF documents are allowed for the store sign-off copy.");
+          setSubmitting(false);
+          return;
+        }
+        formData.append("signOffCopy", signOffFile);
       }
       if (notes.trim()) {
         formData.append("notes", notes.trim());
@@ -566,35 +593,21 @@ export const AuditExecutionModal = ({
             <Input
               id="signOffCopy"
               type="file"
-              accept=".pdf,image/png,image/jpeg,image/webp,image/jpg"
-              onChange={async (e) => {
+              accept=".pdf,application/pdf"
+              onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
-                  if (
-                    isPdfFile(file) &&
-                    file.size > MAX_FILE_UPLOAD_SIZE_BYTES
-                  ) {
-                    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-                    toast.warning(
-                      `PDF file "${file.name}" exceeds the 5 MB limit (${sizeMb} MB). Please upload a PDF under 5 MB.`,
-                    );
-                    setError(
-                      `PDF file "${file.name}" is ${sizeMb} MB, which exceeds the 5 MB limit. Please select a PDF smaller than 5 MB.`,
-                    );
+                  if (!isPdfFile(file)) {
+                    toast.warning("Only PDF documents are allowed for the store sign-off copy.");
+                    setError("Only PDF documents are allowed for the store sign-off copy. Please select a .pdf file.");
                     e.target.value = "";
                     setSignOffFile(null);
                     persistDraft(varianceReportFile, null, notes);
                     return;
                   }
                   setError(null);
-                  setCompressing(true);
-                  try {
-                    const processed = await compressImageIfNeeded(file);
-                    setSignOffFile(processed);
-                    persistDraft(varianceReportFile, processed, notes);
-                  } finally {
-                    setCompressing(false);
-                  }
+                  setSignOffFile(file);
+                  persistDraft(varianceReportFile, file, notes);
                 } else {
                   setSignOffFile(null);
                   persistDraft(varianceReportFile, null, notes);
@@ -602,13 +615,7 @@ export const AuditExecutionModal = ({
               }}
               className="cursor-pointer text-xs"
             />
-            {compressing && (
-              <p className="text-[11px] text-primary flex items-center gap-1">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Compressing sign-off image...
-              </p>
-            )}
-            {signOffFile && !compressing && (
+            {signOffFile && (
               <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border gap-2">
                 <span className="text-muted-foreground truncate">
                   Selected: <strong className="text-foreground">{signOffFile.name}</strong> (
@@ -663,18 +670,24 @@ export const AuditExecutionModal = ({
             />
           </div>
 
+          {!canSubmit && !isManager && (
+            <p className="text-xs text-rose-600">
+              * Please ensure check-in selfie, check-out selfie, QC media, store sign-off copy, and variance report are all provided before submitting.
+            </p>
+          )}
+
           <DialogFooter className="pt-2">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
-              disabled={submitting || compressing}
+              disabled={submitting}
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={submitting || compressing || !canSubmit}
+              disabled={submitting || !canSubmit}
               className={isRejected ? "bg-rose-600 hover:bg-rose-700 text-white" : ""}
             >
               {submitting ? (

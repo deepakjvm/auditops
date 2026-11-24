@@ -622,12 +622,6 @@ public class AuditService {
           } else {
             status = "unassigned";
           }
-        } else if (audit.getTimeFrom() != null) {
-          if (!now.isBefore(audit.getTimeFrom())) {
-            status = "missed";
-          } else {
-            status = "unassigned";
-          }
         } else {
           status = "unassigned";
         }
