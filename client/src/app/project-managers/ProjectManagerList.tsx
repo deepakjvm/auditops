@@ -24,6 +24,7 @@ import {
 } from "ag-grid-community";
 import { UserCheck, UserX, Trash2, Pencil } from "lucide-react";
 import { useDataProvider, useNotify, useRefresh, useListContext } from "ra-core";
+import { projectManagersExporter } from "@/lib/exportUtils";
 import { ProjectManager } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -379,10 +380,11 @@ export const ProjectManagerList = () => {
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
+      exporter={projectManagersExporter}
       actions={
         <div className="flex items-center gap-2">
           <CreateButton />
-          <ExportButton />
+          <ExportButton exporter={projectManagersExporter} label="Export" />
         </div>
       }
     >

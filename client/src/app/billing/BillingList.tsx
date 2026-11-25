@@ -22,6 +22,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { exportBillingCsv } from "@/lib/exportUtils";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -177,12 +178,18 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
   );
 
   const exportCsv = useCallback(() => {
+    const rowsToExport: BillingAuditItem[] = [];
     if (gridApi) {
-      gridApi.exportDataAsCsv({
-        fileName: `billing-audits-${format(new Date(), "yyyy-MM-dd")}.csv`,
+      gridApi.forEachNodeAfterFilterAndSort((node) => {
+        if (node.data) {
+          rowsToExport.push(node.data);
+        }
       });
+    } else {
+      rowsToExport.push(...filteredData);
     }
-  }, [gridApi]);
+    exportBillingCsv(rowsToExport);
+  }, [gridApi, filteredData]);
 
   const defaultColDef = useMemo<ColDef>(
     () => ({
@@ -494,7 +501,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
           className="h-9 gap-1.5 text-xs"
         >
           <Download className="w-3.5 h-3.5" />
-          Export CSV
+          Export
         </Button>
       </div>
 

@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { exportRescheduledAuditsCsv } from "@/lib/exportUtils";
 import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
@@ -242,14 +243,6 @@ export const RescheduledAuditsPage = () => {
     [openAuditDetails]
   );
 
-  const exportCsv = useCallback(() => {
-    if (gridApi) {
-      gridApi.exportDataAsCsv({
-        fileName: `rescheduled-audits-${format(new Date(), "yyyy-MM-dd")}.csv`,
-      });
-    }
-  }, [gridApi]);
-
   // Client-side quick filter
   const filteredData = useMemo(() => {
     if (!data) return [];
@@ -276,6 +269,20 @@ export const RescheduledAuditsPage = () => {
       );
     });
   }, [data, isPendingFilter, searchQuery]);
+
+  const exportCsv = useCallback(() => {
+    const rowsToExport: AuditRescheduling[] = [];
+    if (gridApi) {
+      gridApi.forEachNodeAfterFilterAndSort((node) => {
+        if (node.data) {
+          rowsToExport.push(node.data);
+        }
+      });
+    } else {
+      rowsToExport.push(...filteredData);
+    }
+    exportRescheduledAuditsCsv(rowsToExport);
+  }, [gridApi, filteredData]);
 
   const columnDefs = useMemo<ColDef<AuditRescheduling>[]>(
     () => [
@@ -487,7 +494,7 @@ export const RescheduledAuditsPage = () => {
             className="cursor-pointer"
           >
             <Download className="h-4 w-4 mr-1.5" />
-            Export CSV
+            Export
           </Button>
         </div>
       </div>

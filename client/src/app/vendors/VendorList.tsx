@@ -24,6 +24,7 @@ import {
 } from "ag-grid-community";
 import { FileText, Trash2, Ban, UserCheck, UserX, Eye, Pencil } from "lucide-react";
 import { useDataProvider, useNotify, useRefresh, usePermissions, useListContext } from "ra-core";
+import { vendorsExporter } from "@/lib/exportUtils";
 import { Vendor } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -533,10 +534,11 @@ export const VendorList = () => {
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
+      exporter={vendorsExporter}
       actions={
         <div className="flex items-center gap-2">
           <CreateButton />
-          <ExportButton />
+          <ExportButton exporter={vendorsExporter} label="Export" />
         </div>
       }
     >

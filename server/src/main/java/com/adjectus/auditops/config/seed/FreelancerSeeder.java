@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 import net.datafaker.Faker;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import com.adjectus.auditops.city.City;
 import com.adjectus.auditops.freelancer.Freelancer;
@@ -14,16 +13,13 @@ import com.adjectus.auditops.freelancer.FreelancerRepository;
 @Component
 public class FreelancerSeeder {
   private final FreelancerRepository freelancerRepo;
-  private final PasswordEncoder passwordEncoder;
   private final Faker faker = new Faker(Locale.of("en", "IN"), new Random(7));
 
   private static final List<String> DEFAULT_LOCATIONS =
       List.of("Mumbai", "Delhi NCR", "Bengaluru", "Chennai", "Hyderabad", "Pune", "Kolkata", "Ahmedabad");
 
-  public FreelancerSeeder(
-      FreelancerRepository freelancerRepository, PasswordEncoder passwordEncoder) {
+  public FreelancerSeeder(FreelancerRepository freelancerRepository) {
     this.freelancerRepo = freelancerRepository;
-    this.passwordEncoder = passwordEncoder;
   }
 
   public List<Freelancer> seed(int count) {
@@ -37,7 +33,6 @@ public class FreelancerSeeder {
     Freelancer primary = new Freelancer();
     primary.setName("Vikramaditya Roy");
     primary.setEmail("auditor.freelancer@adjectus.com");
-    primary.setPassword(null);
     primary.setRole("ROLE_AUDITOR");
     primary.setPhoneNum("0987 654 3210");
     primary.setLocation("Mumbai");
@@ -51,7 +46,6 @@ public class FreelancerSeeder {
       Freelancer fl = new Freelancer();
       fl.setName(faker.name().fullName());
       fl.setEmail("freelancer" + (i + 1) + "@adjectus.com");
-      fl.setPassword(null);
       fl.setRole("ROLE_AUDITOR");
       fl.setPhoneNum(faker.phoneNumber().phoneNumber());
       fl.setFee(1000 + (i % 6) * 200);

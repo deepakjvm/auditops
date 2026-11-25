@@ -15,7 +15,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +34,6 @@ import com.adjectus.auditops.common.util.RaQueryParser;
 @RequiredArgsConstructor
 public class FreelancerController {
   private final FreelancerService svc;
-  private final PasswordEncoder passwordEncoder;
   private final AssignedFreelancerRepository assignedFreelancerRepo;
   private final com.adjectus.auditops.audit.AuditRepository auditRepo;
   private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo;
@@ -206,7 +204,6 @@ public class FreelancerController {
       fl.setLocation(location.isEmpty() ? null : location);
     }
     fl.setRole("ROLE_AUDITOR");
-    fl.setPassword(null);
     if (reqBody.containsKey("active") && reqBody.get("active") != null) {
       fl.setActive(Boolean.parseBoolean(reqBody.get("active").toString()));
     } else {

@@ -22,6 +22,7 @@ import {
 } from "ag-grid-community";
 import { Pencil } from "lucide-react";
 import { useListContext } from "ra-core";
+import { citiesExporter } from "@/lib/exportUtils";
 import { City } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -172,10 +173,11 @@ export const CityList = () => {
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
+      exporter={citiesExporter}
       actions={
         <div className="flex items-center gap-2">
           <CreateButton />
-          <ExportButton />
+          <ExportButton exporter={citiesExporter} label="Export" />
         </div>
       }
     >

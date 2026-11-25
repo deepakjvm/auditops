@@ -34,6 +34,7 @@ public class Variable {
   private Vendor vendor;
 
   private String email;
+  @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
   private String password;
   private String role;
   private String avatar;

@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { addDays, format, parseISO, subDays } from "date-fns";
+import { exportAuditsCsv } from "@/lib/exportUtils";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -610,14 +611,6 @@ export const AuditsList2 = () => {
     setSelectedAudits([]);
   }, [gridApi]);
 
-  const exportCsv = useCallback(() => {
-    if (gridApi) {
-      gridApi.exportDataAsCsv({
-        fileName: `audits-${format(new Date(), "yyyy-MM-dd")}.csv`,
-      });
-    }
-  }, [gridApi]);
-
   const onRowDoubleClicked = useCallback(
     (event: RowDoubleClickedEvent<Audit>) => {
       if (event.data?.id) {
@@ -777,6 +770,22 @@ export const AuditsList2 = () => {
   }, [scopeFilteredData, rawStatus, urlFilter]);
 
   const activeRows = displayedRows ?? filteredData;
+
+  const exportCsv = useCallback(() => {
+    const rowsToExport: Audit[] = [];
+    if (selectedAudits.length > 0) {
+      rowsToExport.push(...selectedAudits);
+    } else if (gridApi) {
+      gridApi.forEachNodeAfterFilterAndSort((node) => {
+        if (node.data) {
+          rowsToExport.push(node.data);
+        }
+      });
+    } else {
+      rowsToExport.push(...activeRows);
+    }
+    exportAuditsCsv(rowsToExport, isOyo);
+  }, [gridApi, selectedAudits, activeRows, isOyo]);
 
   const todayDateStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
   const tomorrowDateStr = useMemo(() => format(addDays(new Date(), 1), "yyyy-MM-dd"), []);
@@ -1479,7 +1488,7 @@ export const AuditsList2 = () => {
             className="h-9 gap-1.5 text-xs"
           >
             <Download className="w-3.5 h-3.5" />
-            Export CSV
+            Export
           </Button>
         </div>
       </div>

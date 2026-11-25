@@ -28,7 +28,6 @@ public class Freelancer {
   private String name;
   private String phoneNum;
   private String email;
-  private String password;
   private String role;
   private String avatar;
   private String location;

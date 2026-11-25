@@ -24,6 +24,7 @@ import {
 } from "ag-grid-community";
 import { Trash2, Ban, UserCheck, UserX, Pencil } from "lucide-react";
 import { useDataProvider, useNotify, useRefresh, usePermissions, useListContext } from "ra-core";
+import { freelancersExporter } from "@/lib/exportUtils";
 import { Freelancer } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -440,10 +441,11 @@ export const FreelancerList = () => {
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
+      exporter={freelancersExporter}
       actions={
         <div className="flex items-center gap-2">
           <CreateButton />
-          <ExportButton />
+          <ExportButton exporter={freelancersExporter} label="Export" />
         </div>
       }
     >

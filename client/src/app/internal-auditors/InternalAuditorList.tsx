@@ -24,6 +24,7 @@ import {
 } from "ag-grid-community";
 import { UserCheck, UserX, Pencil } from "lucide-react";
 import { useDataProvider, useNotify, useRefresh, useListContext } from "ra-core";
+import { internalAuditorsExporter } from "@/lib/exportUtils";
 import { InternalAuditor } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -329,10 +330,11 @@ export const InternalAuditorList = () => {
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
+      exporter={internalAuditorsExporter}
       actions={
         <div className="flex items-center gap-2">
           <CreateButton />
-          <ExportButton />
+          <ExportButton exporter={internalAuditorsExporter} label="Export" />
         </div>
       }
     >

@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { format } from "date-fns";
+import { exportProformasCsv } from "@/lib/exportUtils";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -208,12 +209,20 @@ export const ProformaList2 = () => {
   }, [gridApi]);
 
   const exportCsv = useCallback(() => {
-    if (gridApi) {
-      gridApi.exportDataAsCsv({
-        fileName: `proforma-invoices-${format(new Date(), "yyyy-MM-dd")}.csv`,
+    const rowsToExport: ProformaItem[] = [];
+    if (selectedProformas.length > 0) {
+      rowsToExport.push(...selectedProformas);
+    } else if (gridApi) {
+      gridApi.forEachNodeAfterFilterAndSort((node) => {
+        if (node.data) {
+          rowsToExport.push(node.data);
+        }
       });
+    } else {
+      rowsToExport.push(...activeRows);
     }
-  }, [gridApi]);
+    exportProformasCsv(rowsToExport);
+  }, [gridApi, selectedProformas, activeRows]);
 
   const onRowDoubleClicked = useCallback(
     (event: RowDoubleClickedEvent<ProformaItem>) => {
@@ -454,7 +463,7 @@ export const ProformaList2 = () => {
           className="h-9 gap-1.5 text-xs"
         >
           <Download className="w-3.5 h-3.5" />
-          Export CSV
+          Export
         </Button>
       </div>
 
