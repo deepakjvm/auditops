@@ -22,6 +22,7 @@ interface CityRow extends RaRecord {
 interface AuditsByCityProps {
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
@@ -117,9 +118,12 @@ const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
   );
 };
 
-export const AuditsByCity = ({ dateRange, pmId }: AuditsByCityProps) => {
+export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
+    if (isOyo !== undefined) {
+      filterObj.isOyo = isOyo;
+    }
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -130,7 +134,7 @@ export const AuditsByCity = ({ dateRange, pmId }: AuditsByCityProps) => {
       filterObj.pmId = pmId;
     }
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
-  }, [dateRange, pmId]);
+  }, [dateRange, pmId, isOyo]);
 
   return (
     <Card>

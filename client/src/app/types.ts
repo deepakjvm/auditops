@@ -85,6 +85,38 @@ export interface InternalAuditor extends Employee {
   phoneNum: string;
   location: string;
   vehicle?: "Car" | "Bike" | "None" | string;
+  isOyo?: boolean;
+}
+
+export interface GanttAssignmentItem {
+  auditId: number;
+  scheduledDate: string;
+  mandays?: number;
+  timeFrom?: string;
+  timeTo?: string;
+  shift?: string;
+  status?: string;
+  partyCode?: string;
+  partyName?: string;
+  hotelName?: string;
+  operator?: string;
+  brandName?: string;
+  clientName?: string;
+  cityName?: string;
+  isOyo?: boolean;
+}
+
+export interface InternalAuditorGanttRow {
+  id: number;
+  name: string;
+  employeeCode?: string;
+  phoneNum?: string;
+  email?: string;
+  location?: string;
+  vehicle?: string;
+  isOyo?: boolean;
+  active?: boolean;
+  assignments: GanttAssignmentItem[];
 }
 
 export interface BusinessHeadUser extends Employee {}

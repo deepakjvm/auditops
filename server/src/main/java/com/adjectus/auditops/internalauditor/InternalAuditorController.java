@@ -111,6 +111,7 @@ public class InternalAuditorController {
 
     String q = null;
     Boolean activeFilter = null;
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -120,6 +121,9 @@ public class InternalAuditorController {
       }
       if (root.has("active") && !root.get("active").isNull()) {
         activeFilter = root.get("active").asBoolean();
+      }
+      if (root.has("isOyo") && !root.get("isOyo").isNull()) {
+        oyoFilter = root.get("isOyo").asBoolean();
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -146,8 +150,8 @@ public class InternalAuditorController {
 
     Page<InternalAuditor> page =
         (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, activeFilter, pageable)
-            : svc.getAll(activeFilter, pageable);
+            ? svc.getAllWithFilter(q, activeFilter, oyoFilter, pageable)
+            : svc.getAll(activeFilter, oyoFilter, pageable);
 
     if (auditRepo != null) {
       List<Long> ongoingAuditorIds = auditRepo.findInternalAuditorIdsWithOngoingAudits();
@@ -190,6 +194,7 @@ public class InternalAuditorController {
     auditor.setRole("ROLE_AUDITOR");
     auditor.setPassword(null);
     auditor.setActive(reqBody.active() != null ? reqBody.active() : true);
+    auditor.setIsOyo(reqBody.isOyo() != null ? reqBody.isOyo() : com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm());
 
     InternalAuditor savedAuditor = svc.create(auditor);
     return ResponseEntity.created(new URI("/api/internal-auditors/" + savedAuditor.getId())).body(savedAuditor);
@@ -233,6 +238,9 @@ public class InternalAuditorController {
       existingAuditor.setActive(false);
     } else if (reqBody.active() != null) {
       existingAuditor.setActive(reqBody.active());
+    }
+    if (reqBody.isOyo() != null) {
+      existingAuditor.setIsOyo(reqBody.isOyo());
     }
 
     InternalAuditor updatedAuditor = svc.update(existingAuditor);
@@ -293,11 +301,50 @@ public class InternalAuditorController {
     List<InternalAuditorWorkload> workloads =
         svc.getWorkload(sorting, dateRange, targetPmEmail);
 
+    Boolean effectiveOyo = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode node = mapper.readTree(filter);
+        if (node.has("isOyo") && !node.get("isOyo").isNull()) {
+          effectiveOyo = node.get("isOyo").asBoolean();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (effectiveOyo == null && oyoFilter != null) {
+      effectiveOyo = oyoFilter;
+    }
+    if (effectiveOyo != null) {
+      final Boolean finalOyo = effectiveOyo;
+      workloads = workloads.stream().filter(w -> {
+        Optional<InternalAuditor> opt = svc.getOne(w.id());
+        return opt.isPresent() && (finalOyo ? Boolean.TRUE.equals(opt.get().getIsOyo()) : !Boolean.TRUE.equals(opt.get().getIsOyo()));
+      }).toList();
+    }
+
     HttpHeaders headers = new HttpHeaders();
     long total = workloads.size();
     long end = total > 0 ? total - 1 : 0;
     headers.add("Content-Range", "internalAuditors " + 0 + "-" + end + "/" + total);
 
     return ResponseEntity.ok().headers(headers).body(workloads);
+  }
+
+  @GetMapping("/api/internal-auditors/gantt")
+  public ResponseEntity<List<com.adjectus.auditops.internalauditor.dto.InternalAuditorGanttRow>> getGantt(
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate startDate,
+      @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate endDate,
+      @RequestParam(required = false) Boolean isOyo,
+      @RequestParam(required = false) Long pmId) {
+    java.time.LocalDate start = startDate != null ? startDate : java.time.LocalDate.now().minusDays(2);
+    java.time.LocalDate end = endDate != null ? endDate : start.plusDays(13);
+    Boolean effectiveOyo = isOyo;
+    if (effectiveOyo == null && com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm()) {
+      effectiveOyo = true;
+    }
+    List<com.adjectus.auditops.internalauditor.dto.InternalAuditorGanttRow> data =
+        svc.getGanttData(start, end, effectiveOyo, pmId);
+    return ResponseEntity.ok(data);
   }
 }

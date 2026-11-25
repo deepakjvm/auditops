@@ -562,11 +562,16 @@ public class ScheduledController {
   @GetMapping({"/api/audits/scheduled/count", "/api/audits/unassigned/count"})
   public Long getScheduledCount(
       @RequestParam(required = false) String filter,
-      @RequestParam(required = false) Long pmId) {
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) Boolean isOyo) {
+    Boolean filterIsOyo = isOyo;
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         ScheduledFilters filters = mapper.readValue(filter, ScheduledFilters.class);
-        if (pmId != null && filters.pmId() == null) {
+        if (filterIsOyo == null && filters.isOyo() != null) {
+          filterIsOyo = filters.isOyo();
+        }
+        if ((pmId != null && filters.pmId() == null) || (filterIsOyo != null && filters.isOyo() == null)) {
           filters =
               new ScheduledFilters(
                   filters.clientId(),
@@ -576,13 +581,14 @@ public class ScheduledController {
                   filters.brandId(),
                   filters.dateRange(),
                   filters.missed(),
-                  pmId);
+                  pmId != null ? pmId : filters.pmId(),
+                  filterIsOyo);
         }
         return svc.getUnassignedCount(filters);
       } catch (Exception ignored) {
       }
     }
-    return svc.getScheduledCount(pmId);
+    return svc.getScheduledCount(pmId, filterIsOyo);
   }
 
   @GetMapping({
@@ -606,16 +612,23 @@ public class ScheduledController {
   @GetMapping({"/api/audits/scheduled/within2Days", "/api/audits/unassigned/within2Days"})
   public Long getScheduledWithin2Days(
       @RequestParam(required = false) Long pmId,
-      @RequestParam(required = false) String filter) {
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
     Long targetPmId = pmId;
-    if (targetPmId == null && filter != null && !filter.isBlank() && !filter.equals("{}")) {
+    Boolean targetIsOyo = isOyo;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         ScheduledFilters filters = mapper.readValue(filter, ScheduledFilters.class);
-        targetPmId = filters.pmId();
+        if (targetPmId == null) {
+          targetPmId = filters.pmId();
+        }
+        if (targetIsOyo == null) {
+          targetIsOyo = filters.isOyo();
+        }
       } catch (Exception ignored) {
       }
     }
-    return svc.getScheduledWithin2Days(targetPmId);
+    return svc.getScheduledWithin2Days(targetPmId, targetIsOyo);
   }
 
   // --- Assigned / Allocated Audits Endpoints ---

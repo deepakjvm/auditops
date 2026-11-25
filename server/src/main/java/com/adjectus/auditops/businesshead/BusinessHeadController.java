@@ -38,12 +38,13 @@ public class BusinessHeadController {
   @GetMapping("/project-managers")
   public ResponseEntity<List<PmWorkloadDto>> getProjectManagers(
       @RequestParam(required = false) String from,
-      @RequestParam(required = false) String to) {
+      @RequestParam(required = false) String to,
+      @RequestParam(required = false) Boolean isOyo) {
 
     LocalDate fromDate = parseDate(from);
     LocalDate toDate = parseDate(to);
 
-    List<PmWorkloadDto> pmList = businessHeadService.getProjectManagers(fromDate, toDate);
+    List<PmWorkloadDto> pmList = businessHeadService.getProjectManagers(fromDate, toDate, isOyo);
     int total = pmList.size();
 
     HttpHeaders headers = new HttpHeaders();

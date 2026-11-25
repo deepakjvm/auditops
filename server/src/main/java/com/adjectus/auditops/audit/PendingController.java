@@ -139,11 +139,16 @@ public class PendingController {
   @GetMapping({"/api/audits/pending/count", "/api/audits/unscheduled/count"})
   public Long getPendingCount(
       @RequestParam(required = false) String filter,
-      @RequestParam(required = false) Long pmId) {
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) Boolean isOyo) {
+    Boolean filterIsOyo = isOyo;
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         PendingFilters filters = mapper.readValue(filter, PendingFilters.class);
-        if (pmId != null && filters.pmId() == null) {
+        if (filterIsOyo == null && filters.isOyo() != null) {
+          filterIsOyo = filters.isOyo();
+        }
+        if ((pmId != null && filters.pmId() == null) || (filterIsOyo != null && filters.isOyo() == null)) {
           filters =
               new PendingFilters(
                   filters.clientId(),
@@ -152,13 +157,14 @@ public class PendingController {
                   filters.brandId(),
                   filters.createdDateRange(),
                   filters.dateRange(),
-                  pmId);
+                  pmId != null ? pmId : filters.pmId(),
+                  filterIsOyo);
         }
         return svc.getAggregates(filters).auditsCount();
       } catch (Exception ignored) {
       }
     }
-    return svc.getPendingCount(pmId);
+    return svc.getPendingCount(pmId, filterIsOyo);
   }
 
   @GetMapping({
@@ -182,15 +188,22 @@ public class PendingController {
   @GetMapping({"/api/audits/pending/for7Days", "/api/audits/unscheduled/for7Days"})
   public Long getPendingFor7Days(
       @RequestParam(required = false) Long pmId,
-      @RequestParam(required = false) String filter) {
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
     Long targetPmId = pmId;
-    if (targetPmId == null && filter != null && !filter.isBlank() && !filter.equals("{}")) {
+    Boolean targetIsOyo = isOyo;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       try {
         PendingFilters filters = mapper.readValue(filter, PendingFilters.class);
-        targetPmId = filters.pmId();
+        if (targetPmId == null) {
+          targetPmId = filters.pmId();
+        }
+        if (targetIsOyo == null) {
+          targetIsOyo = filters.isOyo();
+        }
       } catch (Exception ignored) {
       }
     }
-    return svc.getPendingFor7Days(targetPmId);
+    return svc.getPendingFor7Days(targetPmId, targetIsOyo);
   }
 }

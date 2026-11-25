@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useGetIdentity, usePermissions } from "ra-core";
 import { Breadcrumb } from "@/components/admin";
@@ -9,6 +10,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Building2, Store } from "lucide-react";
 import { DateRange } from "react-day-picker";
 import { format } from "date-fns";
 
@@ -22,6 +26,7 @@ import TodaysAudits from "./TodaysAudits";
 import TomorrowsAudits from "./TomorrowsAudits";
 import RescheduledAuditsCard from "./RescheduledAuditsCard";
 import AuditsOverview from "./AuditsOverview";
+import AuditorAssignmentGantt from "./AuditorAssignmentGantt";
 import AuditsByCity from "./AuditsByCity";
 import AuditsByClient from "./AuditsByClient";
 import EmployeeWorkload from "./EmployeeWorkload";
@@ -35,17 +40,47 @@ export const PmDashboard = () => {
   const isBusinessHead = !isPermissionsPending && permissions === "ROLE_BUSINESS_HEAD";
   const isOyo = Boolean(identity?.isOyo);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlDashboard = searchParams.get("dashboard");
+  // Default to "retail": "Let Retail dashboard be the initially opened one."
+  const bhDashboardType: "retail" | "oyo" = urlDashboard === "oyo" ? "oyo" : "retail";
+
+  const effectiveIsOyo = isBusinessHead ? bhDashboardType === "oyo" : isOyo;
+
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedPmId, setSelectedPmId] = useState<number | undefined>();
+
+  const handleDashboardChange = (val: "retail" | "oyo") => {
+    setSelectedPmId(undefined);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (val === "oyo") {
+          next.set("dashboard", "oyo");
+        } else {
+          next.delete("dashboard");
+        }
+        next.delete("pmId");
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const projectManagersQry = useQuery({
     queryKey: ["projectManagers"],
     enabled: isBusinessHead,
-    queryFn: async (): Promise<Array<{ id: number; name: string; email: string }>> => {
+    queryFn: async (): Promise<Array<{ id: number; name: string; email: string; isOyo?: boolean }>> => {
       const { json } = await httpClient(`${apiUrl}/business-head/project-managers`);
       return json;
     },
   });
+
+  const relevantPms = useMemo(() => {
+    return (projectManagersQry.data || []).filter((pm) =>
+      effectiveIsOyo ? Boolean(pm.isOyo) : !Boolean(pm.isOyo)
+    );
+  }, [projectManagersQry.data, effectiveIsOyo]);
 
   const fromStr = dateRange?.from
     ? format(dateRange.from, "yyyy-MM-dd")
@@ -64,13 +99,13 @@ export const PmDashboard = () => {
     if (selectedPmId) {
       filterObj.pmId = selectedPmId;
     }
+    filterObj.isOyo = effectiveIsOyo;
     const params = new URLSearchParams();
-    if (Object.keys(filterObj).length > 0) {
-      params.set("filter", JSON.stringify(filterObj));
-    }
+    params.set("filter", JSON.stringify(filterObj));
     if (selectedPmId) {
       params.set("pmId", String(selectedPmId));
     }
+    params.set("isOyo", String(effectiveIsOyo));
     const qs = params.toString();
     return qs ? `?${qs}` : "";
   };
@@ -79,14 +114,14 @@ export const PmDashboard = () => {
   const pmOnlyQuery = buildQuery();
 
   const pendingQry = useQuery({
-    queryKey: ["pendingCompletionCnt", fromStr, toStr, selectedPmId],
+    queryKey: ["pendingCompletionCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(`${apiUrl}/audits/pendingCompletionCount${filterQuery}`);
       return json;
     },
   });
   const unscheduledQry = useQuery({
-    queryKey: ["unscheduledCnt", selectedPmId],
+    queryKey: ["unscheduledCnt", selectedPmId, effectiveIsOyo],
     enabled: !dateRange,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(`${apiUrl}/audits/unscheduled/count${pmOnlyQuery}`);
@@ -94,7 +129,7 @@ export const PmDashboard = () => {
     },
   });
   const unassignedQry = useQuery({
-    queryKey: ["unassignedCnt", fromStr, toStr, selectedPmId],
+    queryKey: ["unassignedCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/unassigned/count${filterQuery}`,
@@ -103,7 +138,7 @@ export const PmDashboard = () => {
     },
   });
   const todayQry = useQuery({
-    queryKey: ["todayCnt", selectedPmId],
+    queryKey: ["todayCnt", selectedPmId, effectiveIsOyo],
     enabled: !dateRange,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(`${apiUrl}/audits/todayCount${pmOnlyQuery}`);
@@ -111,7 +146,7 @@ export const PmDashboard = () => {
     },
   });
   const tomorrowQry = useQuery({
-    queryKey: ["tomorrowCnt", selectedPmId],
+    queryKey: ["tomorrowCnt", selectedPmId, effectiveIsOyo],
     enabled: !dateRange && !isBusinessHead,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(`${apiUrl}/audits/tomorrowCount${pmOnlyQuery}`);
@@ -119,7 +154,7 @@ export const PmDashboard = () => {
     },
   });
   const completedQry = useQuery({
-    queryKey: ["completedCnt", fromStr, toStr, selectedPmId],
+    queryKey: ["completedCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/completed/count${filterQuery}`,
@@ -128,7 +163,7 @@ export const PmDashboard = () => {
     },
   });
   const rescheduledQry = useQuery({
-    queryKey: ["rescheduledCnt", fromStr, toStr, selectedPmId],
+    queryKey: ["rescheduledCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
     enabled: isBusinessHead,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
@@ -148,14 +183,55 @@ export const PmDashboard = () => {
         </Breadcrumb.Item>
       </Breadcrumb>
 
+      {/* BH Dashboard Selector: Retail Dashboard vs Oyo Dashboard */}
+      {isBusinessHead && (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-muted/40 p-2.5 rounded-xl border mb-4 shadow-2xs">
+          <Tabs
+            value={bhDashboardType}
+            onValueChange={(val) => handleDashboardChange(val as "retail" | "oyo")}
+            className="w-full sm:w-auto"
+          >
+            <TabsList className="grid grid-cols-2 w-full sm:w-[340px] h-9">
+              <TabsTrigger value="retail" className="flex items-center gap-2 text-xs font-medium">
+                <Store className="size-3.5" />
+                <span>Retail Dashboard</span>
+              </TabsTrigger>
+              <TabsTrigger value="oyo" className="flex items-center gap-2 text-xs font-medium">
+                <Building2 className="size-3.5" />
+                <span>Oyo Dashboard</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground hidden md:inline">
+              Active Scope:
+            </span>
+            <Badge variant={effectiveIsOyo ? "destructive" : "secondary"} className="text-xs font-medium">
+              {effectiveIsOyo ? "Oyo Hotels Pool" : "Retail Brands Pool"}
+            </Badge>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Audit dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {isBusinessHead
+              ? effectiveIsOyo
+                ? "Oyo audit dashboard"
+                : "Retail audit dashboard"
+              : effectiveIsOyo
+                ? "Oyo audit dashboard"
+                : "Audit dashboard"}
+          </h1>
           {isBusinessHead && (
             <p className="text-xs text-muted-foreground mt-0.5">
               {selectedPmId
-                ? `Filtered by Project Manager: ${projectManagersQry.data?.find((p) => p.id === selectedPmId)?.name || projectManagersQry.data?.find((p) => p.id === selectedPmId)?.email || "Selected PM"}`
-                : "Aggregated view across all project managers"}
+                ? `Filtered by Project Manager: ${relevantPms.find((p) => p.id === selectedPmId)?.name || relevantPms.find((p) => p.id === selectedPmId)?.email || "Selected PM"}`
+                : effectiveIsOyo
+                  ? "Aggregated view across all Oyo hotel audits and Oyo project managers"
+                  : "Aggregated view across all retail brand audits and retail project managers"}
             </p>
           )}
         </div>
@@ -172,11 +248,17 @@ export const PmDashboard = () => {
                 }}
               >
                 <SelectTrigger className="w-[190px] h-9">
-                  <SelectValue placeholder="All Project Managers" />
+                  <SelectValue
+                    placeholder={
+                      effectiveIsOyo ? "All Oyo PMs" : "All Retail PMs"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Project Managers</SelectItem>
-                  {projectManagersQry.data?.map((pm) => (
+                  <SelectItem value="all">
+                    {effectiveIsOyo ? "All Oyo Project Managers" : "All Retail Project Managers"}
+                  </SelectItem>
+                  {relevantPms.map((pm) => (
                     <SelectItem key={pm.id} value={String(pm.id)}>
                       {pm.name || pm.email}
                     </SelectItem>
@@ -237,14 +319,28 @@ export const PmDashboard = () => {
       </div>
 
       <div className="w-full mb-4">
-        <AuditsOverview dateRange={dateRange} pmId={selectedPmId} />
+        <AuditsOverview
+          dateRange={dateRange}
+          pmId={selectedPmId}
+          isOyo={effectiveIsOyo}
+        />
+      </div>
+
+      <div className="w-full mb-4">
+        <AuditorAssignmentGantt
+          isBusinessHead={isBusinessHead}
+          isOyoPm={effectiveIsOyo}
+          isOyo={effectiveIsOyo}
+          pmId={selectedPmId}
+          dateRange={dateRange}
+        />
       </div>
 
       <div className="flex flex-col lg:flex-row gap-4 mb-4">
         <div className="flex-1 min-w-0">
-          <AuditsByCity dateRange={dateRange} pmId={selectedPmId} />
+          <AuditsByCity dateRange={dateRange} pmId={selectedPmId} isOyo={effectiveIsOyo} />
         </div>
-        {!isOyo && (
+        {!effectiveIsOyo && (
           <div className="flex-1 min-w-0">
             <AuditsByClient dateRange={dateRange} pmId={selectedPmId} />
           </div>
@@ -253,17 +349,17 @@ export const PmDashboard = () => {
 
       <div className="flex flex-col lg:flex-row gap-4 mb-4">
         <div className="flex-1 min-w-0">
-          <EmployeeWorkload dateRange={dateRange} pmId={selectedPmId} />
+          <EmployeeWorkload dateRange={dateRange} pmId={selectedPmId} isOyo={effectiveIsOyo} />
         </div>
         <div className="flex-1 min-w-0">
-          <VendorWorkload dateRange={dateRange} pmId={selectedPmId} />
+          <VendorWorkload dateRange={dateRange} pmId={selectedPmId} isOyo={effectiveIsOyo} />
         </div>
       </div>
 
       {!dateRange && (
         <div className="flex flex-col lg:flex-row gap-4 mb-4">
           <div className="flex-1 min-w-0">
-            <NeedsAttention pmId={selectedPmId} />
+            <NeedsAttention pmId={selectedPmId} isOyo={effectiveIsOyo} />
           </div>
           <div className="flex-1 min-w-0 hidden lg:block" />
         </div>

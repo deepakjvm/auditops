@@ -413,40 +413,73 @@ public class AuditService {
   }
 
   public Long getTodayCount(Long pmId) {
+    return getTodayCount(pmId, null);
+  }
+
+  public Long getTodayCount(Long pmId, Boolean isOyo) {
     Specification<Audit> spec = AuditSpecifications.isScheduledToday();
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }
 
   public Long getTomorrowCount() {
-    return getTomorrowCount(null);
+    return getTomorrowCount(null, null);
   }
 
   public Long getTomorrowCount(Long pmId) {
+    return getTomorrowCount(pmId, null);
+  }
+
+  public Long getTomorrowCount(Long pmId, Boolean isOyo) {
     Specification<Audit> spec = AuditSpecifications.isScheduledTomorrow();
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }
 
   public Long getPendingCompletionCount() {
-    return getPendingCompletionCount(null, null);
+    return getPendingCompletionCount(null, null, null);
   }
 
   public Long getPendingCompletionCount(Long pmId) {
-    return getPendingCompletionCount(pmId, null);
+    return getPendingCompletionCount(pmId, null, null);
   }
 
   public Long getPendingCompletionCount(Long pmId, DateRange dateRange) {
+    return getPendingCompletionCount(pmId, dateRange, null);
+  }
+
+  public Long getPendingCompletionCount(Long pmId, DateRange dateRange, Boolean isOyo) {
     Specification<Audit> spec = AuditSpecifications.isPendingCompletion();
     if (dateRange != null && (dateRange.from() != null || dateRange.to() != null)) {
       spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
     }
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     } else {
       spec = spec.and(AuditSpecifications.scopeToCurrentUser());
     }

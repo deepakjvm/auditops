@@ -69,6 +69,7 @@ public class InternalAuditorService {
       auditor.setLocation("Project Manager");
     }
     auditor.setActive(pm.getActive() != null ? pm.getActive() : true);
+    auditor.setIsOyo(Boolean.TRUE.equals(pm.getIsOyo()));
     if (pm.getAvatar() != null && !pm.getAvatar().isBlank()) {
       auditor.setAvatar(pm.getAvatar());
     }
@@ -89,6 +90,10 @@ public class InternalAuditorService {
             boolean changed = false;
             if (pm.getActive() != null && !pm.getActive().equals(ia.getActive())) {
               ia.setActive(pm.getActive());
+              changed = true;
+            }
+            if (pm.getIsOyo() != null && !pm.getIsOyo().equals(ia.getIsOyo())) {
+              ia.setIsOyo(pm.getIsOyo());
               changed = true;
             }
             if (pm.getName() != null && !pm.getName().equals(ia.getName())) {
@@ -116,22 +121,38 @@ public class InternalAuditorService {
   }
 
   public Page<InternalAuditor> getAll(Boolean active, Pageable pageable) {
+    return getAll(active, null, pageable);
+  }
+
+  public Page<InternalAuditor> getAll(Boolean active, Boolean isOyo, Pageable pageable) {
     syncProjectManagers();
-    if (active == null) {
-      return repo.findAll(pageable);
-    }
-    return repo.findAll((root, query, cb) -> cb.equal(root.get("active"), active), pageable);
+    return repo.findAll(
+        (root, query, cb) -> {
+          List<Predicate> predicates = new ArrayList<>();
+          if (active != null) {
+            predicates.add(cb.equal(root.get("active"), active));
+          }
+          if (Boolean.TRUE.equals(isOyo)) {
+            predicates.add(cb.isTrue(root.get("isOyo")));
+          } else if (Boolean.FALSE.equals(isOyo)) {
+            predicates.add(cb.or(cb.isNull(root.get("isOyo")), cb.isFalse(root.get("isOyo"))));
+          }
+          return cb.and(predicates.toArray(new Predicate[0]));
+        },
+        pageable);
   }
 
   public Page<InternalAuditor> getAllWithFilter(String q, Pageable pageable) {
-    return getAllWithFilter(q, null, pageable);
+    return getAllWithFilter(q, null, null, pageable);
   }
 
   public Page<InternalAuditor> getAllWithFilter(String q, Boolean active, Pageable pageable) {
+    return getAllWithFilter(q, active, null, pageable);
+  }
+
+  public Page<InternalAuditor> getAllWithFilter(
+      String q, Boolean active, Boolean isOyo, Pageable pageable) {
     syncProjectManagers();
-    if ((q == null || q.isBlank()) && active == null) {
-      return repo.findAll(pageable);
-    }
     return repo.findAll(
         (root, query, cb) -> {
           List<Predicate> predicates = new ArrayList<>();
@@ -146,6 +167,11 @@ public class InternalAuditorService {
           }
           if (active != null) {
             predicates.add(cb.equal(root.get("active"), active));
+          }
+          if (Boolean.TRUE.equals(isOyo)) {
+            predicates.add(cb.isTrue(root.get("isOyo")));
+          } else if (Boolean.FALSE.equals(isOyo)) {
+            predicates.add(cb.or(cb.isNull(root.get("isOyo")), cb.isFalse(root.get("isOyo"))));
           }
           return cb.and(predicates.toArray(new Predicate[0]));
         },
@@ -243,5 +269,109 @@ public class InternalAuditorService {
 
   public List<InternalAuditorWorkload> getWorkload() {
     return getWorkload(null, null);
+  }
+
+  public List<com.adjectus.auditops.internalauditor.dto.InternalAuditorGanttRow> getGanttData(
+      java.time.LocalDate startDate,
+      java.time.LocalDate endDate,
+      Boolean isOyo,
+      Long pmId) {
+    syncProjectManagers();
+
+    // 1. Fetch internal auditors based on isOyo filter and active = true
+    Sort sort = Sort.by("name").ascending();
+    List<InternalAuditor> auditors;
+    if (isOyo != null) {
+      auditors = repo.findByIsOyoAndActive(isOyo, true, sort);
+    } else {
+      auditors = repo.findByActive(true, sort);
+    }
+
+    // 2. Fetch assignments touching [startDate, endDate]
+    java.time.LocalDate searchStart = startDate.minusDays(14);
+    List<com.adjectus.auditops.audit.AssignedEmployee> assignments =
+        assignedEmpRepo.findAssignmentsForGantt(searchStart, endDate, isOyo, pmId);
+
+    // Group by auditor ID
+    java.util.Map<Long, List<com.adjectus.auditops.internalauditor.dto.GanttAssignmentItem>> assignmentsByAuditor =
+        new java.util.HashMap<>();
+
+    for (var ae : assignments) {
+      if (ae.getInternalAuditor() == null || ae.getAudit() == null) continue;
+      var a = ae.getAudit();
+      if (a.getScheduledDate() == null) continue;
+
+      int mandays = a.getMandays() != null && a.getMandays() > 0 ? a.getMandays() : 1;
+      java.time.LocalDate auditEnd = a.getScheduledDate().plusDays(mandays - 1);
+      // Check overlap with [startDate, endDate]
+      if (auditEnd.isBefore(startDate) || a.getScheduledDate().isAfter(endDate)) {
+        continue;
+      }
+
+      var s = a.getStore();
+      String partyCode = s != null ? s.getCode() : null;
+      String partyName = s != null ? s.getName() : null;
+      String hotelName = s != null ? s.getHotelName() : null;
+      String operator = s != null ? s.getOperator() : null;
+      String brandName = s != null && s.getBrand() != null ? s.getBrand().getName() : null;
+      String clientName = s != null && s.getBrand() != null && s.getBrand().getClient() != null
+          ? s.getBrand().getClient().getName()
+          : null;
+      String cityName = s != null && s.getCity() != null ? s.getCity().getName() : null;
+
+      boolean auditIsOyo =
+          (clientName != null && "oyo".equalsIgnoreCase(clientName))
+              || (a.getProforma() != null
+                  && a.getProforma().getProjectManager() != null
+                  && Boolean.TRUE.equals(a.getProforma().getProjectManager().getIsOyo()));
+
+      String shift = (s != null && s.getShift() != null) ? s.getShift().name() : "DAY";
+
+      String status = a.getStatus();
+
+      var item = new com.adjectus.auditops.internalauditor.dto.GanttAssignmentItem(
+          a.getId(),
+          a.getScheduledDate(),
+          mandays,
+          a.getTimeFrom() != null ? a.getTimeFrom().toString() : null,
+          a.getTimeTo() != null ? a.getTimeTo().toString() : null,
+          shift,
+          status,
+          partyCode,
+          partyName,
+          hotelName,
+          operator,
+          brandName,
+          clientName,
+          cityName,
+          auditIsOyo
+      );
+
+      assignmentsByAuditor
+          .computeIfAbsent(ae.getInternalAuditor().getId(), k -> new ArrayList<>())
+          .add(item);
+    }
+
+    // 3. Construct rows
+    List<com.adjectus.auditops.internalauditor.dto.InternalAuditorGanttRow> rows = new ArrayList<>();
+    for (var ia : auditors) {
+      List<com.adjectus.auditops.internalauditor.dto.GanttAssignmentItem> items =
+          assignmentsByAuditor.getOrDefault(ia.getId(), List.of());
+      rows.add(
+          new com.adjectus.auditops.internalauditor.dto.InternalAuditorGanttRow(
+              ia.getId(),
+              ia.getName(),
+              ia.getEmployeeCode(),
+              ia.getPhoneNum(),
+              ia.getEmail(),
+              ia.getLocation(),
+              ia.getVehicle(),
+              ia.getIsOyo(),
+              ia.getActive(),
+              items
+          )
+      );
+    }
+    return rows;
   }
 }

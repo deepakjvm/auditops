@@ -15,18 +15,22 @@ import { apiUrl, httpClient } from "../dataProvider";
 
 interface NeedsAttentionProps {
   pmId?: number;
+  isOyo?: boolean;
 }
 
-const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
+const NeedsAttention = ({ pmId, isOyo }: NeedsAttentionProps) => {
   const { permissions, isPending: isPermissionsPending } = usePermissions();
   const isAllowed =
     !isPermissionsPending &&
     (permissions === "ROLE_PROJECT_MANAGER" || permissions === "ROLE_BUSINESS_HEAD");
 
-  const pmParam = pmId ? `?pmId=${pmId}` : "";
+  const queryParams = new URLSearchParams();
+  if (pmId) queryParams.set("pmId", String(pmId));
+  if (isOyo !== undefined) queryParams.set("isOyo", String(isOyo));
+  const pmParam = queryParams.toString() ? `?${queryParams.toString()}` : "";
 
   const scheduled2Qry = useQuery({
-    queryKey: ["scheduledWithin2Days", pmId],
+    queryKey: ["scheduledWithin2Days", pmId, isOyo],
     enabled: isAllowed,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
@@ -36,7 +40,7 @@ const NeedsAttention = ({ pmId }: NeedsAttentionProps) => {
     },
   });
   const pending7Qry = useQuery({
-    queryKey: ["pendingFor7Days", pmId],
+    queryKey: ["pendingFor7Days", pmId, isOyo],
     enabled: isAllowed,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(

@@ -170,4 +170,31 @@ public class InternalAuditorControllerTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isNotFound());
   }
+
+  @Test
+  void testGanttEndpoints() throws Exception {
+    String token = getBusinessHeadToken();
+
+    // Test Retail Gantt data
+    mockMvc
+        .perform(
+            get("/api/internal-auditors/gantt")
+                .param("startDate", "2026-11-01")
+                .param("endDate", "2026-11-30")
+                .param("isOyo", "false")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    // Test Oyo Gantt data
+    mockMvc
+        .perform(
+            get("/api/internal-auditors/gantt")
+                .param("startDate", "2026-11-01")
+                .param("endDate", "2026-11-30")
+                .param("isOyo", "true")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+  }
 }

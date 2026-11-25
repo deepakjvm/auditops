@@ -21,6 +21,7 @@ interface EmployeeWorkloadRow extends RaRecord {
 interface EmployeeWorkloadProps {
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 const EmployeeWorkloadGrid = () => {
@@ -100,9 +101,12 @@ const EmployeeWorkloadGrid = () => {
   );
 };
 
-export const EmployeeWorkload = ({ dateRange, pmId }: EmployeeWorkloadProps) => {
+export const EmployeeWorkload = ({ dateRange, pmId, isOyo }: EmployeeWorkloadProps) => {
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
+    if (isOyo !== undefined) {
+      filterObj.isOyo = isOyo;
+    }
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -113,7 +117,7 @@ export const EmployeeWorkload = ({ dateRange, pmId }: EmployeeWorkloadProps) => 
       filterObj.pmId = pmId;
     }
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
-  }, [dateRange, pmId]);
+  }, [dateRange, pmId, isOyo]);
 
   return (
     <Card>

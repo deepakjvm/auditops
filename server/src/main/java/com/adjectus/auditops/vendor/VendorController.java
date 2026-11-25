@@ -652,6 +652,28 @@ public class VendorController {
     DateRange dateRange = parseDateRangeFilter(filter);
     String targetPmEmail = resolveTargetPmEmail(filter, pmId);
     List<VendorWorkload> list = svc.getVendorWorkload(sorting, dateRange, targetPmEmail);
+
+    Boolean effectiveOyo = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode node = mapper.readTree(filter);
+        if (node.has("isOyo") && !node.get("isOyo").isNull()) {
+          effectiveOyo = node.get("isOyo").asBoolean();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (effectiveOyo == null && oyoFilter != null) {
+      effectiveOyo = oyoFilter;
+    }
+    if (effectiveOyo != null) {
+      final Boolean finalOyo = effectiveOyo;
+      list = list.stream().filter(v -> {
+        Optional<Vendor> opt = svc.getOne(v.id());
+        return opt.isPresent() && (finalOyo ? Boolean.TRUE.equals(opt.get().getIsOyo()) : !Boolean.TRUE.equals(opt.get().getIsOyo()));
+      }).toList();
+    }
     int total = list.size();
     int from = 0;
     int to = total > 0 ? total - 1 : 0;

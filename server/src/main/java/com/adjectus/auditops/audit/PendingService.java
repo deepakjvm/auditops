@@ -73,8 +73,15 @@ public class PendingService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
-      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      if (SecurityUtils.isCurrentUserBusinessHead()) {
+        if (filters.pmId() != null) {
+          spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+        }
+        if (Boolean.TRUE.equals(filters.isOyo())) {
+          spec = spec.and(AuditSpecifications.isOyoPool());
+        } else if (Boolean.FALSE.equals(filters.isOyo())) {
+          spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+        }
       }
     }
     long auditsCount = repo.count(spec);
@@ -197,26 +204,48 @@ public class PendingService {
   }
 
   public Long getPendingCount() {
-    return getPendingCount(null);
+    return getPendingCount(null, null);
   }
 
   public Long getPendingCount(Long pmId) {
+    return getPendingCount(pmId, null);
+  }
+
+  public Long getPendingCount(Long pmId, Boolean isOyo) {
     Specification<Audit> spec = AuditSpecifications.isUnscheduled();
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }
 
   public Long getPendingFor7Days() {
-    return getPendingFor7Days(null);
+    return getPendingFor7Days(null, null);
   }
 
   public Long getPendingFor7Days(Long pmId) {
+    return getPendingFor7Days(pmId, null);
+  }
+
+  public Long getPendingFor7Days(Long pmId, Boolean isOyo) {
     Specification<Audit> spec =
         AuditSpecifications.isUnscheduled().and(AuditSpecifications.wasRequested7DaysAgo());
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }

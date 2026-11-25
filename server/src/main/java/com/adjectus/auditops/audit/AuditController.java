@@ -107,12 +107,29 @@ public class AuditController {
     return null;
   }
 
+  private Boolean parseIsOyoFilter(String filter, Boolean isOyo) {
+    if (isOyo != null) {
+      return isOyo;
+    }
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode node = mapper.readTree(filter);
+        if (node.has("isOyo") && !node.get("isOyo").isNull()) {
+          return node.get("isOyo").asBoolean();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    return null;
+  }
+
   @GetMapping("/api/audits")
   public ResponseEntity<List<AuditResponse>> getAllAudits(
       @RequestParam(required = false, defaultValue = "[0,49]") String range,
       @RequestParam(required = false, defaultValue = "[\"createdAt\",\"DESC\"]") String sort,
       @RequestParam(required = false, defaultValue = "{}") String filter,
-      @RequestParam(required = false) Long pmId)
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) Boolean isOyo)
       throws Exception {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
@@ -133,6 +150,13 @@ public class AuditController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Specification<Audit> spec = Specification.where(AuditSpecifications.scopeToCurrentUser());
+
+    Boolean effectiveIsOyo = parseIsOyoFilter(filter, isOyo);
+    if (effectiveIsOyo != null && SecurityUtils.isCurrentUserBusinessHead()) {
+      spec = spec.and(Boolean.TRUE.equals(effectiveIsOyo)
+          ? AuditSpecifications.isOyoPool()
+          : Specification.not(AuditSpecifications.isOyoPool()));
+    }
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode node = mapper.readTree(filter);
@@ -296,35 +320,43 @@ public class AuditController {
   @GetMapping({"/api/audits/pendingCompletionCount", "/api/audits/pending-completion/count", "/api/audits/pendingCount"})
   public Long getPendingCompletionCount(
       @RequestParam(required = false) Long pmId,
-      @RequestParam(required = false) String filter) {
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
     Long targetPmId = parsePmIdFilter(filter, pmId);
     DateRange dateRange = parseDateRangeFilter(filter);
-    return svc.getPendingCompletionCount(targetPmId, dateRange);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return svc.getPendingCompletionCount(targetPmId, dateRange, targetIsOyo);
   }
 
   @GetMapping({"/api/audits/rescheduledCount", "/api/audits/rescheduled/count"})
   public Long getRescheduledCount(
       @RequestParam(required = false) Long pmId,
-      @RequestParam(required = false) String filter) {
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
     Long targetPmId = parsePmIdFilter(filter, pmId);
     DateRange dateRange = parseDateRangeFilter(filter);
-    return scheduledService.getRescheduledAuditsCount(targetPmId, dateRange);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return scheduledService.getRescheduledAuditsCount(targetPmId, dateRange, targetIsOyo);
   }
 
   @GetMapping("/api/audits/todayCount")
   public Long getTodayCount(
       @RequestParam(required = false) Long pmId,
-      @RequestParam(required = false) String filter) {
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
     Long targetPmId = parsePmIdFilter(filter, pmId);
-    return svc.getTodayCount(targetPmId);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return svc.getTodayCount(targetPmId, targetIsOyo);
   }
 
   @GetMapping("/api/audits/tomorrowCount")
   public Long getTomorrowCount(
       @RequestParam(required = false) Long pmId,
-      @RequestParam(required = false) String filter) {
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
     Long targetPmId = parsePmIdFilter(filter, pmId);
-    return svc.getTomorrowCount(targetPmId);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return svc.getTomorrowCount(targetPmId, targetIsOyo);
   }
 
 
@@ -457,6 +489,13 @@ public class AuditController {
     DateRange dateRange = parseDateRangeFilter(filter);
     String targetPmEmail = resolveTargetPmEmail(filter, pmId);
     List<ClientCount> clients = svc.getAuditsByClient(sorting, dateRange, targetPmEmail);
+    Boolean isOyoFilter = parseIsOyoFilter(filter, null);
+    if (isOyoFilter != null) {
+      clients = clients.stream().filter(c -> {
+        boolean isOyoClient = c.getClient() != null && "oyo".equalsIgnoreCase(c.getClient().trim());
+        return isOyoFilter ? isOyoClient : !isOyoClient;
+      }).toList();
+    }
     int total = clients.size();
     int from = 0;
     int to = total > 0 ? total - 1 : 0;

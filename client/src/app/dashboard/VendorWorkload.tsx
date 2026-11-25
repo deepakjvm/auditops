@@ -22,6 +22,7 @@ interface VendorWorkloadRow extends RaRecord {
 interface VendorWorkloadProps {
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 const VendorWorkloadGrid = () => {
@@ -110,9 +111,12 @@ const VendorWorkloadGrid = () => {
   );
 };
 
-export const VendorWorkload = ({ dateRange, pmId }: VendorWorkloadProps) => {
+export const VendorWorkload = ({ dateRange, pmId, isOyo }: VendorWorkloadProps) => {
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
+    if (isOyo !== undefined) {
+      filterObj.isOyo = isOyo;
+    }
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -123,7 +127,7 @@ export const VendorWorkload = ({ dateRange, pmId }: VendorWorkloadProps) => {
       filterObj.pmId = pmId;
     }
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
-  }, [dateRange, pmId]);
+  }, [dateRange, pmId, isOyo]);
 
   return (
     <Card>

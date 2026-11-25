@@ -10,10 +10,11 @@ public record InternalAuditorRequest(
     String email,
     String location,
     String vehicle,
-    Boolean active) {
+    Boolean active,
+    Boolean isOyo) {
 
   public InternalAuditorRequest(String name, String phoneNum) {
-    this(name, null, phoneNum, null, null, null, null);
+    this(name, null, phoneNum, null, null, null, null, null);
   }
 
   public InternalAuditorRequest(
@@ -23,6 +24,6 @@ public record InternalAuditorRequest(
       String email,
       String location,
       String vehicle) {
-    this(name, employeeCode, phoneNum, email, location, vehicle, null);
+    this(name, employeeCode, phoneNum, email, location, vehicle, null, null);
   }
 }

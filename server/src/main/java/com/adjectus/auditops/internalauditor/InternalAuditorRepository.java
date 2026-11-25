@@ -20,4 +20,8 @@ public interface InternalAuditorRepository
   Page<InternalAuditor>
       findByNameContainingIgnoreCaseOrPhoneNumContainingIgnoreCaseOrEmployeeCodeContainingIgnoreCaseOrLocationContainingIgnoreCase(
           String name, String phoneNum, String employeeCode, String location, Pageable pageable);
+
+  List<InternalAuditor> findByIsOyoAndActive(Boolean isOyo, Boolean active, org.springframework.data.domain.Sort sort);
+
+  List<InternalAuditor> findByActive(Boolean active, org.springframework.data.domain.Sort sort);
 }

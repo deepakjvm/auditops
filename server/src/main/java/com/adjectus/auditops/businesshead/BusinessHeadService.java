@@ -65,7 +65,16 @@ public class BusinessHeadService {
 
   @Transactional(readOnly = true)
   public List<PmWorkloadDto> getProjectManagers(LocalDate from, LocalDate to) {
-    return getPmWorkloads(from, to);
+    return getProjectManagers(from, to, null);
+  }
+
+  @Transactional(readOnly = true)
+  public List<PmWorkloadDto> getProjectManagers(LocalDate from, LocalDate to, Boolean isOyo) {
+    List<PmWorkloadDto> list = getPmWorkloads(from, to);
+    if (isOyo != null) {
+      return list.stream().filter(pm -> isOyo.equals(pm.isOyo())).toList();
+    }
+    return list;
   }
 
   private WorkforceKpiDto getWorkforceKpis() {
@@ -232,7 +241,8 @@ public class BusinessHeadService {
           COALESCE(pa.cancelled_audits, 0) AS cancelled_audits,
           COALESCE(pp.proforma_count, 0) AS proforma_count,
           COALESCE(pp.total_amount, 0) AS total_amount,
-          COALESCE(pp.total_gst, 0) AS total_gst
+          COALESCE(pp.total_gst, 0) AS total_gst,
+          pm.is_oyo
         FROM project_managers pm
         LEFT JOIN pm_audits pa ON pa.project_manager_id = pm.id
         LEFT JOIN pm_proformas pp ON pp.project_manager_id = pm.id
@@ -263,6 +273,7 @@ public class BusinessHeadService {
       long proformaCount = toLong(row[11]);
       long totalAmount = toLong(row[12]);
       long totalGst = toLong(row[13]);
+      Boolean isOyo = toBoolean(row[14]);
 
       long effective = totalAudits - cancelledAudits;
       double rate =
@@ -277,6 +288,7 @@ public class BusinessHeadService {
               email,
               avatar,
               role,
+              isOyo,
               totalAudits,
               completedAudits,
               activeAudits,
@@ -408,5 +420,15 @@ public class BusinessHeadService {
       return num.longValue();
     }
     return null;
+  }
+
+  private Boolean toBoolean(Object obj) {
+    if (obj instanceof Boolean b) {
+      return b;
+    }
+    if (obj instanceof Number num) {
+      return num.intValue() == 1;
+    }
+    return Boolean.FALSE;
   }
 }

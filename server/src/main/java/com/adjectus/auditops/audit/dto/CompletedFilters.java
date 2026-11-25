@@ -15,7 +15,35 @@ public record CompletedFilters(
     Long brandId,
     DateRange dateRange,
     String billingStatus,
-    Long pmId) {
+    Long pmId,
+    Boolean isOyo) {
+
+  public CompletedFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long vendorId,
+      Long employeeId,
+      Long variableId,
+      Long brandId,
+      DateRange dateRange,
+      String billingStatus,
+      Long pmId) {
+    this(
+        clientId,
+        q,
+        cityId,
+        scheduledDateRange,
+        vendorId,
+        employeeId,
+        variableId,
+        brandId,
+        dateRange,
+        billingStatus,
+        pmId,
+        null);
+  }
 
   public CompletedFilters(
       Long clientId,

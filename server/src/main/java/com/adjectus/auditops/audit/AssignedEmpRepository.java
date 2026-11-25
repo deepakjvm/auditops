@@ -79,4 +79,29 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       LocalDate from, LocalDate to, Pageable pageable) {
     return getInternalAuditorWorkload(from, to, null, pageable);
   }
+
+  @Query(
+      """
+      SELECT ae FROM AssignedEmployee ae
+      JOIN FETCH ae.internalAuditor ia
+      JOIN FETCH ae.audit a
+      LEFT JOIN FETCH a.store s
+      LEFT JOIN FETCH s.city c
+      LEFT JOIN FETCH s.brand b
+      LEFT JOIN FETCH b.client cl
+      LEFT JOIN FETCH a.proforma pi
+      LEFT JOIN FETCH pi.projectManager pm
+      WHERE a.cancelled IS NULL
+        AND a.scheduledDate IS NOT NULL
+        AND a.scheduledDate >= :searchStart
+        AND a.scheduledDate <= :endDate
+        AND (:isOyo IS NULL OR ia.isOyo = :isOyo)
+        AND (:pmId IS NULL OR pm.id = :pmId)
+      ORDER BY a.scheduledDate ASC
+      """)
+  List<AssignedEmployee> findAssignmentsForGantt(
+      @Param("searchStart") LocalDate searchStart,
+      @Param("endDate") LocalDate endDate,
+      @Param("isOyo") Boolean isOyo,
+      @Param("pmId") Long pmId);
 }

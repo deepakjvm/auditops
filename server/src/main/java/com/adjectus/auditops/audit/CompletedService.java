@@ -63,8 +63,15 @@ public class CompletedService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
-      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      if (SecurityUtils.isCurrentUserBusinessHead()) {
+        if (filters.pmId() != null) {
+          spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+        }
+        if (Boolean.TRUE.equals(filters.isOyo())) {
+          spec = spec.and(AuditSpecifications.isOyoPool());
+        } else if (Boolean.FALSE.equals(filters.isOyo())) {
+          spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+        }
       }
     }
     long auditsCount = repo.count(spec);
@@ -148,13 +155,24 @@ public class CompletedService {
   }
 
   public Long getCompletedCount() {
-    return getCompletedCount(null);
+    return getCompletedCount(null, null);
   }
 
   public Long getCompletedCount(Long pmId) {
+    return getCompletedCount(pmId, null);
+  }
+
+  public Long getCompletedCount(Long pmId, Boolean isOyo) {
     Specification<Audit> spec = AuditSpecifications.isCompleted();
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }

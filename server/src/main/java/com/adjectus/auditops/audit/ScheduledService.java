@@ -167,8 +167,15 @@ public class ScheduledService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
-      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      if (SecurityUtils.isCurrentUserBusinessHead()) {
+        if (filters.pmId() != null) {
+          spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+        }
+        if (Boolean.TRUE.equals(filters.isOyo())) {
+          spec = spec.and(AuditSpecifications.isOyoPool());
+        } else if (Boolean.FALSE.equals(filters.isOyo())) {
+          spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+        }
       }
     }
     long auditsCount = repo.count(spec);
@@ -291,9 +298,16 @@ public class ScheduledService {
       }
     }
 
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
     List<InternalAuditor> all =
         employeeRepo.findAll(Sort.by("name").ascending()).stream()
             .filter(emp -> emp.getActive() == null || emp.getActive())
+            .filter(
+                emp -> {
+                  if (Boolean.TRUE.equals(oyoFilter)) return Boolean.TRUE.equals(emp.getIsOyo());
+                  if (Boolean.FALSE.equals(oyoFilter)) return !Boolean.TRUE.equals(emp.getIsOyo());
+                  return true;
+                })
             .toList();
     for (InternalAuditor emp : all) {
       emp.setAuditingThatDay(busyEmployeeIds.contains(emp.getId()));
@@ -547,6 +561,17 @@ public class ScheduledService {
   public List<InternalAuditor> getEmployeesByIds(
       List<Long> ids, List<Long> targetAuditIds, LocalDate targetDate) {
     List<InternalAuditor> emps = new ArrayList<>(employeeRepo.findByIdIn(ids));
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
+    if (oyoFilter != null) {
+      emps =
+          emps.stream()
+              .filter(
+                  emp ->
+                      Boolean.TRUE.equals(oyoFilter)
+                          ? Boolean.TRUE.equals(emp.getIsOyo())
+                          : !Boolean.TRUE.equals(emp.getIsOyo()))
+              .collect(Collectors.toCollection(ArrayList::new));
+    }
     if (emps.size() < ids.size() && projectMgrRepo != null && internalAuditorService != null) {
       Set<Long> foundIds = emps.stream().map(InternalAuditor::getId).collect(Collectors.toSet());
       List<Long> missingIds = ids.stream().filter(id -> !foundIds.contains(id)).toList();
@@ -609,7 +634,15 @@ public class ScheduledService {
   }
 
   public Optional<InternalAuditor> getEmployee(Long id) {
-    return employeeRepo.findById(id);
+    Boolean oyoFilter = SecurityUtils.getOyoPmFilter();
+    return employeeRepo
+        .findById(id)
+        .filter(
+            emp -> {
+              if (Boolean.TRUE.equals(oyoFilter)) return Boolean.TRUE.equals(emp.getIsOyo());
+              if (Boolean.FALSE.equals(oyoFilter)) return !Boolean.TRUE.equals(emp.getIsOyo());
+              return true;
+            });
   }
 
   public Optional<Variable> getVariable(Long id) {
@@ -1448,13 +1481,24 @@ public class ScheduledService {
   }
 
   public Long getScheduledCount() {
-    return getScheduledCount(null);
+    return getScheduledCount(null, null);
   }
 
   public Long getScheduledCount(Long pmId) {
+    return getScheduledCount(pmId, null);
+  }
+
+  public Long getScheduledCount(Long pmId, Boolean isOyo) {
     Specification<Audit> spec = AuditSpecifications.isUnassigned();
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }
@@ -1486,8 +1530,15 @@ public class ScheduledService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
-      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      if (SecurityUtils.isCurrentUserBusinessHead()) {
+        if (filters.pmId() != null) {
+          spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+        }
+        if (Boolean.TRUE.equals(filters.isOyo())) {
+          spec = spec.and(AuditSpecifications.isOyoPool());
+        } else if (Boolean.FALSE.equals(filters.isOyo())) {
+          spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+        }
       }
     }
     return repo.count(spec);
@@ -1498,34 +1549,56 @@ public class ScheduledService {
   }
 
   public Long getScheduledWithin2Days() {
-    return getScheduledWithin2Days(null);
+    return getScheduledWithin2Days(null, null);
   }
 
   public Long getScheduledWithin2Days(Long pmId) {
+    return getScheduledWithin2Days(pmId, null);
+  }
+
+  public Long getScheduledWithin2Days(Long pmId, Boolean isOyo) {
     Specification<Audit> spec =
         AuditSpecifications.isScheduledFuture().and(AuditSpecifications.isScheduledWithin2Days());
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     }
     return repo.count(spec);
   }
 
   public Long getRescheduledAuditsCount() {
-    return getRescheduledAuditsCount(null, null);
+    return getRescheduledAuditsCount(null, null, null);
   }
 
   public Long getRescheduledAuditsCount(Long pmId) {
-    return getRescheduledAuditsCount(pmId, null);
+    return getRescheduledAuditsCount(pmId, null, null);
   }
 
   public Long getRescheduledAuditsCount(Long pmId, DateRange dateRange) {
+    return getRescheduledAuditsCount(pmId, dateRange, null);
+  }
+
+  public Long getRescheduledAuditsCount(Long pmId, DateRange dateRange, Boolean isOyo) {
     Specification<Audit> spec =
         AuditSpecifications.isRescheduled().and(AuditSpecifications.isPendingCompletion());
     if (dateRange != null && (dateRange.from() != null || dateRange.to() != null)) {
       spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
     }
-    if (SecurityUtils.isCurrentUserBusinessHead() && pmId != null) {
-      spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+    if (SecurityUtils.isCurrentUserBusinessHead()) {
+      if (pmId != null) {
+        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
+      }
+      if (Boolean.TRUE.equals(isOyo)) {
+        spec = spec.and(AuditSpecifications.isOyoPool());
+      } else if (Boolean.FALSE.equals(isOyo)) {
+        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+      }
     } else {
       spec = spec.and(AuditSpecifications.scopeToCurrentUser());
     }
@@ -1598,8 +1671,15 @@ public class ScheduledService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
-      if (SecurityUtils.isCurrentUserBusinessHead() && filters.pmId() != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+      if (SecurityUtils.isCurrentUserBusinessHead()) {
+        if (filters.pmId() != null) {
+          spec = spec.and(AuditSpecifications.forProjectManagerId(filters.pmId()));
+        }
+        if (Boolean.TRUE.equals(filters.isOyo())) {
+          spec = spec.and(AuditSpecifications.isOyoPool());
+        } else if (Boolean.FALSE.equals(filters.isOyo())) {
+          spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
+        }
       }
     }
 

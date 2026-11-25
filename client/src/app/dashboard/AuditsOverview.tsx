@@ -31,6 +31,7 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 interface AuditsOverviewProps {
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
@@ -68,8 +69,10 @@ const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
 
 const AuditsOverviewGrid = ({
   onSelectAudit,
+  isOyo: isOyoProp,
 }: {
   onSelectAudit: (id: number | string) => void;
+  isOyo?: boolean;
 }) => {
   const { data, isPending, refetch } = useListContext<Audit>();
   const queryClient = useQueryClient();
@@ -80,7 +83,7 @@ const AuditsOverviewGrid = ({
     permissions === "ROLE_BUSINESS_HEAD" ||
     identity?.role === "ROLE_BUSINESS_HEAD" ||
     (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
-  const isOyo = Boolean(identity?.isOyo);
+  const isOyo = isOyoProp !== undefined ? isOyoProp : Boolean(identity?.isOyo);
 
   const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
@@ -394,7 +397,7 @@ const AuditsOverviewGrid = ({
   );
 };
 
-export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
+export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOverviewProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawAuditId = searchParams.get("auditId");
   const urlAuditId = useMemo(() => {
@@ -445,6 +448,9 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
     const filterObj: Record<string, unknown> = {
       status: "pending",
     };
+    if (isOyoProp !== undefined) {
+      filterObj.isOyo = isOyoProp;
+    }
     if (dateRange?.from) {
       filterObj.dateRange = {
         from: format(dateRange.from, "yyyy-MM-dd"),
@@ -455,7 +461,7 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
       filterObj.pmId = pmId;
     }
     return filterObj;
-  }, [dateRange, pmId]);
+  }, [dateRange, pmId, isOyoProp]);
 
   return (
     <Card>
@@ -470,7 +476,7 @@ export const AuditsOverview = ({ dateRange, pmId }: AuditsOverviewProps) => {
           sort={{ field: "scheduledDate", order: "ASC" }}
         >
           <AuditsHeader dateRange={dateRange} />
-          <AuditsOverviewGrid onSelectAudit={openAuditDetails} />
+          <AuditsOverviewGrid onSelectAudit={openAuditDetails} isOyo={isOyoProp} />
         </ListBase>
       </CardContent>
       <AuditDetailsSheet
