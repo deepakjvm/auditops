@@ -1,0 +1,335 @@
+import { Brand, Store, AuditDetailResponse } from "@/app/types";
+
+export interface CommercialSlabItem {
+  minQty: number | string;
+  maxQty?: number | string | null;
+  slabType: "fixed" | "per-piece";
+  fixedPrice?: number | string | null;
+  perPieceMetro?: number | string | null;
+  perPieceNonMetro?: number | string | null;
+}
+
+export interface ClientBillingCalculation {
+  commercialType: string;
+  isConfigured: boolean;
+  amount: number | null;
+  baseQuantity: number | null;
+  quantityType: "physical" | "soh" | "none";
+  rate: number | null;
+  isMetro: boolean;
+  slabApplied?: {
+    minQty: number;
+    maxQty?: number | null;
+    slabType: "fixed" | "per-piece";
+    fixedPrice?: number | null;
+    rate?: number | null;
+  } | null;
+  mandays?: number | null;
+  formulaDescription: string;
+  explanation: string;
+}
+
+export function calculateClientBilling(
+  brand?: Brand | null,
+  store?: Store | null,
+  audit?: Partial<AuditDetailResponse> | null,
+): ClientBillingCalculation {
+  const isMetro = Boolean(store?.city?.isMetro);
+
+  if (!brand || !brand.commercialType || !brand.commercialType.trim()) {
+    return {
+      commercialType: "N/A",
+      isConfigured: false,
+      amount: null,
+      baseQuantity: null,
+      quantityType: "none",
+      rate: null,
+      isMetro,
+      formulaDescription: "No commercial terms configured for this brand.",
+      explanation:
+        "Please configure commercial terms for this brand under the client management page to see client billing amount.",
+    };
+  }
+
+  const commType = brand.commercialType.trim().toLowerCase();
+  const physicalQty =
+    audit?.physicalStockQty != null ? Number(audit.physicalStockQty) : null;
+  const sohQty = audit?.stockQty != null ? Number(audit.stockQty) : null;
+
+  const hasPhysical = physicalQty != null;
+  const baseQuantity = hasPhysical ? physicalQty : sohQty != null ? sohQty : 0;
+  const quantityType: "physical" | "soh" | "none" = hasPhysical
+    ? "physical"
+    : sohQty != null
+      ? "soh"
+      : "none";
+
+  switch (commType) {
+    case "fixed": {
+      const fixed = brand.fixedPrice != null ? Number(brand.fixedPrice) : null;
+      if (fixed == null) {
+        return {
+          commercialType: "fixed",
+          isConfigured: false,
+          amount: null,
+          baseQuantity: null,
+          quantityType: "none",
+          rate: null,
+          isMetro,
+          formulaDescription: "Fixed price not set",
+          explanation:
+            "Fixed price commercial is set for this brand, but the price amount is missing.",
+        };
+      }
+      return {
+        commercialType: "fixed",
+        isConfigured: true,
+        amount: fixed,
+        baseQuantity: null,
+        quantityType: "none",
+        rate: fixed,
+        isMetro,
+        formulaDescription: `Flat fixed price: ₹${fixed.toLocaleString("en-IN")}`,
+        explanation:
+          "Audit price is a flat fixed fee billed to the client regardless of piece count or location.",
+      };
+    }
+
+    case "per-piece":
+    case "perpiece": {
+      const rate = isMetro
+        ? brand.perPieceMetro != null
+          ? Number(brand.perPieceMetro)
+          : null
+        : brand.perPieceNonMetro != null
+          ? Number(brand.perPieceNonMetro)
+          : null;
+
+      if (rate == null) {
+        return {
+          commercialType: "per-piece",
+          isConfigured: false,
+          amount: null,
+          baseQuantity,
+          quantityType,
+          rate: null,
+          isMetro,
+          formulaDescription: "Per-piece rates not configured",
+          explanation: `Per-piece pricing is set, but ${isMetro ? "Metro" : "Non-Metro"} rate is not configured.`,
+        };
+      }
+
+      const threshold =
+        brand.stockThreshold != null ? Number(brand.stockThreshold) : null;
+      const baseFixed =
+        brand.fixedPrice != null ? Number(brand.fixedPrice) : null;
+
+      if (
+        threshold != null &&
+        threshold > 0 &&
+        baseFixed != null &&
+        baseFixed > 0
+      ) {
+        if (baseQuantity <= threshold) {
+          return {
+            commercialType: "per-piece",
+            isConfigured: true,
+            amount: baseFixed,
+            baseQuantity,
+            quantityType,
+            rate,
+            isMetro,
+            formulaDescription: `Base price ₹${baseFixed.toLocaleString("en-IN")} (Qty ≤ ${threshold.toLocaleString("en-IN")} pcs)`,
+            explanation: `Counted ${baseQuantity.toLocaleString("en-IN")} pieces (${hasPhysical ? "Physical Stock" : "System SOH"}) falls within base threshold of ${threshold.toLocaleString("en-IN")} pcs.`,
+          };
+        } else {
+          const excess = baseQuantity - threshold;
+          const excessAmount = excess * rate;
+          const total = baseFixed + excessAmount;
+          return {
+            commercialType: "per-piece",
+            isConfigured: true,
+            amount: total,
+            baseQuantity,
+            quantityType,
+            rate,
+            isMetro,
+            formulaDescription: `Base ₹${baseFixed.toLocaleString("en-IN")} + (${excess.toLocaleString("en-IN")} excess pcs × ₹${rate}) = ₹${total.toLocaleString("en-IN")}`,
+            explanation: `Fixed base of ₹${baseFixed.toLocaleString("en-IN")} covers first ${threshold.toLocaleString("en-IN")} pcs; additional ${excess.toLocaleString("en-IN")} pieces billed at ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate}/piece.`,
+          };
+        }
+      }
+
+      const total = baseQuantity * rate;
+      return {
+        commercialType: "per-piece",
+        isConfigured: true,
+        amount: total,
+        baseQuantity,
+        quantityType,
+        rate,
+        isMetro,
+        formulaDescription: `${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} / piece (${isMetro ? "Metro" : "Non-Metro"})`,
+        explanation: `Calculated from ${hasPhysical ? "Physical Stock Count" : "System SOH"} (${baseQuantity.toLocaleString("en-IN")} pieces) at ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate} per piece.`,
+      };
+    }
+
+    case "slab": {
+      if (!brand.commercialSlabs) {
+        return {
+          commercialType: "slab",
+          isConfigured: false,
+          amount: null,
+          baseQuantity,
+          quantityType,
+          rate: null,
+          isMetro,
+          formulaDescription: "Quantity slabs not configured",
+          explanation:
+            "Slab commercial pricing is selected, but no quantity slabs have been created for this brand.",
+        };
+      }
+
+      try {
+        const slabs: CommercialSlabItem[] = JSON.parse(brand.commercialSlabs);
+        if (!Array.isArray(slabs) || slabs.length === 0) {
+          throw new Error("Empty slabs");
+        }
+
+        const matched =
+          slabs.find((s) => {
+            const min = Number(s.minQty) || 0;
+            const max =
+              s.maxQty != null && s.maxQty !== "" ? Number(s.maxQty) : Infinity;
+            return baseQuantity >= min && baseQuantity <= max;
+          }) || slabs[slabs.length - 1];
+
+        const minQ = Number(matched.minQty) || 0;
+        const maxQStr =
+          matched.maxQty != null && matched.maxQty !== ""
+            ? `${matched.maxQty} pcs`
+            : "above";
+
+        if (matched.slabType === "fixed") {
+          const price = Number(matched.fixedPrice) || 0;
+          return {
+            commercialType: "slab",
+            isConfigured: true,
+            amount: price,
+            baseQuantity,
+            quantityType,
+            rate: price,
+            isMetro,
+            slabApplied: {
+              minQty: minQ,
+              maxQty:
+                matched.maxQty != null && matched.maxQty !== ""
+                  ? Number(matched.maxQty)
+                  : null,
+              slabType: "fixed",
+              fixedPrice: price,
+            },
+            formulaDescription: `Slab [${minQ} to ${maxQStr}]: Flat ₹${price.toLocaleString("en-IN")}`,
+            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from ${hasPhysical ? "Physical Stock" : "System SOH"}) falls in slab ${minQ} to ${maxQStr} with flat price.`,
+          };
+        } else {
+          const rate = isMetro
+            ? Number(matched.perPieceMetro) || 0
+            : Number(matched.perPieceNonMetro) || 0;
+          const total = baseQuantity * rate;
+          return {
+            commercialType: "slab",
+            isConfigured: true,
+            amount: total,
+            baseQuantity,
+            quantityType,
+            rate,
+            isMetro,
+            slabApplied: {
+              minQty: minQ,
+              maxQty:
+                matched.maxQty != null && matched.maxQty !== ""
+                  ? Number(matched.maxQty)
+                  : null,
+              slabType: "per-piece",
+              rate,
+            },
+            formulaDescription: `Slab [${minQ} to ${maxQStr}]: ${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} (${isMetro ? "Metro" : "Non-Metro"})`,
+            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from ${hasPhysical ? "Physical Stock" : "System SOH"}) falls in slab ${minQ} to ${maxQStr} with per-piece ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate}/piece.`,
+          };
+        }
+      } catch {
+        return {
+          commercialType: "slab",
+          isConfigured: false,
+          amount: null,
+          baseQuantity,
+          quantityType,
+          rate: null,
+          isMetro,
+          formulaDescription: "Invalid slab configuration",
+          explanation:
+            "Unable to parse commercial quantity slabs for this brand.",
+        };
+      }
+    }
+
+    case "mandays": {
+      const pricePerAuditor =
+        brand.perAuditorPrice != null ? Number(brand.perAuditorPrice) : null;
+      if (pricePerAuditor == null) {
+        return {
+          commercialType: "mandays",
+          isConfigured: false,
+          amount: null,
+          baseQuantity: null,
+          quantityType: "none",
+          rate: null,
+          isMetro,
+          formulaDescription: "Per-auditor price not configured",
+          explanation:
+            "Mandays commercial model is set, but per-auditor price is missing.",
+        };
+      }
+
+      const teamCount =
+        (audit?.assignedEmps?.length || 0) +
+        (audit?.assignedVars?.length || 0) +
+        (audit?.assignedFreelancers?.length || 0);
+      const effectiveMandays =
+        audit?.mandays && audit.mandays > 0
+          ? audit.mandays
+          : teamCount > 0
+            ? teamCount
+            : 1;
+      const total = effectiveMandays * pricePerAuditor;
+
+      return {
+        commercialType: "mandays",
+        isConfigured: true,
+        amount: total,
+        baseQuantity: effectiveMandays,
+        quantityType: "none",
+        rate: pricePerAuditor,
+        isMetro,
+        mandays: effectiveMandays,
+        formulaDescription: `${effectiveMandays} manday(s) × ₹${pricePerAuditor.toLocaleString("en-IN")} / auditor`,
+        explanation: `Calculated as ${effectiveMandays} manday(s) at agreed rate of ₹${pricePerAuditor.toLocaleString("en-IN")} per auditor day.`,
+      };
+    }
+
+    default:
+      return {
+        commercialType: brand.commercialType,
+        isConfigured: false,
+        amount: null,
+        baseQuantity: null,
+        quantityType: "none",
+        rate: null,
+        isMetro,
+        formulaDescription: `Commercial model: ${brand.commercialType}`,
+        explanation:
+          "Commercial terms are not recognized for automated client billing.",
+      };
+  }
+}

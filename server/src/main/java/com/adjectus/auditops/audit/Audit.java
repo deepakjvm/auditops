@@ -42,6 +42,13 @@ public class Audit {
 
   private Integer stockQty;
   private Integer stockValue;
+
+  @Column(name = "physical_stock_qty")
+  private Integer physicalStockQty;
+
+  @Column(name = "physical_stock_value")
+  private Double physicalStockValue;
+
   private LocalDate scheduledDate;
   private LocalTime timeFrom;
   private LocalTime timeTo;

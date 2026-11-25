@@ -27,12 +27,11 @@ import {
   User,
   Video,
   X,
+  Package,
+  Save,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  isPdfFile,
-  MAX_FILE_UPLOAD_SIZE_BYTES,
-} from "@/lib/imageCompression";
+import { isPdfFile, MAX_FILE_UPLOAD_SIZE_BYTES } from "@/lib/imageCompression";
 import {
   clearExecutionDraft,
   loadExecutionDraft,
@@ -68,6 +67,39 @@ export const AuditExecutionModal = ({
   );
   const [uploadingVariance, setUploadingVariance] = useState(false);
   const [uploadingSignOff, setUploadingSignOff] = useState(false);
+  const [physicalStockQty, setPhysicalStockQty] = useState<string>(
+    audit?.physicalStockQty != null
+      ? String(audit.physicalStockQty)
+      : audit?.completed?.physicalStockQty != null
+        ? String(audit.completed.physicalStockQty)
+        : "",
+  );
+  const [physicalStockValue, setPhysicalStockValue] = useState<string>(
+    audit?.physicalStockValue != null
+      ? String(audit.physicalStockValue)
+      : audit?.completed?.physicalStockValue != null
+        ? String(audit.completed.physicalStockValue)
+        : "",
+  );
+  const [savingPhysicalStock, setSavingPhysicalStock] = useState(false);
+
+  useEffect(() => {
+    if (audit?.physicalStockQty != null) {
+      setPhysicalStockQty(String(audit.physicalStockQty));
+    } else if (audit?.completed?.physicalStockQty != null) {
+      setPhysicalStockQty(String(audit.completed.physicalStockQty));
+    }
+    if (audit?.physicalStockValue != null) {
+      setPhysicalStockValue(String(audit.physicalStockValue));
+    } else if (audit?.completed?.physicalStockValue != null) {
+      setPhysicalStockValue(String(audit.completed.physicalStockValue));
+    }
+  }, [
+    audit?.physicalStockQty,
+    audit?.physicalStockValue,
+    audit?.completed?.physicalStockQty,
+    audit?.completed?.physicalStockValue,
+  ]);
 
   useEffect(() => {
     setCurrentVarianceUrl(audit?.completed?.varianceReportUrl || null);
@@ -108,7 +140,7 @@ export const AuditExecutionModal = ({
   const persistDraft = (
     vFile: File | null,
     sFile: File | null,
-    nStr: string
+    nStr: string,
   ) => {
     if (!audit?.id) return;
     if (vFile || sFile || nStr.trim()) {
@@ -142,12 +174,30 @@ export const AuditExecutionModal = ({
   );
   const hasVariance = Boolean(
     varianceReportFile ||
-      currentVarianceUrl ||
-      audit?.completed?.varianceReportUrl,
+    currentVarianceUrl ||
+    audit?.completed?.varianceReportUrl,
   );
+  const brand = audit?.store?.brand;
+  const commType = brand?.commercialType?.toLowerCase() || "";
+  let isPerPieceOrSlabPerPiece =
+    commType === "per-piece" || commType === "perpiece";
+  if (commType === "slab" && brand?.commercialSlabs) {
+    isPerPieceOrSlabPerPiece = brand.commercialSlabs.includes('"per-piece"');
+  }
+
+  const hasPhysicalStock =
+    !isPerPieceOrSlabPerPiece ||
+    (Boolean(physicalStockQty && physicalStockQty.trim() !== "") &&
+      Boolean(physicalStockValue && physicalStockValue.trim() !== ""));
+
   const canSubmit =
     isManager ||
-    (hasCheckIn && hasCheckOut && hasQcMedia && hasSignOff && hasVariance);
+    (hasCheckIn &&
+      hasCheckOut &&
+      hasQcMedia &&
+      hasSignOff &&
+      hasVariance &&
+      hasPhysicalStock);
 
   const getVarianceReportViewUrl = () => {
     if (!currentVarianceUrl) return null;
@@ -234,12 +284,36 @@ export const AuditExecutionModal = ({
       if (el) el.value = "";
     } catch (err: unknown) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to upload sign-off copy.",
+        err instanceof Error ? err.message : "Failed to upload sign-off copy.",
       );
     } finally {
       setUploadingSignOff(false);
+    }
+  };
+
+  const handleSavePhysicalStockIndividually = async () => {
+    if (!audit?.id) return;
+    setSavingPhysicalStock(true);
+    setError(null);
+    try {
+      await httpClient(`${apiUrl}/auditor/audits/${audit.id}/physical-stock`, {
+        method: "PUT",
+        body: JSON.stringify({
+          physicalStockQty: physicalStockQty ? Number(physicalStockQty) : null,
+          physicalStockValue: physicalStockValue
+            ? Number(physicalStockValue)
+            : null,
+        }),
+      });
+      toast.success("Physical stock data saved successfully");
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to save physical stock data.",
+      );
+    } finally {
+      setSavingPhysicalStock(false);
     }
   };
 
@@ -283,7 +357,9 @@ export const AuditExecutionModal = ({
       }
       if (signOffFile) {
         if (!isPdfFile(signOffFile)) {
-          setError("Only PDF documents are allowed for the store sign-off copy.");
+          setError(
+            "Only PDF documents are allowed for the store sign-off copy.",
+          );
           setSubmitting(false);
           return;
         }
@@ -291,6 +367,12 @@ export const AuditExecutionModal = ({
       }
       if (notes.trim()) {
         formData.append("notes", notes.trim());
+      }
+      if (physicalStockQty.trim()) {
+        formData.append("physicalStockQty", physicalStockQty.trim());
+      }
+      if (physicalStockValue.trim()) {
+        formData.append("physicalStockValue", physicalStockValue.trim());
       }
 
       await httpClient(`${apiUrl}/auditor/audits/${audit.id}/complete`, {
@@ -396,7 +478,9 @@ export const AuditExecutionModal = ({
               </div>
             )}
             <p className="text-[11px] text-muted-foreground">
-              Please review the feedback above, update your field notes, or replace the variance report / sign-off document below, and resubmit.
+              Please review the feedback above, update your field notes, or
+              replace the variance report / sign-off document below, and
+              resubmit.
             </p>
           </div>
         )}
@@ -472,6 +556,94 @@ export const AuditExecutionModal = ({
             </Button>
           </div>
 
+          {/* Physical Stock Verification */}
+          <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 text-primary" />
+                  Physical Stock Count & Value
+                  {isPerPieceOrSlabPerPiece && (
+                    <Badge
+                      variant="destructive"
+                      className="text-[10px] h-4 px-1.5"
+                    >
+                      Required
+                    </Badge>
+                  )}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {isPerPieceOrSlabPerPiece
+                    ? "Mandatory for per-piece / slab audits. Enter the physically verified stock count and total value."
+                    : "Enter the physically verified stock count and total monetary value."}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleSavePhysicalStockIndividually}
+                disabled={
+                  savingPhysicalStock ||
+                  (!physicalStockQty && !physicalStockValue)
+                }
+                className="h-7 text-xs px-2 gap-1"
+              >
+                {savingPhysicalStock ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Save className="w-3 h-3" />
+                )}
+                Save
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="physicalStockQty"
+                  className="text-xs font-semibold"
+                >
+                  Physical Stock Qty (pcs){" "}
+                  {isPerPieceOrSlabPerPiece && (
+                    <span className="text-destructive">*</span>
+                  )}
+                </Label>
+                <Input
+                  id="physicalStockQty"
+                  type="number"
+                  min="0"
+                  placeholder="e.g. 1500"
+                  value={physicalStockQty}
+                  onChange={(e) => setPhysicalStockQty(e.target.value)}
+                  className="h-8 text-xs"
+                  required={isPerPieceOrSlabPerPiece}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label
+                  htmlFor="physicalStockValue"
+                  className="text-xs font-semibold"
+                >
+                  Physical Stock Value (₹){" "}
+                  {isPerPieceOrSlabPerPiece && (
+                    <span className="text-destructive">*</span>
+                  )}
+                </Label>
+                <Input
+                  id="physicalStockValue"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="e.g. 750000"
+                  value={physicalStockValue}
+                  onChange={(e) => setPhysicalStockValue(e.target.value)}
+                  className="h-8 text-xs"
+                  required={isPerPieceOrSlabPerPiece}
+                />
+              </div>
+            </div>
+          </div>
+
           {error && (
             <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-xs">
               {error}
@@ -532,8 +704,11 @@ export const AuditExecutionModal = ({
             {varianceReportFile && (
               <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border gap-2">
                 <span className="text-muted-foreground truncate">
-                  Selected: <strong className="text-foreground">{varianceReportFile.name}</strong> (
-                  {(varianceReportFile.size / 1024).toFixed(1)} KB)
+                  Selected:{" "}
+                  <strong className="text-foreground">
+                    {varianceReportFile.name}
+                  </strong>{" "}
+                  ({(varianceReportFile.size / 1024).toFixed(1)} KB)
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Button
@@ -557,7 +732,9 @@ export const AuditExecutionModal = ({
                     onClick={() => {
                       setVarianceReportFile(null);
                       persistDraft(null, signOffFile, notes);
-                      const el = document.getElementById("varianceReport") as HTMLInputElement;
+                      const el = document.getElementById(
+                        "varianceReport",
+                      ) as HTMLInputElement;
                       if (el) el.value = "";
                     }}
                     className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
@@ -598,8 +775,12 @@ export const AuditExecutionModal = ({
                 if (e.target.files && e.target.files[0]) {
                   const file = e.target.files[0];
                   if (!isPdfFile(file)) {
-                    toast.warning("Only PDF documents are allowed for the store sign-off copy.");
-                    setError("Only PDF documents are allowed for the store sign-off copy. Please select a .pdf file.");
+                    toast.warning(
+                      "Only PDF documents are allowed for the store sign-off copy.",
+                    );
+                    setError(
+                      "Only PDF documents are allowed for the store sign-off copy. Please select a .pdf file.",
+                    );
                     e.target.value = "";
                     setSignOffFile(null);
                     persistDraft(varianceReportFile, null, notes);
@@ -618,8 +799,11 @@ export const AuditExecutionModal = ({
             {signOffFile && (
               <div className="flex items-center justify-between text-xs bg-muted/40 p-2 rounded border gap-2">
                 <span className="text-muted-foreground truncate">
-                  Selected: <strong className="text-foreground">{signOffFile.name}</strong> (
-                  {(signOffFile.size / 1024).toFixed(1)} KB)
+                  Selected:{" "}
+                  <strong className="text-foreground">
+                    {signOffFile.name}
+                  </strong>{" "}
+                  ({(signOffFile.size / 1024).toFixed(1)} KB)
                 </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Button
@@ -643,7 +827,9 @@ export const AuditExecutionModal = ({
                     onClick={() => {
                       setSignOffFile(null);
                       persistDraft(varianceReportFile, null, notes);
-                      const el = document.getElementById("signOffCopy") as HTMLInputElement;
+                      const el = document.getElementById(
+                        "signOffCopy",
+                      ) as HTMLInputElement;
                       if (el) el.value = "";
                     }}
                     className="h-6 px-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 cursor-pointer gap-1"
@@ -672,7 +858,12 @@ export const AuditExecutionModal = ({
 
           {!canSubmit && !isManager && (
             <p className="text-xs text-rose-600">
-              * Please ensure check-in selfie, check-out selfie, QC media, store sign-off copy, and variance report are all provided before submitting.
+              * Please ensure check-in selfie, check-out selfie, QC media, store
+              sign-off copy, variance report
+              {isPerPieceOrSlabPerPiece
+                ? ", and physical stock quantity & value"
+                : ""}{" "}
+              are all provided before submitting.
             </p>
           )}
 
@@ -688,15 +879,21 @@ export const AuditExecutionModal = ({
             <Button
               type="submit"
               disabled={submitting || !canSubmit}
-              className={isRejected ? "bg-rose-600 hover:bg-rose-700 text-white" : ""}
+              className={
+                isRejected ? "bg-rose-600 hover:bg-rose-700 text-white" : ""
+              }
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                  {isRejected ? "Resubmitting report..." : "Submitting report..."}
+                  {isRejected
+                    ? "Resubmitting report..."
+                    : "Submitting report..."}
                 </>
+              ) : isRejected ? (
+                "Resubmit audit report"
               ) : (
-                isRejected ? "Resubmit audit report" : "Submit report"
+                "Submit report"
               )}
             </Button>
           </DialogFooter>

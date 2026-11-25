@@ -20,8 +20,10 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -145,6 +147,8 @@ public class AuditorController {
       @PathVariable Long id,
       @RequestParam(value = "stockQty", required = false) Integer stockQty,
       @RequestParam(value = "stockValue", required = false) Integer stockValue,
+      @RequestParam(value = "physicalStockQty", required = false) Integer physicalStockQty,
+      @RequestParam(value = "physicalStockValue", required = false) Double physicalStockValue,
       @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate date,
       @RequestParam(value = "notes", required = false) String notes,
@@ -161,9 +165,23 @@ public class AuditorController {
     MultipartFile signOffFile =
         signOffCopy != null ? signOffCopy : (signOffCopyAlt != null ? signOffCopyAlt : fileAlt);
     MultipartFile varianceFile = varianceReport != null ? varianceReport : varianceReportAlt;
-    AuditorCompleteRequest request = new AuditorCompleteRequest(date, notes);
+    AuditorCompleteRequest request = new AuditorCompleteRequest(date, notes, physicalStockQty, physicalStockValue);
     return ResponseEntity.ok(
         auditorService.completeAudit(email, id, request, signOffFile, varianceFile));
+  }
+
+  @RequestMapping(value = "/audits/{id}/physical-stock", method = {RequestMethod.POST, RequestMethod.PUT}, consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<AuditorAuditItem> updatePhysicalStock(
+      Authentication authentication,
+      @PathVariable Long id,
+      @RequestBody Map<String, Object> payload) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    Integer qty = payload.get("physicalStockQty") != null ? ((Number) payload.get("physicalStockQty")).intValue() : null;
+    Double val = payload.get("physicalStockValue") != null ? ((Number) payload.get("physicalStockValue")).doubleValue() : null;
+    return ResponseEntity.ok(auditorService.updatePhysicalStock(email, id, qty, val));
   }
 
   @PostMapping(value = "/audits/{id}/complete", consumes = MediaType.APPLICATION_JSON_VALUE)

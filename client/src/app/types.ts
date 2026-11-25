@@ -152,7 +152,6 @@ export interface Freelancer extends RaRecord {
   createdByEmail?: string;
 }
 
-
 export interface AssignedEmployee {
   id: number;
   employee: Employee;
@@ -215,6 +214,8 @@ export interface CompletedAudit {
   signOffCopyUploadedByAuditor?: boolean;
   varianceReportUploadedAt?: string;
   signOffCopyUploadedAt?: string;
+  physicalStockQty?: number;
+  physicalStockValue?: number;
   employee?: Employee;
   internalAuditor?: Employee;
   completedAt?: string;
@@ -242,7 +243,17 @@ export interface ProformaInvoice extends RaRecord {
   projectManager?: ProjectManager;
 }
 
-export type AuditStatus = "pending" | "unscheduled" | "unassigned" | "scheduled" | "assigned" | "running" | "completed" | "cancelled" | "missed" | "in_review";
+export type AuditStatus =
+  | "pending"
+  | "unscheduled"
+  | "unassigned"
+  | "scheduled"
+  | "assigned"
+  | "running"
+  | "completed"
+  | "cancelled"
+  | "missed"
+  | "in_review";
 
 export interface Audit extends RaRecord {
   id: number;
@@ -312,6 +323,10 @@ export interface AuditDetailResponse {
   externalAccessToken?: string;
   canRejectFieldActivity?: boolean;
   note?: string | null;
+  physicalStockQty?: number;
+  physicalStockValue?: number;
+  clientBillingAmount?: number;
+  clientBillingExplanation?: string;
 }
 
 export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";

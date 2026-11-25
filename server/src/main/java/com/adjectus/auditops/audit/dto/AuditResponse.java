@@ -44,8 +44,74 @@ public record AuditResponse(
     List<AssignedVariable> assignedVars,
     List<AssignedFreelancer> assignedFreelancers,
     List<AssignedVendor> assignedVendors,
-    List<String> internalEmployees
+    List<String> internalEmployees,
+    Integer physicalStockQty,
+    Double physicalStockValue,
+    Double clientBillingAmount
 ) {
+  public AuditResponse(
+      Long id,
+      LocalDate createdAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      Integer stockQty,
+      Integer stockValue,
+      String commercial,
+      String note,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      String externalAccessToken,
+      String projectManagerName,
+      Integer mandays,
+      String status,
+      boolean isRescheduled,
+      Integer rescheduledCount,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<AssignedVendor> assignedVendors,
+      List<String> internalEmployees
+  ) {
+    this(
+        id,
+        createdAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        stockQty,
+        stockValue,
+        commercial,
+        note,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        scheduledAt,
+        assignedAt,
+        externalAccessToken,
+        projectManagerName,
+        mandays,
+        status,
+        isRescheduled,
+        rescheduledCount,
+        assignedEmps,
+        assignedVars,
+        assignedFreelancers,
+        assignedVendors,
+        internalEmployees,
+        null,
+        null,
+        null
+    );
+  }
+
   public static AuditResponse from(
       Audit audit,
       List<AssignedEmployee> emps,
@@ -99,7 +165,10 @@ public record AuditResponse(
         safeVars,
         safeFreelancers,
         safeVendors,
-        internalEmployees
+        internalEmployees,
+        audit.getPhysicalStockQty(),
+        audit.getPhysicalStockValue(),
+        null
     );
   }
 }

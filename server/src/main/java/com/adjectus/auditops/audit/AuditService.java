@@ -69,6 +69,8 @@ public class AuditService {
   private CompletedRepository completedRepo;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private com.adjectus.auditops.proforma.ProformaRepository proformaRepo;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private ClientBillingService clientBillingService;
 
   public AuditService(
       AuditRepository auditRepository,
@@ -662,6 +664,14 @@ public class AuditService {
 
     boolean canReject = canRejectFieldActivity(audit);
 
+    Double billingAmount = null;
+    String billingExplanation = null;
+    if (clientBillingService != null) {
+      var calc = clientBillingService.calculateBilling(audit);
+      billingAmount = calc.amount();
+      billingExplanation = calc.explanation();
+    }
+
     return Optional.of(
         new AuditDetailResponse(
             audit.getId(),
@@ -685,7 +695,11 @@ public class AuditService {
             token,
             canReject,
             audit.getNote(),
-            assignedEmps.size() + assignedVars.size() + assignedFreelancers.size()));
+            assignedEmps.size() + assignedVars.size() + assignedFreelancers.size(),
+            audit.getPhysicalStockQty(),
+            audit.getPhysicalStockValue(),
+            billingAmount,
+            billingExplanation));
   }
 
   public List<AuditResponse> toAuditResponses(List<Audit> audits) {
@@ -1063,8 +1077,35 @@ public class AuditService {
 
     // 5. Invalidate old external access token & generate new one
     audit.regenerateExternalAccessToken();
+    audit.setPhysicalStockQty(null);
+    audit.setPhysicalStockValue(null);
     repo.save(audit);
 
+    return getAuditDetails(auditId).orElseThrow();
+  }
+
+  @Transactional
+  public AuditDetailResponse updatePhysicalStock(Long auditId, Integer qty, Double val) {
+    Audit audit = repo.findById(auditId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
+
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot update physical stock for cancelled audit");
+    }
+
+    audit.setPhysicalStockQty(qty);
+    audit.setPhysicalStockValue(val);
+
+    if (audit.getCompleted() != null) {
+      Completed completed = audit.getCompleted();
+      completed.setPhysicalStockQty(qty);
+      completed.setPhysicalStockValue(val);
+      if (completedRepo != null) {
+        completedRepo.save(completed);
+      }
+    }
+
+    repo.save(audit);
     return getAuditDetails(auditId).orElseThrow();
   }
 

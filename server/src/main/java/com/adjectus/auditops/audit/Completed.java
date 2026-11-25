@@ -46,6 +46,12 @@ public class Completed {
   private LocalDateTime varianceReportUploadedAt;
   private LocalDateTime signOffCopyUploadedAt;
 
+  @jakarta.persistence.Column(name = "physical_stock_qty")
+  private Integer physicalStockQty;
+
+  @jakarta.persistence.Column(name = "physical_stock_value")
+  private Double physicalStockValue;
+
   @jakarta.persistence.PrePersist
   public void prePersist() {
     if (this.status == null || this.status.isBlank()) {
@@ -91,6 +97,8 @@ public class Completed {
       this.signOffCopyUploadedByAuditor = orig.getSignOffCopyUploadedByAuditor();
       this.varianceReportUploadedAt = orig.getVarianceReportUploadedAt();
       this.signOffCopyUploadedAt = orig.getSignOffCopyUploadedAt();
+      this.physicalStockQty = orig.getPhysicalStockQty();
+      this.physicalStockValue = orig.getPhysicalStockValue();
     }
   }
 

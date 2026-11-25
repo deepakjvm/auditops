@@ -1645,6 +1645,30 @@ public class AuditorService {
       }
     }
 
+    com.adjectus.auditops.brand.Brand brand = audit.getStore() != null ? audit.getStore().getBrand() : null;
+    boolean isPerPieceOrSlab = ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(brand);
+    Integer pQty = request != null ? request.physicalStockQty() : null;
+    if (pQty == null && audit.getPhysicalStockQty() != null) {
+      pQty = audit.getPhysicalStockQty();
+    }
+    Double pVal = request != null ? request.physicalStockValue() : null;
+    if (pVal == null && audit.getPhysicalStockValue() != null) {
+      pVal = audit.getPhysicalStockValue();
+    }
+
+    if (isPerPieceOrSlab) {
+      if (pQty == null || pQty < 0) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Physical stock quantity is mandatory for per-piece and slab with per-piece audits");
+      }
+      if (pVal == null || pVal < 0) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Physical stock value is mandatory for per-piece and slab with per-piece audits");
+      }
+    }
+
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
     completed.setDate(audit.getScheduledDate());
     if (request.notes() != null) {
@@ -1686,6 +1710,15 @@ public class AuditorService {
       completed.setVarianceReportUploadedByAuditor(isAuditor);
     }
 
+    if (pQty != null) {
+      completed.setPhysicalStockQty(pQty);
+      audit.setPhysicalStockQty(pQty);
+    }
+    if (pVal != null) {
+      completed.setPhysicalStockValue(pVal);
+      audit.setPhysicalStockValue(pVal);
+    }
+
     completed = completedRepository.save(completed);
 
     audit.setCompleted(completed);
@@ -1724,6 +1757,38 @@ public class AuditorService {
       throw new ResponseStatusException(
           HttpStatus.INTERNAL_SERVER_ERROR, "Failed to upload sign-off copy", e);
     }
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public AuditorAuditItem updatePhysicalStock(String email, Long auditId, Integer qty, Double val) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    Audit audit = auditRepository.findById(auditId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
+
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot update physical stock for cancelled audit");
+    }
+
+    audit.setPhysicalStockQty(qty);
+    audit.setPhysicalStockValue(val);
+
+    if (audit.getCompleted() != null) {
+      Completed completed = audit.getCompleted();
+      completed.setPhysicalStockQty(qty);
+      completed.setPhysicalStockValue(val);
+      completedRepository.save(completed);
+    }
+    audit = auditRepository.save(audit);
+
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    return toAuditorAuditItem(
+        audit,
+        identity,
+        emps,
+        vars,
+        null,
+        auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit));
   }
 
   private AuditorAuditItem toAuditorAuditItem(
@@ -1950,7 +2015,9 @@ public class AuditorService {
         (int) checkOutCount,
         hasQcMedia,
         (int) qcMediaCount,
-        (int) qcVideoCount);
+        (int) qcVideoCount,
+        audit.getPhysicalStockQty(),
+        audit.getPhysicalStockValue());
   }
 
   private boolean isManagerOrAdmin(String email) {

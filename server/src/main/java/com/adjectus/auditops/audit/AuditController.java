@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -1065,5 +1067,13 @@ public class AuditController {
   public ResponseEntity<AuditDetailResponse> resetActivity(@PathVariable Long id) {
     AuditDetailResponse response = svc.resetActivity(id);
     return ResponseEntity.ok(response);
+  }
+
+  @RequestMapping(value = {"/api/audits/{id}/physical-stock", "/api/auditor/audits/{id}/physical-stock"}, method = {RequestMethod.POST, RequestMethod.PUT})
+  public ResponseEntity<AuditDetailResponse> updatePhysicalStock(
+      @PathVariable Long id, @RequestBody Map<String, Object> payload) {
+    Integer qty = payload.get("physicalStockQty") != null ? ((Number) payload.get("physicalStockQty")).intValue() : null;
+    Double val = payload.get("physicalStockValue") != null ? ((Number) payload.get("physicalStockValue")).doubleValue() : null;
+    return ResponseEntity.ok(svc.updatePhysicalStock(id, qty, val));
   }
 }

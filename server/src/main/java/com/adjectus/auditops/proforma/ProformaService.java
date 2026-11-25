@@ -58,6 +58,7 @@ import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.audit.AuditService;
+import com.adjectus.auditops.audit.ClientBillingService;
 import com.adjectus.auditops.audit.AuditSpecifications;
 import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
@@ -1471,10 +1472,13 @@ public class ProformaService {
         }
 
         // 2. Brand
+        Brand resolvedBrand = null;
         if (brandName == null || brandName.isBlank()) {
           String msg = "Brand is required";
           rowErrors.put("brand", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, ""));
+        } else {
+          resolvedBrand = brandRepo.findFirstByNameIgnoreCase(brandName.trim()).orElse(null);
         }
 
         // 3. City
@@ -1655,12 +1659,20 @@ public class ProformaService {
           }
         }
 
-        // 7. SOH (optional)
-        if (sohCell != null
+        // 7. SOH (optional unless brand is per-piece / slab with per-piece)
+        boolean isPerPieceOrSlabBrand = ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(resolvedBrand);
+
+        boolean hasSoh = sohCell != null
             && !sohRaw.isBlank()
             && !sohRaw.equalsIgnoreCase("null")
             && !sohRaw.equalsIgnoreCase("n/a")
-            && !sohRaw.equalsIgnoreCase("-")) {
+            && !sohRaw.equalsIgnoreCase("-");
+
+        if (isPerPieceOrSlabBrand && !hasSoh) {
+          String msg = "SOH is mandatory for brand '" + (resolvedBrand != null ? resolvedBrand.getName() : brandName) + "' because its commercial pricing is per-piece / slab with per-piece";
+          rowErrors.put("soh", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "soh", "SOH", msg, sohRaw));
+        } else if (hasSoh) {
           try {
             if (sohCell.getCellType() == CellType.NUMERIC) {
               double val = sohCell.getNumericCellValue();
@@ -1677,8 +1689,18 @@ public class ProformaService {
           }
         }
 
-        // 9. Stock Value (optional)
-        if (stockValueCell != null && !stockValueRaw.isBlank() && !stockValueRaw.equalsIgnoreCase("null") && !stockValueRaw.equalsIgnoreCase("n/a") && !stockValueRaw.equalsIgnoreCase("-")) {
+        // 9. Stock Value (optional unless brand is per-piece / slab with per-piece)
+        boolean hasStockValue = stockValueCell != null
+            && !stockValueRaw.isBlank()
+            && !stockValueRaw.equalsIgnoreCase("null")
+            && !stockValueRaw.equalsIgnoreCase("n/a")
+            && !stockValueRaw.equalsIgnoreCase("-");
+
+        if (isPerPieceOrSlabBrand && !hasStockValue) {
+          String msg = "Stock value is mandatory for brand '" + (resolvedBrand != null ? resolvedBrand.getName() : brandName) + "' because its commercial pricing is per-piece / slab with per-piece";
+          rowErrors.put("stockValue", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "stockValue", "Stock Value", msg, stockValueRaw));
+        } else if (hasStockValue) {
           try {
             if (stockValueCell.getCellType() == CellType.NUMERIC) {
               double val = stockValueCell.getNumericCellValue();
@@ -3253,6 +3275,19 @@ public class ProformaService {
         mapping.stockValueCol != -1
             ? parseOptionalInteger(row.getCell(mapping.stockValueCol), "Stock value", rowNum)
             : null;
+
+    if (ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(brand)) {
+      if (soh == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "SOH is mandatory at row " + (rowNum + 1) + " for brand '" + brand.getName() + "' because its commercial pricing is per-piece / slab with per-piece.");
+      }
+      if (stockValue == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Stock value is mandatory at row " + (rowNum + 1) + " for brand '" + brand.getName() + "' because its commercial pricing is per-piece / slab with per-piece.");
+      }
+    }
 
     Store store = new Store();
     store.setName(storeName != null && !storeName.isBlank() ? storeName.trim() : null);

@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -88,6 +91,8 @@ public class ExternalAuditController {
     resp.put("timeTo", audit.getTimeTo());
     resp.put("stockQty", audit.getStockQty());
     resp.put("stockValue", audit.getStockValue());
+    resp.put("physicalStockQty", audit.getPhysicalStockQty());
+    resp.put("physicalStockValue", audit.getPhysicalStockValue());
 
     // Store details
     if (audit.getStore() != null) {
@@ -106,6 +111,8 @@ public class ExternalAuditController {
       }
       if (audit.getStore().getBrand() != null) {
         storeData.put("brandName", audit.getStore().getBrand().getName());
+        storeData.put("commercialType", audit.getStore().getBrand().getCommercialType());
+        storeData.put("commercialSlabs", audit.getStore().getBrand().getCommercialSlabs());
         if (audit.getStore().getBrand().getClient() != null) {
           storeData.put("clientName", audit.getStore().getBrand().getClient().getName());
         }
@@ -406,6 +413,8 @@ public class ExternalAuditController {
       @PathVariable String token,
       @RequestParam(value = "signOffCopy", required = false) MultipartFile signOffCopy,
       @RequestParam(value = "varianceReport", required = false) MultipartFile varianceReport,
+      @RequestParam(value = "physicalStockQty", required = false) Integer physicalStockQty,
+      @RequestParam(value = "physicalStockValue", required = false) Double physicalStockValue,
       @RequestParam(value = "notes", required = false) String notes)
       throws IOException {
     Audit audit = getAuditByToken(token);
@@ -470,10 +479,37 @@ public class ExternalAuditController {
           HttpStatus.BAD_REQUEST, "Variance report document is required to submit audit report");
     }
 
+    com.adjectus.auditops.brand.Brand brand = audit.getStore() != null ? audit.getStore().getBrand() : null;
+    boolean isPerPieceOrSlab = ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(brand);
+    Integer pQty = physicalStockQty != null ? physicalStockQty : audit.getPhysicalStockQty();
+    Double pVal = physicalStockValue != null ? physicalStockValue : audit.getPhysicalStockValue();
+
+    if (isPerPieceOrSlab) {
+      if (pQty == null || pQty < 0) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Physical stock quantity is mandatory for per-piece and slab with per-piece audits");
+      }
+      if (pVal == null || pVal < 0) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Physical stock value is mandatory for per-piece and slab with per-piece audits");
+      }
+    }
+
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
     completed.setDate(audit.getScheduledDate());
     if (notes != null && !notes.isBlank()) {
       completed.setNotes(notes.trim());
+    }
+
+    if (pQty != null) {
+      completed.setPhysicalStockQty(pQty);
+      audit.setPhysicalStockQty(pQty);
+    }
+    if (pVal != null) {
+      completed.setPhysicalStockValue(pVal);
+      audit.setPhysicalStockValue(pVal);
     }
 
     // Sign off copy
@@ -577,5 +613,31 @@ public class ExternalAuditController {
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"variance-report.xlsx\"")
         .contentType(MediaType.APPLICATION_OCTET_STREAM)
         .body(data);
+  }
+
+  @RequestMapping(value = "/{token}/physical-stock", method = {RequestMethod.POST, RequestMethod.PUT})
+  @Transactional
+  public ResponseEntity<Map<String, Object>> updatePhysicalStock(
+      @PathVariable String token, @RequestBody Map<String, Object> payload) {
+    Audit audit = getAuditByToken(token);
+    if (isAuditReadOnly(audit)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "This audit is completed or in review and is read-only");
+    }
+
+    Integer qty = payload.get("physicalStockQty") != null ? ((Number) payload.get("physicalStockQty")).intValue() : null;
+    Double val = payload.get("physicalStockValue") != null ? ((Number) payload.get("physicalStockValue")).doubleValue() : null;
+
+    audit.setPhysicalStockQty(qty);
+    audit.setPhysicalStockValue(val);
+
+    if (audit.getCompleted() != null) {
+      audit.getCompleted().setPhysicalStockQty(qty);
+      audit.getCompleted().setPhysicalStockValue(val);
+      completedRepository.save(audit.getCompleted());
+    }
+    auditRepository.save(audit);
+
+    return getExternalAuditDetails(token);
   }
 }

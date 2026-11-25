@@ -92,8 +92,10 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Audit ID",
     requirement: "optional",
     format: "Numeric ID",
-    description: "Unique system identifier for the audit (used in update templates).",
-    notes: "Audit ID is received from the application and it need not be changed.",
+    description:
+      "Unique system identifier for the audit (used in update templates).",
+    notes:
+      "Audit ID is received from the application and it need not be changed.",
   },
   {
     header: "PI No.*",
@@ -107,7 +109,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "conditional",
     format: "Number (INR)",
     description: "Total invoice base amount without GST (base taxable amount).",
-    notes: "The PI amount is meant to be the amount without GST. Required only for new PIs.",
+    notes:
+      "The PI amount is meant to be the amount without GST. Required only for new PIs.",
   },
   {
     header: "Party Code",
@@ -166,7 +169,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "required",
     format: "Text",
     description: "City where the audit will take place.",
-    notes: "Historical city names (e.g. Mohali, Bangalore, Gurgaon) are automatically mapped.",
+    notes:
+      "Historical city names (e.g. Mohali, Bangalore, Gurgaon) are automatically mapped.",
   },
   {
     header: "Phone",
@@ -194,21 +198,26 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
   },
   {
     header: "SOH",
-    requirement: "optional",
+    requirement: "conditional",
     format: "Integer number",
     description: "Stock On Hand count of items.",
+    notes:
+      "Mandatory when the brand has per-piece or slab with per-piece commercial pricing.",
   },
   {
     header: "Stock Value",
-    requirement: "optional",
+    requirement: "conditional",
     format: "Number (INR)",
     description: "Total monetary stock value at the store.",
+    notes:
+      "Mandatory when the brand has per-piece or slab with per-piece commercial pricing.",
   },
   {
     header: "Sub/Super-stockist (Distributor)",
     requirement: "optional",
     format: "Text",
-    description: "Distributor classification (Distributor, Super-stockist, Sub-stockist).",
+    description:
+      "Distributor classification (Distributor, Super-stockist, Sub-stockist).",
   },
   {
     header: "Internal Team",
@@ -221,7 +230,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Vendor",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Vendor agency name(s) assigned to the audit. New vendors will be added to the database directly.",
+    description:
+      "Vendor agency name(s) assigned to the audit. New vendors will be added to the database directly.",
   },
   {
     header: "Vendor Phone No.s",
@@ -245,7 +255,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Vendor Agents",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Names of vendor agents / variable staff. New vendor agents can be added directly if only one vendor is specified for the audit.",
+    description:
+      "Names of vendor agents / variable staff. New vendor agents can be added directly if only one vendor is specified for the audit.",
   },
   {
     header: "Vendor Agent Phone No.s",
@@ -257,7 +268,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Freelancers",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Names of freelance auditors assigned to the audit. New freelancers will be added to the database directly.",
+    description:
+      "Names of freelance auditors assigned to the audit. New freelancers will be added to the database directly.",
   },
   {
     header: "Freelancers Phone No.s",
@@ -292,7 +304,8 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "conditional",
     format: "Number (INR)",
     description: "Total invoice base amount without GST (base taxable amount).",
-    notes: "The PI amount is meant to be the amount without GST. Required only for new PIs.",
+    notes:
+      "The PI amount is meant to be the amount without GST. Required only for new PIs.",
   },
   {
     header: "Code*",
@@ -408,7 +421,8 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     header: "Vendor agent(s)",
     requirement: "optional",
     format: "Comma-separated text",
-    description: "Names of vendor agents / variable staff. Added directly if only one vendor is specified.",
+    description:
+      "Names of vendor agents / variable staff. Added directly if only one vendor is specified.",
   },
   {
     header: "Vendor agent phones",
@@ -469,19 +483,23 @@ export const ImportAuditsPage = () => {
   const [validationResult, setValidationResult] =
     useState<AuditsValidationResponse | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [cityOverrides, setCityOverrides] = useState<Record<number, string>>({});
+  const [cityOverrides, setCityOverrides] = useState<Record<number, string>>(
+    {},
+  );
 
   const isOyo =
     isOyoUser ||
     Boolean(
       validationResult?.columns?.includes("oyoName") ||
       validationResult?.columns?.includes("totalRooms") ||
-      validationResult?.columns?.includes("hub")
+      validationResult?.columns?.includes("hub"),
     );
 
   const [piFiles, setPiFiles] = useState<Record<string, File>>({});
   const [selectedRowsCount, setSelectedRowsCount] = useState(0);
-  const [auditorOverrides, setAuditorOverrides] = useState<Record<number, string>>({});
+  const [auditorOverrides, setAuditorOverrides] = useState<
+    Record<number, string>
+  >({});
   const [isImporting, setIsImporting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [filterErrorsOnly, setFilterErrorsOnly] = useState(false);
@@ -506,16 +524,23 @@ export const ImportAuditsPage = () => {
         headers["Authorization"] = `Bearer ${token}`;
       }
       const queryParam = isOyo ? "?isOyo=true" : "";
-      let res = await fetch(`${apiUrl}/audits/audits-template${queryParam}`, { headers });
+      let res = await fetch(`${apiUrl}/audits/audits-template${queryParam}`, {
+        headers,
+      });
       if (!res.ok) {
-        res = await fetch(`${apiUrl}/proformas/audits-template${queryParam}`, { headers });
+        res = await fetch(`${apiUrl}/proformas/audits-template${queryParam}`, {
+          headers,
+        });
       }
       if (!res.ok) throw new Error("Failed to download template");
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", isOyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx");
+      link.setAttribute(
+        "download",
+        isOyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx",
+      );
       document.body.appendChild(link);
       link.click();
       link.parentNode?.removeChild(link);
@@ -628,15 +653,16 @@ export const ImportAuditsPage = () => {
         });
 
         const updatedErrors = prev.errors.filter(
-          (e) => !(e.rowNumber === rowNumber && e.field === "city")
+          (e) => !(e.rowNumber === rowNumber && e.field === "city"),
         );
 
         const existingModIdx = (prev.modifications || []).findIndex(
-          (m) => m.rowNumber === rowNumber && m.field === "city"
+          (m) => m.rowNumber === rowNumber && m.field === "city",
         );
         const originalVal =
-          prev.errors.find((e) => e.rowNumber === rowNumber && e.field === "city")
-            ?.rawValue || "";
+          prev.errors.find(
+            (e) => e.rowNumber === rowNumber && e.field === "city",
+          )?.rawValue || "";
 
         const newMod: AuditModification = {
           rowIndex: rowNumber - 2,
@@ -655,7 +681,8 @@ export const ImportAuditsPage = () => {
           updatedModifications.push(newMod);
         }
 
-        const valid = updatedErrors.length === 0 && prev.fileErrors.length === 0;
+        const valid =
+          updatedErrors.length === 0 && prev.fileErrors.length === 0;
 
         return {
           ...prev,
@@ -675,12 +702,15 @@ export const ImportAuditsPage = () => {
         gridApi?.refreshCells({ force: true });
       }, 50);
     },
-    [gridApi, notify]
+    [gridApi, notify],
   );
 
   const handleApplyAuditorCorrection = useCallback(
     (rowNumber: number, selectedAuditor: string) => {
-      setAuditorOverrides((prev) => ({ ...prev, [rowNumber]: selectedAuditor }));
+      setAuditorOverrides((prev) => ({
+        ...prev,
+        [rowNumber]: selectedAuditor,
+      }));
 
       setValidationResult((prev) => {
         if (!prev) return null;
@@ -688,7 +718,9 @@ export const ImportAuditsPage = () => {
         const updatedRows = prev.rows.map((r) => {
           if (r._rowNumber === rowNumber) {
             const originalVal =
-              r._modifications?.internalTeam?.originalValue || r.internalTeam || "";
+              r._modifications?.internalTeam?.originalValue ||
+              r.internalTeam ||
+              "";
             const nextErrors = { ...r._errors };
             delete nextErrors.internalTeam;
             const hasError = Object.keys(nextErrors).length > 0;
@@ -714,15 +746,16 @@ export const ImportAuditsPage = () => {
         });
 
         const updatedErrors = prev.errors.filter(
-          (e) => !(e.rowNumber === rowNumber && e.field === "internalTeam")
+          (e) => !(e.rowNumber === rowNumber && e.field === "internalTeam"),
         );
 
         const existingModIdx = (prev.modifications || []).findIndex(
-          (m) => m.rowNumber === rowNumber && m.field === "internalTeam"
+          (m) => m.rowNumber === rowNumber && m.field === "internalTeam",
         );
         const originalVal =
-          prev.errors.find((e) => e.rowNumber === rowNumber && e.field === "internalTeam")
-            ?.rawValue || "";
+          prev.errors.find(
+            (e) => e.rowNumber === rowNumber && e.field === "internalTeam",
+          )?.rawValue || "";
 
         const newMod: AuditModification = {
           rowIndex: rowNumber - 2,
@@ -741,7 +774,8 @@ export const ImportAuditsPage = () => {
           updatedModifications.push(newMod);
         }
 
-        const valid = updatedErrors.length === 0 && prev.fileErrors.length === 0;
+        const valid =
+          updatedErrors.length === 0 && prev.fileErrors.length === 0;
 
         return {
           ...prev,
@@ -753,41 +787,53 @@ export const ImportAuditsPage = () => {
         };
       });
 
-      notify(`Row ${rowNumber}: Internal Auditor updated to "${selectedAuditor}"`, {
-        type: "info",
-      });
+      notify(
+        `Row ${rowNumber}: Internal Auditor updated to "${selectedAuditor}"`,
+        {
+          type: "info",
+        },
+      );
 
       setTimeout(() => {
         gridApi?.refreshCells({ force: true });
       }, 50);
     },
-    [gridApi, notify]
+    [gridApi, notify],
   );
 
-  const handlePiFileSelect = useCallback((proformaNum: string, piFile: File) => {
-    if (!isPdfFile(piFile)) {
-      notify("Only PDF documents are allowed for PI documents. Please upload a .pdf file.", {
-        type: "warning",
+  const handlePiFileSelect = useCallback(
+    (proformaNum: string, piFile: File) => {
+      if (!isPdfFile(piFile)) {
+        notify(
+          "Only PDF documents are allowed for PI documents. Please upload a .pdf file.",
+          {
+            type: "warning",
+          },
+        );
+        return;
+      }
+      const norm = normalizeInvoiceNumber(proformaNum);
+      if (!norm) return;
+      setPiFiles((prev) => {
+        const next = { ...prev, [norm]: piFile };
+        return next;
       });
-      return;
-    }
-    const norm = normalizeInvoiceNumber(proformaNum);
-    if (!norm) return;
-    setPiFiles((prev) => {
-      const next = { ...prev, [norm]: piFile };
-      return next;
-    });
-    setTimeout(() => {
-      gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
-    }, 50);
-  }, [gridApi, notify]);
+      setTimeout(() => {
+        gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
+      }, 50);
+    },
+    [gridApi, notify],
+  );
 
   const handleApplyPiDocToSelectedAudits = useCallback(
     (piFile: File) => {
       if (!isPdfFile(piFile)) {
-        notify("Only PDF documents are allowed for PI documents. Please upload a .pdf file.", {
-          type: "warning",
-        });
+        notify(
+          "Only PDF documents are allowed for PI documents. Please upload a .pdf file.",
+          {
+            type: "warning",
+          },
+        );
         return;
       }
       const selectedNodes = gridApi?.getSelectedNodes() || [];
@@ -813,14 +859,14 @@ export const ImportAuditsPage = () => {
       setPiFiles((prev) => ({ ...prev, ...updatedPiFiles }));
       notify(
         `Attached PI document "${piFile.name}" to ${selectedNodes.length} selected audit(s) across ${affectedPiNums.size} PI(s)!`,
-        { type: "info" }
+        { type: "info" },
       );
 
       setTimeout(() => {
         gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
       }, 50);
     },
-    [gridApi, notify]
+    [gridApi, notify],
   );
 
   const handleApplyPiDocToAll = useCallback(
@@ -841,20 +887,23 @@ export const ImportAuditsPage = () => {
         gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
       }, 50);
     },
-    [gridApi, validationResult, notify]
+    [gridApi, validationResult, notify],
   );
 
-  const handleRemovePiFile = useCallback((proformaNum: string) => {
-    const norm = normalizeInvoiceNumber(proformaNum);
-    setPiFiles((prev) => {
-      const next = { ...prev };
-      delete next[norm];
-      return next;
-    });
-    setTimeout(() => {
-      gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
-    }, 50);
-  }, [gridApi]);
+  const handleRemovePiFile = useCallback(
+    (proformaNum: string) => {
+      const norm = normalizeInvoiceNumber(proformaNum);
+      setPiFiles((prev) => {
+        const next = { ...prev };
+        delete next[norm];
+        return next;
+      });
+      setTimeout(() => {
+        gridApi?.refreshCells({ force: true, columns: ["piDocument"] });
+      }, 50);
+    },
+    [gridApi],
+  );
 
   const onGridReady = (params: GridReadyEvent) => {
     setGridApi(params.api);
@@ -1054,7 +1103,7 @@ export const ImportAuditsPage = () => {
 
             if (err) {
               const cellErr = validationResult?.errors?.find(
-                (e) => e.rowNumber === rowNum && e.field === "city"
+                (e) => e.rowNumber === rowNum && e.field === "city",
               );
               const suggestions = cellErr?.suggestions || [];
 
@@ -1096,13 +1145,17 @@ export const ImportAuditsPage = () => {
                   className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
                   title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
                 >
-                  <span className="truncate font-medium text-foreground">{val}</span>
+                  <span className="truncate font-medium text-foreground">
+                    {val}
+                  </span>
                   <Badge
                     variant="outline"
                     className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
                   >
                     <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                    <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                    <span className="truncate max-w-[120px]">
+                      was: {mod.originalValue}
+                    </span>
                   </Badge>
                 </div>
               );
@@ -1158,7 +1211,7 @@ export const ImportAuditsPage = () => {
 
             if (err) {
               const cellErr = validationResult?.errors?.find(
-                (e) => e.rowNumber === rowNum && e.field === "internalTeam"
+                (e) => e.rowNumber === rowNum && e.field === "internalTeam",
               );
               const suggestions = cellErr?.suggestions || [];
 
@@ -1200,13 +1253,17 @@ export const ImportAuditsPage = () => {
                   className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
                   title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
                 >
-                  <span className="truncate font-medium text-foreground">{val}</span>
+                  <span className="truncate font-medium text-foreground">
+                    {val}
+                  </span>
                   <Badge
                     variant="outline"
                     className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
                   >
                     <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                    <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                    <span className="truncate max-w-[120px]">
+                      was: {mod.originalValue}
+                    </span>
                   </Badge>
                 </div>
               );
@@ -1438,7 +1495,8 @@ export const ImportAuditsPage = () => {
         headerName: "From Date*",
         field: "fromDate",
         minWidth: 140,
-        valueGetter: (params: any) => params.data?.fromDate || params.data?.scheduledDate || "",
+        valueGetter: (params: any) =>
+          params.data?.fromDate || params.data?.scheduledDate || "",
       },
       {
         headerName: "To Date*",
@@ -1477,7 +1535,7 @@ export const ImportAuditsPage = () => {
 
           if (err) {
             const cellErr = validationResult?.errors?.find(
-              (e) => e.rowNumber === rowNum && e.field === "city"
+              (e) => e.rowNumber === rowNum && e.field === "city",
             );
             const suggestions = cellErr?.suggestions || [];
 
@@ -1519,13 +1577,17 @@ export const ImportAuditsPage = () => {
                 className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
                 title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
               >
-                <span className="truncate font-medium text-foreground">{val}</span>
+                <span className="truncate font-medium text-foreground">
+                  {val}
+                </span>
                 <Badge
                   variant="outline"
                   className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
                 >
                   <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                  <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                  <span className="truncate max-w-[120px]">
+                    was: {mod.originalValue}
+                  </span>
                 </Badge>
               </div>
             );
@@ -1563,7 +1625,10 @@ export const ImportAuditsPage = () => {
           const val = params.value != null ? String(params.value) : "";
           if (err) {
             return (
-              <span className="truncate text-destructive font-medium text-xs" title={err}>
+              <span
+                className="truncate text-destructive font-medium text-xs"
+                title={err}
+              >
                 {val || "Missing Commercial"}
               </span>
             );
@@ -1598,7 +1663,7 @@ export const ImportAuditsPage = () => {
 
           if (err) {
             const cellErr = validationResult?.errors?.find(
-              (e) => e.rowNumber === rowNum && e.field === "internalTeam"
+              (e) => e.rowNumber === rowNum && e.field === "internalTeam",
             );
             const suggestions = cellErr?.suggestions || [];
 
@@ -1640,13 +1705,17 @@ export const ImportAuditsPage = () => {
                 className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
                 title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
               >
-                <span className="truncate font-medium text-foreground">{val}</span>
+                <span className="truncate font-medium text-foreground">
+                  {val}
+                </span>
                 <Badge
                   variant="outline"
                   className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
                 >
                   <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                  <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                  <span className="truncate max-w-[120px]">
+                    was: {mod.originalValue}
+                  </span>
                 </Badge>
               </div>
             );
@@ -1733,8 +1802,8 @@ export const ImportAuditsPage = () => {
           const field = (params.colDef as ColDef)?.field;
           return Boolean(
             field &&
-              !params.data?._errors?.[field] &&
-              params.data?._modifications?.[field]
+            !params.data?._errors?.[field] &&
+            params.data?._modifications?.[field],
           );
         },
       },
@@ -1774,13 +1843,17 @@ export const ImportAuditsPage = () => {
               className="flex items-center justify-between w-full h-full gap-1.5 overflow-hidden"
               title={`Auto-modified from "${mod.originalValue}": ${mod.reason}`}
             >
-              <span className="truncate font-medium text-foreground">{val}</span>
+              <span className="truncate font-medium text-foreground">
+                {val}
+              </span>
               <Badge
                 variant="outline"
                 className="text-[10px] px-1 py-0 h-4 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-normal shrink-0 flex items-center gap-0.5"
               >
                 <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                <span className="truncate max-w-[120px]">was: {mod.originalValue}</span>
+                <span className="truncate max-w-[120px]">
+                  was: {mod.originalValue}
+                </span>
               </Badge>
             </div>
           );
@@ -1803,7 +1876,7 @@ export const ImportAuditsPage = () => {
     if (missingPiDocNumbers.length > 0) {
       notify(
         `Uploading all PI documents is mandatory. Please attach documents for: ${missingPiDocNumbers.join(", ")}`,
-        { type: "warning" }
+        { type: "warning" },
       );
       return;
     }
@@ -1917,7 +1990,9 @@ export const ImportAuditsPage = () => {
             ) : (
               <Download className="h-4 w-4 text-primary" />
             )}
-            {isOyo ? "Download Oyo audits import template" : "Download audits import template"}
+            {isOyo
+              ? "Download Oyo audits import template"
+              : "Download audits import template"}
           </Button>
         </div>
       </div>
@@ -1930,7 +2005,9 @@ export const ImportAuditsPage = () => {
               <div>
                 <CardTitle className="text-base font-semibold flex items-center gap-2">
                   <FileSpreadsheet className="w-4 h-4 text-primary" />
-                  {isOyo ? "Oyo Audits Template Column Reference" : "Audits Template Column Reference"}
+                  {isOyo
+                    ? "Oyo Audits Template Column Reference"
+                    : "Audits Template Column Reference"}
                 </CardTitle>
                 <CardDescription className="text-xs mt-0.5">
                   {isOyo
@@ -1939,10 +2016,16 @@ export const ImportAuditsPage = () => {
                 </CardDescription>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <Badge variant="destructive" className="text-[10px] font-normal">
+                <Badge
+                  variant="destructive"
+                  className="text-[10px] font-normal"
+                >
                   {isOyo ? "* 7 Required Columns" : "* 6 Required Columns"}
                 </Badge>
-                <Badge variant="secondary" className="text-[10px] font-normal border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20">
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] font-normal border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20"
+                >
                   1 Conditional (PI Amount)
                 </Badge>
                 <Badge variant="outline" className="text-[10px] font-normal">
@@ -1955,9 +2038,24 @@ export const ImportAuditsPage = () => {
             <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-2">
               <HelpCircle className="h-4 w-4 shrink-0" />
               <span>
-                <strong>Note on Audit ID:</strong> Audit ID is received from the application and it need not be changed. Consequently, that is how the application recognises which audit updated values are for.
+                <strong>Note on Audit ID:</strong> Audit ID is received from the
+                application and it need not be changed. Consequently, that is
+                how the application recognises which audit updated values are
+                for.
               </span>
             </div>
+            {!isOyo && (
+              <div className="bg-blue-500/10 border-b border-blue-500/20 px-4 py-2 text-xs text-blue-700 dark:text-blue-400 flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>
+                  <strong>Mandatory SOH & Stock Value:</strong> When the audit
+                  brand uses <strong>per-piece</strong> or{" "}
+                  <strong>slab with per-piece</strong> commercial terms,
+                  providing both <code>SOH</code> (Stock On Hand) and{" "}
+                  <code>Stock Value</code> is strictly mandatory.
+                </span>
+              </div>
+            )}
             <div className="max-h-[420px] overflow-y-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-muted/50 sticky top-0 border-b text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
@@ -1969,22 +2067,37 @@ export const ImportAuditsPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {(isOyo ? OYO_TEMPLATE_HEADERS_DOCS : TEMPLATE_HEADERS_DOCS).map((doc, idx) => (
-                    <tr key={idx} className="hover:bg-muted/20 transition-colors">
+                  {(isOyo
+                    ? OYO_TEMPLATE_HEADERS_DOCS
+                    : TEMPLATE_HEADERS_DOCS
+                  ).map((doc, idx) => (
+                    <tr
+                      key={idx}
+                      className="hover:bg-muted/20 transition-colors"
+                    >
                       <td className="py-2 px-4 font-mono font-semibold text-foreground">
                         {doc.header}
                       </td>
                       <td className="py-2 px-3">
                         {doc.requirement === "required" ? (
-                          <Badge variant="destructive" className="text-[10px] py-0 px-1.5">
+                          <Badge
+                            variant="destructive"
+                            className="text-[10px] py-0 px-1.5"
+                          >
                             Required *
                           </Badge>
                         ) : doc.requirement === "conditional" ? (
-                          <Badge variant="secondary" className="text-[10px] py-0 px-1.5 border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20">
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] py-0 px-1.5 border border-amber-500/40 text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20"
+                          >
                             Conditional
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="text-[10px] py-0 px-1.5 text-muted-foreground">
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] py-0 px-1.5 text-muted-foreground"
+                          >
                             Optional
                           </Badge>
                         )}
@@ -1993,7 +2106,9 @@ export const ImportAuditsPage = () => {
                         {doc.format}
                       </td>
                       <td className="py-2 px-4 text-muted-foreground">
-                        <span className="text-foreground">{doc.description}</span>
+                        <span className="text-foreground">
+                          {doc.description}
+                        </span>
                         {doc.notes && (
                           <span className="block text-[11px] text-primary/80 font-medium mt-0.5">
                             Note: {doc.notes}
@@ -2032,8 +2147,7 @@ export const ImportAuditsPage = () => {
               Click to select or drag and drop your audits Excel file
             </div>
             <div className="text-xs text-muted-foreground">
-              Supports .xlsx and .xls formats with client, PI, and audit
-              details
+              Supports .xlsx and .xls formats with client, PI, and audit details
             </div>
             <Button
               type="button"
@@ -2166,12 +2280,19 @@ export const ImportAuditsPage = () => {
                 <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <div className="font-semibold text-sm text-amber-800 dark:text-amber-300">
-                    PI Document Upload Required ({missingPiDocNumbers.length} proforma invoice{missingPiDocNumbers.length > 1 ? "s" : ""} pending upload)
+                    PI Document Upload Required ({missingPiDocNumbers.length}{" "}
+                    proforma invoice{missingPiDocNumbers.length > 1 ? "s" : ""}{" "}
+                    pending upload)
                   </div>
                   <div>
-                    Uploading PI documents is mandatory for proforma invoices that do not already have one stored.
-                    Please select audits to attach a PI document, or attach individually in the <strong>PI Document*</strong> column for:{" "}
-                    <span className="font-mono font-medium">{missingPiDocNumbers.join(", ")}</span> before importing.
+                    Uploading PI documents is mandatory for proforma invoices
+                    that do not already have one stored. Please select audits to
+                    attach a PI document, or attach individually in the{" "}
+                    <strong>PI Document*</strong> column for:{" "}
+                    <span className="font-mono font-medium">
+                      {missingPiDocNumbers.join(", ")}
+                    </span>{" "}
+                    before importing.
                   </div>
                 </div>
               </div>
@@ -2183,10 +2304,12 @@ export const ImportAuditsPage = () => {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-2.5 px-4 bg-primary/10 border border-primary/30 rounded-lg shadow-sm gap-3">
               <div className="flex items-center gap-2">
                 <Badge variant="default" className="font-semibold text-xs">
-                  {selectedRowsCount} Audit{selectedRowsCount > 1 ? "s" : ""} Selected
+                  {selectedRowsCount} Audit{selectedRowsCount > 1 ? "s" : ""}{" "}
+                  Selected
                 </Badge>
                 <span className="text-xs text-muted-foreground hidden sm:inline">
-                  Select audits and upload a single PI document to assign to all of them together.
+                  Select audits and upload a single PI document to assign to all
+                  of them together.
                 </span>
               </div>
 
@@ -2255,7 +2378,12 @@ export const ImportAuditsPage = () => {
                   checkboxes: true,
                   enableClickSelection: false,
                 }}
-                selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
+                selectionColumnDef={{
+                  pinned: "left",
+                  width: 50,
+                  minWidth: 50,
+                  maxWidth: 50,
+                }}
                 onSelectionChanged={onSelectionChanged}
               />
             </div>
@@ -2270,7 +2398,10 @@ export const ImportAuditsPage = () => {
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="inline-block w-3 h-3 rounded-xs bg-amber-500/20 border-b-2 border-amber-500" />
-                <span>Amber cell = Auto-modified (historical / typo / first-name expansion)</span>
+                <span>
+                  Amber cell = Auto-modified (historical / typo / first-name
+                  expansion)
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -2283,64 +2414,78 @@ export const ImportAuditsPage = () => {
           </div>
 
           {/* Auto-Modifications Applied Drawer */}
-          {validationResult.modifications && validationResult.modifications.length > 0 && (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 flex flex-col gap-2">
-              <div
-                className="flex items-center justify-between cursor-pointer select-none"
-                onClick={() => setShowModificationsDrawer(!showModificationsDrawer)}
-              >
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-                    Auto-Modifications Applied ({validationResult.modifications.length} value
-                    {validationResult.modifications.length > 1 ? "s" : ""})
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-6 px-2 text-xs text-muted-foreground cursor-pointer"
+          {validationResult.modifications &&
+            validationResult.modifications.length > 0 && (
+              <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 flex flex-col gap-2">
+                <div
+                  className="flex items-center justify-between cursor-pointer select-none"
+                  onClick={() =>
+                    setShowModificationsDrawer(!showModificationsDrawer)
+                  }
                 >
-                  {showModificationsDrawer ? (
-                    <>
-                      <ChevronUp className="h-3.5 w-3.5 mr-1" /> Hide List
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="h-3.5 w-3.5 mr-1" /> Show List
-                    </>
-                  )}
-                </Button>
-              </div>
-
-              {showModificationsDrawer && (
-                <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 mt-1 text-xs divide-y divide-amber-500/10">
-                  {validationResult.modifications.map((mod, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2 pt-1.5 pb-1 text-foreground flex-wrap"
-                    >
-                      <Badge variant="outline" className="font-mono text-[11px] px-1.5 py-0 shrink-0">
-                        Row {mod.rowNumber}
-                      </Badge>
-                      <Badge variant="secondary" className="text-[11px] px-1.5 py-0 shrink-0">
-                        {mod.columnHeader}
-                      </Badge>
-                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <span className="line-through text-muted-foreground">{mod.originalValue}</span>
-                        <ArrowRight className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                          {mod.modifiedValue}
-                        </span>
-                        <span className="text-muted-foreground text-[11px]">({mod.reason})</span>
-                      </div>
-                    </div>
-                  ))}
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="text-sm font-semibold text-amber-800 dark:text-amber-300">
+                      Auto-Modifications Applied (
+                      {validationResult.modifications.length} value
+                      {validationResult.modifications.length > 1 ? "s" : ""})
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs text-muted-foreground cursor-pointer"
+                  >
+                    {showModificationsDrawer ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5 mr-1" /> Hide List
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5 mr-1" /> Show List
+                      </>
+                    )}
+                  </Button>
                 </div>
-              )}
-            </div>
-          )}
+
+                {showModificationsDrawer && (
+                  <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 mt-1 text-xs divide-y divide-amber-500/10">
+                    {validationResult.modifications.map((mod, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-2 pt-1.5 pb-1 text-foreground flex-wrap"
+                      >
+                        <Badge
+                          variant="outline"
+                          className="font-mono text-[11px] px-1.5 py-0 shrink-0"
+                        >
+                          Row {mod.rowNumber}
+                        </Badge>
+                        <Badge
+                          variant="secondary"
+                          className="text-[11px] px-1.5 py-0 shrink-0"
+                        >
+                          {mod.columnHeader}
+                        </Badge>
+                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                          <span className="line-through text-muted-foreground">
+                            {mod.originalValue}
+                          </span>
+                          <ArrowRight className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                            {mod.modifiedValue}
+                          </span>
+                          <span className="text-muted-foreground text-[11px]">
+                            ({mod.reason})
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
           {/* Detailed Issues Breakdown Drawer */}
           {validationResult.errors && validationResult.errors.length > 0 && (
@@ -2352,7 +2497,8 @@ export const ImportAuditsPage = () => {
                 <div className="flex items-center gap-2">
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
                   <span className="text-sm font-semibold text-destructive">
-                    Detailed Mistakes Breakdown ({validationResult.errors.length} issue
+                    Detailed Mistakes Breakdown (
+                    {validationResult.errors.length} issue
                     {validationResult.errors.length > 1 ? "s" : ""})
                   </span>
                 </div>
@@ -2381,14 +2527,22 @@ export const ImportAuditsPage = () => {
                       key={idx}
                       className="flex items-start gap-2 pt-1.5 pb-1 text-foreground"
                     >
-                      <Badge variant="outline" className="font-mono text-[11px] px-1.5 py-0 shrink-0">
+                      <Badge
+                        variant="outline"
+                        className="font-mono text-[11px] px-1.5 py-0 shrink-0"
+                      >
                         Row {err.rowNumber}
                       </Badge>
-                      <Badge variant="secondary" className="text-[11px] px-1.5 py-0 shrink-0">
+                      <Badge
+                        variant="secondary"
+                        className="text-[11px] px-1.5 py-0 shrink-0"
+                      >
                         {err.columnHeader}
                       </Badge>
                       <div className="flex-1 min-w-0">
-                        <span className="text-destructive font-medium">{err.message}</span>
+                        <span className="text-destructive font-medium">
+                          {err.message}
+                        </span>
                         {err.rawValue && err.rawValue.trim() !== "" && (
                           <span className="text-muted-foreground ml-1.5">
                             (Provided: "{err.rawValue}")
@@ -2397,7 +2551,8 @@ export const ImportAuditsPage = () => {
                         {err.suggestions && err.suggestions.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
                             <span className="text-[11px] font-medium text-muted-foreground">
-                              Suggested correction{err.suggestions.length > 1 ? "s" : ""}:
+                              Suggested correction
+                              {err.suggestions.length > 1 ? "s" : ""}:
                             </span>
                             {err.suggestions.map((suggestion, sIdx) =>
                               err.field === "city" ? (
@@ -2407,7 +2562,7 @@ export const ImportAuditsPage = () => {
                                   onClick={() =>
                                     handleApplyCityCorrection(
                                       err.rowNumber,
-                                      suggestion
+                                      suggestion,
                                     )
                                   }
                                   className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-primary/40 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary transition-colors cursor-pointer"
@@ -2423,7 +2578,7 @@ export const ImportAuditsPage = () => {
                                   onClick={() =>
                                     handleApplyAuditorCorrection(
                                       err.rowNumber,
-                                      suggestion
+                                      suggestion,
                                     )
                                   }
                                   className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded border border-primary/40 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary transition-colors cursor-pointer"
@@ -2440,7 +2595,7 @@ export const ImportAuditsPage = () => {
                                 >
                                   {suggestion}
                                 </Badge>
-                              )
+                              ),
                             )}
                           </div>
                         )}
@@ -2467,7 +2622,11 @@ export const ImportAuditsPage = () => {
               <Button
                 variant="default"
                 onClick={handleImport}
-                disabled={!validationResult.valid || isImporting || missingPiDocNumbers.length > 0}
+                disabled={
+                  !validationResult.valid ||
+                  isImporting ||
+                  missingPiDocNumbers.length > 0
+                }
                 className="gap-2 text-xs font-semibold px-6"
                 title={
                   missingPiDocNumbers.length > 0

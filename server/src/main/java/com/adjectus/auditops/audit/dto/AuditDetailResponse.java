@@ -36,7 +36,11 @@ public record AuditDetailResponse(
     String externalAccessToken,
     Boolean canRejectFieldActivity,
     String note,
-    Integer mandays) {
+    Integer mandays,
+    Integer physicalStockQty,
+    Double physicalStockValue,
+    Double clientBillingAmount,
+    String clientBillingExplanation) {
 
   public AuditDetailResponse {
     if (mandays == null) {
@@ -44,6 +48,58 @@ public record AuditDetailResponse(
           + (assignedVars != null ? assignedVars.size() : 0)
           + (assignedFreelancers != null ? assignedFreelancers.size() : 0);
     }
+  }
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime scheduledAt,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedVariable> assignedVars,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<AssignedVendor> assignedVendors,
+      String externalAccessToken,
+      Boolean canRejectFieldActivity,
+      String note,
+      Integer mandays) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        scheduledAt,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedVars,
+        assignedFreelancers,
+        assignedVendors,
+        externalAccessToken,
+        canRejectFieldActivity,
+        note,
+        mandays,
+        null,
+        null,
+        null,
+        null);
   }
 
   public AuditDetailResponse(
@@ -178,89 +234,6 @@ public record AuditDetailResponse(
         assignedFreelancers,
         assignedVendors,
         externalAccessToken,
-        false,
-        null);
-  }
-
-  public AuditDetailResponse(
-      Long id,
-      String status,
-      Integer stockQty,
-      Integer stockValue,
-      LocalDate scheduledDate,
-      LocalTime timeFrom,
-      LocalTime timeTo,
-      LocalDateTime scheduledAt,
-      LocalDateTime assignedAt,
-      Store store,
-      ProformaInvoice proforma,
-      Vendor vendor,
-      Completed completed,
-      Cancelled cancelled,
-      List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
-      List<AssignedFreelancer> assignedFreelancers,
-      List<AssignedVendor> assignedVendors) {
-    this(
-        id,
-        status,
-        stockQty,
-        stockValue,
-        scheduledDate,
-        timeFrom,
-        timeTo,
-        scheduledAt,
-        assignedAt,
-        store,
-        proforma,
-        vendor,
-        completed,
-        cancelled,
-        assignedEmps,
-        assignedVars,
-        assignedFreelancers,
-        assignedVendors,
-        null,
-        false,
-        null);
-  }
-
-  public AuditDetailResponse(
-      Long id,
-      String status,
-      Integer stockQty,
-      Integer stockValue,
-      LocalDate scheduledDate,
-      LocalDateTime scheduledAt,
-      LocalDateTime assignedAt,
-      Store store,
-      ProformaInvoice proforma,
-      Vendor vendor,
-      Completed completed,
-      Cancelled cancelled,
-      List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars) {
-    this(
-        id,
-        status,
-        stockQty,
-        stockValue,
-        scheduledDate,
-        null,
-        null,
-        scheduledAt,
-        assignedAt,
-        store,
-        proforma,
-        vendor,
-        completed,
-        cancelled,
-        assignedEmps,
-        assignedVars,
-        List.of(),
-        List.of(),
-        null,
-        false,
-        null);
+        false);
   }
 }
