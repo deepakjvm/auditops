@@ -386,20 +386,7 @@ public class AuditSpecifications {
 
           return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
         };
-    Specification<Audit> notCompleted =
-        (root, query, cb) -> {
-          Subquery<Long> subquery = query.subquery(Long.class);
-          Root<Completed> c = subquery.from(Completed.class);
-          subquery
-              .select(c.get("id"))
-              .where(
-                  cb.equal(root.get("completed"), c),
-                  cb.or(
-                      cb.equal(c.get("status"), "APPROVED"),
-                      cb.equal(c.get("status"), "IN_REVIEW"),
-                      cb.equal(c.get("status"), "REJECTED")));
-          return cb.not(cb.exists(subquery));
-        };
+    Specification<Audit> notCompleted = isNotCompletedOrSubmitted();
     return unscheduled
         .and(hasNoAssignedEmployee)
         .and(hasNoAssignedFreelancer)
@@ -408,6 +395,23 @@ public class AuditSpecifications {
         .and(notCompleted)
         .and(isNotCancelled())
         .and(scopeToCurrentUser());
+  }
+
+  public static Specification<Audit> isNotCompletedOrSubmitted() {
+    return (root, query, cb) -> {
+      Subquery<Long> subquery = query.subquery(Long.class);
+      Root<Completed> c = subquery.from(Completed.class);
+      subquery
+          .select(c.get("id"))
+          .where(
+              cb.equal(root.get("completed"), c),
+              cb.or(
+                  cb.equal(c.get("status"), "APPROVED"),
+                  cb.equal(c.get("status"), "IN_REVIEW"),
+                  cb.equal(c.get("status"), "REJECTED"),
+                  cb.and(cb.isNull(c.get("status")), cb.isNotNull(c.get("approvedAt")))));
+      return cb.not(cb.exists(subquery));
+    };
   }
 
   public static Specification<Audit> isNotCancelled() {
@@ -453,20 +457,7 @@ public class AuditSpecifications {
 
           return cb.and(cb.isNull(root.get("vendor")), cb.not(cb.exists(subquery)));
         };
-    Specification<Audit> notCompleted =
-        (root, query, cb) -> {
-          Subquery<Long> subquery = query.subquery(Long.class);
-          Root<Completed> c = subquery.from(Completed.class);
-          subquery
-              .select(c.get("id"))
-              .where(
-                  cb.equal(root.get("completed"), c),
-                  cb.or(
-                      cb.equal(c.get("status"), "APPROVED"),
-                      cb.equal(c.get("status"), "IN_REVIEW"),
-                      cb.equal(c.get("status"), "REJECTED")));
-          return cb.not(cb.exists(subquery));
-        };
+    Specification<Audit> notCompleted = isNotCompletedOrSubmitted();
     return hasNoAssignedEmployee
         .and(hasNoAssignedFreelancer)
         .and(hasNoAssignedVariable)
@@ -572,20 +563,7 @@ public class AuditSpecifications {
 
           return cb.or(cb.isNotNull(root.get("vendor")), cb.exists(subquery));
         };
-    Specification<Audit> notCompleted =
-        (root, query, cb) -> {
-          Subquery<Long> subquery = query.subquery(Long.class);
-          Root<Completed> c = subquery.from(Completed.class);
-          subquery
-              .select(c.get("id"))
-              .where(
-                  cb.equal(root.get("completed"), c),
-                  cb.or(
-                      cb.equal(c.get("status"), "APPROVED"),
-                      cb.equal(c.get("status"), "IN_REVIEW"),
-                      cb.equal(c.get("status"), "REJECTED")));
-          return cb.not(cb.exists(subquery));
-        };
+    Specification<Audit> notCompleted = isNotCompletedOrSubmitted();
     return Specification.where(
             hasAssignedEmployees
                 .or(hasAssignedFreelancers)

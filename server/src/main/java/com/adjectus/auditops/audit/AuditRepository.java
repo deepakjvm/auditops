@@ -226,7 +226,7 @@ public interface AuditRepository
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
-        )) And a.cancelled Is Null And a.completed Is Null
+        )) And a.cancelled Is Null And (a.completed Is Null Or a.completed.status = 'DRAFT')
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       Group By a.store.brand.client.id,
         a.store.brand.client.name,
@@ -246,7 +246,7 @@ public interface AuditRepository
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
-        )) And a.cancelled Is Null And a.completed Is Null
+        )) And a.cancelled Is Null And (a.completed Is Null Or a.completed.status = 'DRAFT')
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       """)
   Page<ClientListItem> getAllocatedClientLi(
@@ -580,7 +580,7 @@ public interface AuditRepository
   @Query(
       """
       SELECT a FROM Audit a
-      WHERE a.completed IS NULL
+      WHERE (a.completed IS NULL OR a.completed.status = 'DRAFT')
         AND a.cancelled IS NULL
         AND a.scheduledDate IS NOT NULL
         AND a.scheduledDate <= :thresholdDate

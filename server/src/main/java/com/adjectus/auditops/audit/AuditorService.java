@@ -132,7 +132,7 @@ public class AuditorService {
 
     Specification<Audit> assignedSpec =
         baseAuditorSpec
-            .and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
 
     LocalDate today = LocalDate.now();
@@ -158,7 +158,7 @@ public class AuditorService {
             (root, query, cb) -> cb.between(root.get("scheduledDate"), today, next7Days));
 
     Specification<Audit> completedSpec =
-        baseAuditorSpec.and((root, query, cb) -> cb.isNotNull(root.get("completed")));
+        baseAuditorSpec.and(AuditSpecifications.isCompleted());
 
     Specification<Audit> dueSpec =
         assignedSpec
@@ -225,7 +225,7 @@ public class AuditorService {
 
     Specification<Audit> assignedSpec =
         baseAuditorSpec
-            .and((root, query, cb) -> cb.isNull(root.get("completed")))
+            .and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
 
     LocalDate today = LocalDate.now();
@@ -252,13 +252,13 @@ public class AuditorService {
       switch (status.toLowerCase().trim()) {
         case "assigned" ->
             spec =
-                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
                     .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
         case "today" -> {
           LocalDate today = LocalDate.now();
           LocalDate yesterday = today.minusDays(1);
           spec =
-              spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+              spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
                   .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
                   .and(
                       (root, query, cb) ->
@@ -275,14 +275,14 @@ public class AuditorService {
         }
         case "upcoming" ->
             spec =
-                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
                     .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
                     .and(
                         (root, query, cb) ->
                             cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
         case "due" ->
             spec =
-                spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+                spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
                     .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
                     .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
                     .and(
@@ -331,7 +331,7 @@ public class AuditorService {
             : AuditSpecifications.hasVariableId(identity.id());
 
     spec =
-        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+        spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
             .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
             .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
@@ -388,7 +388,7 @@ public class AuditorService {
             : AuditSpecifications.hasVariableId(identity.id());
 
     spec =
-        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+        spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
             .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
             .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
@@ -453,7 +453,7 @@ public class AuditorService {
             : AuditSpecifications.hasVariableId(identity.id());
 
     spec =
-        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+        spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
             .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
             .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
@@ -482,7 +482,7 @@ public class AuditorService {
             : AuditSpecifications.hasVariableId(identity.id());
 
     spec =
-        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+        spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
             .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
             .and(
@@ -545,7 +545,7 @@ public class AuditorService {
             : AuditSpecifications.hasVariableId(identity.id());
 
     spec =
-        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+        spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
             .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
             .and(
@@ -632,7 +632,7 @@ public class AuditorService {
             : AuditSpecifications.hasVariableId(identity.id());
 
     spec =
-        spec.and((root, query, cb) -> cb.isNull(root.get("completed")))
+        spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
             .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
             .and(
@@ -1565,7 +1565,8 @@ public class AuditorService {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Audit has already been submitted and is currently in review");
       }
-      if (!"REJECTED".equalsIgnoreCase(existingCompleted.getStatus())) {
+      if (!"REJECTED".equalsIgnoreCase(existingCompleted.getStatus())
+          && !"DRAFT".equalsIgnoreCase(existingCompleted.getStatus())) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Audit has already been completed");
       }

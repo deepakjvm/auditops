@@ -501,4 +501,123 @@ public class AuditorControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").doesNotExist());
   }
+
+  @Test
+  @Transactional
+  void testDraftVarianceReportUploadKeepsAuditInDueRunningAuditsUntilFinalSubmit() throws Exception {
+    String auditorToken = getAuditorToken("deepak.emp@adjectus.com");
+    InternalAuditor emp = employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
+
+    Audit sample = auditRepository.findAll().get(0);
+    Audit audit = new Audit();
+    audit.setStore(sample.getStore());
+    audit.setScheduledDate(LocalDate.now());
+    audit.setStockQty(100);
+    audit.setStockValue(50000);
+    audit = auditRepository.save(audit);
+
+    assignedEmpRepository.save(new AssignedEmployee(null, audit, emp));
+
+    // 1. Audit is in /api/auditor/due (Running audits)
+    mockMvc
+        .perform(
+            get("/api/auditor/due")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 2. Auditor uploads Variance Report individually (without final submit)
+    org.springframework.mock.web.MockMultipartFile varianceFile =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "variance.xlsx", "application/vnd.ms-excel", "variance data".getBytes());
+
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                    "/api/auditor/audits/" + audit.getId() + "/variance-report")
+                .file(varianceFile)
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.varianceReportUrl").isNotEmpty())
+        .andExpect(jsonPath("$.completed.status").value("DRAFT"));
+
+    // 3. Audit MUST STILL BE in /api/auditor/due (Running audits navitem)!
+    mockMvc
+        .perform(
+            get("/api/auditor/due")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 4. Also upload selfies and QC media
+    auditSelfieRepository.save(
+        new AuditSelfie(audit, "CHECKIN", "https://example.com/checkin.jpg", "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
+    auditSelfieRepository.save(
+        new AuditSelfie(audit, "CHECKOUT", "https://example.com/checkout.jpg", "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
+    auditQcMediaRepository.save(
+        new AuditQcMedia(audit, "IMAGE", "https://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", emp.getId(), emp.getName(), emp.getEmail()));
+
+    // 5. Auditor uploads Sign-Off copy individually
+    org.springframework.mock.web.MockMultipartFile signOffFile =
+        new org.springframework.mock.web.MockMultipartFile(
+            "file", "signoff.pdf", "application/pdf", "%PDF-1.4 signoff".getBytes());
+
+    mockMvc
+        .perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(
+                    "/api/auditor/audits/" + audit.getId() + "/sign-off-copy")
+                .file(signOffFile)
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.signOffCopyUrl").isNotEmpty());
+
+    // 6. Audit MUST STILL BE in /api/auditor/due (Running audits) before clicking final submit!
+    mockMvc
+        .perform(
+            get("/api/auditor/due")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+
+    // 7. Auditor clicks final submit -> must succeed without "Audit has already been completed"
+    String completeJson =
+        """
+        {
+          "date": "%s",
+          "notes": "Final submit from auditor"
+        }
+        """
+            .formatted(LocalDate.now());
+
+    mockMvc
+        .perform(
+            post("/api/auditor/audits/" + audit.getId() + "/complete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(completeJson)
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("IN_REVIEW"))
+        .andExpect(jsonPath("$.completed.status").value("IN_REVIEW"));
+
+    // 8. NOW it must leave /api/auditor/due (Running audits)
+    mockMvc
+        .perform(
+            get("/api/auditor/due")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").doesNotExist());
+
+    // 9. And enter /api/auditor/in-review
+    mockMvc
+        .perform(
+            get("/api/auditor/in-review")
+                .param("range", "[0,99]")
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.id == " + audit.getId() + ")]").exists());
+  }
 }

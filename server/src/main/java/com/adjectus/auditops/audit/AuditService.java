@@ -123,7 +123,7 @@ public class AuditService {
       Specification<Audit> isFutureOrToday =
           (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("scheduledDate"), LocalDate.now());
       Specification<Audit> notCompleted =
-          (root, query, cb) -> cb.isNull(root.get("completed"));
+          AuditSpecifications.isNotCompletedOrSubmitted();
 
       if (filters != null && "completed".equalsIgnoreCase(filters.status())) {
         spec = spec.and(hasScheduledDate);
