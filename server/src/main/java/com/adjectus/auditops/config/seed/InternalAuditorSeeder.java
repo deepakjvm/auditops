@@ -21,19 +21,18 @@ public class InternalAuditorSeeder {
   public List<InternalAuditor> seed(int count) {
     List<InternalAuditor> internalAuditors = new ArrayList<>(List.of(
         createInternalAuditor("Demo Auditor 1", "EMP0021", "9000000021", "auditor1@example.com", null, "Delhi NCR", false),
-        createInternalAuditor("Demo Auditor 2", "EMP0022", "9000000022", "auditor2@example.com", null, "Delhi NCR", true),
+        createInternalAuditor("Demo Auditor 2", "EMP0022", "9000000022", "auditor2@example.com", null, "Delhi NCR", false),
         createInternalAuditor("Demo Auditor 3", "EMP0023", "9000000023", "auditor3@example.com", null, "Delhi NCR", false),
-        createInternalAuditor("Demo Auditor 4", "EMP0024", "9000000024", "auditor4@example.com", null, "Delhi NCR", true),
+        createInternalAuditor("Demo Auditor 4", "EMP0024", "9000000024", "auditor4@example.com", null, "Delhi NCR", false),
         createInternalAuditor("Demo Auditor 5", "EMP0025", "9000000025", "auditor5@example.com", null, "Delhi NCR", false),
-        createInternalAuditor("Demo Auditor 6", "EMP0026", "9000000026", "auditor6@example.com", null, "Mumbai", true),
+        createInternalAuditor("Demo Auditor 6", "EMP0026", "9000000026", "auditor6@example.com", null, "Mumbai", false),
         createInternalAuditor("Demo Auditor 7", "EMP0027", "9000000027", "auditor7@example.com", null, "Hyderabad", false),
-        createInternalAuditor("Demo Auditor 8", "EMP0028", "9000000028", "auditor8@example.com", null, "Delhi NCR", true),
+        createInternalAuditor("Demo Auditor 8", "EMP0028", "9000000028", "auditor8@example.com", null, "Delhi NCR", false),
         createInternalAuditor("Demo Auditor 9", "EMP0029", "9000000029", "auditor9@example.com", null, "Delhi NCR", false),
         createInternalAuditor("Demo Auditor 10", "EMP0030", "9000000030", "auditor10@example.com", null, "Bihar", true),
         createInternalAuditor("Demo Auditor 11", "EMP0031", "9000000031", "auditor11@example.com", null, "Delhi NCR", false),
-        createInternalAuditor("Demo Auditor 12", "EMP0032", "9000000032", "auditor12@example.com", null, "Gurugram", true),
+        createInternalAuditor("Demo Auditor 12", "EMP0032", "9000000032", "auditor12@example.com", null, "Gurugram", false),
         createInternalAuditor("Demo Auditor 13", "EMP0033", "9000000033", "auditor13@example.com", null, "Kolkata", false),
-        createInternalAuditor("Demo Auditor 15", "EMP0035", "9000000035", "auditor15@example.com", null, "Mumbai", true),
         createInternalAuditor("Demo Auditor 14", "EMP0034", "9000000034", "auditor14@example.com", null, "Kerala", false)
     ));
 

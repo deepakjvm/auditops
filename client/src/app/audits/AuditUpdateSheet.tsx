@@ -103,6 +103,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "name", order: "ASC" },
+    filter: { includePms: true },
   });
 
   const { data: vendorsData = [] } = useGetList("vendors", {

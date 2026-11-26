@@ -112,6 +112,7 @@ public class InternalAuditorController {
     String q = null;
     Boolean activeFilter = null;
     Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    Boolean includePmsFilter = null;
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -124,6 +125,9 @@ public class InternalAuditorController {
       }
       if (root.has("isOyo") && !root.get("isOyo").isNull()) {
         oyoFilter = root.get("isOyo").asBoolean();
+      }
+      if (root.has("includePms") && !root.get("includePms").isNull()) {
+        includePmsFilter = root.get("includePms").asBoolean();
       }
       if (root.has("q")) {
         q = root.get("q").asText(null);
@@ -150,8 +154,8 @@ public class InternalAuditorController {
 
     Page<InternalAuditor> page =
         (q != null && !q.isBlank())
-            ? svc.getAllWithFilter(q, activeFilter, oyoFilter, pageable)
-            : svc.getAll(activeFilter, oyoFilter, pageable);
+            ? svc.getAllWithFilter(q, activeFilter, oyoFilter, includePmsFilter, pageable)
+            : svc.getAll(activeFilter, oyoFilter, includePmsFilter, pageable);
 
     if (auditRepo != null) {
       List<Long> ongoingAuditorIds = auditRepo.findInternalAuditorIdsWithOngoingAudits();

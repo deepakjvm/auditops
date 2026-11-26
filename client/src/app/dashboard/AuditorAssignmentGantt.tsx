@@ -149,7 +149,7 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
 
   // Filter auditors
   const filteredRows = useMemo(() => {
-    return rows.filter((auditor) => {
+    const list = rows.filter((auditor) => {
       // Search filter
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
@@ -174,6 +174,16 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
       }
 
       return true;
+    });
+
+    // Ensure non-PM rows appear first, and all PM rows appear at the last (both sorted by name)
+    return [...list].sort((a, b) => {
+      const aIsPm = Boolean(a.isProjectManager);
+      const bIsPm = Boolean(b.isProjectManager);
+      if (aIsPm !== bIsPm) {
+        return aIsPm ? 1 : -1;
+      }
+      return (a.name || "").localeCompare(b.name || "");
     });
   }, [rows, searchTerm, selectedLocation, statusFilter, todayStr]);
 
@@ -476,7 +486,7 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
                   {filteredRows.map((auditor) => {
                     // Group assignments by scheduled date
                     const assignmentsByDate = new Map<string, GanttAssignmentItem[]>();
-                    (auditor.assignments || []).forEach((item) => {
+                    (auditor.assignments || []).forEach((item: GanttAssignmentItem) => {
                       if (!item.scheduledDate) return;
                       const list = assignmentsByDate.get(item.scheduledDate) || [];
                       list.push(item);
@@ -500,13 +510,24 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
                         <td className="sticky left-0 z-10 bg-card/95 backdrop-blur px-3 py-2 shadow-sm min-w-[200px] max-w-[240px]">
                           <div className="flex flex-col gap-0.5">
                             <div className="flex items-center justify-between gap-1">
-                              <span className="font-semibold text-foreground truncate max-w-[150px]" title={auditor.name}>
-                                {auditor.name}
-                              </span>
+                              <div className="flex items-center gap-1.5 truncate max-w-[155px]">
+                                <span className="font-semibold text-foreground truncate" title={auditor.name}>
+                                  {auditor.name}
+                                </span>
+                                {auditor.isProjectManager && (
+                                  <Badge
+                                    variant="outline"
+                                    className="h-4 px-1 text-[9px] font-semibold border-amber-500/40 text-amber-600 bg-amber-50/50 dark:bg-amber-950/20 shrink-0"
+                                    title="Project Manager"
+                                  >
+                                    PM
+                                  </Badge>
+                                )}
+                              </div>
                               {totalAssignedInRange > 0 && (
                                 <Badge
                                   variant="secondary"
-                                  className="h-4 px-1.5 text-[10px] font-normal"
+                                  className="h-4 px-1.5 text-[10px] font-normal shrink-0"
                                   title={`${totalAssignedInRange} audits in view`}
                                 >
                                   {totalAssignedInRange}

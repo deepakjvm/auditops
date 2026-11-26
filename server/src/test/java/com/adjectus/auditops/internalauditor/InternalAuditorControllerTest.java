@@ -175,8 +175,8 @@ public class InternalAuditorControllerTest {
   void testGanttEndpoints() throws Exception {
     String token = getBusinessHeadToken();
 
-    // Test Retail Gantt data
-    mockMvc
+    // Test Retail Gantt data and ordering
+    var result = mockMvc
         .perform(
             get("/api/internal-auditors/gantt")
                 .param("startDate", "2026-11-01")
@@ -184,7 +184,21 @@ public class InternalAuditorControllerTest {
                 .param("isOyo", "false")
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$").isArray());
+        .andExpect(jsonPath("$").isArray())
+        .andReturn();
+
+    com.fasterxml.jackson.databind.JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
+    boolean seenPm = false;
+    for (com.fasterxml.jackson.databind.JsonNode node : root) {
+      boolean isPm = node.has("isProjectManager") && node.get("isProjectManager").asBoolean();
+      if (seenPm) {
+        // Once we have seen a PM row, all subsequent rows must also be PM rows (PMs appear at the last)
+        org.assertj.core.api.Assertions.assertThat(isPm).isTrue();
+      }
+      if (isPm) {
+        seenPm = true;
+      }
+    }
 
     // Test Oyo Gantt data
     mockMvc

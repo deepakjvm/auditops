@@ -126,29 +126,29 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Store, warehouse, or destination party name.",
   },
   {
-    header: "From Date*",
-    requirement: "required",
+    header: "From Date",
+    requirement: "optional",
     format: "YYYY-MM-DD or DD/MM/YYYY",
-    description: "Scheduled audit start date.",
+    description: "Scheduled audit start date. If provided, From Time and To Time are required. If To Date is omitted, a one-day audit is assumed.",
   },
   {
-    header: "To Date*",
-    requirement: "required",
+    header: "To Date",
+    requirement: "optional",
     format: "YYYY-MM-DD or DD/MM/YYYY",
     description: "Scheduled audit end date.",
-    notes: "Must be on or after From Date.",
+    notes: "Cannot be provided without From Date. Must be on or after From Date.",
   },
   {
-    header: "From Time*",
-    requirement: "required",
+    header: "From Time",
+    requirement: "optional",
     format: "HH:MM or HH:MM AM/PM",
-    description: "Scheduled start or arrival time.",
+    description: "Scheduled start or arrival time. Required if From Date is provided.",
   },
   {
-    header: "To Time*",
-    requirement: "required",
+    header: "To Time",
+    requirement: "optional",
     format: "HH:MM or HH:MM AM/PM",
-    description: "Scheduled end or departure time.",
+    description: "Scheduled end or departure time. Required if From Date is provided.",
   },
   {
     header: "Shift*",
@@ -983,13 +983,18 @@ export const ImportAuditsPage = () => {
             const norm = normalizeInvoiceNumber(proformaNum);
             const hasExisting = Boolean(params.data?.hasPiDocument);
             const piDocUrl = params.data?.piDocumentUrl;
+            const finalDocUrl = piDocUrl
+              ? piDocUrl.startsWith("http")
+                ? piDocUrl
+                : `${apiUrl}${piDocUrl.startsWith("/") ? "" : "/"}${piDocUrl}`
+              : undefined;
             const selectedFile = norm ? piFiles[norm] : undefined;
 
-            if (hasExisting && piDocUrl) {
+            if (hasExisting && finalDocUrl) {
               return (
                 <div className="flex items-center gap-1.5 h-full">
                   <a
-                    href={piDocUrl}
+                    href={finalDocUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
@@ -1398,13 +1403,18 @@ export const ImportAuditsPage = () => {
           const norm = normalizeInvoiceNumber(proformaNum);
           const hasExisting = Boolean(params.data?.hasPiDocument);
           const piDocUrl = params.data?.piDocumentUrl;
+          const finalDocUrl = piDocUrl
+            ? piDocUrl.startsWith("http")
+              ? piDocUrl
+              : `${apiUrl}${piDocUrl.startsWith("/") ? "" : "/"}${piDocUrl}`
+            : undefined;
           const selectedFile = norm ? piFiles[norm] : undefined;
 
-          if (hasExisting && piDocUrl) {
+          if (hasExisting && finalDocUrl) {
             return (
               <div className="flex items-center gap-1.5 h-full">
                 <a
-                  href={piDocUrl}
+                  href={finalDocUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
@@ -1492,24 +1502,24 @@ export const ImportAuditsPage = () => {
         minWidth: 140,
       },
       {
-        headerName: "From Date*",
+        headerName: "From Date",
         field: "fromDate",
         minWidth: 140,
         valueGetter: (params: any) =>
           params.data?.fromDate || params.data?.scheduledDate || "",
       },
       {
-        headerName: "To Date*",
+        headerName: "To Date",
         field: "toDate",
         minWidth: 140,
       },
       {
-        headerName: "From Time*",
+        headerName: "From Time",
         field: "fromTime",
         minWidth: 120,
       },
       {
-        headerName: "To Time*",
+        headerName: "To Time",
         field: "toTime",
         minWidth: 120,
       },

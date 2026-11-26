@@ -116,6 +116,7 @@ export interface InternalAuditorGanttRow {
   vehicle?: string;
   isOyo?: boolean;
   active?: boolean;
+  isProjectManager?: boolean;
   assignments: GanttAssignmentItem[];
 }
 

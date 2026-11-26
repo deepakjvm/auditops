@@ -376,10 +376,10 @@ public class ProformaService {
         "PI Amount",
         "Party Code",
         "Party Name",
-        "From Date*",
-        "To Date*",
-        "From Time*",
-        "To Time*",
+        "From Date",
+        "To Date",
+        "From Time",
+        "To Time",
         "Shift*",
         "Brand*",
         "City*",
@@ -505,10 +505,6 @@ public class ProformaService {
       List<String> missingCols = new ArrayList<>();
       if (hasImportHeaders) {
         if (mapping.proformaNumCol == -1) missingCols.add("PI No.*");
-        if (mapping.fromDateCol == -1) missingCols.add("From Date*");
-        if (mapping.toDateCol == -1) missingCols.add("To Date*");
-        if (mapping.fromTimeCol == -1) missingCols.add("From Time*");
-        if (mapping.toTimeCol == -1) missingCols.add("To Time*");
         if (mapping.shiftCol == -1) missingCols.add("Shift*");
       } else {
         if (mapping.shiftCol == -1) missingCols.add("Shift*");
@@ -844,7 +840,10 @@ public class ProformaService {
             Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(normalizedPi, repo::findByNumber);
             if (optPi.isPresent() && optPi.get().getInvoiceDocumentUrl() != null && !optPi.get().getInvoiceDocumentUrl().isBlank()) {
               hasPiDoc = true;
-              piDocUrl = "/api/proformas/" + optPi.get().getId() + "/invoice-document";
+              String presigned = storageService.generatePresignedUrl(optPi.get().getInvoiceDocumentUrl(), Duration.ofHours(2));
+              piDocUrl = (presigned != null && !presigned.isBlank())
+                  ? presigned
+                  : ("/api/proformas/" + optPi.get().getId() + "/invoice-document");
             }
           }
         }
@@ -1390,7 +1389,10 @@ public class ProformaService {
               Optional<ProformaInvoice> optPi = piCache.computeIfAbsent(normalizedPi, repo::findByNumber);
               if (optPi.isPresent() && optPi.get().getInvoiceDocumentUrl() != null && !optPi.get().getInvoiceDocumentUrl().isBlank()) {
                 hasPiDoc = true;
-                piDocUrl = "/api/proformas/" + optPi.get().getId() + "/invoice-document";
+                String presigned = storageService.generatePresignedUrl(optPi.get().getInvoiceDocumentUrl(), Duration.ofHours(2));
+                piDocUrl = (presigned != null && !presigned.isBlank())
+                    ? presigned
+                    : ("/api/proformas/" + optPi.get().getId() + "/invoice-document");
               }
             }
           }
@@ -1717,15 +1719,26 @@ public class ProformaService {
           }
         }
 
-        // 10. From Date (Mandatory for import)
+        // 10. From Date and To Date (Optional for import)
+        // If From Date is provided, From Time and To Time are mandatory.
+        // To Date cannot be provided without From Date.
+        // If From Date is provided without To Date, it's considered a one-day audit (To Date = From Date).
         LocalDate parsedFromDate = null;
-        if (fromDateRaw.isBlank() || fromDateRaw.equalsIgnoreCase("null") || fromDateRaw.equalsIgnoreCase("n/a") || fromDateRaw.equalsIgnoreCase("-")) {
-          if (hasImportHeaders) {
-            String msg = "From date is required";
-            rowErrors.put("fromDate", msg);
-            rowErrors.put("scheduledDate", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date*", msg, ""));
+        LocalDate parsedToDate = null;
+        boolean hasFromDate = !fromDateRaw.isBlank() && !fromDateRaw.equalsIgnoreCase("null") && !fromDateRaw.equalsIgnoreCase("n/a") && !fromDateRaw.equalsIgnoreCase("-");
+        boolean hasToDate = !toDateRaw.isBlank() && !toDateRaw.equalsIgnoreCase("null") && !toDateRaw.equalsIgnoreCase("n/a") && !toDateRaw.equalsIgnoreCase("-");
+        boolean hasFromTime = !fromTimeRaw.isBlank() && !fromTimeRaw.equalsIgnoreCase("null") && !fromTimeRaw.equalsIgnoreCase("n/a") && !fromTimeRaw.equalsIgnoreCase("-");
+        boolean hasToTime = !toTimeRaw.isBlank() && !toTimeRaw.equalsIgnoreCase("null") && !toTimeRaw.equalsIgnoreCase("n/a") && !toTimeRaw.equalsIgnoreCase("-");
+
+        if (!hasFromDate) {
+          if (hasToDate) {
+            String msg = "To date cannot be provided without From date";
+            rowErrors.put("toDate", msg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date", msg, toDateRaw));
           }
+          rowData.put("fromDate", "");
+          rowData.put("toDate", "");
+          rowData.put("scheduledDate", "");
         } else {
           if (fromDateCell != null && fromDateCell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(fromDateCell)) {
             parsedFromDate = fromDateCell.getLocalDateTimeCellValue().toLocalDate();
@@ -1747,70 +1760,64 @@ public class ProformaService {
             String msg = "Invalid from date '" + fromDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY.";
             rowErrors.put("fromDate", msg);
             rowErrors.put("scheduledDate", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date*", msg, fromDateRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date", msg, fromDateRaw));
           } else {
             rowData.put("fromDate", parsedFromDate.toString());
             rowData.put("scheduledDate", parsedFromDate.toString());
           }
+
+          if (!hasToDate) {
+            parsedToDate = parsedFromDate;
+            if (parsedToDate != null) {
+              rowData.put("toDate", parsedToDate.toString());
+            }
+          } else {
+            if (toDateCell != null && toDateCell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(toDateCell)) {
+              parsedToDate = toDateCell.getLocalDateTimeCellValue().toLocalDate();
+            } else {
+              for (DateTimeFormatter fmt : DATE_FORMATTERS) {
+                try {
+                  parsedToDate = LocalDate.parse(toDateRaw, fmt);
+                  break;
+                } catch (Exception ignored) {}
+              }
+              if (parsedToDate == null) {
+                try {
+                  parsedToDate = LocalDateTime.parse(toDateRaw, DateTimeFormatter.ISO_DATE_TIME).toLocalDate();
+                } catch (Exception ignored) {}
+              }
+            }
+
+            if (parsedToDate == null) {
+              String msg = "Invalid to date '" + toDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY.";
+              rowErrors.put("toDate", msg);
+              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date", msg, toDateRaw));
+            } else {
+              rowData.put("toDate", parsedToDate.toString());
+              if (parsedFromDate != null && parsedToDate.isBefore(parsedFromDate)) {
+                String msg = "To date cannot be earlier than From date";
+                rowErrors.put("toDate", msg);
+                cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date", msg, toDateRaw));
+              }
+            }
+          }
         }
         LocalDate parsedDate = parsedFromDate;
 
-        // 10b. To Date (Mandatory for import)
-        LocalDate parsedToDate = null;
-        if (toDateRaw.isBlank() || toDateRaw.equalsIgnoreCase("null") || toDateRaw.equalsIgnoreCase("n/a") || toDateRaw.equalsIgnoreCase("-")) {
-          if (hasImportHeaders) {
-            String msg = "To date is required";
-            rowErrors.put("toDate", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date*", msg, ""));
-          }
-        } else {
-          if (toDateCell != null && toDateCell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(toDateCell)) {
-            parsedToDate = toDateCell.getLocalDateTimeCellValue().toLocalDate();
-          } else {
-            for (DateTimeFormatter fmt : DATE_FORMATTERS) {
-              try {
-                parsedToDate = LocalDate.parse(toDateRaw, fmt);
-                break;
-              } catch (Exception ignored) {}
-            }
-            if (parsedToDate == null) {
-              try {
-                parsedToDate = LocalDateTime.parse(toDateRaw, DateTimeFormatter.ISO_DATE_TIME).toLocalDate();
-              } catch (Exception ignored) {}
-            }
-          }
-
-          if (parsedToDate == null) {
-            String msg = "Invalid to date '" + toDateRaw + "'. Expected format: YYYY-MM-DD or DD/MM/YYYY.";
-            rowErrors.put("toDate", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date*", msg, toDateRaw));
-          } else {
-            rowData.put("toDate", parsedToDate.toString());
-            if (parsedFromDate != null && parsedToDate.isBefore(parsedFromDate)) {
-              String msg = "To date cannot be earlier than From date";
-              rowErrors.put("toDate", msg);
-              cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date*", msg, toDateRaw));
-            }
-          }
-        }
-
-        // 10c. From Time and To Time (Mandatory for import)
+        // 10c. From Time and To Time
         LocalTime parsedFrom = null;
         LocalTime parsedTo = null;
 
-        boolean hasFromTime = !fromTimeRaw.isBlank() && !fromTimeRaw.equalsIgnoreCase("null") && !fromTimeRaw.equalsIgnoreCase("n/a") && !fromTimeRaw.equalsIgnoreCase("-");
-        boolean hasToTime = !toTimeRaw.isBlank() && !toTimeRaw.equalsIgnoreCase("null") && !toTimeRaw.equalsIgnoreCase("n/a") && !toTimeRaw.equalsIgnoreCase("-");
-
-        if (hasImportHeaders) {
+        if (hasFromDate) {
           if (!hasFromTime) {
-            String msg = "From time is required";
+            String msg = "From time is required when From date is provided";
             rowErrors.put("fromTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, ""));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, ""));
           }
           if (!hasToTime) {
-            String msg = "To time is required";
+            String msg = "To time is required when From date is provided";
             rowErrors.put("toTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, ""));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, ""));
           }
         } else {
           if (hasFromTime && !hasToTime) {
@@ -1829,7 +1836,7 @@ public class ProformaService {
           if (parsedFrom == null) {
             String msg = "Invalid time format for from time '" + fromTimeRaw + "'. Expected format: HH:mm (e.g. 09:00).";
             rowErrors.put("fromTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, fromTimeRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, fromTimeRaw));
           } else {
             rowData.put("fromTime", parsedFrom.format(DateTimeFormatter.ofPattern("HH:mm")));
           }
@@ -1840,7 +1847,7 @@ public class ProformaService {
           if (parsedTo == null) {
             String msg = "Invalid time format for to time '" + toTimeRaw + "'. Expected format: HH:mm (e.g. 18:00).";
             rowErrors.put("toTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, toTimeRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
           } else {
             rowData.put("toTime", parsedTo.format(DateTimeFormatter.ofPattern("HH:mm")));
           }
@@ -1850,7 +1857,7 @@ public class ProformaService {
           if (parsedTo.equals(parsedFrom)) {
             String msg = "Departure time cannot be the same as arrival time";
             rowErrors.put("toTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, toTimeRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
           }
         }
 
@@ -3311,17 +3318,13 @@ public class ProformaService {
             ? parseLocalDate(row.getCell(mapping.toDateCol), "To date", rowNum)
             : null;
 
-    if (mapping.proformaNumCol != -1) {
-      if (fromDate == null) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "From date is required at row " + (rowNum + 1) + ".");
-      }
-      if (toDate == null) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "To date is required at row " + (rowNum + 1) + ".");
-      }
+    if (fromDate == null && toDate != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "To date cannot be provided without From date at row " + (rowNum + 1) + ".");
     }
-
+    if (fromDate != null && toDate == null) {
+      toDate = fromDate;
+    }
     if (fromDate != null && toDate != null && toDate.isBefore(fromDate)) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "To date cannot be earlier than From date at row " + (rowNum + 1) + ".");
@@ -3338,14 +3341,14 @@ public class ProformaService {
             ? parseOptionalLocalTime(row.getCell(mapping.toTimeCol), "To time", rowNum)
             : null;
 
-    if (mapping.proformaNumCol != -1) {
+    if (fromDate != null) {
       if (fromTime == null) {
         throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "From time is required at row " + (rowNum + 1) + ".");
+            HttpStatus.BAD_REQUEST, "From time is required when From date is provided at row " + (rowNum + 1) + ".");
       }
       if (toTime == null) {
         throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "To time is required at row " + (rowNum + 1) + ".");
+            HttpStatus.BAD_REQUEST, "To time is required when From date is provided at row " + (rowNum + 1) + ".");
       }
     } else {
       if (fromTime != null && toTime == null) {
@@ -3360,7 +3363,7 @@ public class ProformaService {
       }
     }
 
-    if (fromTime != null && toTime != null && toTime.equals(fromTime)) {
+    if (fromDate != null && toDate != null && fromDate.isEqual(toDate) && fromTime != null && toTime != null && toTime.equals(fromTime)) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           "Departure time cannot be the same as arrival time at row " + (rowNum + 1) + ".");
@@ -4614,6 +4617,10 @@ public class ProformaService {
     if (rawUrl == null || rawUrl.isBlank()) {
       return ResponseEntity.notFound().build();
     }
+    String presigned = storageService.generatePresignedUrl(rawUrl, Duration.ofHours(2));
+    if (presigned != null && !presigned.isBlank()) {
+      return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(presigned)).build();
+    }
     byte[] data;
     try {
       data = storageService.download(rawUrl);
@@ -4639,6 +4646,10 @@ public class ProformaService {
     String rawUrl = pi.getPurchaseOrderDocumentUrl();
     if (rawUrl == null || rawUrl.isBlank()) {
       return ResponseEntity.notFound().build();
+    }
+    String presigned = storageService.generatePresignedUrl(rawUrl, Duration.ofHours(2));
+    if (presigned != null && !presigned.isBlank()) {
+      return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(presigned)).build();
     }
     byte[] data;
     try {

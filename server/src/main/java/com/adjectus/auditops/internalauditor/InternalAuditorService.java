@@ -70,6 +70,7 @@ public class InternalAuditorService {
     }
     auditor.setActive(pm.getActive() != null ? pm.getActive() : true);
     auditor.setIsOyo(Boolean.TRUE.equals(pm.getIsOyo()));
+    auditor.setIsProjectManager(true);
     if (pm.getAvatar() != null && !pm.getAvatar().isBlank()) {
       auditor.setAvatar(pm.getAvatar());
     }
@@ -100,6 +101,10 @@ public class InternalAuditorService {
               ia.setName(pm.getName());
               changed = true;
             }
+            if (!Boolean.TRUE.equals(ia.getIsProjectManager())) {
+              ia.setIsProjectManager(true);
+              changed = true;
+            }
             if (changed) {
               repo.save(ia);
             }
@@ -125,6 +130,10 @@ public class InternalAuditorService {
   }
 
   public Page<InternalAuditor> getAll(Boolean active, Boolean isOyo, Pageable pageable) {
+    return getAll(active, isOyo, false, pageable);
+  }
+
+  public Page<InternalAuditor> getAll(Boolean active, Boolean isOyo, Boolean includePms, Pageable pageable) {
     syncProjectManagers();
     return repo.findAll(
         (root, query, cb) -> {
@@ -137,21 +146,29 @@ public class InternalAuditorService {
           } else if (Boolean.FALSE.equals(isOyo)) {
             predicates.add(cb.or(cb.isNull(root.get("isOyo")), cb.isFalse(root.get("isOyo"))));
           }
+          if (!Boolean.TRUE.equals(includePms)) {
+            predicates.add(cb.or(cb.isNull(root.get("isProjectManager")), cb.isFalse(root.get("isProjectManager"))));
+          }
           return cb.and(predicates.toArray(new Predicate[0]));
         },
         pageable);
   }
 
   public Page<InternalAuditor> getAllWithFilter(String q, Pageable pageable) {
-    return getAllWithFilter(q, null, null, pageable);
+    return getAllWithFilter(q, null, null, false, pageable);
   }
 
   public Page<InternalAuditor> getAllWithFilter(String q, Boolean active, Pageable pageable) {
-    return getAllWithFilter(q, active, null, pageable);
+    return getAllWithFilter(q, active, null, false, pageable);
   }
 
   public Page<InternalAuditor> getAllWithFilter(
       String q, Boolean active, Boolean isOyo, Pageable pageable) {
+    return getAllWithFilter(q, active, isOyo, false, pageable);
+  }
+
+  public Page<InternalAuditor> getAllWithFilter(
+      String q, Boolean active, Boolean isOyo, Boolean includePms, Pageable pageable) {
     syncProjectManagers();
     return repo.findAll(
         (root, query, cb) -> {
@@ -172,6 +189,9 @@ public class InternalAuditorService {
             predicates.add(cb.isTrue(root.get("isOyo")));
           } else if (Boolean.FALSE.equals(isOyo)) {
             predicates.add(cb.or(cb.isNull(root.get("isOyo")), cb.isFalse(root.get("isOyo"))));
+          }
+          if (!Boolean.TRUE.equals(includePms)) {
+            predicates.add(cb.or(cb.isNull(root.get("isProjectManager")), cb.isFalse(root.get("isProjectManager"))));
           }
           return cb.and(predicates.toArray(new Predicate[0]));
         },
@@ -282,10 +302,16 @@ public class InternalAuditorService {
     Sort sort = Sort.by("name").ascending();
     List<InternalAuditor> auditors;
     if (isOyo != null) {
-      auditors = repo.findByIsOyoAndActive(isOyo, true, sort);
+      auditors = new ArrayList<>(repo.findByIsOyoAndActive(isOyo, true, sort));
     } else {
-      auditors = repo.findByActive(true, sort);
+      auditors = new ArrayList<>(repo.findByActive(true, sort));
     }
+
+    // Sort: All non-PM rows appear first, and all PM rows appear at the last (both sorted by name)
+    auditors.sort(
+        Comparator.comparing((InternalAuditor ia) -> Boolean.TRUE.equals(ia.getIsProjectManager()))
+            .thenComparing(InternalAuditor::getName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+    );
 
     // 2. Fetch assignments touching [startDate, endDate]
     java.time.LocalDate searchStart = startDate.minusDays(14);
@@ -368,7 +394,8 @@ public class InternalAuditorService {
               ia.getVehicle(),
               ia.getIsOyo(),
               ia.getActive(),
-              items
+              items,
+              ia.getIsProjectManager()
           )
       );
     }

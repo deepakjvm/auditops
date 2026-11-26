@@ -23,7 +23,7 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import { UserCheck, UserX, Pencil } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, useListContext } from "ra-core";
+import { useDataProvider, useNotify, useRefresh, useListContext, usePermissions } from "ra-core";
 import { internalAuditorsExporter } from "@/lib/exportUtils";
 import { InternalAuditor } from "../types";
 
@@ -40,8 +40,10 @@ const internalAuditorFilters = [
 
 const InternalAuditorGrid = ({
   onOpenToggle,
+  isReadOnly,
 }: {
   onOpenToggle: (auditor: InternalAuditor, newStatus: boolean) => void;
+  isReadOnly?: boolean;
 }) => {
   const { data = [], isPending } = useListContext<InternalAuditor>();
   const navigate = useNavigate();
@@ -113,6 +115,27 @@ const InternalAuditorGrid = ({
           ),
       },
       {
+        field: "isOyo",
+        headerName: "Pool",
+        minWidth: 85,
+        cellRenderer: (params: any) =>
+          params.value === true ? (
+            <Badge
+              variant="outline"
+              className="text-rose-700 bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 text-[11px] font-normal"
+            >
+              Oyo
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="text-blue-700 bg-blue-50 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 text-[11px] font-normal"
+            >
+              Retail
+            </Badge>
+          ),
+      },
+      {
         field: "active",
         headerName: "Status",
         minWidth: 90,
@@ -133,101 +156,105 @@ const InternalAuditorGrid = ({
             </Badge>
           ),
       },
-      {
-        headerName: "Actions",
-        width: 100,
-        minWidth: 95,
-        pinned: "right",
-        sortable: false,
-        filter: false,
-        resizable: false,
-        cellStyle: {
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          paddingLeft: "4px",
-          paddingRight: "8px",
-        },
-        cellRenderer: (params: any) => {
-          const record = params.data;
-          if (!record) return null;
-          return (
-            <div
-              className="flex items-center justify-end gap-1 h-full"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" size="icon" className="h-7 w-7" asChild>
-                    <Link to={`/internal-auditors/${record.id}`} onClick={(e) => e.stopPropagation()}>
-                      <Pencil className="w-3.5 h-3.5" />
-                    </Link>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top">
-                  <p className="text-xs">Edit</p>
-                </TooltipContent>
-              </Tooltip>
+      ...(!isReadOnly
+        ? [
+            {
+              headerName: "Actions",
+              width: 100,
+              minWidth: 95,
+              pinned: "right" as const,
+              sortable: false,
+              filter: false,
+              resizable: false,
+              cellStyle: {
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "flex-end",
+                paddingLeft: "4px",
+                paddingRight: "8px",
+              },
+              cellRenderer: (params: any) => {
+                const record = params.data;
+                if (!record) return null;
+                return (
+                  <div
+                    className="flex items-center justify-end gap-1 h-full"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button variant="outline" size="icon" className="h-7 w-7" asChild>
+                          <Link to={`/internal-auditors/${record.id}`} onClick={(e) => e.stopPropagation()}>
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Link>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top">
+                        <p className="text-xs">Edit</p>
+                      </TooltipContent>
+                    </Tooltip>
 
-              {record?.active === false ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => onOpenToggle(record, true)}
-                      className="h-7 w-7 text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:border-emerald-800"
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    <p className="text-xs">Mark Active</p>
-                  </TooltipContent>
-                </Tooltip>
-              ) : record?.hasOngoingAudits ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-block cursor-not-allowed">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        disabled
-                        className="h-7 w-7 text-amber-700/50 border-amber-200/50 dark:text-amber-400/50 dark:border-amber-800/50 pointer-events-none"
-                      >
-                        <UserX className="w-3.5 h-3.5" />
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    <p className="text-xs">
-                      Cannot mark inactive: assigned to ongoing audits
-                    </p>
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => onOpenToggle(record, false)}
-                      className="h-7 w-7 text-amber-700 border-amber-200 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-800"
-                    >
-                      <UserX className="w-3.5 h-3.5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">
-                    <p className="text-xs">Mark Inactive</p>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-            </div>
-          );
-        },
-      },
+                    {record?.active === false ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => onOpenToggle(record, true)}
+                            className="h-7 w-7 text-emerald-700 border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-400 dark:border-emerald-800"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">
+                          <p className="text-xs">Mark Active</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : record?.hasOngoingAudits ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="inline-block cursor-not-allowed">
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              disabled
+                              className="h-7 w-7 text-amber-700/50 border-amber-200/50 dark:text-amber-400/50 dark:border-amber-800/50 pointer-events-none"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                            </Button>
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">
+                          <p className="text-xs">
+                            Cannot mark inactive: assigned to ongoing audits
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => onOpenToggle(record, false)}
+                            className="h-7 w-7 text-amber-700 border-amber-200 hover:bg-amber-50 hover:text-amber-800 dark:text-amber-400 dark:border-amber-800"
+                          >
+                            <UserX className="w-3.5 h-3.5" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">
+                          <p className="text-xs">Mark Inactive</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                  </div>
+                );
+              },
+            },
+          ]
+        : []),
     ],
-    [onOpenToggle]
+    [onOpenToggle, isReadOnly]
   );
 
   const defaultColDef = useMemo<ColDef>(
@@ -240,7 +267,7 @@ const InternalAuditorGrid = ({
   );
 
   const onRowDoubleClicked = (event: RowDoubleClickedEvent<InternalAuditor>) => {
-    if (event.data?.id) {
+    if (!isReadOnly && event.data?.id) {
       navigate(`/internal-auditors/${event.data.id}`);
     }
   };
@@ -266,7 +293,11 @@ const InternalAuditorGrid = ({
         />
       </div>
       <div className="flex items-center justify-between text-xs text-muted-foreground px-1">
-        <span>Tip: Double-click any row to edit internal auditor details.</span>
+        <span>
+          {!isReadOnly
+            ? "Tip: Double-click any row to edit internal auditor details."
+            : "Read-only view of internal auditors."}
+        </span>
         <span>Showing {data.length} internal auditor(s)</span>
       </div>
     </div>
@@ -274,6 +305,8 @@ const InternalAuditorGrid = ({
 };
 
 export const InternalAuditorList = () => {
+  const { permissions } = usePermissions();
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
   const dataProvider = useDataProvider();
   const notify = useNotify();
   const refresh = useRefresh();
@@ -284,6 +317,7 @@ export const InternalAuditorList = () => {
   const [isUpdating, setIsUpdating] = useState(false);
 
   const handleOpenToggle = (auditor: InternalAuditor, newStatus: boolean) => {
+    if (!isBusinessHead) return;
     if (!newStatus && auditor.hasOngoingAudits) {
       notify(
         "Cannot mark internal auditor inactive because they are assigned to ongoing audits.",
@@ -297,7 +331,7 @@ export const InternalAuditorList = () => {
   };
 
   const handleConfirmToggle = async () => {
-    if (!targetAuditor) return;
+    if (!targetAuditor || !isBusinessHead) return;
     setIsUpdating(true);
     try {
       await dataProvider.update("internal-auditors", {
@@ -333,12 +367,12 @@ export const InternalAuditorList = () => {
       exporter={internalAuditorsExporter}
       actions={
         <div className="flex items-center gap-2">
-          <CreateButton />
+          {isBusinessHead && <CreateButton />}
           <ExportButton exporter={internalAuditorsExporter} label="Export" />
         </div>
       }
     >
-      <InternalAuditorGrid onOpenToggle={handleOpenToggle} />
+      <InternalAuditorGrid onOpenToggle={handleOpenToggle} isReadOnly={!isBusinessHead} />
 
       <Confirm
         isOpen={confirmOpen}

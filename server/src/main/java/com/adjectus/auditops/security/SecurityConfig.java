@@ -248,13 +248,21 @@ public class SecurityConfig {
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
                     .requestMatchers(
                         HttpMethod.GET,
+                        "/api/internal-auditors",
                         "/api/internal-auditors/**",
+                        "/api/project-managers",
                         "/api/project-managers/**",
+                        "/api/vendors",
                         "/api/vendors/**",
+                        "/api/variables",
                         "/api/variables/**",
+                        "/api/cities",
                         "/api/cities/**",
+                        "/api/clients",
                         "/api/clients/**",
+                        "/api/brands",
                         "/api/brands/**",
+                        "/api/freelancers",
                         "/api/freelancers/**")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER", "AUDITOR")
                     .requestMatchers(
@@ -270,8 +278,11 @@ public class SecurityConfig {
                         "/api/brands/**")
                     .hasAnyRole("BUSINESS_HEAD", "PROJECT_MANAGER")
                     .requestMatchers(
+                        "/api/internal-auditors",
                         "/api/internal-auditors/**",
+                        "/api/project-managers",
                         "/api/project-managers/**",
+                        "/api/cities",
                         "/api/cities/**")
                     .hasRole("BUSINESS_HEAD")
                     .requestMatchers(

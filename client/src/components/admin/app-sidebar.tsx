@@ -22,6 +22,7 @@ import {
   Briefcase,
   Building2,
   CalendarClock,
+  CalendarRange,
   CircleCheck,
   ClipboardCheck,
   Clock,
@@ -98,12 +99,16 @@ export function AppSidebar() {
     !isChangesAfterCompletionActive &&
     !isRescheduledActive;
   const isProformasActive = pathname.startsWith("/proformas");
+  const isAuditorScheduleActive = pathname.startsWith(
+    "/internal-auditors-schedule"
+  );
   const isBillingActive =
     pathname.startsWith("/billing") || pathname.startsWith("/audits/billing");
 
   // Masters
   const isProjectManagersActive = pathname.startsWith("/project-managers");
-  const isInternalAuditorsActive = pathname.startsWith("/internal-auditors");
+  const isInternalAuditorsActive =
+    pathname.startsWith("/internal-auditors") && !isAuditorScheduleActive;
   const isVendorsActive = pathname.startsWith("/vendors");
   const isFreelancersActive = pathname.startsWith("/freelancers");
   const isClientsActive = pathname.startsWith("/clients");
@@ -435,6 +440,23 @@ export function AppSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
+                      isActive={isAuditorScheduleActive}
+                      tooltip="Internal auditors schedule"
+                    >
+                      <Link
+                        to="/internal-auditors-schedule"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <CalendarRange />
+                        <span>Internal auditors schedule</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
                       isActive={isBillingActive}
                       tooltip="Billing"
                     >
@@ -459,42 +481,40 @@ export function AppSidebar() {
               <SidebarGroupContent>
                 <SidebarMenu>
                   {isBusinessHead && (
-                    <>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isProjectManagersActive}
-                          tooltip="Project Managers"
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isProjectManagersActive}
+                        tooltip="Project Managers"
+                      >
+                        <Link
+                          to="/project-managers"
+                          state={{ _scrollToTop: true }}
+                          onClick={handleClick}
                         >
-                          <Link
-                            to="/project-managers"
-                            state={{ _scrollToTop: true }}
-                            onClick={handleClick}
-                          >
-                            <Briefcase />
-                            <span>Project Managers</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-
-                      <SidebarMenuItem>
-                        <SidebarMenuButton
-                          asChild
-                          isActive={isInternalAuditorsActive}
-                          tooltip="Internal Auditors"
-                        >
-                          <Link
-                            to="/internal-auditors"
-                            state={{ _scrollToTop: true }}
-                            onClick={handleClick}
-                          >
-                            <Users />
-                            <span>Internal Auditors</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    </>
+                          <Briefcase />
+                          <span>Project Managers</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
                   )}
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isInternalAuditorsActive}
+                      tooltip="Internal Auditors"
+                    >
+                      <Link
+                        to="/internal-auditors"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Users />
+                        <span>Internal Auditors</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
 
                   <SidebarMenuItem>
                     <SidebarMenuButton

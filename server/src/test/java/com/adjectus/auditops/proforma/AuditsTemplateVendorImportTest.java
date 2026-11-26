@@ -118,10 +118,10 @@ public class AuditsTemplateVendorImportTest {
       }
 
       assertThat(headers).contains(
-          "From Date*",
-          "To Date*",
-          "From Time*",
-          "To Time*",
+          "From Date",
+          "To Date",
+          "From Time",
+          "To Time",
           "Shift*",
           "Vendor",
           "Vendor Phone No.s",
@@ -136,10 +136,10 @@ public class AuditsTemplateVendorImportTest {
       );
       assertThat(headers).hasSize(29);
       assertThat(headers).doesNotContain("Client*", "RBM", "RBM No.", "Commercial*");
-      assertThat(headers.indexOf("From Date*")).isLessThan(headers.indexOf("To Date*"));
-      assertThat(headers.indexOf("To Date*")).isLessThan(headers.indexOf("From Time*"));
-      assertThat(headers.indexOf("From Time*")).isLessThan(headers.indexOf("To Time*"));
-      assertThat(headers.indexOf("To Time*")).isLessThan(headers.indexOf("Shift*"));
+      assertThat(headers.indexOf("From Date")).isLessThan(headers.indexOf("To Date"));
+      assertThat(headers.indexOf("To Date")).isLessThan(headers.indexOf("From Time"));
+      assertThat(headers.indexOf("From Time")).isLessThan(headers.indexOf("To Time"));
+      assertThat(headers.indexOf("To Time")).isLessThan(headers.indexOf("Shift*"));
       assertThat(headers.indexOf("Type (Warehouse, Store, ...)*")).isGreaterThan(headers.indexOf("Address"));
       assertThat(headers.get(headers.size() - 1)).isEqualTo("Note");
     }
@@ -426,6 +426,210 @@ public class AuditsTemplateVendorImportTest {
       // Col 28: Freelancer Fee
       String flFeeStr = row.getCell(28).getStringCellValue();
       assertThat(flFeeStr).contains("1200, 1800");
+    }
+  }
+
+  @Test
+  void testOptionalDatesAndTimesValidation() throws Exception {
+    String pmToken = getPmToken();
+
+    Client client =
+        clientRepository
+            .findByNameIgnoreCase("Test Client")
+            .orElseGet(
+                () -> {
+                  Client c = new Client();
+                  c.setName("Test Client");
+                  c.setRegionalBizMgr("Test RBM");
+                  c.setRbmNum("9876543210");
+                  c.setActive(true);
+                  return clientRepository.save(c);
+                });
+    brandRepository
+        .findByNameIgnoreCaseAndClient("Test Brand", client)
+        .orElseGet(
+            () -> {
+              Brand b = new Brand(null, "Test Brand", client);
+              b.setCommercialType("fixed");
+              b.setFixedPrice(5000.0);
+              return brandRepository.save(b);
+            });
+
+    // 1. Omit dates and times completely -> should be valid
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
+        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("PIOPTDATE01");
+      row1.createCell(1).setCellValue("5000");
+      row1.createCell(2).setCellValue("STORE01");
+      row1.createCell(3).setCellValue("Party One");
+      // from date (col 4), to date (col 5), from time (col 6), to time (col 7) left blank
+      row1.createCell(8).setCellValue("Day shift");
+      row1.createCell(9).setCellValue("Test Brand");
+      row1.createCell(10).setCellValue("Delhi");
+      row1.createCell(11).setCellValue("Warehouse");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":true");
+    }
+
+    // 2. To Date provided without From Date -> should be invalid
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
+        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("PIOPTDATE02");
+      row1.createCell(1).setCellValue("5000");
+      row1.createCell(2).setCellValue("STORE02");
+      row1.createCell(3).setCellValue("Party Two");
+      // From date (col 4) left blank, To date (col 5) filled
+      row1.createCell(5).setCellValue("2026-12-05");
+      row1.createCell(8).setCellValue("Day shift");
+      row1.createCell(9).setCellValue("Test Brand");
+      row1.createCell(10).setCellValue("Delhi");
+      row1.createCell(11).setCellValue("Warehouse");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":false");
+      assertThat(json).contains("To date cannot be provided without From date");
+    }
+
+    // 3. From Date provided without From Time and To Time -> should be invalid
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
+        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("PIOPTDATE03");
+      row1.createCell(1).setCellValue("5000");
+      row1.createCell(2).setCellValue("STORE03");
+      row1.createCell(3).setCellValue("Party Three");
+      // From date (col 4) filled, from time (col 6) and to time (col 7) left blank
+      row1.createCell(4).setCellValue("2026-12-05");
+      row1.createCell(8).setCellValue("Day shift");
+      row1.createCell(9).setCellValue("Test Brand");
+      row1.createCell(10).setCellValue("Delhi");
+      row1.createCell(11).setCellValue("Warehouse");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":false");
+      assertThat(json).contains("From time is required when From date is provided");
+      assertThat(json).contains("To time is required when From date is provided");
+    }
+
+    // 4. From Date provided without To Date, but with From Time and To Time -> valid 1-day audit
+    try (Workbook workbook = new XSSFWorkbook()) {
+      Sheet sheet = workbook.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
+        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
+      };
+      for (int i = 0; i < headers.length; i++) {
+        header.createCell(i).setCellValue(headers[i]);
+      }
+      Row row1 = sheet.createRow(1);
+      row1.createCell(0).setCellValue("PIOPTDATE04");
+      row1.createCell(1).setCellValue("5000");
+      row1.createCell(2).setCellValue("STORE04");
+      row1.createCell(3).setCellValue("Party Four");
+      // From date (col 4) filled, To date (col 5) omitted, From time (col 6) 09:00, To time (col 7) 18:00
+      row1.createCell(4).setCellValue("2026-12-05");
+      row1.createCell(6).setCellValue("09:00");
+      row1.createCell(7).setCellValue("18:00");
+      row1.createCell(8).setCellValue("Day shift");
+      row1.createCell(9).setCellValue("Test Brand");
+      row1.createCell(10).setCellValue("Delhi");
+      row1.createCell(11).setCellValue("Warehouse");
+
+      ByteArrayOutputStream baos = new ByteArrayOutputStream();
+      workbook.write(baos);
+
+      MockMultipartFile file =
+          new MockMultipartFile(
+              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
+
+      MvcResult valResult =
+          mockMvc
+              .perform(
+                  multipart("/api/audits/validate-import")
+                      .file(file)
+                      .header("Authorization", "Bearer " + pmToken))
+              .andExpect(status().isOk())
+              .andReturn();
+
+      String json = valResult.getResponse().getContentAsString();
+      assertThat(json).contains("\"valid\":true");
+      assertThat(json).contains("\"toDate\":\"2026-12-05\"");
     }
   }
 }

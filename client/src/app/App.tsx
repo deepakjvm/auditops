@@ -23,6 +23,7 @@ import { ImportAuditsPage } from "./audits/ImportAuditsPage";
 import { UpdateAuditsPage } from "./audits/UpdateAuditsPage";
 import { ChangesAfterCompletionPage } from "./audits/ChangesAfterCompletionPage";
 import { RescheduledAuditsPage } from "./audits/RescheduledAuditsPage";
+import { InternalAuditorsSchedulePage } from "./internal-auditors/InternalAuditorsSchedulePage";
 import { AuditorAssignmentRemovedPage } from "./auditor/AuditorAssignmentRemovedPage";
 import {
   auditorDue,
@@ -69,6 +70,7 @@ function App() {
         <Route path="/audits/import" element={<ImportAuditsPage />} />
         <Route path="/audits/update" element={<UpdateAuditsPage />} />
         <Route path="/audits/changes-after-completion" element={<ChangesAfterCompletionPage />} />
+        <Route path="/internal-auditors-schedule" element={<InternalAuditorsSchedulePage />} />
         <Route path="/audits/rescheduled" element={<RescheduledAuditsPage />} />
         <Route path="/audits/rescheduling" element={<RescheduledAuditsPage />} />
         <Route path="/auditor/assignment-removed" element={<AuditorAssignmentRemovedPage />} />
@@ -205,7 +207,7 @@ function App() {
             </Resource>
             <Resource {...vendors} />
             <Resource {...freelancers} />
-            <Resource name="cities" recordRepresentation="name" />
+            <Resource {...cities} />
             <Resource {...clients} />
             <Resource {...internalAuditors} />
             <Resource {...projectManagers} />

@@ -26,7 +26,6 @@ import TodaysAudits from "./TodaysAudits";
 import TomorrowsAudits from "./TomorrowsAudits";
 import RescheduledAuditsCard from "./RescheduledAuditsCard";
 import AuditsOverview from "./AuditsOverview";
-import AuditorAssignmentGantt from "./AuditorAssignmentGantt";
 import AuditsByCity from "./AuditsByCity";
 import AuditsByClient from "./AuditsByClient";
 import EmployeeWorkload from "./EmployeeWorkload";
@@ -323,16 +322,6 @@ export const PmDashboard = () => {
           dateRange={dateRange}
           pmId={selectedPmId}
           isOyo={effectiveIsOyo}
-        />
-      </div>
-
-      <div className="w-full mb-4">
-        <AuditorAssignmentGantt
-          isBusinessHead={isBusinessHead}
-          isOyoPm={effectiveIsOyo}
-          isOyo={effectiveIsOyo}
-          pmId={selectedPmId}
-          dateRange={dateRange}
         />
       </div>
 

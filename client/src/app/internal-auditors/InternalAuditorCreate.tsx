@@ -1,4 +1,5 @@
 import {
+  BooleanInput,
   Create,
   FormToolbar,
   SelectInput,
@@ -64,6 +65,13 @@ export const InternalAuditorCreate = () => (
               label="Vehicle"
               choices={vehicleChoices}
               className="[&>button]:bg-white flex-1"
+            />
+          </div>
+          <div className="flex flex-col md:flex-row gap-4 items-center">
+            <BooleanInput
+              source="isOyo"
+              label="Oyo Auditor Pool"
+              helperText="Enable if this auditor is assigned to Oyo audits (leave disabled for Retail)"
             />
           </div>
         </div>

@@ -29,6 +29,9 @@ public class InternalAuditor extends Employee {
   @Column(name = "is_oyo", nullable = false)
   private Boolean isOyo = false;
 
+  @Column(name = "is_project_manager", nullable = false)
+  private Boolean isProjectManager = false;
+
   @Transient
   @JsonProperty("hasOngoingAudits")
   private Boolean hasOngoingAudits = false;

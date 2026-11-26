@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useGetList } from "ra-core";
+import { useGetList, usePermissions } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
@@ -31,6 +31,13 @@ import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { AuditDetailsSheet } from "./AuditDetailsSheet";
 import type { AuditRescheduling } from "../types";
 
@@ -118,6 +125,8 @@ const renderStatusBadge = (status?: string | null) => {
 };
 
 export const RescheduledAuditsPage = () => {
+  const { permissions } = usePermissions();
+  const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
   const [searchParams, setSearchParams] = useSearchParams();
   const rawStatus = searchParams.get("status") || searchParams.get("tab");
   const rawFilter = searchParams.get("filter");
@@ -186,6 +195,11 @@ export const RescheduledAuditsPage = () => {
     }
     return Object.keys(f).length > 0 ? f : undefined;
   }, [isPendingFilter, urlFilter]);
+
+  const { data: projectManagers = [] } = useGetList("project-managers", {
+    pagination: { page: 1, perPage: 100 },
+    sort: { field: "name", order: "ASC" },
+  });
 
   const { data = [], isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
     "audits/reschedulings",
@@ -511,6 +525,41 @@ export const RescheduledAuditsPage = () => {
               className="pl-8 h-9 text-xs"
             />
           </div>
+          {isBusinessHead && (
+            <Select
+              value={urlFilter?.pmId ? String(urlFilter.pmId) : "all"}
+              onValueChange={(val) => {
+                const nextPmId = val === "all" ? undefined : Number(val);
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  const currentFilter = urlFilter ? { ...urlFilter } : {};
+                  if (nextPmId) {
+                    currentFilter.pmId = nextPmId;
+                  } else {
+                    delete currentFilter.pmId;
+                  }
+                  if (Object.keys(currentFilter).length > 0) {
+                    next.set("filter", JSON.stringify(currentFilter));
+                  } else {
+                    next.delete("filter");
+                  }
+                  return next;
+                });
+              }}
+            >
+              <SelectTrigger className="w-[190px] h-9 text-xs shrink-0">
+                <SelectValue placeholder="All Project Managers" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Project Managers</SelectItem>
+                {projectManagers.map((pm: any) => (
+                  <SelectItem key={pm.id} value={String(pm.id)}>
+                    {pm.name || pm.email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Button
             variant={isPendingFilter ? "secondary" : "outline"}
             size="sm"
