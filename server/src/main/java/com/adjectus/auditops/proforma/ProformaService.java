@@ -3341,14 +3341,16 @@ public class ProformaService {
             ? parseOptionalLocalTime(row.getCell(mapping.toTimeCol), "To time", rowNum)
             : null;
 
-    if (fromDate != null) {
-      if (fromTime == null) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "From time is required when From date is provided at row " + (rowNum + 1) + ".");
-      }
-      if (toTime == null) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "To time is required when From date is provided at row " + (rowNum + 1) + ".");
+    if (mapping.proformaNumCol != -1) {
+      if (fromDate != null) {
+        if (fromTime == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "From time is required when From date is provided at row " + (rowNum + 1) + ".");
+        }
+        if (toTime == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "To time is required when From date is provided at row " + (rowNum + 1) + ".");
+        }
       }
     } else {
       if (fromTime != null && toTime == null) {
