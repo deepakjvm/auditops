@@ -4,7 +4,6 @@ import {
   ExportButton,
   List,
   CreateButton,
-  SearchInput,
 } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Button } from "@/components/ui/button";
@@ -26,10 +25,6 @@ import { citiesExporter } from "@/lib/exportUtils";
 import { City } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const cityFilters = [
-  <SearchInput source="q" placeholder="Search by name or state..." alwaysOn key="q" />,
-];
 
 const CityGrid = ({ isReadOnly }: { isReadOnly?: boolean }) => {
   const { data = [], isPending } = useListContext<City>();
@@ -180,7 +175,6 @@ export const CityList = () => {
 
   return (
     <List
-      filters={cityFilters}
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}

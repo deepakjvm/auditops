@@ -4,7 +4,6 @@ import {
   ExportButton,
   List,
   CreateButton,
-  SearchInput,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
@@ -28,15 +27,6 @@ import { projectManagersExporter } from "@/lib/exportUtils";
 import { ProjectManager } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const projectManagerFilters = [
-  <SearchInput
-    source="q"
-    placeholder="Search by name, code, phone, or email..."
-    alwaysOn
-    key="q"
-  />,
-];
 
 const ProjectManagerGrid = ({
   onOpenToggle,
@@ -376,7 +366,6 @@ export const ProjectManagerList = () => {
 
   return (
     <List
-      filters={projectManagerFilters}
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}

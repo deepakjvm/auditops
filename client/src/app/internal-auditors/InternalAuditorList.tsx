@@ -4,7 +4,6 @@ import {
   ExportButton,
   List,
   CreateButton,
-  SearchInput,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
@@ -28,15 +27,6 @@ import { internalAuditorsExporter } from "@/lib/exportUtils";
 import { InternalAuditor } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const internalAuditorFilters = [
-  <SearchInput
-    source="q"
-    placeholder="Search by name, code, phone, or location..."
-    alwaysOn
-    key="q"
-  />,
-];
 
 const InternalAuditorGrid = ({
   onOpenToggle,
@@ -360,7 +350,6 @@ export const InternalAuditorList = () => {
 
   return (
     <List
-      filters={internalAuditorFilters}
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}

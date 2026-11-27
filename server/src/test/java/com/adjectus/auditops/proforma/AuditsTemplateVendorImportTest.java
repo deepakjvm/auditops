@@ -118,10 +118,10 @@ public class AuditsTemplateVendorImportTest {
       }
 
       assertThat(headers).contains(
-          "From Date",
+          "From Date*",
           "To Date",
-          "From Time",
-          "To Time",
+          "From Time*",
+          "To Time*",
           "Shift*",
           "Vendor",
           "Vendor Phone No.s",
@@ -136,10 +136,10 @@ public class AuditsTemplateVendorImportTest {
       );
       assertThat(headers).hasSize(29);
       assertThat(headers).doesNotContain("Client*", "RBM", "RBM No.", "Commercial*");
-      assertThat(headers.indexOf("From Date")).isLessThan(headers.indexOf("To Date"));
-      assertThat(headers.indexOf("To Date")).isLessThan(headers.indexOf("From Time"));
-      assertThat(headers.indexOf("From Time")).isLessThan(headers.indexOf("To Time"));
-      assertThat(headers.indexOf("To Time")).isLessThan(headers.indexOf("Shift*"));
+      assertThat(headers.indexOf("From Date*")).isLessThan(headers.indexOf("To Date"));
+      assertThat(headers.indexOf("To Date")).isLessThan(headers.indexOf("From Time*"));
+      assertThat(headers.indexOf("From Time*")).isLessThan(headers.indexOf("To Time*"));
+      assertThat(headers.indexOf("To Time*")).isLessThan(headers.indexOf("Shift*"));
       assertThat(headers.indexOf("Type (Warehouse, Store, ...)*")).isGreaterThan(headers.indexOf("Address"));
       assertThat(headers.get(headers.size() - 1)).isEqualTo("Note");
     }
@@ -455,7 +455,7 @@ public class AuditsTemplateVendorImportTest {
               return brandRepository.save(b);
             });
 
-    // 1. Omit dates and times completely -> should be valid
+    // 1. Omit dates and times completely -> should be invalid (required in import audits)
     try (Workbook workbook = new XSSFWorkbook()) {
       Sheet sheet = workbook.createSheet("Audits");
       Row header = sheet.createRow(0);
@@ -494,7 +494,10 @@ public class AuditsTemplateVendorImportTest {
               .andReturn();
 
       String json = valResult.getResponse().getContentAsString();
-      assertThat(json).contains("\"valid\":true");
+      assertThat(json).contains("\"valid\":false");
+      assertThat(json).contains("From date is required");
+      assertThat(json).contains("From time is required");
+      assertThat(json).contains("To time is required");
     }
 
     // 2. To Date provided without From Date -> should be invalid
@@ -582,8 +585,8 @@ public class AuditsTemplateVendorImportTest {
 
       String json = valResult.getResponse().getContentAsString();
       assertThat(json).contains("\"valid\":false");
-      assertThat(json).contains("From time is required when From date is provided");
-      assertThat(json).contains("To time is required when From date is provided");
+      assertThat(json).contains("From time is required");
+      assertThat(json).contains("To time is required");
     }
 
     // 4. From Date provided without To Date, but with From Time and To Time -> valid 1-day audit

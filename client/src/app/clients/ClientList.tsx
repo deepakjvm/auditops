@@ -4,7 +4,6 @@ import {
   ExportButton,
   List,
   CreateButton,
-  SearchInput,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
@@ -28,15 +27,6 @@ import { clientsExporter } from "@/lib/exportUtils";
 import { Client } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const clientFilters = [
-  <SearchInput
-    source="q"
-    placeholder="Search by client or manager..."
-    alwaysOn
-    key="q"
-  />,
-];
 
 interface ClientGridProps {
   isBusinessHead: boolean;
@@ -363,7 +353,6 @@ export const ClientList = () => {
 
   return (
     <List
-      filters={clientFilters}
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}

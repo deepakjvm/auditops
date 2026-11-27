@@ -4,7 +4,6 @@ import {
   ExportButton,
   List,
   CreateButton,
-  SearchInput,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
@@ -28,15 +27,6 @@ import { freelancersExporter } from "@/lib/exportUtils";
 import { Freelancer } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const freelancerFilters = [
-  <SearchInput
-    source="q"
-    placeholder="Search by name, phone, location, email..."
-    alwaysOn
-    key="q"
-  />,
-];
 
 interface FreelancerGridProps {
   isBusinessHead: boolean;
@@ -437,7 +427,6 @@ export const FreelancerList = () => {
 
   return (
     <List
-      filters={freelancerFilters}
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}

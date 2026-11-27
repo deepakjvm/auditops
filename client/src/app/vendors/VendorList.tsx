@@ -4,7 +4,6 @@ import {
   ExportButton,
   List,
   CreateButton,
-  SearchInput,
 } from "@/components/admin";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
@@ -28,15 +27,6 @@ import { vendorsExporter } from "@/lib/exportUtils";
 import { Vendor } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const vendorFilters = [
-  <SearchInput
-    source="q"
-    placeholder="Search by vendor name or phone..."
-    alwaysOn
-    key="q"
-  />,
-];
 
 interface VendorGridProps {
   isBusinessHead: boolean;
@@ -530,7 +520,6 @@ export const VendorList = () => {
 
   return (
     <List
-      filters={vendorFilters}
       perPage={1000}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}

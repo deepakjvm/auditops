@@ -93,6 +93,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const { data: clientsData = [] } = useGetList("clients", {
     pagination: { page: 1, perPage: 1000 },
     sort: { field: "name", order: "ASC" },
+    filter: !isBusinessHead ? { managedByMe: true } : {},
   });
 
   const { data: brandsData = [] } = useGetList("brands", {
@@ -106,9 +107,19 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
     filter: { includePms: true },
   });
 
-  const { data: vendorsData = [] } = useGetList("vendors", {
-    pagination: { page: 1, perPage: 1000 },
+  const [vendorSearch, setVendorSearch] = React.useState("");
+  const [debouncedVendorSearch, setDebouncedVendorSearch] = React.useState("");
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedVendorSearch(vendorSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [vendorSearch]);
+
+  const { data: vendorsData = [], isPending: isVendorsLoading } = useGetList("vendors", {
+    pagination: { page: 1, perPage: 20 },
     sort: { field: "name", order: "ASC" },
+    filter: debouncedVendorSearch.trim() ? { q: debouncedVendorSearch.trim() } : {},
   });
 
   const { data: variablesData = [] } = useGetList("variables", {
@@ -116,9 +127,19 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
     sort: { field: "name", order: "ASC" },
   });
 
-  const { data: freelancersData = [] } = useGetList("freelancers", {
-    pagination: { page: 1, perPage: 1000 },
+  const [freelancerSearch, setFreelancerSearch] = React.useState("");
+  const [debouncedFreelancerSearch, setDebouncedFreelancerSearch] = React.useState("");
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFreelancerSearch(freelancerSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [freelancerSearch]);
+
+  const { data: freelancersData = [], isPending: isFreelancersLoading } = useGetList("freelancers", {
+    pagination: { page: 1, perPage: 20 },
     sort: { field: "name", order: "ASC" },
+    filter: debouncedFreelancerSearch.trim() ? { q: debouncedFreelancerSearch.trim() } : {},
   });
 
   // Fetch full details of the audit
@@ -165,6 +186,64 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const [selectedFreelancerIds, setSelectedFreelancerIds] = React.useState<number[]>([]);
   const [vendorSearchOpen, setVendorSearchOpen] = React.useState(false);
   const [freelancerSearchOpen, setFreelancerSearchOpen] = React.useState(false);
+
+  // Cache selected vendor/freelancer records so they remain accessible across search queries
+  const [knownVendors, setKnownVendors] = React.useState<Record<number, any>>({});
+  const [knownFreelancers, setKnownFreelancers] = React.useState<Record<number, any>>({});
+
+  React.useEffect(() => {
+    if (vendorsData && vendorsData.length > 0) {
+      setKnownVendors((prev) => {
+        const next = { ...prev };
+        for (const v of vendorsData) {
+          if (v && v.id) next[v.id] = v;
+        }
+        return next;
+      });
+    }
+  }, [vendorsData]);
+
+  React.useEffect(() => {
+    const assignedVendors = audit?.assignedVendors;
+    const v = audit?.vendor;
+    if (assignedVendors || v) {
+      setKnownVendors((prev) => {
+        const next = { ...prev };
+        if (assignedVendors) {
+          for (const av of assignedVendors) {
+            if (av.vendor?.id) next[av.vendor.id] = av.vendor;
+          }
+        }
+        if (v?.id) next[v.id] = v;
+        return next;
+      });
+    }
+  }, [audit]);
+
+  React.useEffect(() => {
+    if (freelancersData && freelancersData.length > 0) {
+      setKnownFreelancers((prev) => {
+        const next = { ...prev };
+        for (const f of freelancersData) {
+          if (f && f.id) next[f.id] = f;
+        }
+        return next;
+      });
+    }
+  }, [freelancersData]);
+
+  React.useEffect(() => {
+    const assignedFreelancers = audit?.assignedFreelancers;
+    if (assignedFreelancers) {
+      setKnownFreelancers((prev) => {
+        const next = { ...prev };
+        for (const af of assignedFreelancers) {
+          if (af.freelancer?.id) next[af.freelancer.id] = af.freelancer;
+        }
+        return next;
+      });
+    }
+  }, [audit]);
 
   const [updateNote, setUpdateNote] = React.useState("");
   const [updateNoteError, setUpdateNoteError] = React.useState<string | null>(null);
@@ -332,6 +411,10 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const handleAddVendor = (vendorIdStr: string) => {
     const id = Number(vendorIdStr);
     if (!id || selectedVendorIds.includes(id)) return;
+    const vObj = (vendorsData as any[]).find((v) => v.id === id);
+    if (vObj) {
+      setKnownVendors((prev) => ({ ...prev, [id]: vObj }));
+    }
     setSelectedVendorIds((prev) => [...prev, id]);
   };
 
@@ -366,6 +449,10 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const handleAddFreelancer = (flIdStr: string) => {
     const id = Number(flIdStr);
     if (!id || selectedFreelancerIds.includes(id)) return;
+    const fObj = (freelancersData as any[]).find((f) => f.id === id);
+    if (fObj) {
+      setKnownFreelancers((prev) => ({ ...prev, [id]: fObj }));
+    }
     setSelectedFreelancerIds((prev) => [...prev, id]);
   };
 
@@ -437,6 +524,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       const selectedVendors = selectedVendorIds
         .map(
           (id) =>
+            knownVendors[id] ||
             (vendorsData as any[]).find((v) => v.id === id) ||
             (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === id)?.vendor ||
             (audit?.vendor?.id === id ? audit.vendor : null)
@@ -456,6 +544,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       const selectedFreelancers = selectedFreelancerIds
         .map(
           (id) =>
+            knownFreelancers[id] ||
             (freelancersData as any[]).find((f) => f.id === id) ||
             (audit?.assignedFreelancers || []).find((af: any) => af.freelancer?.id === id)?.freelancer
         )
@@ -1053,15 +1142,12 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                             variant="outline"
                             role="combobox"
                             aria-expanded={vendorSearchOpen}
-                            disabled={availableVendorsToAdd.length === 0}
                             className="w-full justify-between h-9 text-xs font-normal bg-background"
                           >
                             <span className="flex items-center gap-2 truncate text-muted-foreground">
                               <Building2 className="size-3.5 shrink-0" />
                               <span className="truncate">
-                                {availableVendorsToAdd.length === 0
-                                  ? "No more available vendors"
-                                  : "Select a registered vendor to assign..."}
+                                Select a registered vendor to assign...
                               </span>
                             </span>
                             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50 ml-2" />
@@ -1072,12 +1158,24 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                           align="start"
                           onWheel={(e) => e.stopPropagation()}
                         >
-                          <Command>
-                            <CommandInput placeholder="Search vendor by name, phone..." className="h-8 text-xs" />
+                          <Command shouldFilter={false}>
+                            <CommandInput
+                              value={vendorSearch}
+                              onValueChange={setVendorSearch}
+                              placeholder="Search vendor by name, phone..."
+                              className="h-8 text-xs"
+                            />
                             <CommandList className="max-h-60 overflow-y-auto">
-                              <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
-                                No matching vendors found.
-                              </CommandEmpty>
+                              {isVendorsLoading && (
+                                <div className="py-2 text-center text-xs text-muted-foreground">
+                                  Searching vendors...
+                                </div>
+                              )}
+                              {!isVendorsLoading && availableVendorsToAdd.length === 0 && (
+                                <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
+                                  No matching vendors found.
+                                </CommandEmpty>
+                              )}
                               <CommandGroup heading="Available Vendors">
                                 {availableVendorsToAdd.map((v: any) => {
                                   const day = v.dayFee ?? v.fee;
@@ -1125,6 +1223,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       <div className="space-y-3">
                         {selectedVendorIds.map((vId) => {
                           const vendor =
+                            knownVendors[vId] ||
                             (vendorsData as any[]).find((v) => v.id === vId) ||
                             (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === vId)?.vendor ||
                             (audit?.vendor?.id === vId ? audit.vendor : null);
@@ -1281,15 +1380,12 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                             variant="outline"
                             role="combobox"
                             aria-expanded={freelancerSearchOpen}
-                            disabled={availableFreelancersToAdd.length === 0}
                             className="w-full justify-between h-9 text-xs font-normal bg-background"
                           >
                             <span className="flex items-center gap-2 truncate text-muted-foreground">
                               <User className="size-3.5 shrink-0" />
                               <span className="truncate">
-                                {availableFreelancersToAdd.length === 0
-                                  ? "No more available freelancers"
-                                  : "Select a registered freelancer to assign..."}
+                                Select a registered freelancer to assign...
                               </span>
                             </span>
                             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50 ml-2" />
@@ -1300,12 +1396,24 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                           align="start"
                           onWheel={(e) => e.stopPropagation()}
                         >
-                          <Command>
-                            <CommandInput placeholder="Search freelancer by name, phone, city..." className="h-8 text-xs" />
+                          <Command shouldFilter={false}>
+                            <CommandInput
+                              value={freelancerSearch}
+                              onValueChange={setFreelancerSearch}
+                              placeholder="Search freelancer by name, phone, city..."
+                              className="h-8 text-xs"
+                            />
                             <CommandList className="max-h-60 overflow-y-auto">
-                              <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
-                                No matching freelancers found.
-                              </CommandEmpty>
+                              {isFreelancersLoading && (
+                                <div className="py-2 text-center text-xs text-muted-foreground">
+                                  Searching freelancers...
+                                </div>
+                              )}
+                              {!isFreelancersLoading && availableFreelancersToAdd.length === 0 && (
+                                <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
+                                  No matching freelancers found.
+                                </CommandEmpty>
+                              )}
                               <CommandGroup heading="Available Freelancers">
                                 {availableFreelancersToAdd.map((fl: any) => {
                                   const searchValue = `${fl.name || ""} ${fl.phoneNum || ""} ${fl.location || ""} ${fl.fee != null ? fl.fee : ""} ${fl.id}`;
@@ -1347,6 +1455,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       <div className="space-y-2">
                         {selectedFreelancerIds.map((flId) => {
                           const freelancer =
+                            knownFreelancers[flId] ||
                             (freelancersData as any[]).find((f) => f.id === flId) ||
                             (audit?.assignedFreelancers || []).find((af: any) => af.freelancer?.id === flId)?.freelancer;
 

@@ -267,7 +267,7 @@ export const AuditsList2 = () => {
   }, [rawProformaId, rawPmId, rawClientId, urlFilter]);
 
   const { data, isPending, refetch } = useGetList<Audit>("audits", {
-    pagination: { page: 1, perPage: 50000 },
+    pagination: { page: 1, perPage: 50 },
     sort: { field: "scheduledDate", order: "DESC" },
     filter: auditFilter,
   });
