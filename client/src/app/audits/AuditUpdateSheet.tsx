@@ -602,6 +602,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       queryClient.invalidateQueries({ queryKey: ["pendingCompletionCnt"] });
       queryClient.invalidateQueries({ queryKey: ["todayCnt"] });
       queryClient.invalidateQueries({ queryKey: ["tomorrowCnt"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
 
       if (onSuccess) {
         onSuccess();

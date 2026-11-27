@@ -111,67 +111,28 @@ export const PmDashboard = () => {
   };
 
   const filterQuery = buildQuery(fromStr && toStr ? { from: fromStr, to: toStr } : undefined);
-  const pmOnlyQuery = buildQuery();
 
-  const pendingQry = useQuery({
-    queryKey: ["pendingCompletionCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(`${apiUrl}/audits/pendingCompletionCount${filterQuery}`);
+  interface DashboardStats {
+    pendingCount: number;
+    unscheduledCount: number;
+    unassignedCount: number;
+    todayCount: number;
+    tomorrowCount: number;
+    completedCount: number;
+    rescheduledCount: number;
+    unassignedWithin2Days: number;
+    unscheduledFor7Days: number;
+  }
+
+  const statsQry = useQuery({
+    queryKey: ["dashboardStats", fromStr, toStr, selectedPmId, effectiveIsOyo],
+    queryFn: async (): Promise<DashboardStats> => {
+      const { json } = await httpClient(`${apiUrl}/dashboard/stats${filterQuery}`);
       return json;
     },
+    staleTime: 60_000,
   });
-  const unscheduledQry = useQuery({
-    queryKey: ["unscheduledCnt", selectedPmId, effectiveIsOyo],
-    enabled: !dateRange,
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(`${apiUrl}/audits/unscheduled/count${pmOnlyQuery}`);
-      return json;
-    },
-  });
-  const unassignedQry = useQuery({
-    queryKey: ["unassignedCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(
-        `${apiUrl}/audits/unassigned/count${filterQuery}`,
-      );
-      return json;
-    },
-  });
-  const todayQry = useQuery({
-    queryKey: ["todayCnt", selectedPmId, effectiveIsOyo],
-    enabled: !dateRange,
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(`${apiUrl}/audits/todayCount${pmOnlyQuery}`);
-      return json;
-    },
-  });
-  const tomorrowQry = useQuery({
-    queryKey: ["tomorrowCnt", selectedPmId, effectiveIsOyo],
-    enabled: !dateRange && !isBusinessHead,
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(`${apiUrl}/audits/tomorrowCount${pmOnlyQuery}`);
-      return json;
-    },
-  });
-  const completedQry = useQuery({
-    queryKey: ["completedCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(
-        `${apiUrl}/audits/completed/count${filterQuery}`,
-      );
-      return json;
-    },
-  });
-  const rescheduledQry = useQuery({
-    queryKey: ["rescheduledCnt", fromStr, toStr, selectedPmId, effectiveIsOyo],
-    enabled: isBusinessHead,
-    queryFn: async (): Promise<number> => {
-      const { json } = await httpClient(
-        `${apiUrl}/audits/rescheduled/count${filterQuery}`,
-      );
-      return json;
-    },
-  });
+  const stats = statsQry.data;
 
   return (
     <>
@@ -280,38 +241,38 @@ export const PmDashboard = () => {
         }
       >
         <PendingAudits
-          pendingCnt={pendingQry.data ?? 0}
+          pendingCnt={stats?.pendingCount ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
         />
         {!dateRange && (
           <UnscheduledAudits
-            unscheduledCnt={unscheduledQry.data ?? 0}
+            unscheduledCnt={stats?.unscheduledCount ?? 0}
             pmId={selectedPmId}
           />
         )}
         <UnassignedAudits
-          unassignedCnt={unassignedQry.data ?? 0}
+          unassignedCnt={stats?.unassignedCount ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
         />
         {!dateRange && (
-          <TodaysAudits todayCnt={todayQry.data ?? 0} pmId={selectedPmId} />
+          <TodaysAudits todayCnt={stats?.todayCount ?? 0} pmId={selectedPmId} />
         )}
         {!dateRange && !isBusinessHead && (
           <TomorrowsAudits
-            tomorrowCnt={tomorrowQry.data ?? 0}
+            tomorrowCnt={stats?.tomorrowCount ?? 0}
             pmId={selectedPmId}
           />
         )}
         <CompletedAudits
-          completedCnt={completedQry.data ?? 0}
+          completedCnt={stats?.completedCount ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
         />
         {isBusinessHead && (
           <RescheduledAuditsCard
-            rescheduledCnt={rescheduledQry.data ?? 0}
+            rescheduledCnt={stats?.rescheduledCount ?? 0}
             dateRange={dateRange}
             pmId={selectedPmId}
           />
@@ -352,7 +313,12 @@ export const PmDashboard = () => {
         </div>
         {!dateRange ? (
           <div className="flex-1 min-w-0">
-            <NeedsAttention pmId={selectedPmId} isOyo={effectiveIsOyo} />
+            <NeedsAttention
+              pmId={selectedPmId}
+              isOyo={effectiveIsOyo}
+              initialScheduled2={stats?.unassignedWithin2Days}
+              initialPending7={stats?.unscheduledFor7Days}
+            />
           </div>
         ) : (
           <div className="flex-1 min-w-0 hidden lg:block" />

@@ -221,13 +221,8 @@ export const renderStatusBadge = (
 export interface UseAuditColumnDefsOptions {
   isOyo?: boolean;
   isBusinessHead?: boolean;
-  internalAuditorsData?: any[];
-  freelancersData?: any[];
-  handleAssignAudit?: (auditId: number, payload: any) => Promise<void>;
-  updatingAuditId?: number | null;
   handleUpdateAuditDate?: (auditId: number, dateStr: string, reason?: string) => Promise<void>;
   updatingDateAuditId?: number | null;
-  setAssigningVendorAudit?: (audit: Audit) => void;
   openAuditDetails: (id: number | string) => void;
   openAuditUpdate?: (id: number | string) => void;
 }
@@ -235,13 +230,8 @@ export interface UseAuditColumnDefsOptions {
 export const useAuditColumnDefs = ({
   isOyo = false,
   isBusinessHead = false,
-  internalAuditorsData = [],
-  freelancersData = [],
-  handleAssignAudit,
-  updatingAuditId = null,
   handleUpdateAuditDate,
   updatingDateAuditId = null,
-  setAssigningVendorAudit,
   openAuditDetails,
   openAuditUpdate,
 }: UseAuditColumnDefsOptions): ColDef<Audit>[] => {
@@ -1198,13 +1188,8 @@ export const useAuditColumnDefs = ({
   }, [
     isOyo,
     isBusinessHead,
-    internalAuditorsData,
-    freelancersData,
-    handleAssignAudit,
-    updatingAuditId,
     handleUpdateAuditDate,
     updatingDateAuditId,
-    setAssigningVendorAudit,
     openAuditDetails,
     openAuditUpdate,
   ]);

@@ -15,9 +15,16 @@ import { apiUrl, httpClient } from "../dataProvider";
 interface NeedsAttentionProps {
   pmId?: number;
   isOyo?: boolean;
+  initialScheduled2?: number;
+  initialPending7?: number;
 }
 
-const NeedsAttention = ({ pmId, isOyo }: NeedsAttentionProps) => {
+const NeedsAttention = ({
+  pmId,
+  isOyo,
+  initialScheduled2,
+  initialPending7,
+}: NeedsAttentionProps) => {
   const { permissions, isPending: isPermissionsPending } = usePermissions();
   const isAllowed =
     !isPermissionsPending &&
@@ -30,28 +37,32 @@ const NeedsAttention = ({ pmId, isOyo }: NeedsAttentionProps) => {
 
   const scheduled2Qry = useQuery({
     queryKey: ["scheduledWithin2Days", pmId, isOyo],
-    enabled: isAllowed,
+    enabled: isAllowed && initialScheduled2 === undefined,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/unassigned/within2Days${pmParam}`,
       );
       return json;
     },
+    staleTime: 60_000,
   });
   const pending7Qry = useQuery({
     queryKey: ["pendingFor7Days", pmId, isOyo],
-    enabled: isAllowed,
+    enabled: isAllowed && initialPending7 === undefined,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
         `${apiUrl}/audits/unscheduled/for7Days${pmParam}`,
       );
       return json;
     },
+    staleTime: 60_000,
   });
 
-  const scheduledCount = scheduled2Qry.data ?? 0;
-  const pendingCount = pending7Qry.data ?? 0;
-  const isLoading = scheduled2Qry.isPending || pending7Qry.isPending;
+  const scheduledCount = initialScheduled2 ?? scheduled2Qry.data ?? 0;
+  const pendingCount = initialPending7 ?? pending7Qry.data ?? 0;
+  const isLoading =
+    (initialScheduled2 === undefined && scheduled2Qry.isPending) ||
+    (initialPending7 === undefined && pending7Qry.isPending);
   const hasAlerts = scheduledCount > 0 || pendingCount > 0;
 
   return (

@@ -68,7 +68,6 @@ import {
 
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
-import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../audits/scheduledUtils";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
@@ -325,8 +324,7 @@ export const AuditsList2 = () => {
     return match?.name || `Client #${targetClientId}`;
   }, [visibleClients, clientsData, rawClientId, urlFilter?.clientId]);
 
-  const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
-  const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
+
 
   const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
     pagination: { page: 1, perPage: 1000 },
@@ -340,21 +338,6 @@ export const AuditsList2 = () => {
     const match = internalAuditorsData?.find((ia: any) => ia.id === targetAuditorId);
     return match?.name || `Auditor #${targetAuditorId}`;
   }, [internalAuditorsData, urlFilter?.employeeId]);
-
-  const { data: freelancersData = [] } = useGetList("freelancers", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const { data: vendorsData = [] } = useGetList("vendors", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const { data: variablesData = [] } = useGetList("variables", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-  });
 
   const zoneChoices = useMemo(() => {
     const defaults = ["North", "South", "East", "West", "Central", "North East"];
@@ -480,40 +463,6 @@ export const AuditsList2 = () => {
     [displayedDynamicFilters]
   );
 
-  const handleAssignAudit = useCallback(
-    async (auditId: number, payload: any) => {
-      if (isBusinessHead) {
-        toast.error("Business Heads have view-only access to audits");
-        return;
-      }
-      setUpdatingAuditId(auditId);
-      try {
-        await httpClient(`${apiUrl}/audits/${auditId}/assign`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        toast.success("Audit assignment updated successfully");
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["audits"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
-          queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
-          queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
-        ]);
-        refetch();
-      } catch (error: any) {
-        const msg =
-          error?.body?.message ||
-          error?.message ||
-          "Failed to update audit assignment";
-        toast.error(msg);
-      } finally {
-        setUpdatingAuditId(null);
-      }
-    },
-    [queryClient, refetch]
-  );
 
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
 
@@ -1322,13 +1271,8 @@ export const AuditsList2 = () => {
   const columnDefs = useAuditColumnDefs({
     isOyo,
     isBusinessHead,
-    internalAuditorsData,
-    freelancersData,
-    handleAssignAudit,
-    updatingAuditId,
     handleUpdateAuditDate,
     updatingDateAuditId,
-    setAssigningVendorAudit,
     openAuditDetails,
     openAuditUpdate,
   });
@@ -2012,18 +1956,6 @@ export const AuditsList2 = () => {
         }}
       />
 
-      {/* Assign / Update Vendor Agents Dialog */}
-      <AssignVendorAgentsDialog
-        audit={assigningVendorAudit}
-        open={assigningVendorAudit !== null}
-        onClose={() => setAssigningVendorAudit(null)}
-        vendors={vendorsData}
-        variables={variablesData}
-        internalAuditors={internalAuditorsData}
-        freelancers={freelancersData}
-        onAssign={handleAssignAudit}
-        isSaving={updatingAuditId === assigningVendorAudit?.id}
-      />
 
       {/* Delete Audit Confirmation Dialog */}
       <DeleteAuditDialog

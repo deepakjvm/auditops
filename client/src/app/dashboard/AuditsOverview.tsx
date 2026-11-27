@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ListBase, useGetIdentity, useGetList, useListContext, usePermissions } from "ra-core";
+import { ListBase, useGetIdentity, useListContext, usePermissions } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -19,7 +19,6 @@ import type { DateRange } from "react-day-picker";
 import { format, parseISO } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
-import { AssignVendorAgentsDialog } from "../audits/AssignVendorAgentsDialog";
 import { apiUrl, httpClient } from "../dataProvider";
 import { toast } from "sonner";
 import type { Audit } from "../types";
@@ -85,9 +84,7 @@ const AuditsOverviewGrid = ({
     (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
   const isOyo = isOyoProp !== undefined ? isOyoProp : Boolean(identity?.isOyo);
 
-  const [updatingAuditId, setUpdatingAuditId] = useState<number | null>(null);
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
-  const [assigningVendorAudit, setAssigningVendorAudit] = useState<Audit | null>(null);
   const [updateSheetAuditId, setUpdateSheetAuditId] = useState<number | null>(null);
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<any>(null);
@@ -137,64 +134,6 @@ const AuditsOverviewGrid = ({
     }
   }, [gridApi]);
 
-  const { data: vendorsData = [] } = useGetList("vendors", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const { data: variablesData = [] } = useGetList("variables", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const { data: freelancersData = [] } = useGetList("freelancers", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-    filter: { includePms: true },
-  });
-
-  const handleAssignAudit = useCallback(
-    async (auditId: number, payload: any) => {
-      if (isBusinessHead) {
-        toast.error("Business Heads have view-only access to audits");
-        return;
-      }
-      setUpdatingAuditId(auditId);
-      try {
-        await httpClient(`${apiUrl}/audits/${auditId}/assign`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-        toast.success("Audit assignment updated successfully");
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["audits"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
-          queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
-          queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
-          queryClient.invalidateQueries({ queryKey: ["pendingCnt"] }),
-        ]);
-        refetch?.();
-      } catch (error: any) {
-        const msg =
-          error?.body?.message ||
-          error?.message ||
-          "Failed to update audit assignment";
-        toast.error(msg);
-      } finally {
-        setUpdatingAuditId(null);
-      }
-    },
-    [queryClient, refetch]
-  );
-
   const handleUpdateAuditDate = useCallback(
     async (auditId: number, dateStr: string, reason?: string) => {
       if (isBusinessHead) {
@@ -240,13 +179,8 @@ const AuditsOverviewGrid = ({
   const columnDefs = useAuditColumnDefs({
     isOyo,
     isBusinessHead,
-    internalAuditorsData,
-    freelancersData,
-    handleAssignAudit,
-    updatingAuditId,
     handleUpdateAuditDate,
     updatingDateAuditId,
-    setAssigningVendorAudit,
     openAuditDetails: onSelectAudit,
     openAuditUpdate: (id) => setUpdateSheetAuditId(Number(id)),
   });
@@ -361,8 +295,8 @@ const AuditsOverviewGrid = ({
           rowClassRules={rowClassRules}
           loading={isPending}
           pagination={true}
-          paginationPageSize={20}
-          paginationPageSizeSelector={[10, 20, 50, 100]}
+          paginationPageSize={50}
+          paginationPageSizeSelector={[20, 50, 100]}
           enableCellTextSelection={true}
           animateRows={true}
           onGridReady={(params) => setGridApi(params.api)}
@@ -372,18 +306,6 @@ const AuditsOverviewGrid = ({
           onCellDoubleClicked={handleCellClick}
         />
       </div>
-
-      <AssignVendorAgentsDialog
-        audit={assigningVendorAudit}
-        open={!!assigningVendorAudit}
-        onClose={() => setAssigningVendorAudit(null)}
-        vendors={vendorsData}
-        variables={variablesData}
-        internalAuditors={internalAuditorsData}
-        freelancers={freelancersData}
-        onAssign={handleAssignAudit}
-        isSaving={updatingAuditId === assigningVendorAudit?.id}
-      />
 
       <AuditUpdateSheet
         auditId={updateSheetAuditId}
@@ -473,7 +395,7 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
           filter={filter}
           disableSyncWithLocation
           storeKey={false}
-          perPage={1000}
+          perPage={50}
           sort={{ field: "scheduledDate", order: "DESC" }}
         >
           <AuditsHeader dateRange={dateRange} />
