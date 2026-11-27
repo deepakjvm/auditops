@@ -14,9 +14,8 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 interface CityRow extends RaRecord {
   city?: string;
   pending?: number;
-  scheduled?: number;
-  assigned?: number;
   completed?: number;
+  total?: number;
 }
 
 interface AuditsByCityProps {
@@ -25,7 +24,7 @@ interface AuditsByCityProps {
   isOyo?: boolean;
 }
 
-const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
+const AuditsByCityGrid = () => {
   const { data, isPending } = useListContext<CityRow>();
   const { theme } = useTheme();
   const isDark =
@@ -45,7 +44,7 @@ const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
   );
 
   const columnDefs = useMemo<ColDef<CityRow>[]>(() => {
-    const cols: ColDef<CityRow>[] = [
+    return [
       {
         headerName: "City",
         field: "city",
@@ -53,36 +52,19 @@ const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
         flex: 1.4,
         cellClass: "font-medium",
       },
-    ];
-
-    if (showPending) {
-      cols.push({
-        headerName: "Unscheduled",
+      {
+        headerName: "Pending",
         field: "pending",
         minWidth: 105,
         flex: 1,
         type: "numericColumn",
-        valueFormatter: (params) =>
-          params.value != null ? String(params.value) : "0",
-      });
-    }
-
-    cols.push(
-      {
-        headerName: "Unassigned",
-        field: "scheduled",
-        minWidth: 105,
-        flex: 1,
-        type: "numericColumn",
-        valueFormatter: (params) =>
-          params.value != null ? String(params.value) : "0",
-      },
-      {
-        headerName: "Assigned",
-        field: "assigned",
-        minWidth: 95,
-        flex: 1,
-        type: "numericColumn",
+        sort: "desc",
+        valueGetter: (params) => {
+          if (params.data?.total != null && params.data?.completed != null) {
+            return params.data.total - params.data.completed;
+          }
+          return params.data?.pending ?? 0;
+        },
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
@@ -94,11 +76,9 @@ const AuditsByCityGrid = ({ showPending }: { showPending: boolean }) => {
         type: "numericColumn",
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
-      }
-    );
-
-    return cols;
-  }, [showPending]);
+      },
+    ];
+  }, []);
 
   return (
     <div className={`w-full h-[305px] rounded-md border shadow-xs ${gridThemeClass}`}>
@@ -146,7 +126,7 @@ export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
           disableSyncWithLocation
           storeKey={false}
           perPage={1000}
-          sort={{ field: "city", order: "ASC" }}
+          sort={{ field: "pending", order: "DESC" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <div className="p-1.5 rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
@@ -154,7 +134,7 @@ export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
             </div>
             <h2 className="text-xl font-semibold">Audits by City</h2>
           </div>
-          <AuditsByCityGrid showPending={!dateRange} />
+          <AuditsByCityGrid />
         </ListBase>
       </CardContent>
     </Card>

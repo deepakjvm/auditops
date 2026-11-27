@@ -181,9 +181,9 @@ public class VendorService {
               case "name" ->
                   Comparator.comparing(
                       v -> v.name() != null ? v.name() : "", String.CASE_INSENSITIVE_ORDER);
-              case "assigned" ->
+              case "pending", "assigned" ->
                   Comparator.comparing(v -> v.assigned() != null ? v.assigned() : 0L);
-              case "variables" ->
+              case "agents", "variables" ->
                   Comparator.comparing(v -> v.variables() != null ? v.variables() : 0L);
               case "today" -> Comparator.comparing(v -> v.today() != null ? v.today() : 0L);
               case "completed" ->

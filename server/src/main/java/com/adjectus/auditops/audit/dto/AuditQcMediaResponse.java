@@ -13,6 +13,7 @@ public record AuditQcMediaResponse(
     LocalDate scheduledDate,
     String shift,
     List<AuditQcMediaDto> images,
+    List<AuditQcMediaDto> videos,
     AuditQcMediaDto video,
     boolean hasQcMedia,
     int imageCount,

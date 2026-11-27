@@ -34,7 +34,7 @@ public class AuditQcMedia {
   @Column(name = "media_type", nullable = false)
   private String mediaType; // IMAGE or VIDEO
 
-  @Column(name = "media_url", nullable = false)
+  @Column(name = "media_url")
   private String mediaUrl;
 
   @Column(name = "original_filename")
@@ -57,6 +57,12 @@ public class AuditQcMedia {
 
   @Column(name = "uploader_email", nullable = false)
   private String uploaderEmail;
+
+  @Column(name = "storage_purged", nullable = false)
+  private Boolean storagePurged = false;
+
+  @Column(name = "purged_at")
+  private LocalDateTime purgedAt;
 
   @Column(name = "created_at", nullable = false)
   private LocalDateTime createdAt = LocalDateTime.now();

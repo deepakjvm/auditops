@@ -104,6 +104,10 @@ export interface GanttAssignmentItem {
   clientName?: string;
   cityName?: string;
   isOyo?: boolean;
+  pmId?: number;
+  pmEmail?: string;
+  pmName?: string;
+  canViewAudit?: boolean;
 }
 
 export interface InternalAuditorGanttRow {

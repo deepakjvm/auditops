@@ -1,17 +1,24 @@
 package com.adjectus.auditops.freelancer;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import com.adjectus.auditops.audit.AssignedFreelancerRepository;
+import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.freelancer.dto.FreelancerWorkload;
+import com.adjectus.auditops.security.SecurityUtils;
 
 @Service
 @RequiredArgsConstructor
 public class FreelancerService {
   private final FreelancerRepository repo;
+  private final AssignedFreelancerRepository assignedFreelancerRepo;
 
   public Page<Freelancer> getAll(Pageable pageable) {
     return getAll(null, pageable);
@@ -145,5 +152,60 @@ public class FreelancerService {
 
   public void delete(Freelancer freelancer) {
     repo.delete(freelancer);
+  }
+
+  public List<FreelancerWorkload> getWorkload(Sort sort, DateRange dateRange) {
+    return getWorkload(sort, dateRange, null);
+  }
+
+  public List<FreelancerWorkload> getWorkload(
+      Sort sort, DateRange dateRange, String targetPmEmail) {
+    Pageable pageable = Pageable.unpaged();
+    String rawPmEmail =
+        SecurityUtils.isCurrentUserPm()
+            ? SecurityUtils.getCurrentUserEmail().orElse(null)
+            : targetPmEmail;
+    String pmEmail = rawPmEmail != null ? rawPmEmail.toLowerCase() : null;
+    List<FreelancerWorkload> workloads =
+        new ArrayList<>(
+            dateRange != null && dateRange.from() != null && dateRange.to() != null
+                ? assignedFreelancerRepo.getFreelancerWorkload(
+                    dateRange.from(), dateRange.to(), pmEmail, pageable)
+                : assignedFreelancerRepo.getFreelancerWorkload(pmEmail, pageable));
+
+    if (sort != null && sort.isSorted()) {
+      for (Sort.Order order : sort) {
+        String prop = order.getProperty();
+        Comparator<FreelancerWorkload> comp =
+            switch (prop) {
+              case "name" ->
+                  Comparator.comparing(
+                      e -> e.name() != null ? e.name() : "", String.CASE_INSENSITIVE_ORDER);
+              case "pending", "assigned" ->
+                  Comparator.comparing(e -> e.assigned() != null ? e.assigned() : 0L);
+              case "completed" ->
+                  Comparator.comparing(e -> e.completed() != null ? e.completed() : 0L);
+              case "total" -> Comparator.comparing(e -> e.total() != null ? e.total() : 0L);
+              case "id" -> Comparator.comparing(e -> e.id() != null ? e.id() : 0L);
+              default -> null;
+            };
+        if (comp != null) {
+          if (order.isDescending()) {
+            comp = comp.reversed();
+          }
+          workloads.sort(comp);
+          break;
+        }
+      }
+    }
+    return workloads;
+  }
+
+  public List<FreelancerWorkload> getWorkload(Sort sort) {
+    return getWorkload(sort, null);
+  }
+
+  public List<FreelancerWorkload> getWorkload() {
+    return getWorkload(null, null);
   }
 }

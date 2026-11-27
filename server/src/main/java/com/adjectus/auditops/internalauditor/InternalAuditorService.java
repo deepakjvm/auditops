@@ -263,7 +263,7 @@ public class InternalAuditorService {
                   Comparator.comparing(
                       e -> e.name() != null ? e.name() : "", String.CASE_INSENSITIVE_ORDER);
               case "today" -> Comparator.comparing(e -> e.today() != null ? e.today() : 0L);
-              case "assigned" ->
+              case "pending", "assigned" ->
                   Comparator.comparing(e -> e.assigned() != null ? e.assigned() : 0L);
               case "completed" ->
                   Comparator.comparing(e -> e.completed() != null ? e.completed() : 0L);
@@ -355,6 +355,38 @@ public class InternalAuditorService {
 
       String status = a.getStatus();
 
+      Long auditPmId =
+          (a.getProforma() != null && a.getProforma().getProjectManager() != null)
+              ? a.getProforma().getProjectManager().getId()
+              : null;
+      String auditPmEmail =
+          (a.getProforma() != null && a.getProforma().getProjectManager() != null)
+              ? a.getProforma().getProjectManager().getEmail()
+              : null;
+      String auditPmName =
+          (a.getProforma() != null && a.getProforma().getProjectManager() != null)
+              ? a.getProforma().getProjectManager().getName()
+              : null;
+
+      boolean canViewAudit = true;
+      if (com.adjectus.auditops.security.SecurityUtils.isCurrentUserBusinessHead()) {
+        canViewAudit = true;
+      } else if (com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm()) {
+        canViewAudit = auditIsOyo;
+      } else if (com.adjectus.auditops.security.SecurityUtils.isCurrentUserPm()) {
+        String currentEmail =
+            com.adjectus.auditops.security.SecurityUtils.getCurrentUserEmail()
+                .orElse("")
+                .trim()
+                .toLowerCase();
+        boolean isPm = auditPmEmail != null && auditPmEmail.trim().equalsIgnoreCase(currentEmail);
+        boolean isAssignedAuditor =
+            ae.getInternalAuditor() != null
+                && ae.getInternalAuditor().getEmail() != null
+                && ae.getInternalAuditor().getEmail().trim().equalsIgnoreCase(currentEmail);
+        canViewAudit = isPm || isAssignedAuditor;
+      }
+
       var item = new com.adjectus.auditops.internalauditor.dto.GanttAssignmentItem(
           a.getId(),
           a.getScheduledDate(),
@@ -370,7 +402,11 @@ public class InternalAuditorService {
           brandName,
           clientName,
           cityName,
-          auditIsOyo
+          auditIsOyo,
+          auditPmId,
+          auditPmEmail,
+          auditPmName,
+          canViewAudit
       );
 
       assignmentsByAuditor

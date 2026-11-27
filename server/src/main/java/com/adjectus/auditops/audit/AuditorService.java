@@ -2452,7 +2452,9 @@ public class AuditorService {
         selfie.getUploaderEmail() != null
             && selfie.getUploaderEmail().equalsIgnoreCase(currentAuditorEmail.trim());
     Long auditId = selfie.getAudit() != null ? selfie.getAudit().getId() : null;
-    String displayUrl = resolveSelfieDisplayUrl(auditId, selfie.getId(), selfie.getSelfieUrl());
+    String displayUrl = Boolean.TRUE.equals(selfie.getStoragePurged())
+        ? null
+        : resolveSelfieDisplayUrl(auditId, selfie.getId(), selfie.getSelfieUrl());
     return new AuditSelfieDto(
         selfie.getId(),
         selfie.getType(),
@@ -2462,7 +2464,9 @@ public class AuditorService {
         selfie.getUploaderType(),
         selfie.getUploaderId(),
         selfie.getCreatedAt(),
-        isOwner);
+        isOwner,
+        Boolean.TRUE.equals(selfie.getStoragePurged()),
+        selfie.getPurgedAt());
   }
 
   @Transactional(readOnly = true)
@@ -2488,14 +2492,15 @@ public class AuditorService {
             .map(m -> toAuditQcMediaDto(m, email))
             .toList();
 
-    AuditQcMediaDto video =
+    List<AuditQcMediaDto> videos =
         allMedia.stream()
             .filter(m -> "VIDEO".equalsIgnoreCase(m.getMediaType()))
             .map(m -> toAuditQcMediaDto(m, email))
-            .findFirst()
-            .orElse(null);
+            .toList();
 
-    boolean hasQcMedia = !images.isEmpty() || video != null;
+    AuditQcMediaDto video = videos.isEmpty() ? null : videos.get(0);
+
+    boolean hasQcMedia = !images.isEmpty() || !videos.isEmpty();
 
     String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
     String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
@@ -2528,12 +2533,13 @@ public class AuditorService {
         audit.getScheduledDate(),
         shift,
         images,
+        videos,
         video,
         hasQcMedia,
         images.size(),
-        video != null ? 1 : 0,
+        videos.size(),
         20,
-        1);
+        3);
   }
 
   @Transactional
@@ -2563,20 +2569,20 @@ public class AuditorService {
             : (contentType != null && contentType.startsWith("video/") ? "VIDEO" : "IMAGE");
 
     if ("VIDEO".equalsIgnoreCase(normalizedType)) {
-      // Rule: At most 1 video allowed
+      // Rule: At most 3 videos allowed
       long existingVideoCount =
-          auditQcMediaRepository.countByAuditIdAndMediaType(auditId, "VIDEO");
-      if (existingVideoCount >= 1) {
+          auditQcMediaRepository.countByAuditIdAndMediaTypeAndStoragePurgedFalse(auditId, "VIDEO");
+      if (existingVideoCount >= 3) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
-            "Only one QC video is allowed per audit. Please delete the existing video to upload a new one.");
+            "Maximum 3 QC videos are allowed per audit. Please delete an existing video to upload a new one.");
       }
 
-      // Rule: Max duration 30 seconds
-      if (durationSeconds != null && durationSeconds > 30.5) {
+      // Rule: Max duration 1 minute (60 seconds)
+      if (durationSeconds != null && durationSeconds > 60.5) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
-            "Video duration exceeds the 30-second limit (duration: "
+            "Video duration exceeds the 1-minute (60 seconds) limit (duration: "
                 + Math.round(durationSeconds)
                 + "s)");
       }
@@ -2713,7 +2719,9 @@ public class AuditorService {
         media.getUploaderEmail() != null
             && media.getUploaderEmail().equalsIgnoreCase(currentAuditorEmail.trim());
     Long auditId = media.getAudit() != null ? media.getAudit().getId() : null;
-    String displayUrl = resolveQcMediaDisplayUrl(auditId, media.getId(), media.getMediaUrl());
+    String displayUrl = Boolean.TRUE.equals(media.getStoragePurged())
+        ? null
+        : resolveQcMediaDisplayUrl(auditId, media.getId(), media.getMediaUrl());
     return new AuditQcMediaDto(
         media.getId(),
         media.getMediaType(),
@@ -2726,7 +2734,9 @@ public class AuditorService {
         media.getUploaderType(),
         media.getUploaderId(),
         media.getCreatedAt(),
-        isOwner);
+        isOwner,
+        Boolean.TRUE.equals(media.getStoragePurged()),
+        media.getPurgedAt());
   }
 
   private void verifyAuditorAssigned(AuditorIdentity identity, Audit audit) {

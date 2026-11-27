@@ -19,6 +19,8 @@ import {
   X,
   Film,
   Sparkles,
+  AlertTriangle,
+  Archive,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,6 +69,8 @@ export interface QcMediaItem {
   uploaderId: number;
   createdAt: string;
   isOwner: boolean;
+  storagePurged?: boolean;
+  purgedAt?: string;
 }
 
 export interface AuditQcMediaResponse {
@@ -79,6 +83,7 @@ export interface AuditQcMediaResponse {
   scheduledDate: string;
   shift: string;
   images: QcMediaItem[];
+  videos?: QcMediaItem[];
   video: QcMediaItem | null;
   hasQcMedia: boolean;
   imageCount: number;
@@ -168,23 +173,24 @@ export const AuditorQcMediaPage: React.FC = () => {
             createdAt: m.createdAt,
             isOwner: true,
           }));
-        const videoRaw = (json.qcMedia || []).find((m: any) => m.mediaType === "VIDEO");
-        const video: QcMediaItem | null = videoRaw
-          ? {
-              id: videoRaw.id,
-              mediaType: "VIDEO",
-              mediaUrl: videoRaw.displayUrl,
-              originalFilename: videoRaw.originalFilename || "video.mp4",
-              fileSizeBytes: videoRaw.fileSizeBytes || 0,
-              durationSeconds: videoRaw.durationSeconds,
-              uploaderName: "External Auditor",
-              uploaderEmail: "",
-              uploaderType: "EXTERNAL",
-              uploaderId: 0,
-              createdAt: videoRaw.createdAt,
-              isOwner: true,
-            }
-          : null;
+        const videoListRaw = (json.qcMedia || []).filter((m: any) => m.mediaType === "VIDEO");
+        const videos: QcMediaItem[] = videoListRaw.map((v: any) => ({
+          id: v.id,
+          mediaType: "VIDEO",
+          mediaUrl: v.displayUrl,
+          originalFilename: v.originalFilename || "video.mp4",
+          fileSizeBytes: v.fileSizeBytes || 0,
+          durationSeconds: v.durationSeconds,
+          uploaderName: "External Auditor",
+          uploaderEmail: "",
+          uploaderType: "EXTERNAL",
+          uploaderId: 0,
+          createdAt: v.createdAt,
+          isOwner: true,
+          storagePurged: Boolean(v.storagePurged),
+          purgedAt: v.purgedAt,
+        }));
+        const video: QcMediaItem | null = videos.length > 0 ? videos[0] : null;
         return {
           auditId: json.id,
           storeName: json.store?.name || "Store",
@@ -202,15 +208,16 @@ export const AuditorQcMediaPage: React.FC = () => {
             json.completed?.status === "APPROVED"
           ),
           images,
+          videos,
           video,
           imageCount: images.length,
-          videoCount: video ? 1 : 0,
-          hasVideo: !!video,
-          hasQcMedia: images.length > 0 || !!video,
-          canComplete: images.length > 0 || !!video,
+          videoCount: videos.length,
+          hasVideo: videos.length > 0,
+          hasQcMedia: images.length > 0 || videos.length > 0,
+          canComplete: images.length > 0 || videos.length > 0,
           maxAllowedImages: 20,
-          maxAllowedVideos: 1,
-          maxVideoDurationSeconds: 30,
+          maxAllowedVideos: 3,
+          maxVideoDurationSeconds: 60,
         };
       }
       try {
@@ -228,6 +235,13 @@ export const AuditorQcMediaPage: React.FC = () => {
 
   const isReadOnly = Boolean(isExternal && (qcData?.isReadOnly || qcData?.isCompleted));
   const canUpload = !isReadOnly && hasUploadPermission;
+
+  const videoList: QcMediaItem[] = React.useMemo(() => {
+    if (!qcData) return [];
+    if (qcData.videos && qcData.videos.length > 0) return qcData.videos;
+    return qcData.video ? [qcData.video] : [];
+  }, [qcData]);
+  const activeVideos = videoList.filter((v) => !v.storagePurged);
 
   const resolveMediaUrl = (
     url: string | null | undefined,
@@ -354,9 +368,10 @@ export const AuditorQcMediaPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (qcData?.video) {
+    const maxVideos = qcData?.maxVideosAllowed || 3;
+    if (activeVideos.length >= maxVideos) {
       toast.error(
-        "Only 1 QC video is allowed per audit. Please delete the current video before uploading a new one.",
+        `Maximum ${maxVideos} QC videos are allowed per audit. Please delete an existing video before uploading a new one.`,
       );
       e.target.value = "";
       return;
@@ -369,7 +384,7 @@ export const AuditorQcMediaPage: React.FC = () => {
       const durationValidation = validateVideoDuration(metadata.duration);
       if (!durationValidation.valid) {
         toast.error(
-          durationValidation.message || "Video exceeds 30 seconds limit.",
+          durationValidation.message || "Video exceeds 1 minute (60 seconds) limit.",
         );
         e.target.value = "";
         return;
@@ -573,8 +588,12 @@ export const AuditorQcMediaPage: React.FC = () => {
     );
   }
 
-  const totalCount = qcData.imageCount + qcData.videoCount;
-  const hasMedia = qcData.hasQcMedia;
+  const totalCount =
+    (qcData.imageCount || 0) + (videoList.length || qcData.videoCount || 0);
+  const hasMedia =
+    (qcData.images && qcData.images.length > 0) ||
+    videoList.length > 0 ||
+    qcData.hasQcMedia;
 
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-5">
@@ -596,7 +615,7 @@ export const AuditorQcMediaPage: React.FC = () => {
               Quality Check Images / Video
             </h1>
             <p className="text-xs text-muted-foreground">
-              Upload QC inspection photos and/or 1 QC video (max 30s)
+              Upload QC inspection photos and/or up to 3 QC videos (max 1m each)
             </p>
           </div>
         </div>
@@ -710,7 +729,7 @@ export const AuditorQcMediaPage: React.FC = () => {
               className="flex items-center gap-1.5 text-xs"
             >
               <Video className="h-3.5 w-3.5" />
-              QC Video
+              QC Videos ({videoList.length})
             </TabsTrigger>
           </TabsList>
         </div>
@@ -912,11 +931,10 @@ export const AuditorQcMediaPage: React.FC = () => {
             <div>
               <h3 className="text-sm font-semibold">Quality Check Videos</h3>
               <p className="text-xs text-muted-foreground">
-                30 seconds maximum. Video is automatically compressed down to
-                720p HD.
+                Up to 3 videos allowed. 1 minute maximum per video. Videos are automatically compressed down to 720p HD.
               </p>
             </div>
-            {!qcData.video && !pendingVideo && canUpload && (
+            {activeVideos.length < (qcData.maxVideosAllowed || 3) && !pendingVideo && canUpload && (
               <Button
                 size="sm"
                 onClick={() => videoInputRef.current?.click()}
@@ -924,7 +942,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                 className="gap-1.5 h-8 text-xs shrink-0"
               >
                 <Upload className="h-3.5 w-3.5" />
-                Select / Record Video
+                Select / Record Video ({activeVideos.length}/{qcData.maxVideosAllowed || 3})
               </Button>
             )}
           </div>
@@ -939,7 +957,7 @@ export const AuditorQcMediaPage: React.FC = () => {
                     Review Video Before Compression & Upload
                   </span>
                   <Badge variant="outline" className="text-xs">
-                    {pendingVideo.duration.toFixed(1)}s / 30s max
+                    {pendingVideo.duration.toFixed(1)}s / 60s max
                   </Badge>
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1020,95 +1038,173 @@ export const AuditorQcMediaPage: React.FC = () => {
             </Card>
           )}
 
-          {/* Uploaded Video Display */}
-          {qcData.video ? (
-            <Card className="overflow-hidden border bg-card">
-              <CardHeader className="p-4 pb-2 border-b bg-muted/20">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    <div>
-                      <CardTitle className="text-sm font-semibold">
-                        Quality Check Video
-                      </CardTitle>
-                      <CardDescription className="text-[11px]">
-                        Uploaded by {qcData.video.uploaderName} on{" "}
-                        {qcData.video.createdAt
-                          ? formatIndianDateWithTime(qcData.video.createdAt, true)
-                          : "Audit date"}
-                      </CardDescription>
-                    </div>
-                  </div>
+          {/* Uploaded Videos List */}
+          {videoList.length > 0 ? (
+            <div className="space-y-4">
+              {videoList.map((video) =>
+                video.storagePurged ? (
+                  <Card
+                    key={video.id}
+                    className="overflow-hidden border border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20 shadow-xs"
+                  >
+                    <CardHeader className="p-4 pb-2.5 border-b bg-amber-100/50 dark:bg-amber-900/30">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <div>
+                            <CardTitle className="text-sm font-semibold text-amber-950 dark:text-amber-100">
+                              QC Video #{video.id} — Deleted as per Retention Policy
+                            </CardTitle>
+                            <CardDescription className="text-[11px] text-amber-800 dark:text-amber-300">
+                              Uploaded by {video.uploaderName} on{" "}
+                              {video.createdAt
+                                ? formatIndianDateWithTime(video.createdAt, true)
+                                : "Audit date"}
+                            </CardDescription>
+                          </div>
+                        </div>
 
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs gap-1"
-                      onClick={() =>
-                        qcData.video && handleDownload(qcData.video)
-                      }
-                    >
-                      <Download className="h-3 w-3" />
-                      Download
-                    </Button>
-                    {!isReadOnly && (qcData.video.isOwner || isPM || isBusinessHead) && (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        className="h-7 text-xs gap-1"
-                        onClick={() => setMediaToDelete(qcData.video)}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-4 space-y-3">
-                <div className="max-w-xl mx-auto aspect-video rounded-lg overflow-hidden bg-black shadow-inner">
-                  <video
-                    src={resolveMediaUrl(
-                      qcData.video.mediaUrl,
-                      qcData.video.id,
-                    )}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+                        {!isReadOnly && (video.isOwner || isPM || isBusinessHead) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs gap-1 border-amber-400 text-amber-900 hover:bg-amber-100 dark:text-amber-200"
+                            onClick={() => setMediaToDelete(video)}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete Record
+                          </Button>
+                        )}
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-4 space-y-3">
+                      <div className="rounded-md p-3 bg-amber-100/70 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700/60 text-xs text-amber-950 dark:text-amber-200 space-y-1">
+                        <div className="font-semibold flex items-center gap-1.5">
+                          <Archive className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+                          File Purged from Cloud Storage & Application
+                        </div>
+                        <p className="text-[11px] opacity-90 leading-relaxed">
+                          This QC video is older than the last quarter (neither from the current nor the last quarter). As per the company data retention policy, the video file has been permanently deleted from storage (S3) and the application. Its verification metadata below has been preserved.
+                        </p>
+                      </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground pt-1">
-                  {qcData.video.durationSeconds && (
-                    <span>
-                      Duration:{" "}
-                      <strong className="text-foreground">
-                        {qcData.video.durationSeconds.toFixed(1)}s
-                      </strong>
-                    </span>
-                  )}
-                  {qcData.video.fileSizeBytes && (
-                    <span>
-                      Size:{" "}
-                      <strong className="text-foreground">
-                        {(qcData.video.fileSizeBytes / (1024 * 1024)).toFixed(
-                          1,
-                        )}{" "}
-                        MB
-                      </strong>
-                    </span>
-                  )}
-                  <span>
-                    Status:{" "}
-                    <strong className="text-emerald-600">
-                      Verified & Compressed
-                    </strong>
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+                      <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground pt-1">
+                        {video.durationSeconds && (
+                          <span>
+                            Duration:{" "}
+                            <strong className="text-foreground">
+                              {video.durationSeconds.toFixed(1)}s
+                            </strong>
+                          </span>
+                        )}
+                        {video.fileSizeBytes && (
+                          <span>
+                            Original Size:{" "}
+                            <strong className="text-foreground">
+                              {(video.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB
+                            </strong>
+                          </span>
+                        )}
+                        {video.originalFilename && (
+                          <span>
+                            Filename:{" "}
+                            <strong className="text-foreground">
+                              {video.originalFilename}
+                            </strong>
+                          </span>
+                        )}
+                        <span>
+                          Status:{" "}
+                          <strong className="text-amber-700 dark:text-amber-400 font-semibold">
+                            Purged (Retention)
+                          </strong>
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card key={video.id} className="overflow-hidden border bg-card">
+                    <CardHeader className="p-4 pb-2 border-b bg-muted/20">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          <div>
+                            <CardTitle className="text-sm font-semibold">
+                              Quality Check Video #{video.id}
+                            </CardTitle>
+                            <CardDescription className="text-[11px]">
+                              Uploaded by {video.uploaderName} on{" "}
+                              {video.createdAt
+                                ? formatIndianDateWithTime(video.createdAt, true)
+                                : "Audit date"}
+                            </CardDescription>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs gap-1"
+                            onClick={() => handleDownload(video)}
+                          >
+                            <Download className="h-3 w-3" />
+                            Download
+                          </Button>
+                          {!isReadOnly && (video.isOwner || isPM || isBusinessHead) && (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              className="h-7 text-xs gap-1"
+                              onClick={() => setMediaToDelete(video)}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              Delete
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-4 space-y-3">
+                      <div className="max-w-xl mx-auto aspect-video rounded-lg overflow-hidden bg-black shadow-inner">
+                        <video
+                          src={resolveMediaUrl(video.mediaUrl, video.id)}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground pt-1">
+                        {video.durationSeconds && (
+                          <span>
+                            Duration:{" "}
+                            <strong className="text-foreground">
+                              {video.durationSeconds.toFixed(1)}s
+                            </strong>
+                          </span>
+                        )}
+                        {video.fileSizeBytes && (
+                          <span>
+                            Size:{" "}
+                            <strong className="text-foreground">
+                              {(video.fileSizeBytes / (1024 * 1024)).toFixed(1)} MB
+                            </strong>
+                          </span>
+                        )}
+                        <span>
+                          Status:{" "}
+                          <strong className="text-emerald-600">
+                            Verified & Compressed
+                          </strong>
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
+              )}
+            </div>
           ) : !pendingVideo ? (
             <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-lg bg-muted/10 text-center space-y-2">
               <Video className="h-10 w-10 text-muted-foreground/60" />

@@ -14,9 +14,8 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 interface ClientRow extends RaRecord {
   client?: string;
   pending?: number;
-  scheduled?: number;
-  assigned?: number;
   completed?: number;
+  total?: number;
 }
 
 interface AuditsByClientProps {
@@ -24,7 +23,7 @@ interface AuditsByClientProps {
   pmId?: number;
 }
 
-const AuditsByClientGrid = ({ showPending }: { showPending: boolean }) => {
+const AuditsByClientGrid = () => {
   const { data, isPending } = useListContext<ClientRow>();
   const { theme } = useTheme();
   const isDark =
@@ -44,7 +43,7 @@ const AuditsByClientGrid = ({ showPending }: { showPending: boolean }) => {
   );
 
   const columnDefs = useMemo<ColDef<ClientRow>[]>(() => {
-    const cols: ColDef<ClientRow>[] = [
+    return [
       {
         headerName: "Client",
         field: "client",
@@ -52,36 +51,19 @@ const AuditsByClientGrid = ({ showPending }: { showPending: boolean }) => {
         flex: 1.4,
         cellClass: "font-medium",
       },
-    ];
-
-    if (showPending) {
-      cols.push({
-        headerName: "Unscheduled",
+      {
+        headerName: "Pending",
         field: "pending",
         minWidth: 105,
         flex: 1,
         type: "numericColumn",
-        valueFormatter: (params) =>
-          params.value != null ? String(params.value) : "0",
-      });
-    }
-
-    cols.push(
-      {
-        headerName: "Unassigned",
-        field: "scheduled",
-        minWidth: 105,
-        flex: 1,
-        type: "numericColumn",
-        valueFormatter: (params) =>
-          params.value != null ? String(params.value) : "0",
-      },
-      {
-        headerName: "Assigned",
-        field: "assigned",
-        minWidth: 95,
-        flex: 1,
-        type: "numericColumn",
+        sort: "desc",
+        valueGetter: (params) => {
+          if (params.data?.total != null && params.data?.completed != null) {
+            return params.data.total - params.data.completed;
+          }
+          return params.data?.pending ?? 0;
+        },
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
@@ -93,11 +75,9 @@ const AuditsByClientGrid = ({ showPending }: { showPending: boolean }) => {
         type: "numericColumn",
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
-      }
-    );
-
-    return cols;
-  }, [showPending]);
+      },
+    ];
+  }, []);
 
   return (
     <div className={`w-full h-[305px] rounded-md border shadow-xs ${gridThemeClass}`}>
@@ -107,9 +87,7 @@ const AuditsByClientGrid = ({ showPending }: { showPending: boolean }) => {
         defaultColDef={defaultColDef}
         suppressCellFocus={true}
         loading={isPending}
-        pagination={true}
-        paginationPageSize={10}
-        paginationPageSizeSelector={[5, 10, 20]}
+        pagination={false}
         enableCellTextSelection={true}
         animateRows={true}
       />
@@ -142,7 +120,7 @@ export const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
           disableSyncWithLocation
           storeKey={false}
           perPage={1000}
-          sort={{ field: "client", order: "ASC" }}
+          sort={{ field: "pending", order: "DESC" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
@@ -150,7 +128,7 @@ export const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
             </div>
             <h2 className="text-xl font-semibold">Audits by Client</h2>
           </div>
-          <AuditsByClientGrid showPending={!dateRange} />
+          <AuditsByClientGrid />
         </ListBase>
       </CardContent>
     </Card>

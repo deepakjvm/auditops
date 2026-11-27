@@ -386,7 +386,7 @@ public interface AuditRepository
       Select
         ci.id as id,
         ci.name as city,
-        Count(a.id) Filter (Where a.scheduled_date Is Null And a.cancelled_id Is Null) As pending,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null) As pending,
         Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And a.vendor_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
@@ -430,7 +430,7 @@ public interface AuditRepository
       Select
         ci.id as id,
         ci.name as city,
-        0 As pending,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.scheduled_date Between :from And :to) As pending,
         Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And a.vendor_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
@@ -479,7 +479,7 @@ public interface AuditRepository
       Select
         c.id as id,
         c.name as client,
-        Count(a.id) Filter (Where a.scheduled_date Is Null And a.cancelled_id Is Null) As pending,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null) As pending,
         Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And a.vendor_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
@@ -524,7 +524,7 @@ public interface AuditRepository
       Select
         c.id as id,
         c.name as client,
-        0 As pending,
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.scheduled_date Between :from And :to) As pending,
         Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And a.vendor_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)

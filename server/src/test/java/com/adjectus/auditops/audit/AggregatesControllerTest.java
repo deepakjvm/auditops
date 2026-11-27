@@ -205,6 +205,14 @@ public class AggregatesControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray());
 
+    mockMvc
+        .perform(
+            get("/api/freelancers/workload")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
     // 4. Test /api/audits endpoint supports deep filtering by status and date
     mockMvc
         .perform(

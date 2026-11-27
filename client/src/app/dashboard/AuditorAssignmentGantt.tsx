@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useGetIdentity } from "ra-core";
+import { toast } from "sonner";
 import {
   format,
   addDays,
@@ -23,6 +26,7 @@ import {
   Calendar,
   AlertCircle,
   Eye,
+  Lock,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,7 +48,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiUrl, httpClient } from "../dataProvider";
-import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import type { GanttAssignmentItem, InternalAuditorGanttRow } from "../types";
 
 interface AuditorAssignmentGanttProps {
@@ -61,9 +64,10 @@ interface SingleGanttViewProps {
   isOyo: boolean;
   badgeLabel: string;
   badgeVariant?: "default" | "secondary" | "outline" | "destructive";
+  isBusinessHead?: boolean;
   pmId?: number;
   dateRange?: DateRange;
-  onOpenAudit: (auditId: number) => void;
+  onOpenAudit: (auditId: number, item: GanttAssignmentItem) => void;
 }
 
 type ViewSpan = 7 | 14 | 21 | 30;
@@ -73,10 +77,12 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
   subtitle,
   isOyo,
   badgeLabel,
+  isBusinessHead = false,
   pmId,
   dateRange,
   onOpenAudit,
 }) => {
+  const { data: identity } = useGetIdentity();
   const [viewSpan, setViewSpan] = useState<ViewSpan>(14);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedLocation, setSelectedLocation] = useState<string>("all");
@@ -580,13 +586,18 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
                                         <span>Free</span>
                                       </div>
                                     </TooltipTrigger>
-                                    <TooltipContent side="top" className="text-xs">
-                                      <div className="font-semibold">{auditor.name} is Free</div>
-                                      <div className="text-muted-foreground">
+                                    <TooltipContent
+                                      side="top"
+                                      hideArrow
+                                      sideOffset={6}
+                                      className="bg-popover text-popover-foreground border border-border shadow-md text-xs p-2.5 rounded-lg z-50"
+                                    >
+                                      <div className="font-bold text-foreground text-xs">{auditor.name} is Free</div>
+                                      <div className="text-muted-foreground text-[11px] mt-0.5">
                                         Available on {format(date, "EEEE, MMM d, yyyy")}
                                       </div>
                                       {auditor.location && (
-                                        <div className="text-muted-foreground mt-0.5">
+                                        <div className="text-muted-foreground text-[11px] mt-0.5">
                                           Base Location: {auditor.location}
                                         </div>
                                       )}
@@ -628,13 +639,31 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
                                     item.brandName ||
                                     `Audit #${item.auditId}`;
 
+                                  const isControlled =
+                                    isBusinessHead ||
+                                    item.canViewAudit === true ||
+                                    (item.canViewAudit === undefined &&
+                                      (!item.pmEmail ||
+                                        (identity?.email &&
+                                          item.pmEmail.toLowerCase() === identity.email.toLowerCase())));
+
                                   return (
                                     <Tooltip key={item.auditId}>
                                       <TooltipTrigger asChild>
                                         <button
                                           type="button"
-                                          onClick={() => onOpenAudit(item.auditId)}
-                                          className={`w-full text-left p-1 rounded border shadow-xs transition-all hover:scale-[1.02] hover:shadow-sm cursor-pointer ${badgeStyle}`}
+                                          onClick={() => {
+                                            if (!isControlled) {
+                                              toast.info("This audit is managed by another project manager.");
+                                              return;
+                                            }
+                                            onOpenAudit(item.auditId, item);
+                                          }}
+                                          className={`w-full text-left p-1 rounded border shadow-xs transition-all ${
+                                            isControlled
+                                              ? "hover:scale-[1.02] hover:shadow-sm cursor-pointer"
+                                              : "opacity-85 cursor-not-allowed"
+                                          } ${badgeStyle}`}
                                         >
                                           <div className="flex items-center justify-between gap-1">
                                             <span className="font-semibold truncate text-[11px] leading-tight">
@@ -656,60 +685,91 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
                                           </div>
                                         </button>
                                       </TooltipTrigger>
-                                      <TooltipContent side="top" className="text-xs max-w-xs p-3 space-y-1.5">
-                                        <div className="flex items-center justify-between gap-2 border-b pb-1">
-                                          <span className="font-bold">Audit #{item.auditId}</span>
-                                          <Badge variant="outline" className="text-[10px] py-0">
+                                      <TooltipContent
+                                        side="top"
+                                        hideArrow
+                                        sideOffset={6}
+                                        className="bg-popover text-popover-foreground border border-border shadow-xl text-xs max-w-xs p-3.5 space-y-2 rounded-lg z-50 pointer-events-none"
+                                      >
+                                        <div className="flex items-center justify-between gap-2 border-b border-border pb-1.5">
+                                          <span className="font-bold text-foreground text-xs">
+                                            Audit #{item.auditId}
+                                          </span>
+                                          <Badge
+                                            variant="outline"
+                                            className="text-[10px] py-0 font-medium border-border bg-muted/60 text-foreground"
+                                          >
                                             {item.status || "SCHEDULED"}
                                           </Badge>
                                         </div>
 
-                                        <div className="space-y-1 text-muted-foreground text-[11px]">
+                                        <div className="space-y-1.5 text-[11px]">
                                           {item.clientName && (
-                                            <div>
-                                              <span className="font-medium text-foreground">Client:</span>{" "}
-                                              {item.clientName}
+                                            <div className="flex items-baseline justify-between gap-3">
+                                              <span className="text-muted-foreground font-medium shrink-0">Client:</span>
+                                              <span className="font-semibold text-foreground text-right">{item.clientName}</span>
                                             </div>
                                           )}
                                           {item.brandName && (
-                                            <div>
-                                              <span className="font-medium text-foreground">Brand:</span>{" "}
-                                              {item.brandName}
+                                            <div className="flex items-baseline justify-between gap-3">
+                                              <span className="text-muted-foreground font-medium shrink-0">Brand:</span>
+                                              <span className="font-semibold text-foreground text-right">{item.brandName}</span>
                                             </div>
                                           )}
                                           {(item.hotelName || item.partyName) && (
-                                            <div>
-                                              <span className="font-medium text-foreground">
+                                            <div className="flex items-baseline justify-between gap-3">
+                                              <span className="text-muted-foreground font-medium shrink-0">
                                                 {item.isOyo ? "Hotel" : "Store"}:
-                                              </span>{" "}
-                                              {item.hotelName || item.partyName}
+                                              </span>
+                                              <span className="font-semibold text-foreground text-right">
+                                                {item.hotelName || item.partyName}
+                                              </span>
+                                            </div>
+                                          )}
+                                          {item.pmName && (
+                                            <div className="flex items-baseline justify-between gap-3">
+                                              <span className="text-muted-foreground font-medium shrink-0">Project Manager:</span>
+                                              <span className="font-semibold text-foreground text-right">{item.pmName}</span>
                                             </div>
                                           )}
                                           {item.cityName && (
-                                            <div>
-                                              <span className="font-medium text-foreground">City:</span>{" "}
-                                              {item.cityName}
+                                            <div className="flex items-baseline justify-between gap-3">
+                                              <span className="text-muted-foreground font-medium shrink-0">City:</span>
+                                              <span className="font-semibold text-foreground text-right">{item.cityName}</span>
                                             </div>
                                           )}
-                                          <div>
-                                            <span className="font-medium text-foreground">Shift:</span>{" "}
-                                            {item.shift || "Day"}{" "}
-                                            {item.timeFrom && item.timeTo
-                                              ? `(${item.timeFrom} - ${item.timeTo})`
-                                              : ""}
+                                          <div className="flex items-baseline justify-between gap-3">
+                                            <span className="text-muted-foreground font-medium shrink-0">Shift:</span>
+                                            <span className="font-semibold text-foreground text-right">
+                                              {item.shift ? item.shift.toUpperCase() : "DAY"}{" "}
+                                              {item.timeFrom && item.timeTo
+                                                ? `(${item.timeFrom} - ${item.timeTo})`
+                                                : ""}
+                                            </span>
                                           </div>
                                           {item.mandays && (
-                                            <div>
-                                              <span className="font-medium text-foreground">Mandays:</span>{" "}
-                                              {item.mandays}
+                                            <div className="flex items-baseline justify-between gap-3">
+                                              <span className="text-muted-foreground font-medium shrink-0">Mandays:</span>
+                                              <span className="font-semibold text-foreground text-right">
+                                                {item.mandays}
+                                              </span>
                                             </div>
                                           )}
                                         </div>
 
-                                        <div className="pt-1 border-t text-[10px] text-primary flex items-center gap-1 font-medium">
-                                          <Eye className="size-3" />
-                                          Click to view audit details
-                                        </div>
+                                        {isControlled ? (
+                                          <div className="pt-1.5 border-t border-border text-[10px] text-primary flex items-center gap-1 font-semibold">
+                                            <Eye className="size-3" />
+                                            Click to view audit details
+                                          </div>
+                                        ) : (
+                                          <div className="pt-1.5 border-t border-border text-[10px] text-muted-foreground flex items-center gap-1 font-medium">
+                                            <Lock className="size-3 shrink-0" />
+                                            <span>
+                                              Not accessible {item.pmName ? `(Managed by ${item.pmName})` : "(Managed by another PM)"}
+                                            </span>
+                                          </div>
+                                        )}
                                       </TooltipContent>
                                     </Tooltip>
                                   );
@@ -738,15 +798,15 @@ export const AuditorAssignmentGantt: React.FC<AuditorAssignmentGanttProps> = ({
   pmId,
   dateRange,
 }) => {
-  const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<"both" | "retail" | "oyo">("both");
 
-  const handleOpenAudit = (auditId: number) => {
-    setSelectedAuditId(auditId);
-  };
-
-  const handleCloseAudit = () => {
-    setSelectedAuditId(null);
+  const handleOpenAudit = (auditId: number, item?: GanttAssignmentItem) => {
+    if (!isBusinessHead && item && item.canViewAudit === false) {
+      toast.info("This audit is managed by another project manager.");
+      return;
+    }
+    navigate(`/audits?id=${auditId}`);
   };
 
   // If explicit isOyo prop is given, render that specific pool's timeline directly
@@ -763,14 +823,10 @@ export const AuditorAssignmentGantt: React.FC<AuditorAssignmentGanttProps> = ({
           isOyo={isOyoProp}
           badgeLabel={isOyoProp ? "Oyo Pool" : "Retail Pool"}
           badgeVariant={isOyoProp ? "destructive" : "secondary"}
+          isBusinessHead={isBusinessHead}
           pmId={pmId}
           dateRange={dateRange}
           onOpenAudit={handleOpenAudit}
-        />
-        <AuditDetailsSheet
-          auditId={selectedAuditId}
-          open={selectedAuditId !== null}
-          onClose={handleCloseAudit}
         />
       </div>
     );
@@ -820,6 +876,7 @@ export const AuditorAssignmentGantt: React.FC<AuditorAssignmentGanttProps> = ({
               isOyo={false}
               badgeLabel="Retail Auditors"
               badgeVariant="secondary"
+              isBusinessHead={true}
               pmId={pmId}
               dateRange={dateRange}
               onOpenAudit={handleOpenAudit}
@@ -833,6 +890,7 @@ export const AuditorAssignmentGantt: React.FC<AuditorAssignmentGanttProps> = ({
               isOyo={true}
               badgeLabel="Oyo Auditors"
               badgeVariant="destructive"
+              isBusinessHead={true}
               pmId={pmId}
               dateRange={dateRange}
               onOpenAudit={handleOpenAudit}
@@ -851,18 +909,12 @@ export const AuditorAssignmentGantt: React.FC<AuditorAssignmentGanttProps> = ({
           isOyo={isOyoPm}
           badgeLabel={isOyoPm ? "Oyo Pool" : "Retail Pool"}
           badgeVariant={isOyoPm ? "destructive" : "secondary"}
+          isBusinessHead={false}
           pmId={pmId}
           dateRange={dateRange}
           onOpenAudit={handleOpenAudit}
         />
       )}
-
-      {/* Audit Details Sheet modal when clicked */}
-      <AuditDetailsSheet
-        auditId={selectedAuditId}
-        open={selectedAuditId !== null}
-        onClose={handleCloseAudit}
-      />
     </div>
   );
 };

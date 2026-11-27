@@ -474,7 +474,7 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
           disableSyncWithLocation
           storeKey={false}
           perPage={1000}
-          sort={{ field: "scheduledDate", order: "ASC" }}
+          sort={{ field: "scheduledDate", order: "DESC" }}
         >
           <AuditsHeader dateRange={dateRange} />
           <AuditsOverviewGrid onSelectAudit={openAuditDetails} isOyo={isOyoProp} />

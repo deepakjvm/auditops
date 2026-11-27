@@ -14,8 +14,8 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 interface VendorWorkloadRow extends RaRecord {
   name?: string;
   variables?: number;
-  today?: number;
   assigned?: number;
+  pending?: number;
   completed?: number;
 }
 
@@ -54,29 +54,22 @@ const VendorWorkloadGrid = () => {
         cellClass: "font-medium",
       },
       {
-        headerName: "Vendor Agents",
+        headerName: "Agents",
         field: "variables",
-        minWidth: 120,
-        flex: 1.1,
-        type: "numericColumn",
-        valueFormatter: (params) =>
-          params.value != null ? String(params.value) : "0",
-      },
-      {
-        headerName: "Today",
-        field: "today",
-        minWidth: 90,
+        minWidth: 100,
         flex: 1,
         type: "numericColumn",
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
       {
-        headerName: "Assigned",
-        field: "assigned",
+        headerName: "Pending",
+        field: "pending",
         minWidth: 95,
         flex: 1,
         type: "numericColumn",
+        sort: "desc",
+        valueGetter: (params) => params.data?.pending ?? params.data?.assigned ?? 0,
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
@@ -139,13 +132,13 @@ export const VendorWorkload = ({ dateRange, pmId, isOyo }: VendorWorkloadProps) 
           disableSyncWithLocation
           storeKey={false}
           perPage={1000}
-          sort={{ field: "name", order: "ASC" }}
+          sort={{ field: "pending", order: "DESC" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
               <Truck className="size-5" />
             </div>
-            <h2 className="text-xl font-semibold">Vendor work summary</h2>
+            <h2 className="text-xl font-semibold">Vendor assignment</h2>
           </div>
           <VendorWorkloadGrid />
         </ListBase>

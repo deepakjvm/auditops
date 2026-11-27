@@ -149,6 +149,8 @@ export const AuditsList2 = () => {
   const rawPmId = searchParams.get("pmId");
   const rawClientId = searchParams.get("clientId");
   const rawFilter = searchParams.get("filter");
+  const rawIdParam = searchParams.get("id");
+  const rawNeedsAttention = searchParams.get("needsAttention");
 
   const urlFilter = useMemo<Record<string, any> | null>(() => {
     if (!rawFilter) return null;
@@ -158,6 +160,19 @@ export const AuditsList2 = () => {
       return null;
     }
   }, [rawFilter]);
+
+  const targetAuditId = useMemo(() => {
+    if (rawIdParam && !isNaN(Number(rawIdParam))) {
+      return Number(rawIdParam);
+    }
+    if (urlFilter?.id && !isNaN(Number(urlFilter.id))) {
+      return Number(urlFilter.id);
+    }
+    if (urlFilter?.auditId && !isNaN(Number(urlFilter.auditId))) {
+      return Number(urlFilter.auditId);
+    }
+    return null;
+  }, [rawIdParam, urlFilter]);
 
   // Selection state
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
@@ -253,7 +268,7 @@ export const AuditsList2 = () => {
 
   const { data, isPending, refetch } = useGetList<Audit>("audits", {
     pagination: { page: 1, perPage: 50000 },
-    sort: { field: "createdAt", order: "DESC" },
+    sort: { field: "scheduledDate", order: "DESC" },
     filter: auditFilter,
   });
 
@@ -546,6 +561,62 @@ export const AuditsList2 = () => {
   const handleFilterChanged = useCallback(
     (event: { api: GridApi<Audit> }) => {
       const api = event.api;
+
+      // Sync AG Grid id column filter back to URL
+      const idFilterModel = api.getColumnFilterModel("id") as { filter?: number | string } | null;
+      const currentUrlId = searchParams.get("id");
+      if (!idFilterModel && currentUrlId) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete("id");
+            return next;
+          },
+          { replace: true }
+        );
+      } else if (
+        idFilterModel &&
+        idFilterModel.filter != null &&
+        String(idFilterModel.filter) !== currentUrlId
+      ) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            next.set("id", String(idFilterModel.filter));
+            return next;
+          },
+          { replace: true }
+        );
+      }
+
+      if (rawNeedsAttention === "unassigned2Days") {
+        const schedModel = api.getColumnFilterModel("scheduledDate");
+        const mandaysModel = api.getColumnFilterModel("mandays");
+        if (!schedModel && !mandaysModel) {
+          setSearchParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.delete("needsAttention");
+              return next;
+            },
+            { replace: true }
+          );
+        }
+      } else if (rawNeedsAttention === "unscheduled7Days") {
+        const statusModel = api.getColumnFilterModel("status");
+        const createdModel = api.getColumnFilterModel("createdAt");
+        if (!statusModel && !createdModel) {
+          setSearchParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.delete("needsAttention");
+              return next;
+            },
+            { replace: true }
+          );
+        }
+      }
+
       if (!api.isAnyFilterPresent()) {
         setDisplayedRows(null);
         setSelectedAudits(api.getSelectedRows());
@@ -584,12 +655,149 @@ export const AuditsList2 = () => {
       });
       setSelectedAudits(visibleSelected);
     },
-    []
+    [searchParams, setSearchParams]
   );
 
-  const onGridReady = useCallback((params: GridReadyEvent<Audit>) => {
-    setGridApi(params.api);
-  }, []);
+  const onGridReady = useCallback(
+    (params: GridReadyEvent<Audit>) => {
+      setGridApi(params.api);
+      if (rawNeedsAttention === "unassigned2Days") {
+        const now = new Date();
+        const scheduledFrom = format(addDays(now, 1), "yyyy-MM-dd");
+        const scheduledTo = format(addDays(now, 2), "yyyy-MM-dd");
+        params.api.setFilterModel({
+          scheduledDate: {
+            filterType: "date",
+            type: "inRange",
+            dateFrom: scheduledFrom,
+            dateTo: scheduledTo,
+          },
+          mandays: {
+            filterType: "number",
+            type: "equals",
+            filter: 0,
+          },
+        });
+        params.api.onFilterChanged();
+      } else if (rawNeedsAttention === "unscheduled7Days") {
+        const now = new Date();
+        const pendingTo = format(subDays(now, 7), "yyyy-MM-dd");
+        params.api.setFilterModel({
+          status: {
+            filterType: "text",
+            type: "equals",
+            filter: "Unscheduled",
+          },
+          createdAt: {
+            filterType: "date",
+            type: "lessThan",
+            dateFrom: pendingTo,
+          },
+        });
+        params.api.onFilterChanged();
+      } else if (targetAuditId != null) {
+        params.api
+          .setColumnFilterModel("id", {
+            filterType: "number",
+            type: "equals",
+            filter: targetAuditId,
+          })
+          .then(() => {
+            params.api.onFilterChanged();
+          });
+      }
+    },
+    [targetAuditId, rawNeedsAttention]
+  );
+
+  // Synchronize targetAuditId from URL into AG Grid's "id" column filter
+  useEffect(() => {
+    if (!gridApi) return;
+    if (targetAuditId != null) {
+      const currentModel = gridApi.getColumnFilterModel("id") as { filter?: number | string } | null;
+      if (!currentModel || Number(currentModel.filter) !== targetAuditId) {
+        gridApi
+          .setColumnFilterModel("id", {
+            filterType: "number",
+            type: "equals",
+            filter: targetAuditId,
+          })
+          .then(() => {
+            gridApi.onFilterChanged();
+          });
+      }
+    } else {
+      const currentModel = gridApi.getColumnFilterModel("id");
+      if (currentModel && !rawIdParam && !urlFilter?.id && !urlFilter?.auditId) {
+        gridApi.setColumnFilterModel("id", null).then(() => {
+          gridApi.onFilterChanged();
+        });
+      }
+    }
+  }, [gridApi, targetAuditId, rawIdParam, urlFilter, data]);
+
+  // Synchronize rawNeedsAttention from URL into AG Grid's filter model
+  useEffect(() => {
+    if (!gridApi) return;
+    if (rawNeedsAttention === "unassigned2Days") {
+      const now = new Date();
+      const scheduledFrom = format(addDays(now, 1), "yyyy-MM-dd");
+      const scheduledTo = format(addDays(now, 2), "yyyy-MM-dd");
+      const currentModel = gridApi.getFilterModel() || {};
+      const sched = currentModel.scheduledDate;
+      const mand = currentModel.mandays;
+      if (
+        !sched ||
+        sched.dateFrom !== scheduledFrom ||
+        sched.dateTo !== scheduledTo ||
+        !mand ||
+        mand.filter !== 0
+      ) {
+        gridApi.setFilterModel({
+          ...currentModel,
+          scheduledDate: {
+            filterType: "date",
+            type: "inRange",
+            dateFrom: scheduledFrom,
+            dateTo: scheduledTo,
+          },
+          mandays: {
+            filterType: "number",
+            type: "equals",
+            filter: 0,
+          },
+        });
+        gridApi.onFilterChanged();
+      }
+    } else if (rawNeedsAttention === "unscheduled7Days") {
+      const now = new Date();
+      const pendingTo = format(subDays(now, 7), "yyyy-MM-dd");
+      const currentModel = gridApi.getFilterModel() || {};
+      const st = currentModel.status;
+      const cr = currentModel.createdAt;
+      if (
+        !st ||
+        st.filter !== "Unscheduled" ||
+        !cr ||
+        cr.dateFrom !== pendingTo
+      ) {
+        gridApi.setFilterModel({
+          ...currentModel,
+          status: {
+            filterType: "text",
+            type: "equals",
+            filter: "Unscheduled",
+          },
+          createdAt: {
+            filterType: "date",
+            type: "lessThan",
+            dateFrom: pendingTo,
+          },
+        });
+        gridApi.onFilterChanged();
+      }
+    }
+  }, [gridApi, rawNeedsAttention, data]);
 
   const onSelectionChanged = useCallback(() => {
     if (gridApi) {
@@ -624,6 +832,7 @@ export const AuditsList2 = () => {
   // Scope-filtered dataset (respects Proforma ID, PM, Date Ranges, but NOT status & NOT pagination)
   const scopeFilteredData = useMemo(() => {
     if (!data) return [];
+    if (targetAuditId != null) return data;
     let list = data;
 
     // Filter by Proforma ID
@@ -712,10 +921,12 @@ export const AuditsList2 = () => {
     }
 
     return list;
-  }, [data, rawProformaId, rawPmId, rawClientId, rawStatus, urlFilter]);
+  }, [data, rawProformaId, rawPmId, rawClientId, rawStatus, urlFilter, targetAuditId]);
 
   // Filtered dataset for grid (further filtered by status tab, if active)
   const filteredData = useMemo(() => {
+    if (targetAuditId != null) return scopeFilteredData;
+
     const sParam = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
     if (!sParam || sParam === "all") return scopeFilteredData;
 
@@ -768,7 +979,7 @@ export const AuditsList2 = () => {
       if (targetStatus === "missed") return isMissedAudit(a) || s === "missed";
       return true;
     });
-  }, [scopeFilteredData, rawStatus, urlFilter]);
+  }, [scopeFilteredData, rawStatus, urlFilter, targetAuditId]);
 
   const activeRows = displayedRows ?? filteredData;
 
@@ -982,9 +1193,11 @@ export const AuditsList2 = () => {
   }, [data, rawProformaId, urlFilter?.proformaId]);
 
   const clearAllFilters = useCallback(() => {
+    gridApi?.setFilterModel(null);
+    gridApi?.onFilterChanged();
     setDisplayedDynamicFilters({});
     setSearchParams({});
-  }, [setSearchParams]);
+  }, [gridApi, setSearchParams]);
 
   const clearProformaFilter = useCallback(() => {
     const next = new URLSearchParams(searchParams);
@@ -1049,7 +1262,27 @@ export const AuditsList2 = () => {
     setSearchParams(next);
   }, [searchParams, setSearchParams, urlFilter]);
 
+  const clearNeedsAttentionFilter = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("needsAttention");
+        return next;
+      },
+      { replace: true }
+    );
+    if (gridApi) {
+      gridApi.setColumnFilterModel("scheduledDate", null);
+      gridApi.setColumnFilterModel("mandays", null);
+      gridApi.setColumnFilterModel("createdAt", null);
+      gridApi.setColumnFilterModel("status", null);
+      gridApi.onFilterChanged();
+    }
+  }, [gridApi, setSearchParams]);
+
   const hasActiveFilter = Boolean(
+    targetAuditId != null ||
+    rawNeedsAttention ||
     rawProformaId ||
     urlFilter?.proformaId ||
     (rawStatus && rawStatus.toLowerCase() !== "all") ||
@@ -1201,6 +1434,41 @@ export const AuditsList2 = () => {
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 font-semibold">
               Filter Active
             </Badge>
+
+            {targetAuditId != null && (
+              <Badge variant="secondary" className="gap-1 font-normal font-mono">
+                Audit ID: #{targetAuditId}
+                <X
+                  className="w-3 h-3 cursor-pointer hover:text-foreground"
+                  onClick={() => {
+                    gridApi?.setColumnFilterModel("id", null).then(() => {
+                      gridApi?.onFilterChanged();
+                    });
+                    setSearchParams(
+                      (prev) => {
+                        const next = new URLSearchParams(prev);
+                        next.delete("id");
+                        return next;
+                      },
+                      { replace: true }
+                    );
+                  }}
+                />
+              </Badge>
+            )}
+
+            {rawNeedsAttention && (
+              <Badge variant="secondary" className="gap-1 font-normal bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/30 dark:text-amber-200 dark:border-amber-900">
+                Needs Attention: {
+                  rawNeedsAttention === "unassigned2Days"
+                    ? "Next 2 days unassigned"
+                    : rawNeedsAttention === "unscheduled7Days"
+                      ? "Unscheduled > 7 days"
+                      : rawNeedsAttention
+                }
+                <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={clearNeedsAttentionFilter} />
+              </Badge>
+            )}
 
             {rawStatus && rawStatus.toLowerCase() !== "all" && (
               <Badge variant="secondary" className="gap-1 font-normal">

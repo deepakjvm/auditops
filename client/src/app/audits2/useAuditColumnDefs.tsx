@@ -39,6 +39,18 @@ export const downloadUpdateTemplate = async (auditIds: number | number[], isOyo?
   }
 };
 
+const dateFilterComparator = (filterLocalDateAtMidnight: Date, cellValue: string) => {
+  if (!cellValue) return -1;
+  const dateStr = cellValue.split("T")[0];
+  const [year, month, day] = dateStr.split("-").map(Number);
+  if (!year || !month || !day) return -1;
+  const cellDate = new Date(year, month - 1, day);
+  if (cellDate.getTime() === filterLocalDateAtMidnight.getTime()) {
+    return 0;
+  }
+  return cellDate < filterLocalDateAtMidnight ? -1 : 1;
+};
+
 export const formatCurrency = (val: number | null | undefined) => {
   if (val == null) return "-";
   return new Intl.NumberFormat("en-IN", {
@@ -251,7 +263,7 @@ export const useAuditColumnDefs = ({
           minWidth: 125,
           width: 130,
           filter: "agDateColumnFilter",
-          sort: "desc",
+          filterParams: { comparator: dateFilterComparator },
           comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
             const strA = valueA || "";
             const strB = valueB || "";
@@ -521,6 +533,18 @@ export const useAuditColumnDefs = ({
           minWidth: 140,
           flex: 1.0,
           filter: "agDateColumnFilter",
+          filterParams: { comparator: dateFilterComparator },
+          sort: "desc",
+          comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
+            const strA = valueA || "";
+            const strB = valueB || "";
+            if (strA !== strB) {
+              return strA.localeCompare(strB);
+            }
+            const idA = nodeA?.data?.id ?? 0;
+            const idB = nodeB?.data?.id ?? 0;
+            return idA - idB;
+          },
           cellRenderer: (params: ICellRendererParams<Audit>) => (
             <span>
               {params.data?.scheduledDate
@@ -758,7 +782,7 @@ export const useAuditColumnDefs = ({
         minWidth: 125,
         width: 130,
         filter: "agDateColumnFilter",
-        sort: "desc",
+        filterParams: { comparator: dateFilterComparator },
         comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
           const strA = valueA || "";
           const strB = valueB || "";
@@ -901,6 +925,18 @@ export const useAuditColumnDefs = ({
         minWidth: 140,
         flex: 1.0,
         filter: "agDateColumnFilter",
+        filterParams: { comparator: dateFilterComparator },
+        sort: "desc",
+        comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
+          const strA = valueA || "";
+          const strB = valueB || "";
+          if (strA !== strB) {
+            return strA.localeCompare(strB);
+          }
+          const idA = nodeA?.data?.id ?? 0;
+          const idB = nodeB?.data?.id ?? 0;
+          return idA - idB;
+        },
         cellRenderer: (params: ICellRendererParams<Audit>) => (
           <span>
             {params.data?.scheduledDate

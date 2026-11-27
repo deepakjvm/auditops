@@ -34,7 +34,7 @@ public class AuditSelfie {
   @Column(name = "type", nullable = false)
   private String type; // CHECKIN or CHECKOUT
 
-  @Column(name = "selfie_url", nullable = false)
+  @Column(name = "selfie_url")
   private String selfieUrl;
 
   @Column(name = "uploader_type", nullable = false)
@@ -48,6 +48,12 @@ public class AuditSelfie {
 
   @Column(name = "uploader_email", nullable = false)
   private String uploaderEmail;
+
+  @Column(name = "storage_purged", nullable = false)
+  private Boolean storagePurged = false;
+
+  @Column(name = "purged_at")
+  private LocalDateTime purgedAt;
 
   @Column(name = "created_at", nullable = false)
   private LocalDateTime createdAt = LocalDateTime.now();

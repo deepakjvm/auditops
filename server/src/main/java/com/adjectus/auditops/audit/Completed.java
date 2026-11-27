@@ -52,6 +52,12 @@ public class Completed {
   @jakarta.persistence.Column(name = "physical_stock_value")
   private Double physicalStockValue;
 
+  @jakarta.persistence.Column(name = "storage_purged", nullable = false)
+  private Boolean storagePurged = false;
+
+  @jakarta.persistence.Column(name = "purged_at")
+  private LocalDateTime purgedAt;
+
   @jakarta.persistence.PrePersist
   public void prePersist() {
     if (this.status == null || this.status.isBlank()) {

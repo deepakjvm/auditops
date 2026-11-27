@@ -7,4 +7,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface OyoAuditSelfieRepository extends JpaRepository<OyoAuditSelfie, Long> {
   List<OyoAuditSelfie> findByAuditId(Long auditId);
+
+  List<OyoAuditSelfie> findByStoragePurgedFalseAndCapturedAtBefore(java.time.LocalDateTime cutoff);
 }

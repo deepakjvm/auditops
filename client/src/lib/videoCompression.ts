@@ -1,10 +1,10 @@
 /**
  * Video compression and metadata validation utilities.
- * Handles client-side video duration validation (<= 30 seconds)
+ * Handles client-side video duration validation (<= 1 minute / 60 seconds)
  * and compression (target: 720p HD, 30fps, ~2.5 Mbps, strictly <= 100 MB).
  */
 
-export const MAX_VIDEO_DURATION_SECONDS = 30;
+export const MAX_VIDEO_DURATION_SECONDS = 60;
 export const MAX_VIDEO_SIZE_MB = 100;
 export const MAX_VIDEO_SIZE_BYTES = MAX_VIDEO_SIZE_MB * 1024 * 1024;
 
@@ -81,18 +81,18 @@ export function getVideoMetadata(file: File): Promise<VideoMetadata> {
 }
 
 /**
- * Validates whether the video duration conforms to the maximum 30 seconds constraint.
+ * Validates whether the video duration conforms to the maximum 60 seconds (1 minute) constraint.
  */
 export function validateVideoDuration(
   durationSeconds: number,
   maxSeconds = MAX_VIDEO_DURATION_SECONDS,
 ): { valid: boolean; message?: string } {
-  // Allow a small 0.9s tolerance for camera recording timestamps (e.g. 30.4s)
+  // Allow a small 0.9s tolerance for camera recording timestamps (e.g. 60.4s)
   if (durationSeconds > maxSeconds + 0.9) {
     const formatted = durationSeconds.toFixed(1);
     return {
       valid: false,
-      message: `Video length cannot exceed ${maxSeconds} seconds (selected video is ${formatted}s). Please trim or record a video of 30 seconds or less.`,
+      message: `Video length cannot exceed ${maxSeconds} seconds (selected video is ${formatted}s). Please trim or record a video of 1 minute (60 seconds) or less.`,
     };
   }
   return { valid: true };

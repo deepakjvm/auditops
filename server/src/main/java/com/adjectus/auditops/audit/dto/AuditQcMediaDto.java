@@ -15,4 +15,6 @@ public record AuditQcMediaDto(
     String uploaderType,
     Long uploaderId,
     LocalDateTime createdAt,
-    @JsonProperty("isOwner") boolean isOwner) {}
+    @JsonProperty("isOwner") boolean isOwner,
+    Boolean storagePurged,
+    LocalDateTime purgedAt) {}

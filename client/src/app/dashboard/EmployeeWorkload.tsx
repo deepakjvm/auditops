@@ -13,8 +13,8 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface EmployeeWorkloadRow extends RaRecord {
   name?: string;
-  today?: number;
   assigned?: number;
+  pending?: number;
   completed?: number;
 }
 
@@ -53,20 +53,13 @@ const EmployeeWorkloadGrid = () => {
         cellClass: "font-medium",
       },
       {
-        headerName: "Today",
-        field: "today",
-        minWidth: 90,
-        flex: 1,
-        type: "numericColumn",
-        valueFormatter: (params) =>
-          params.value != null ? String(params.value) : "0",
-      },
-      {
-        headerName: "Assigned",
-        field: "assigned",
+        headerName: "Pending",
+        field: "pending",
         minWidth: 95,
         flex: 1,
         type: "numericColumn",
+        sort: "desc",
+        valueGetter: (params) => params.data?.pending ?? params.data?.assigned ?? 0,
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
@@ -91,9 +84,7 @@ const EmployeeWorkloadGrid = () => {
         defaultColDef={defaultColDef}
         suppressCellFocus={true}
         loading={isPending}
-        pagination={true}
-        paginationPageSize={10}
-        paginationPageSizeSelector={[5, 10, 20]}
+        pagination={false}
         enableCellTextSelection={true}
         animateRows={true}
       />
@@ -129,13 +120,13 @@ export const EmployeeWorkload = ({ dateRange, pmId, isOyo }: EmployeeWorkloadPro
           disableSyncWithLocation
           storeKey={false}
           perPage={1000}
-          sort={{ field: "name", order: "ASC" }}
+          sort={{ field: "pending", order: "DESC" }}
         >
           <div className="flex items-center gap-2 mb-3">
             <div className="p-1.5 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
               <Users className="size-5" />
             </div>
-            <h2 className="text-xl font-semibold">Auditor work summary</h2>
+            <h2 className="text-xl font-semibold">Internal assignment</h2>
           </div>
           <EmployeeWorkloadGrid />
         </ListBase>

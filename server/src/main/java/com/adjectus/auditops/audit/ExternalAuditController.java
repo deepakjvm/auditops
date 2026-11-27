@@ -160,12 +160,17 @@ public class ExternalAuditController {
                   Map<String, Object> mm = new HashMap<>();
                   mm.put("id", m.getId());
                   mm.put("mediaType", m.getMediaType());
+                  boolean isPurged = Boolean.TRUE.equals(m.getStoragePurged());
+                  mm.put("storagePurged", isPurged);
+                  mm.put("purgedAt", m.getPurgedAt());
                   String displayUrl = null;
-                  if (storageService != null && m.getMediaUrl() != null) {
-                    displayUrl = storageService.getPresignedUrl(m.getMediaUrl());
-                  }
-                  if (displayUrl == null) {
-                    displayUrl = "/api/public/audits/" + token + "/qc-media/" + m.getId() + "/file";
+                  if (!isPurged) {
+                    if (storageService != null && m.getMediaUrl() != null) {
+                      displayUrl = storageService.getPresignedUrl(m.getMediaUrl());
+                    }
+                    if (displayUrl == null) {
+                      displayUrl = "/api/public/audits/" + token + "/qc-media/" + m.getId() + "/file";
+                    }
                   }
                   mm.put("displayUrl", displayUrl);
                   mm.put("originalFilename", m.getOriginalFilename());
@@ -313,16 +318,16 @@ public class ExternalAuditController {
 
     if ("VIDEO".equalsIgnoreCase(normalizedType)) {
       long existingVideoCount =
-          auditQcMediaRepository.countByAuditIdAndMediaType(audit.getId(), "VIDEO");
-      if (existingVideoCount >= 1) {
+          auditQcMediaRepository.countByAuditIdAndMediaTypeAndStoragePurgedFalse(audit.getId(), "VIDEO");
+      if (existingVideoCount >= 3) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
-            "Only one QC video is allowed per audit. Please delete the existing video to upload a new one.");
+            "Maximum 3 QC videos are allowed per audit. Please delete an existing video to upload a new one.");
       }
-      if (durationSeconds != null && durationSeconds > 30.5) {
+      if (durationSeconds != null && durationSeconds > 60.5) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
-            "Video duration exceeds 30-second limit (duration: "
+            "Video duration exceeds the 1-minute (60 seconds) limit (duration: "
                 + Math.round(durationSeconds)
                 + "s)");
       }

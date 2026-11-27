@@ -30,6 +30,7 @@ import AuditsByCity from "./AuditsByCity";
 import AuditsByClient from "./AuditsByClient";
 import EmployeeWorkload from "./EmployeeWorkload";
 import VendorWorkload from "./VendorWorkload";
+import FreelancerWorkload from "./FreelancerWorkload";
 import NeedsAttention from "./NeedsAttention";
 import DateRangeFilter from "./DateRangeFilter";
 
@@ -345,14 +346,18 @@ export const PmDashboard = () => {
         </div>
       </div>
 
-      {!dateRange && (
-        <div className="flex flex-col lg:flex-row gap-4 mb-4">
+      <div className="flex flex-col lg:flex-row gap-4 mb-4">
+        <div className="flex-1 min-w-0">
+          <FreelancerWorkload dateRange={dateRange} pmId={selectedPmId} isOyo={effectiveIsOyo} />
+        </div>
+        {!dateRange ? (
           <div className="flex-1 min-w-0">
             <NeedsAttention pmId={selectedPmId} isOyo={effectiveIsOyo} />
           </div>
+        ) : (
           <div className="flex-1 min-w-0 hidden lg:block" />
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 };

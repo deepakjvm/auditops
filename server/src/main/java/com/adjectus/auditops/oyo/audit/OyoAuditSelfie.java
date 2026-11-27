@@ -37,7 +37,7 @@ public class OyoAuditSelfie {
   @Column(name = "type", nullable = false)
   private String type; // CHECKIN or CHECKOUT
 
-  @Column(name = "selfie_url", nullable = false)
+  @Column(name = "selfie_url")
   private String selfieUrl;
 
   @Column(name = "uploader_id", nullable = false)
@@ -48,6 +48,12 @@ public class OyoAuditSelfie {
 
   @Column(name = "uploader_email")
   private String uploaderEmail;
+
+  @Column(name = "storage_purged", nullable = false)
+  private Boolean storagePurged = false;
+
+  @Column(name = "purged_at")
+  private LocalDateTime purgedAt;
 
   @Column(name = "captured_at")
   private LocalDateTime capturedAt;

@@ -12,4 +12,6 @@ public record AuditSelfieDto(
     String uploaderType,
     Long uploaderId,
     LocalDateTime createdAt,
-    @JsonProperty("isOwner") boolean isOwner) {}
+    @JsonProperty("isOwner") boolean isOwner,
+    Boolean storagePurged,
+    LocalDateTime purgedAt) {}

@@ -376,10 +376,10 @@ public class ProformaService {
         "PI Amount",
         "Party Code",
         "Party Name",
-        "From Date",
+        "From Date*",
         "To Date",
-        "From Time",
-        "To Time",
+        "From Time*",
+        "To Time*",
         "Shift*",
         "Brand*",
         "City*",
@@ -1731,10 +1731,14 @@ public class ProformaService {
         boolean hasToTime = !toTimeRaw.isBlank() && !toTimeRaw.equalsIgnoreCase("null") && !toTimeRaw.equalsIgnoreCase("n/a") && !toTimeRaw.equalsIgnoreCase("-");
 
         if (!hasFromDate) {
+          String msg = "From date is required";
+          rowErrors.put("fromDate", msg);
+          rowErrors.put("scheduledDate", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromDate", "From Date*", msg, fromDateRaw));
           if (hasToDate) {
-            String msg = "To date cannot be provided without From date";
-            rowErrors.put("toDate", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date", msg, toDateRaw));
+            String toMsg = "To date cannot be provided without From date";
+            rowErrors.put("toDate", toMsg);
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toDate", "To Date", toMsg, toDateRaw));
           }
           rowData.put("fromDate", "");
           rowData.put("toDate", "");
@@ -1808,46 +1812,31 @@ public class ProformaService {
         LocalTime parsedFrom = null;
         LocalTime parsedTo = null;
 
-        if (hasFromDate) {
-          if (!hasFromTime) {
-            String msg = "From time is required when From date is provided";
-            rowErrors.put("fromTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, ""));
-          }
-          if (!hasToTime) {
-            String msg = "To time is required when From date is provided";
-            rowErrors.put("toTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, ""));
-          }
+        if (!hasFromTime) {
+          String msg = "From time is required";
+          rowErrors.put("fromTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, fromTimeRaw));
         } else {
-          if (hasFromTime && !hasToTime) {
-            String msg = "To time is required when from time is provided";
-            rowErrors.put("toTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, ""));
-          } else if (!hasFromTime && hasToTime) {
-            String msg = "From time is required when to time is provided";
-            rowErrors.put("fromTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, ""));
-          }
-        }
-
-        if (hasFromTime) {
           parsedFrom = parseLocalTime(fromTimeCell, fromTimeRaw);
           if (parsedFrom == null) {
             String msg = "Invalid time format for from time '" + fromTimeRaw + "'. Expected format: HH:mm (e.g. 09:00).";
             rowErrors.put("fromTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time", msg, fromTimeRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "fromTime", "From Time*", msg, fromTimeRaw));
           } else {
             rowData.put("fromTime", parsedFrom.format(DateTimeFormatter.ofPattern("HH:mm")));
           }
         }
 
-        if (hasToTime) {
+        if (!hasToTime) {
+          String msg = "To time is required";
+          rowErrors.put("toTime", msg);
+          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, toTimeRaw));
+        } else {
           parsedTo = parseLocalTime(toTimeCell, toTimeRaw);
           if (parsedTo == null) {
             String msg = "Invalid time format for to time '" + toTimeRaw + "'. Expected format: HH:mm (e.g. 18:00).";
             rowErrors.put("toTime", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time", msg, toTimeRaw));
+            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "toTime", "To Time*", msg, toTimeRaw));
           } else {
             rowData.put("toTime", parsedTo.format(DateTimeFormatter.ofPattern("HH:mm")));
           }
@@ -3318,11 +3307,18 @@ public class ProformaService {
             ? parseLocalDate(row.getCell(mapping.toDateCol), "To date", rowNum)
             : null;
 
-    if (fromDate == null && toDate != null) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "To date cannot be provided without From date at row " + (rowNum + 1) + ".");
+    if (mapping.proformaNumCol != -1) {
+      if (fromDate == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "From date is required at row " + (rowNum + 1) + ".");
+      }
+    } else {
+      if (fromDate == null && toDate != null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "To date cannot be provided without From date at row " + (rowNum + 1) + ".");
+      }
     }
-    if (fromDate != null && toDate == null) {
+    if (toDate == null) {
       toDate = fromDate;
     }
     if (fromDate != null && toDate != null && toDate.isBefore(fromDate)) {
@@ -3342,15 +3338,13 @@ public class ProformaService {
             : null;
 
     if (mapping.proformaNumCol != -1) {
-      if (fromDate != null) {
-        if (fromTime == null) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "From time is required when From date is provided at row " + (rowNum + 1) + ".");
-        }
-        if (toTime == null) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "To time is required when From date is provided at row " + (rowNum + 1) + ".");
-        }
+      if (fromTime == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "From time is required at row " + (rowNum + 1) + ".");
+      }
+      if (toTime == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "To time is required at row " + (rowNum + 1) + ".");
       }
     } else {
       if (fromTime != null && toTime == null) {

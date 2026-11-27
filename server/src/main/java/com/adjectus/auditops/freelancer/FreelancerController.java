@@ -28,7 +28,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
+import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
+import com.adjectus.auditops.freelancer.dto.FreelancerWorkload;
 
 @RestController
 @RequiredArgsConstructor
@@ -312,5 +314,106 @@ public class FreelancerController {
     }
     svc.delete(optional.get());
     return ResponseEntity.ok(optional.get());
+  }
+
+  private String resolveTargetPmEmail(String filter, Long pmId) {
+    if (!com.adjectus.auditops.security.SecurityUtils.isCurrentUserBusinessHead()) {
+      return null;
+    }
+    Long targetPmId = pmId;
+    if (targetPmId == null && filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode node = mapper.readTree(filter);
+        if (node.has("pmId") && !node.get("pmId").isNull()) {
+          targetPmId = node.get("pmId").asLong();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    if (targetPmId != null && projectMgrRepo != null) {
+      return projectMgrRepo.findById(targetPmId).map(com.adjectus.auditops.auth.ProjectManager::getEmail).orElse(null);
+    }
+    return null;
+  }
+
+  private DateRange parseDateRangeFilter(String filter) {
+    if (filter == null || filter.isBlank() || filter.equals("{}")) {
+      return null;
+    }
+    try {
+      JsonNode node = mapper.readTree(filter);
+      if (node.has("dateRange")) {
+        return mapper.treeToValue(node.get("dateRange"), DateRange.class);
+      }
+      if (node.has("scheduledDateRange")) {
+        return mapper.treeToValue(node.get("scheduledDateRange"), DateRange.class);
+      }
+      if (node.has("createdDateRange")) {
+        return mapper.treeToValue(node.get("createdDateRange"), DateRange.class);
+      }
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
+
+  @GetMapping("/api/freelancers/workload")
+  public ResponseEntity<List<FreelancerWorkload>> getFreelancerWorkload(
+      @RequestParam(required = false) String range,
+      @RequestParam(required = false) String sort,
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Long pmId)
+      throws Exception {
+    Sort sorting = null;
+    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
+      try {
+        sorting = RaQueryParser.parseSort(sort);
+      } catch (Exception ignored) {
+      }
+    }
+    DateRange dateRange = parseDateRangeFilter(filter);
+    String targetPmEmail = resolveTargetPmEmail(filter, pmId);
+    List<FreelancerWorkload> list = svc.getWorkload(sorting, dateRange, targetPmEmail);
+
+    Boolean effectiveOyo = null;
+    if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
+      try {
+        JsonNode node = mapper.readTree(filter);
+        if (node.has("isOyo") && !node.get("isOyo").isNull()) {
+          effectiveOyo = node.get("isOyo").asBoolean();
+        }
+      } catch (Exception ignored) {
+      }
+    }
+    Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
+    if (effectiveOyo == null && oyoFilter != null) {
+      effectiveOyo = oyoFilter;
+    }
+    if (effectiveOyo != null) {
+      final Boolean finalOyo = effectiveOyo;
+      list = list.stream().filter(w -> {
+        Optional<Freelancer> opt = svc.getOne(w.id());
+        return opt.isPresent() && (finalOyo ? Boolean.TRUE.equals(opt.get().getIsOyo()) : !Boolean.TRUE.equals(opt.get().getIsOyo()));
+      }).toList();
+    }
+
+    int total = list.size();
+    int from = 0;
+    int to = total > 0 ? total - 1 : 0;
+    if (range != null && !range.isBlank()) {
+      try {
+        long[] rangeValues = RaQueryParser.parseRange(range);
+        from = (int) Math.min(rangeValues[0], total);
+        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
+        if (from <= to && from < total) {
+          list = list.subList(from, to + 1);
+        }
+      } catch (Exception ignored) {
+      }
+    }
+
+    HttpHeaders headers = new HttpHeaders();
+    headers.add("Content-Range", "freelancerWorkload " + from + "-" + to + "/" + total);
+
+    return ResponseEntity.ok().headers(headers).body(list);
   }
 }
