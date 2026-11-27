@@ -332,7 +332,7 @@ export const AuditorCompletedShow = () => {
         disableSyncWithLocation
         filters={filters}
         pagination={false}
-        perPage={50000}
+        perPage={25}
         resource={`auditor/completed/forClient/${clientId}`}
         sort={{ field: "scheduledDate", order: "DESC" }}
         title="Completed audits for client"

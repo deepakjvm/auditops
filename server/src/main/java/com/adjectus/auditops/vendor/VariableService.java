@@ -83,6 +83,20 @@ public class VariableService {
     return repo.findByVendorId(vendorId);
   }
 
+  public List<Variable> getByVendorIds(List<Long> vendorIds) {
+    if (vendorIds == null || vendorIds.isEmpty()) {
+      return List.of();
+    }
+    if (vendorRepo != null) {
+      for (Long vId : vendorIds) {
+        if (vId != null) {
+          vendorRepo.findById(vId).ifPresent(this::ensureVariableForVendor);
+        }
+      }
+    }
+    return repo.findByVendorIdIn(vendorIds);
+  }
+
   public Page<Variable> getAllWithFilters(Long vendorId, String q, Pageable pageable) {
     if (vendorId != null && vendorRepo != null) {
       vendorRepo.findById(vendorId).ifPresent(this::ensureVariableForVendor);

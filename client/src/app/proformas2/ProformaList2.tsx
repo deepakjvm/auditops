@@ -88,8 +88,8 @@ export const ProformaList2 = () => {
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
-  const { data, isPending, refetch } = useGetList<ProformaItem>("proformas", {
-    pagination: { page: 1, perPage: 50000 },
+  const { data, total, isPending, refetch } = useGetList<ProformaItem>("proformas", {
+    pagination: { page: 1, perPage: 20 },
     sort: { field: "id", order: "DESC" },
   });
 
@@ -173,8 +173,10 @@ export const ProformaList2 = () => {
   const activeRows = displayedRows ?? filteredData;
 
   const totalPiCount = useMemo(() => {
-    return activeRows.length;
-  }, [activeRows]);
+    if (displayedRows) return displayedRows.length;
+    if (quickFilter !== "all") return filteredData.length;
+    return total ?? data?.length ?? 0;
+  }, [displayedRows, quickFilter, filteredData.length, total, data?.length]);
 
   const totalPiAmount = useMemo(() => {
     return activeRows.reduce((sum, p) => sum + (p.proformaAmt || 0), 0);
@@ -571,7 +573,7 @@ export const ProformaList2 = () => {
           Tip: Use checkboxes to select and focus on proforma invoices. Double-click any row or click Audits to view
           PI audits.
         </span>
-        <span>Showing {activeRows.length} of {data?.length || 0} proforma invoice(s)</span>
+        <span>Showing {activeRows.length} of {total ?? data?.length ?? 0} proforma invoice(s)</span>
       </div>
 
       {/* PI Details Sheet */}

@@ -275,9 +275,6 @@ public class ScheduledService {
   }
 
   public List<InternalAuditor> getFreeEmployees(List<Long> targetAuditIds, LocalDate targetDate) {
-    if (internalAuditorService != null) {
-      internalAuditorService.syncProjectManagers();
-    }
     Set<LocalDate> targetDates = resolveTargetDates(targetAuditIds, targetDate);
     Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 

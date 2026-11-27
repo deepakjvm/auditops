@@ -134,7 +134,6 @@ public class InternalAuditorService {
   }
 
   public Page<InternalAuditor> getAll(Boolean active, Boolean isOyo, Boolean includePms, Pageable pageable) {
-    syncProjectManagers();
     return repo.findAll(
         (root, query, cb) -> {
           List<Predicate> predicates = new ArrayList<>();
@@ -169,7 +168,6 @@ public class InternalAuditorService {
 
   public Page<InternalAuditor> getAllWithFilter(
       String q, Boolean active, Boolean isOyo, Boolean includePms, Pageable pageable) {
-    syncProjectManagers();
     return repo.findAll(
         (root, query, cb) -> {
           List<Predicate> predicates = new ArrayList<>();
@@ -296,8 +294,6 @@ public class InternalAuditorService {
       java.time.LocalDate endDate,
       Boolean isOyo,
       Long pmId) {
-    syncProjectManagers();
-
     // 1. Fetch internal auditors based on isOyo filter and active = true
     Sort sort = Sort.by("name").ascending();
     List<InternalAuditor> auditors;

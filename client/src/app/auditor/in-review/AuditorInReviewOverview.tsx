@@ -287,7 +287,7 @@ export const AuditorInReviewOverview = () => {
         key={filterParam || "default"}
         resource="auditor/in-review"
         disableBreadcrumb
-        perPage={50000}
+        perPage={25}
         sort={{ field: "scheduledDate", order: "DESC" }}
         pagination={false}
         disableSyncWithLocation

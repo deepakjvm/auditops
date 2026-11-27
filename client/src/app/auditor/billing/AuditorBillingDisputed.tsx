@@ -333,7 +333,7 @@ export const AuditorBillingDisputed = () => {
         resource="auditor/billing"
         disableBreadcrumb
         filter={{ billingStatus: "DISPUTED" }}
-        perPage={50000}
+        perPage={25}
         sort={{ field: "billing.lastInteractionAt", order: "DESC" }}
         pagination={false}
         disableSyncWithLocation

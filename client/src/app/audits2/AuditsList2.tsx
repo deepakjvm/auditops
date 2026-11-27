@@ -281,15 +281,23 @@ export const AuditsList2 = () => {
     refetch();
   }, [setSearchParams, refetch]);
 
-  const { data: projectManagersData = [] } = useGetList("project-managers", {
-    pagination: { page: 1, perPage: 100 },
-  });
+  const { data: projectManagersData = [] } = useGetList(
+    "project-managers",
+    {
+      pagination: { page: 1, perPage: 100 },
+    },
+    { enabled: isBusinessHead }
+  );
 
-  const { data: clientsData = [] } = useGetList("clients", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-    filter: !isBusinessHead ? { managedByMe: true } : {},
-  });
+  const { data: clientsData = [] } = useGetList(
+    "clients",
+    {
+      pagination: { page: 1, perPage: 1000 },
+      sort: { field: "name", order: "ASC" },
+      filter: !isBusinessHead ? { managedByMe: true } : {},
+    },
+    { enabled: !isOyo }
+  );
 
   const visibleClients = useMemo(() => {
     if (isBusinessHead) return clientsData;
@@ -326,11 +334,33 @@ export const AuditsList2 = () => {
 
 
 
-  const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-    filter: { includePms: true },
+  const [displayedDynamicFilters, setDisplayedDynamicFilters] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    if (urlFilter?.zone) init.zone = true;
+    if (urlFilter?.employeeId) init.employeeId = true;
+    if (!isOyo && urlFilter?.storeType) init.storeType = true;
+    return init;
   });
+
+  const [clientComboOpen, setClientComboOpen] = useState(false);
+  const [auditorComboOpen, setAuditorComboOpen] = useState(false);
+
+  const isAuditorFilterNeeded = Boolean(
+    displayedDynamicFilters.employeeId || urlFilter?.employeeId || auditorComboOpen
+  );
+
+  const { data: internalAuditorsData = [] } = useGetList(
+    "internal-auditors",
+    {
+      pagination: { page: 1, perPage: 1000 },
+      sort: { field: "name", order: "ASC" },
+      filter: { includePms: true },
+    },
+    {
+      enabled: isAuditorFilterNeeded,
+      staleTime: 5 * 60_000,
+    }
+  );
 
   const activeAuditorName = useMemo(() => {
     const targetAuditorId = urlFilter?.employeeId ? Number(urlFilter.employeeId) : null;
@@ -377,17 +407,6 @@ export const AuditsList2 = () => {
     }
     return Array.from(set).map((name) => ({ id: name, name }));
   }, [data]);
-
-  const [displayedDynamicFilters, setDisplayedDynamicFilters] = useState<Record<string, boolean>>(() => {
-    const init: Record<string, boolean> = {};
-    if (urlFilter?.zone) init.zone = true;
-    if (urlFilter?.employeeId) init.employeeId = true;
-    if (!isOyo && urlFilter?.storeType) init.storeType = true;
-    return init;
-  });
-
-  const [clientComboOpen, setClientComboOpen] = useState(false);
-  const [auditorComboOpen, setAuditorComboOpen] = useState(false);
 
   useEffect(() => {
     if (!urlFilter) return;

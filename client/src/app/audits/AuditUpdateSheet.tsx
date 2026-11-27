@@ -23,7 +23,7 @@ import {
   XCircle,
   ChevronsUpDown,
 } from "lucide-react";
-import { useGetList, usePermissions } from "ra-core";
+import { useGetIdentity, useGetList, usePermissions } from "ra-core";
 
 import {
   Sheet,
@@ -82,80 +82,14 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { permissions } = usePermissions();
+  const { data: identity } = useGetIdentity();
   const isBusinessHead =
     permissions === "ROLE_BUSINESS_HEAD" ||
     (typeof permissions === "string" && permissions.includes("ROLE_BUSINESS_HEAD"));
+  const isOyoUser = Boolean(identity?.isOyo);
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [cancelOpen, setCancelOpen] = React.useState(false);
-
-  // Reference data
-  const { data: clientsData = [] } = useGetList("clients", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-    filter: !isBusinessHead ? { managedByMe: true } : {},
-  });
-
-  const { data: brandsData = [] } = useGetList("brands", {
-    pagination: { page: 1, perPage: 2000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const { data: internalAuditorsData = [] } = useGetList("internal-auditors", {
-    pagination: { page: 1, perPage: 1000 },
-    sort: { field: "name", order: "ASC" },
-    filter: { includePms: true },
-  });
-
-  const [vendorSearch, setVendorSearch] = React.useState("");
-  const [debouncedVendorSearch, setDebouncedVendorSearch] = React.useState("");
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedVendorSearch(vendorSearch);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [vendorSearch]);
-
-  const { data: vendorsData = [], isPending: isVendorsLoading } = useGetList("vendors", {
-    pagination: { page: 1, perPage: 20 },
-    sort: { field: "name", order: "ASC" },
-    filter: debouncedVendorSearch.trim() ? { q: debouncedVendorSearch.trim() } : {},
-  });
-
-  const { data: variablesData = [] } = useGetList("variables", {
-    pagination: { page: 1, perPage: 2000 },
-    sort: { field: "name", order: "ASC" },
-  });
-
-  const [freelancerSearch, setFreelancerSearch] = React.useState("");
-  const [debouncedFreelancerSearch, setDebouncedFreelancerSearch] = React.useState("");
-  React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedFreelancerSearch(freelancerSearch);
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [freelancerSearch]);
-
-  const { data: freelancersData = [], isPending: isFreelancersLoading } = useGetList("freelancers", {
-    pagination: { page: 1, perPage: 20 },
-    sort: { field: "name", order: "ASC" },
-    filter: debouncedFreelancerSearch.trim() ? { q: debouncedFreelancerSearch.trim() } : {},
-  });
-
-  // Fetch full details of the audit
-  const {
-    data: audit,
-    isLoading,
-    isError,
-  } = useQuery<AuditDetailResponse | null>({
-    queryKey: ["auditDetails", auditId],
-    queryFn: async () => {
-      if (!auditId) return null;
-      const response = await httpClient(`${apiUrl}/audits/${auditId}`);
-      return response.json;
-    },
-    enabled: !!auditId && open,
-  });
 
   // Form states
   const [scheduledDate, setScheduledDate] = React.useState("");
@@ -186,6 +120,121 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const [selectedFreelancerIds, setSelectedFreelancerIds] = React.useState<number[]>([]);
   const [vendorSearchOpen, setVendorSearchOpen] = React.useState(false);
   const [freelancerSearchOpen, setFreelancerSearchOpen] = React.useState(false);
+
+  // Fetch full details of the audit
+  const {
+    data: audit,
+    isLoading,
+    isError,
+  } = useQuery<AuditDetailResponse | null>({
+    queryKey: ["auditDetails", auditId],
+    queryFn: async () => {
+      if (!auditId) return null;
+      const response = await httpClient(`${apiUrl}/audits/${auditId}`);
+      return response.json;
+    },
+    enabled: !!auditId && open,
+  });
+
+  const isOyoAudit = Boolean(
+    isOyoUser ||
+      (audit as any)?.isOyo ||
+      audit?.store?.totalRooms != null ||
+      audit?.store?.hotelName ||
+      audit?.store?.brand?.client?.name?.trim().toLowerCase() === "oyo" ||
+      audit?.proforma?.client?.name?.trim().toLowerCase() === "oyo"
+  );
+
+  // Reference data
+  const { data: clientsData = [] } = useGetList(
+    "clients",
+    {
+      pagination: { page: 1, perPage: 1000 },
+      sort: { field: "name", order: "ASC" },
+      filter: !isBusinessHead ? { managedByMe: true } : {},
+    },
+    { enabled: open && !isOyoAudit }
+  );
+
+  const selectedClientId = React.useMemo(() => {
+    if (isOyoAudit || !clientName.trim()) return null;
+    const matchedClient = (clientsData as any[]).find(
+      (c) => c.name?.trim().toLowerCase() === clientName.trim().toLowerCase()
+    );
+    if (matchedClient?.id) return matchedClient.id;
+    if (audit?.store?.brand?.client?.name?.trim().toLowerCase() === clientName.trim().toLowerCase()) {
+      return audit.store.brand.client.id;
+    }
+    return null;
+  }, [isOyoAudit, clientName, clientsData, audit]);
+
+  const { data: brandsData = [] } = useGetList(
+    "brands",
+    {
+      pagination: { page: 1, perPage: 200 },
+      sort: { field: "name", order: "ASC" },
+      filter: selectedClientId ? { clientId: selectedClientId } : {},
+    },
+    { enabled: open && !isOyoAudit && !!selectedClientId }
+  );
+
+  const { data: internalAuditorsData = [] } = useGetList(
+    "internal-auditors",
+    {
+      pagination: { page: 1, perPage: 200 },
+      sort: { field: "name", order: "ASC" },
+      filter: { includePms: true },
+    },
+    { enabled: open }
+  );
+
+  const [vendorSearch, setVendorSearch] = React.useState("");
+  const [debouncedVendorSearch, setDebouncedVendorSearch] = React.useState("");
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedVendorSearch(vendorSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [vendorSearch]);
+
+  const { data: vendorsData = [], isPending: isVendorsLoading } = useGetList(
+    "vendors",
+    {
+      pagination: { page: 1, perPage: 20 },
+      sort: { field: "name", order: "ASC" },
+      filter: debouncedVendorSearch.trim() ? { q: debouncedVendorSearch.trim() } : {},
+    },
+    { enabled: open }
+  );
+
+  const { data: variablesData = [] } = useGetList(
+    "variables",
+    {
+      pagination: { page: 1, perPage: 200 },
+      sort: { field: "name", order: "ASC" },
+      filter: selectedVendorIds.length > 0 ? { vendorIds: selectedVendorIds } : {},
+    },
+    { enabled: open && selectedVendorIds.length > 0 }
+  );
+
+  const [freelancerSearch, setFreelancerSearch] = React.useState("");
+  const [debouncedFreelancerSearch, setDebouncedFreelancerSearch] = React.useState("");
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFreelancerSearch(freelancerSearch);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [freelancerSearch]);
+
+  const { data: freelancersData = [], isPending: isFreelancersLoading } = useGetList(
+    "freelancers",
+    {
+      pagination: { page: 1, perPage: 20 },
+      sort: { field: "name", order: "ASC" },
+      filter: debouncedFreelancerSearch.trim() ? { q: debouncedFreelancerSearch.trim() } : {},
+    },
+    { enabled: open }
+  );
 
   // Cache selected vendor/freelancer records so they remain accessible across search queries
   const [knownVendors, setKnownVendors] = React.useState<Record<number, any>>({});
@@ -275,11 +324,16 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       setPhone(audit.store?.phoneNum || "");
       setEmail(audit.store?.email || "");
 
-      const rawBrand = audit.store?.brand;
-      const initialClient = rawBrand?.client?.name || audit.proforma?.client?.name || "";
-      const initialBrand = rawBrand?.name || "";
-      setClientName(initialClient);
-      setBrandName(initialBrand);
+      if (isOyoAudit) {
+        setClientName("Oyo");
+        setBrandName("Oyo");
+      } else {
+        const rawBrand = audit.store?.brand;
+        const initialClient = rawBrand?.client?.name || audit.proforma?.client?.name || "";
+        const initialBrand = rawBrand?.name || "";
+        setClientName(initialClient);
+        setBrandName(initialBrand);
+      }
 
       setSoh(audit.stockQty != null ? String(audit.stockQty) : "");
       setStockValue(audit.stockValue != null ? String(audit.stockValue) : "");
@@ -332,8 +386,13 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
     }
   }, [audit]);
 
-  // Sync client & brand when brandsData/clientsData load if audit had them
+  // Sync client & brand for Retail audits
   React.useEffect(() => {
+    if (isOyoAudit) {
+      setClientName("Oyo");
+      setBrandName("Oyo");
+      return;
+    }
     if (audit?.store?.brand) {
       const b = audit.store.brand;
       const curClientName = b.client?.name || audit.proforma?.client?.name || "";
@@ -345,51 +404,18 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       if (!brandName && curBrandName) {
         setBrandName(curBrandName);
       }
-
-      if ((!clientName || !brandName) && (brandsData as any[]).length > 0) {
-        const matched = (brandsData as any[]).find(
-          (item: any) =>
-            (b.id && item.id === b.id) ||
-            (b.name && item.name?.trim().toLowerCase() === b.name.trim().toLowerCase())
-        );
-        if (matched) {
-          if (!brandName && matched.name) setBrandName(matched.name);
-          if (!clientName && matched.client?.name) {
-            setClientName(matched.client.name);
-          }
-        }
-      }
     }
-  }, [audit, brandsData, clientsData]);
+  }, [audit, isOyoAudit]);
 
-  // Filter brands by the currently selected client
+  // Brands for the selected client (already filtered on backend by clientId)
   const availableBrandsForClient = React.useMemo(() => {
-    if (!clientName.trim()) return [];
-    const matchedClient = (clientsData as any[]).find(
-      (c) => c.name?.trim().toLowerCase() === clientName.trim().toLowerCase()
-    );
-    if (!matchedClient) return [];
-    return (brandsData as any[]).filter(
-      (b) => b.client?.id === matchedClient.id || b.clientId === matchedClient.id
-    );
-  }, [clientName, clientsData, brandsData]);
+    if (isOyoAudit || !selectedClientId) return [];
+    return (brandsData as any[]) || [];
+  }, [isOyoAudit, selectedClientId, brandsData]);
 
   const handleClientSelect = (selectedName: string) => {
     setClientName(selectedName);
-    const matchedClient = (clientsData as any[]).find(
-      (c) => c.name?.trim().toLowerCase() === selectedName.trim().toLowerCase()
-    );
-    const clientBrands = matchedClient
-      ? (brandsData as any[]).filter(
-          (b) => b.client?.id === matchedClient.id || b.clientId === matchedClient.id
-        )
-      : [];
-    const currentStillValid = clientBrands.some(
-      (b) => b.name?.trim().toLowerCase() === brandName.trim().toLowerCase()
-    );
-    if (!currentStillValid) {
-      setBrandName(clientBrands.length > 0 ? clientBrands[0].name : "");
-    }
+    setBrandName("");
   };
 
   // Internal auditor selection toggling
@@ -502,12 +528,15 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       return;
     }
 
-    if (!clientName.trim()) {
+    const effectiveClient = isOyoAudit ? "Oyo" : clientName.trim();
+    const effectiveBrand = isOyoAudit ? "Oyo" : brandName.trim();
+
+    if (!effectiveClient) {
       setValidationError("Client name is required.");
       return;
     }
 
-    if (!brandName.trim()) {
+    if (!effectiveBrand) {
       setValidationError("Brand name is required.");
       return;
     }
@@ -565,8 +594,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         address: address || null,
         phone: phone || null,
         email: email || null,
-        client: clientName || null,
-        brand: brandName || null,
+        client: effectiveClient || null,
+        brand: effectiveBrand || null,
         soh: soh || null,
         stockValue: stockValue || null,
         note: note || null,
@@ -844,56 +873,73 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       Client & Brand
                     </span>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="clientSelect" className="text-xs font-medium">Client *</Label>
-                        <Select
-                          value={clientName}
-                          onValueChange={handleClientSelect}
-                        >
-                          <SelectTrigger id="clientSelect" className="h-9 text-xs">
-                            <SelectValue placeholder="Select client" />
-                          </SelectTrigger>
-                          <SelectContent className="max-h-60">
-                            {(clientsData as any[]).map((c) => (
-                              <SelectItem key={c.id} value={c.name} className="text-xs">
-                                {c.name}
-                              </SelectItem>
-                            ))}
-                            {clientName && !(clientsData as any[]).some((c) => c.name?.toLowerCase() === clientName.toLowerCase()) && (
-                              <SelectItem value={clientName} className="text-xs">
-                                {clientName}
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
+                    {isOyoAudit ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-medium text-muted-foreground">Client</Label>
+                          <div className="h-9 px-3 flex items-center bg-muted/40 border rounded-md text-xs font-medium text-foreground">
+                            Oyo
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-medium text-muted-foreground">Brand</Label>
+                          <div className="h-9 px-3 flex items-center bg-muted/40 border rounded-md text-xs font-medium text-foreground">
+                            Oyo
+                          </div>
+                        </div>
                       </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="clientSelect" className="text-xs font-medium">Client *</Label>
+                          <Select
+                            value={clientName}
+                            onValueChange={handleClientSelect}
+                          >
+                            <SelectTrigger id="clientSelect" className="h-9 text-xs">
+                              <SelectValue placeholder="Select client" />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-60">
+                              {(clientsData as any[]).map((c) => (
+                                <SelectItem key={c.id} value={c.name} className="text-xs">
+                                  {c.name}
+                                </SelectItem>
+                              ))}
+                              {clientName && !(clientsData as any[]).some((c) => c.name?.toLowerCase() === clientName.toLowerCase()) && (
+                                <SelectItem value={clientName} className="text-xs">
+                                  {clientName}
+                                </SelectItem>
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
 
-                      <div className="space-y-1.5">
-                        <Label htmlFor="brandSelect" className="text-xs font-medium">Brand *</Label>
-                        <Select
-                          value={brandName}
-                          onValueChange={(val) => setBrandName(val)}
-                          disabled={!clientName && !brandName}
-                        >
-                          <SelectTrigger id="brandSelect" className="h-9 text-xs">
-                            <SelectValue placeholder={!clientName ? "Select client first" : availableBrandsForClient.length === 0 ? "No brands for this client" : "Select brand"} />
-                          </SelectTrigger>
-                          <SelectContent className="max-h-60">
-                            {availableBrandsForClient.map((b) => (
-                              <SelectItem key={b.id} value={b.name} className="text-xs">
-                                {b.name}
-                              </SelectItem>
-                            ))}
-                            {brandName && !availableBrandsForClient.some((b) => b.name?.toLowerCase() === brandName.toLowerCase()) && (
-                              <SelectItem value={brandName} className="text-xs">
-                                {brandName}
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="brandSelect" className="text-xs font-medium">Brand *</Label>
+                          <Select
+                            value={brandName}
+                            onValueChange={(val) => setBrandName(val)}
+                            disabled={!clientName && !brandName}
+                          >
+                            <SelectTrigger id="brandSelect" className="h-9 text-xs">
+                              <SelectValue placeholder={!clientName ? "Select client first" : availableBrandsForClient.length === 0 ? "No brands for this client" : "Select brand"} />
+                            </SelectTrigger>
+                            <SelectContent className="max-h-60">
+                              {availableBrandsForClient.map((b) => (
+                                <SelectItem key={b.id} value={b.name} className="text-xs">
+                                  {b.name}
+                                </SelectItem>
+                              ))}
+                              {brandName && !availableBrandsForClient.some((b) => b.name?.toLowerCase() === brandName.toLowerCase()) && (
+                                <SelectItem value={brandName} className="text-xs">
+                                  {brandName}
+                                </SelectItem>
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Store info section */}

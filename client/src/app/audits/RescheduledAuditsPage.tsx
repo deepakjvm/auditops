@@ -196,15 +196,21 @@ export const RescheduledAuditsPage = () => {
     return Object.keys(f).length > 0 ? f : undefined;
   }, [isPendingFilter, urlFilter]);
 
-  const { data: projectManagers = [] } = useGetList("project-managers", {
-    pagination: { page: 1, perPage: 100 },
-    sort: { field: "name", order: "ASC" },
-  });
+  const { data: projectManagers = [] } = useGetList(
+    "project-managers",
+    {
+      pagination: { page: 1, perPage: 100 },
+      sort: { field: "name", order: "ASC" },
+    },
+    {
+      staleTime: 5 * 60_000,
+    }
+  );
 
   const { data = [], isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
     "audits/reschedulings",
     {
-      pagination: { page: 1, perPage: 1000 },
+      pagination: { page: 1, perPage: 50 },
       sort: { field: "id", order: "DESC" },
       filter: reschedulingFilter,
     }

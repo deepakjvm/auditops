@@ -314,7 +314,7 @@ export const AuditorBillingOverview = () => {
       resource="auditor/billing"
       disableBreadcrumb
       filter={{ billingStatus: "NON_DISPUTED" }}
-      perPage={50000}
+      perPage={25}
       sort={{ field: "scheduledDate", order: "DESC" }}
       pagination={false}
       disableSyncWithLocation

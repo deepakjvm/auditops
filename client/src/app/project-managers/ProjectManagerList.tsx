@@ -366,7 +366,7 @@ export const ProjectManagerList = () => {
 
   return (
     <List
-      perPage={1000}
+      perPage={25}
       sort={{ field: "name", order: "ASC" }}
       pagination={false}
       exporter={projectManagersExporter}

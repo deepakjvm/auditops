@@ -334,7 +334,7 @@ export const AuditorDueShow = () => {
         disableSyncWithLocation
         filters={filters}
         pagination={false}
-        perPage={50000}
+        perPage={25}
         resource={`auditor/due/forClient/${clientId}`}
         sort={{ field: "scheduledDate", order: "ASC" }}
         title="Running audits for client"

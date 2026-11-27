@@ -266,7 +266,7 @@ export const AuditorUpcomingOverview = () => {
         key={filterParam || "default"}
         resource="auditor/upcoming"
         disableBreadcrumb
-        perPage={50000}
+        perPage={25}
         sort={{ field: "scheduledDate", order: "ASC" }}
         pagination={false}
         disableSyncWithLocation

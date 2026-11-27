@@ -273,7 +273,7 @@ export const AuditorUpcomingShow = () => {
         disableSyncWithLocation
         filters={filters}
         pagination={false}
-        perPage={50000}
+        perPage={25}
         resource={`auditor/upcoming/forClient/${clientId}`}
         sort={{ field: "scheduledDate", order: "ASC" }}
         title="Upcoming audits for client"

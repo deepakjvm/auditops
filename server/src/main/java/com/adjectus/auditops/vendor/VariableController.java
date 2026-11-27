@@ -81,6 +81,14 @@ public class VariableController {
         populateCompletedAudits(list);
         return ResponseEntity.ok().body(list);
       }
+      if (root.has("vendorIds") && root.get("vendorIds").isArray()) {
+        List<Long> vIds = mapper.convertValue(root.get("vendorIds"), new TypeReference<List<Long>>() {});
+        List<Variable> list = svc.getByVendorIds(vIds);
+        populateCompletedAudits(list);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("Content-Range", "variables 0-" + list.size() + "/" + list.size());
+        return ResponseEntity.ok().headers(headers).body(list);
+      }
       if (root.has("vendorId")) {
         vendorId = root.get("vendorId").asLong();
       } else if (root.has("vendor_id")) {

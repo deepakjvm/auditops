@@ -5,16 +5,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditorService;
 
 @Service
 @RequiredArgsConstructor
 public class ProjectManagerService {
   private final ProjectMgrRepository repo;
+  private final ObjectProvider<InternalAuditorService> internalAuditorServiceProvider;
 
   public Page<ProjectManager> getAll(Pageable pageable) {
     return getAll(null, pageable);
@@ -63,14 +66,19 @@ public class ProjectManagerService {
   }
 
   public ProjectManager create(ProjectManager pm) {
-    return repo.save(pm);
+    ProjectManager saved = repo.save(pm);
+    internalAuditorServiceProvider.ifAvailable(InternalAuditorService::syncProjectManagers);
+    return saved;
   }
 
   public ProjectManager update(ProjectManager pm) {
-    return repo.save(pm);
+    ProjectManager saved = repo.save(pm);
+    internalAuditorServiceProvider.ifAvailable(InternalAuditorService::syncProjectManagers);
+    return saved;
   }
 
   public void delete(ProjectManager pm) {
     repo.delete(pm);
+    internalAuditorServiceProvider.ifAvailable(InternalAuditorService::syncProjectManagers);
   }
 }

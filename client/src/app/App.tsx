@@ -195,8 +195,6 @@ function App() {
             <Resource {...audits}>
               <Route path="import" element={<ImportAuditsPage />} />
               <Route path="update" element={<UpdateAuditsPage />} />
-              <Route path="rescheduling" element={<RescheduledAuditsPage />} />
-              <Route path="rescheduled" element={<RescheduledAuditsPage />} />
             </Resource>
             <Resource {...billing}>
               <Route

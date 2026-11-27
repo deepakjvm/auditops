@@ -68,12 +68,13 @@ export const PmDashboard = () => {
   };
 
   const projectManagersQry = useQuery({
-    queryKey: ["projectManagers"],
+    queryKey: ["projectManagers", "dropdown"],
     enabled: isBusinessHead,
     queryFn: async (): Promise<Array<{ id: number; name: string; email: string; isOyo?: boolean }>> => {
-      const { json } = await httpClient(`${apiUrl}/business-head/project-managers`);
+      const { json } = await httpClient(`${apiUrl}/project-managers?range=[0,99]&sort=["name","ASC"]`);
       return json;
     },
+    staleTime: 5 * 60_000,
   });
 
   const relevantPms = useMemo(() => {

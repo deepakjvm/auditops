@@ -325,7 +325,7 @@ export const AuditorBillingShow = () => {
         disableSyncWithLocation
         filters={filters}
         pagination={false}
-        perPage={50000}
+        perPage={25}
         resource={`auditor/billing/forClient/${clientId}`}
         sort={{ field: "scheduledDate", order: "DESC" }}
         title="Billing audits for client"

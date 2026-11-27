@@ -328,7 +328,7 @@ export const AuditorDueOverview = () => {
         key={filterParam || "default"}
         resource="auditor/due"
         disableBreadcrumb
-        perPage={50000}
+        perPage={25}
         sort={{ field: "scheduledDate", order: "ASC" }}
         pagination={false}
         disableSyncWithLocation

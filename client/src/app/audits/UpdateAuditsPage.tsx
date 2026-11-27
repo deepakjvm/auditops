@@ -911,6 +911,7 @@ export const UpdateAuditsPage = () => {
       queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] });
       queryClient.invalidateQueries({ queryKey: ["audits/rescheduled"] });
       queryClient.invalidateQueries({ queryKey: ["audits/post-completion-changes"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
 
       navigate("/audits");
     } catch (err: unknown) {

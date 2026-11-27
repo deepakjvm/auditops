@@ -124,6 +124,7 @@ const SingleGanttView: React.FC<SingleGanttViewProps> = ({
       const res = await httpClient(`${apiUrl}/internal-auditors/gantt?${params.toString()}`);
       return res.json;
     },
+    staleTime: 60_000,
   });
 
   // Navigation handlers

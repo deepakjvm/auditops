@@ -138,8 +138,8 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
   // Fetch billing audits
-  const { data, isPending, refetch } = useGetList<BillingAuditItem>("billing", {
-    pagination: { page: 1, perPage: 1000 },
+  const { data, total, isPending, refetch } = useGetList<BillingAuditItem>("billing", {
+    pagination: { page: 1, perPage: 20 },
     sort: { field: "id", order: "DESC" },
   });
 
@@ -530,7 +530,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
               Tip: Double-click any row to view full billing details and audit receipts.
             </span>
             <span>
-              Showing {filteredData.length} of {data?.length || 0} billing item(s)
+              Showing {filteredData.length} of {total ?? data?.length ?? 0} billing item(s)
             </span>
           </div>
     </div>

@@ -131,7 +131,7 @@ export const VendorWorkload = ({ dateRange, pmId, isOyo }: VendorWorkloadProps) 
           filter={filter}
           disableSyncWithLocation
           storeKey={false}
-          perPage={1000}
+          perPage={10}
           sort={{ field: "pending", order: "DESC" }}
         >
           <div className="flex items-center gap-2 mb-3">
