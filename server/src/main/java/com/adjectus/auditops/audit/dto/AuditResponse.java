@@ -1,9 +1,10 @@
 package com.adjectus.auditops.audit.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.adjectus.auditops.audit.AssignedAgent;
 import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.AssignedFreelancer;
-import com.adjectus.auditops.audit.AssignedVariable;
-import com.adjectus.auditops.audit.AssignedVendor;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
@@ -16,6 +17,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public record AuditResponse(
     Long id,
@@ -32,7 +34,6 @@ public record AuditResponse(
     LocalDate scheduledDate,
     LocalTime timeFrom,
     LocalTime timeTo,
-    LocalDateTime scheduledAt,
     LocalDateTime assignedAt,
     String externalAccessToken,
     String projectManagerName,
@@ -41,14 +42,20 @@ public record AuditResponse(
     boolean isRescheduled,
     Integer rescheduledCount,
     List<AssignedEmployee> assignedEmps,
-    List<AssignedVariable> assignedVars,
+    @JsonAlias({"assignedVars", "assignedAgents"})
+    List<AssignedAgent> assignedAgents,
     List<AssignedFreelancer> assignedFreelancers,
-    List<AssignedVendor> assignedVendors,
+    List<Vendor> vendors,
     List<String> internalEmployees,
     Integer physicalStockQty,
     Double physicalStockValue,
     Double clientBillingAmount
 ) {
+  @JsonProperty("assignedVars")
+  public List<AssignedAgent> assignedVars() {
+    return assignedAgents;
+  }
+
   public AuditResponse(
       Long id,
       LocalDate createdAt,
@@ -64,7 +71,6 @@ public record AuditResponse(
       LocalDate scheduledDate,
       LocalTime timeFrom,
       LocalTime timeTo,
-      LocalDateTime scheduledAt,
       LocalDateTime assignedAt,
       String externalAccessToken,
       String projectManagerName,
@@ -73,9 +79,9 @@ public record AuditResponse(
       boolean isRescheduled,
       Integer rescheduledCount,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedAgents,
       List<AssignedFreelancer> assignedFreelancers,
-      List<AssignedVendor> assignedVendors,
+      List<Vendor> vendors,
       List<String> internalEmployees
   ) {
     this(
@@ -93,7 +99,6 @@ public record AuditResponse(
         scheduledDate,
         timeFrom,
         timeTo,
-        scheduledAt,
         assignedAt,
         externalAccessToken,
         projectManagerName,
@@ -102,9 +107,9 @@ public record AuditResponse(
         isRescheduled,
         rescheduledCount,
         assignedEmps,
-        assignedVars,
+        assignedAgents,
         assignedFreelancers,
-        assignedVendors,
+        vendors,
         internalEmployees,
         null,
         null,
@@ -115,17 +120,29 @@ public record AuditResponse(
   public static AuditResponse from(
       Audit audit,
       List<AssignedEmployee> emps,
-      List<AssignedVariable> vars,
+      List<AssignedAgent> agents,
       List<AssignedFreelancer> freelancers,
-      List<AssignedVendor> vendors) {
+      List<Vendor> vendors) {
     if (audit == null) {
       return null;
     }
 
     List<AssignedEmployee> safeEmps = emps != null ? emps : Collections.emptyList();
-    List<AssignedVariable> safeVars = vars != null ? vars : Collections.emptyList();
+    List<AssignedAgent> safeAgents = agents != null ? agents : Collections.emptyList();
     List<AssignedFreelancer> safeFreelancers = freelancers != null ? freelancers : Collections.emptyList();
-    List<AssignedVendor> safeVendors = vendors != null ? vendors : Collections.emptyList();
+
+    List<Vendor> safeVendors = vendors;
+    if (safeVendors == null) {
+      safeVendors = safeAgents.stream()
+          .map(AssignedAgent::getVariable)
+          .filter(Objects::nonNull)
+          .map(v -> v.getVendor())
+          .filter(Objects::nonNull)
+          .distinct()
+          .toList();
+    }
+
+    Vendor primaryVendor = safeVendors.isEmpty() ? null : safeVendors.get(0);
 
     List<String> internalEmployees = new ArrayList<>();
     for (AssignedEmployee ae : safeEmps) {
@@ -136,14 +153,14 @@ public record AuditResponse(
       }
     }
 
-    int mandays = safeEmps.size() + safeVars.size() + safeFreelancers.size();
+    int mandays = safeEmps.size() + safeAgents.size() + safeFreelancers.size();
 
     return new AuditResponse(
         audit.getId(),
         audit.getCreatedAt(),
         audit.getStore(),
         audit.getProforma(),
-        audit.getVendor(),
+        primaryVendor,
         audit.getCompleted(),
         audit.getCancelled(),
         audit.getStockQty(),
@@ -153,7 +170,6 @@ public record AuditResponse(
         audit.getScheduledDate(),
         audit.getTimeFrom(),
         audit.getTimeTo(),
-        audit.getScheduledAt(),
         audit.getAssignedAt(),
         audit.getExternalAccessToken(),
         audit.getProjectManagerName(),
@@ -162,7 +178,7 @@ public record AuditResponse(
         audit.isRescheduled(),
         audit.getRescheduledCount(),
         safeEmps,
-        safeVars,
+        safeAgents,
         safeFreelancers,
         safeVendors,
         internalEmployees,
@@ -170,5 +186,13 @@ public record AuditResponse(
         audit.getPhysicalStockValue(),
         null
     );
+  }
+
+  public static AuditResponse from(
+      Audit audit,
+      List<AssignedEmployee> emps,
+      List<AssignedAgent> agents,
+      List<AssignedFreelancer> freelancers) {
+    return from(audit, emps, agents, freelancers, null);
   }
 }

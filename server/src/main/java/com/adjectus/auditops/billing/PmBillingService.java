@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -16,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.adjectus.auditops.audit.AssignedEmpRepository;
 import com.adjectus.auditops.audit.AssignedEmployee;
-import com.adjectus.auditops.audit.AssignedVarRepository;
-import com.adjectus.auditops.audit.AssignedVariable;
+import com.adjectus.auditops.audit.AssignedAgentRepository;
+import com.adjectus.auditops.audit.AssignedAgent;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.audit.AuditService;
@@ -33,12 +34,13 @@ import com.adjectus.auditops.billing.dto.PmBillingAggregates;
 import com.adjectus.auditops.billing.dto.PmCompletedBillingAggregates;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.vendor.Vendor;
 
 @Service
 public class PmBillingService {
   private final AuditRepository auditRepository;
   private final AssignedEmpRepository assignedEmpRepository;
-  private final AssignedVarRepository assignedVarRepository;
+  private final AssignedAgentRepository assignedAgentRepository;
   private final BillingRequestRepository billingRequestRepository;
   private final AuditService auditService;
   private final AuditorService auditorService;
@@ -46,13 +48,13 @@ public class PmBillingService {
   public PmBillingService(
       AuditRepository auditRepository,
       AssignedEmpRepository assignedEmpRepository,
-      AssignedVarRepository assignedVarRepository,
+      AssignedAgentRepository assignedAgentRepository,
       BillingRequestRepository billingRequestRepository,
       AuditService auditService,
       AuditorService auditorService) {
     this.auditRepository = auditRepository;
     this.assignedEmpRepository = assignedEmpRepository;
-    this.assignedVarRepository = assignedVarRepository;
+    this.assignedAgentRepository = assignedAgentRepository;
     this.billingRequestRepository = billingRequestRepository;
     this.auditService = auditService;
     this.auditorService = auditorService;
@@ -382,10 +384,10 @@ public class PmBillingService {
     }
 
     List<AssignedEmployee> assignedEmployees = assignedEmpRepository.findByAuditIn(audits);
-    List<AssignedVariable> assignedVariables = assignedVarRepository.findByAuditIn(audits);
+    List<AssignedAgent> assignedVariables = assignedAgentRepository.findByAuditIn(audits);
     Map<Long, List<AssignedEmployee>> assiEmpsByAudits =
         assignedEmployees.stream().collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
-    Map<Long, List<AssignedVariable>> assiVarsByAudits =
+    Map<Long, List<AssignedAgent>> assiVarsByAudits =
         assignedVariables.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
 
     List<Long> auditIds = audits.stream().map(Audit::getId).toList();
@@ -401,6 +403,14 @@ public class PmBillingService {
                 audit -> {
                   BillingRequest billingRequest = billingByAuditId.get(audit.getId());
                   BillingSummary billingSummary = toBillingSummary(billingRequest);
+                  List<AssignedAgent> audVars = assiVarsByAudits.getOrDefault(audit.getId(), List.of());
+                  Vendor vendor = audVars.stream()
+                      .map(AssignedAgent::getVariable)
+                      .filter(Objects::nonNull)
+                      .map(com.adjectus.auditops.vendor.Variable::getVendor)
+                      .filter(Objects::nonNull)
+                      .findFirst()
+                      .orElse(null);
                   return new AuditBillingListItem(
                       audit.getId(),
                       audit.getStockQty(),
@@ -408,11 +418,11 @@ public class PmBillingService {
                       audit.getScheduledDate(),
                       audit.getStore(),
                       audit.getStore() != null ? audit.getStore().getCity() : null,
-                      audit.getVendor(),
+                      vendor,
                       audit.getCompleted(),
                       audit.getCancelled(),
                       assiEmpsByAudits.getOrDefault(audit.getId(), List.of()),
-                      assiVarsByAudits.getOrDefault(audit.getId(), List.of()),
+                      audVars,
                       billingSummary);
                 })
             .toList();

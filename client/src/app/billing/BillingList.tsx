@@ -60,6 +60,7 @@ export interface BillingAuditItem {
   completed?: { id?: number; date?: string };
   cancelled?: any;
   assignedEmps?: Array<{ employee?: { id?: number; name?: string; email?: string; phoneNum?: string } }>;
+  assignedAgents?: Array<{ variable?: { id?: number; name?: string; phoneNum?: string } }>;
   assignedVars?: Array<{ variable?: { id?: number; name?: string; phoneNum?: string } }>;
   billing?: {
     id?: number;
@@ -365,7 +366,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
           const emp = params.data?.assignedEmps?.[0]?.employee;
-          const vVar = params.data?.assignedVars?.[0]?.variable;
+          const vVar = (params.data?.assignedAgents || params.data?.assignedVars)?.[0]?.variable;
           const vendor = params.data?.vendor;
           if (emp) return `${emp.name} (Internal)`;
           if (vVar) return `${vVar.name} (${vendor?.name || "Vendor Agent"})`;

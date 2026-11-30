@@ -2,7 +2,9 @@ package com.adjectus.auditops.internalauditor;
 
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -15,9 +17,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import com.adjectus.auditops.audit.AssignedEmpRepository;
+import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.internalauditor.dto.InternalAuditorResponse;
 import com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload;
 import com.adjectus.auditops.security.SecurityUtils;
 
@@ -27,21 +31,51 @@ public class InternalAuditorService {
   private final InternalAuditorRepository repo;
   private final AssignedEmpRepository assignedEmpRepo;
   private final ProjectMgrRepository projectMgrRepo;
+  private final AuditRepository auditRepo;
 
   @org.springframework.beans.factory.annotation.Autowired
   public InternalAuditorService(
       InternalAuditorRepository repo,
       AssignedEmpRepository assignedEmpRepository,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
-          ProjectMgrRepository projectMgrRepo) {
+          ProjectMgrRepository projectMgrRepo,
+      @org.springframework.beans.factory.annotation.Autowired(required = false)
+          AuditRepository auditRepo) {
     this.repo = repo;
     this.assignedEmpRepo = assignedEmpRepository;
     this.projectMgrRepo = projectMgrRepo;
+    this.auditRepo = auditRepo;
   }
 
   public InternalAuditorService(
       InternalAuditorRepository repo, AssignedEmpRepository assignedEmpRepository) {
-    this(repo, assignedEmpRepository, null);
+    this(repo, assignedEmpRepository, null, null);
+  }
+
+  public boolean hasOngoingAudits(Long auditorId) {
+    return auditRepo != null && auditorId != null && auditRepo.hasOngoingAuditsForInternalAuditor(auditorId);
+  }
+
+  public Set<Long> getInternalAuditorIdsWithOngoingAudits() {
+    return auditRepo != null
+        ? new HashSet<>(auditRepo.findInternalAuditorIdsWithOngoingAudits())
+        : Collections.emptySet();
+  }
+
+  public InternalAuditorResponse toResponse(InternalAuditor ia) {
+    if (ia == null) return null;
+    return InternalAuditorResponse.from(ia, hasOngoingAudits(ia.getId()));
+  }
+
+  public InternalAuditorResponse toResponse(InternalAuditor ia, Set<Long> ongoingSet) {
+    if (ia == null) return null;
+    return InternalAuditorResponse.from(ia, ongoingSet != null && ongoingSet.contains(ia.getId()));
+  }
+
+  public List<InternalAuditorResponse> toResponses(List<InternalAuditor> list) {
+    if (list == null || list.isEmpty()) return Collections.emptyList();
+    Set<Long> ongoingSet = getInternalAuditorIdsWithOngoingAudits();
+    return list.stream().map(ia -> toResponse(ia, ongoingSet)).toList();
   }
 
   public synchronized InternalAuditor ensureInternalAuditorForPm(ProjectManager pm) {

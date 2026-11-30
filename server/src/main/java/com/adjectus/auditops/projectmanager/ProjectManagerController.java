@@ -27,20 +27,19 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.projectmanager.dto.ProjectManagerRequest;
+import com.adjectus.auditops.projectmanager.dto.ProjectManagerResponse;
 
 @RestController
 @RequiredArgsConstructor
 public class ProjectManagerController {
   private final ProjectManagerService svc;
-  private final AuditRepository auditRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   @GetMapping("/api/project-managers")
-  public ResponseEntity<List<ProjectManager>> getAll(
+  public ResponseEntity<List<ProjectManagerResponse>> getAll(
       HttpServletRequest request,
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
@@ -54,7 +53,7 @@ public class ProjectManagerController {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
-        return ResponseEntity.ok().body(svc.getMany(ids));
+        return ResponseEntity.ok().body(svc.toResponses(svc.getMany(ids)));
       }
       if (root.has("active") && !root.get("active").isNull()) {
         activeFilter = root.get("active").asBoolean();
@@ -87,11 +86,7 @@ public class ProjectManagerController {
             ? svc.getAllWithFilter(q, activeFilter, pageable)
             : svc.getAll(activeFilter, pageable);
 
-    List<Long> ongoingPmIds = auditRepo.findProjectManagerIdsWithOngoingAudits();
-    Set<Long> ongoingSet = new HashSet<>(ongoingPmIds);
-    for (ProjectManager pm : page.getContent()) {
-      pm.setHasOngoingAudits(ongoingSet.contains(pm.getId()));
-    }
+    List<ProjectManagerResponse> responses = svc.toResponses(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -99,21 +94,18 @@ public class ProjectManagerController {
     headers.add(
         "Content-Range", "projectManagers " + start + "-" + end + "/" + page.getTotalElements());
 
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    return ResponseEntity.ok().headers(headers).body(responses);
   }
 
   @GetMapping("/api/project-managers/{id}")
-  public ResponseEntity<ProjectManager> getOne(@PathVariable long id) {
+  public ResponseEntity<ProjectManagerResponse> getOne(@PathVariable long id) {
     return svc.getOne(id)
-        .map(pm -> {
-          pm.setHasOngoingAudits(auditRepo.hasOngoingAuditsForProjectManager(id));
-          return ResponseEntity.ok().body(pm);
-        })
+        .map(pm -> ResponseEntity.ok().body(svc.toResponse(pm)))
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PostMapping("/api/project-managers")
-  public ResponseEntity<ProjectManager> create(@RequestBody ProjectManagerRequest reqBody)
+  public ResponseEntity<ProjectManagerResponse> create(@RequestBody ProjectManagerRequest reqBody)
       throws URISyntaxException {
     ProjectManager pm = new ProjectManager();
     pm.setName(reqBody.name());
@@ -126,11 +118,12 @@ public class ProjectManagerController {
     pm.setIsOyo(reqBody.isOyo() != null ? reqBody.isOyo() : false);
 
     ProjectManager savedPm = svc.create(pm);
-    return ResponseEntity.created(new URI("/api/project-managers/" + savedPm.getId())).body(savedPm);
+    return ResponseEntity.created(new URI("/api/project-managers/" + savedPm.getId()))
+        .body(svc.toResponse(savedPm));
   }
 
   @PutMapping("/api/project-managers/{id}")
-  public ResponseEntity<ProjectManager> update(
+  public ResponseEntity<ProjectManagerResponse> update(
       @PathVariable long id, @RequestBody ProjectManagerRequest reqBody) {
     Optional<ProjectManager> pmOptional = svc.getOne(id);
 
@@ -156,7 +149,7 @@ public class ProjectManagerController {
       existingPm.setIsOyo(reqBody.isOyo());
     }
     if (reqBody.active() != null && !reqBody.active()) {
-      if (auditRepo.hasOngoingAuditsForProjectManager(id)) {
+      if (svc.hasOngoingAudits(id)) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Cannot mark project manager inactive because they have created audits that are not completed.");
@@ -167,19 +160,19 @@ public class ProjectManagerController {
     }
 
     ProjectManager updatedPm = svc.update(existingPm);
-    updatedPm.setHasOngoingAudits(auditRepo.hasOngoingAuditsForProjectManager(id));
-    return ResponseEntity.ok().body(updatedPm);
+    return ResponseEntity.ok().body(svc.toResponse(updatedPm));
   }
 
   @DeleteMapping("/api/project-managers/{id}")
-  public ResponseEntity<ProjectManager> delete(@PathVariable long id) {
+  public ResponseEntity<ProjectManagerResponse> delete(@PathVariable long id) {
     Optional<ProjectManager> pmOptional = svc.getOne(id);
 
     if (pmOptional.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
 
-    svc.delete(pmOptional.get());
-    return ResponseEntity.ok().body(pmOptional.get());
+    ProjectManager pm = pmOptional.get();
+    svc.delete(pm);
+    return ResponseEntity.ok().body(svc.toResponse(pm));
   }
 }

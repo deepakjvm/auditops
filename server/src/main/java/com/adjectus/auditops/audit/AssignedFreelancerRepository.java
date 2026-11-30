@@ -61,9 +61,9 @@ public interface AssignedFreelancerRepository extends JpaRepository<AssignedFree
       Select new com.adjectus.auditops.freelancer.dto.FreelancerWorkload(
         af.freelancer.id,
         af.freelancer.name,
-        Count(*) Filter (Where a.completed Is Null And a.scheduledDate Between :from And :to),
-        Count(*) Filter (Where a.completed Is Not Null And a.scheduledDate Between :from And :to),
-        Count(*) Filter (Where a.scheduledDate Between :from And :to)
+        Count(*) Filter (Where a.completed Is Null And a.auditDate Between :from And :to),
+        Count(*) Filter (Where a.completed Is Not Null And a.auditDate Between :from And :to),
+        Count(*) Filter (Where a.auditDate Between :from And :to)
       )
       From AssignedFreelancer af
       Join af.audit a
@@ -72,7 +72,7 @@ public interface AssignedFreelancerRepository extends JpaRepository<AssignedFree
       Where a.cancelled Is Null
         And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail Or Lower(af.freelancer.email) = :pmEmail)
       Group By af.freelancer.id, af.freelancer.name
-      Order By Count(*) Filter (Where a.scheduledDate Between :from And :to) Desc
+      Order By Count(*) Filter (Where a.auditDate Between :from And :to) Desc
         """)
   List<FreelancerWorkload> getFreelancerWorkload(
       @Param("from") LocalDate from,

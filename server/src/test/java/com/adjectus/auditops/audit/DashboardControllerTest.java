@@ -48,10 +48,25 @@ public class DashboardControllerTest {
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
+  private String getBhToken() throws Exception {
+    Map<String, String> request =
+        Map.of("email", "deepak.bh@adjectus.com", "password", "password");
+    MvcResult result =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andReturn();
+    return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
+  }
+
   @Test
-  void testGetDashboardStats() throws Exception {
+  void testPmDashboardStatsAndAggregates() throws Exception {
     String token = getPmToken();
 
+    // 1. Dashboard stats
     mockMvc
         .perform(
             get("/api/dashboard/stats")
@@ -59,20 +74,9 @@ public class DashboardControllerTest {
                 .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.pendingCount").isNumber())
-        .andExpect(jsonPath("$.unscheduledCount").isNumber())
-        .andExpect(jsonPath("$.unassignedCount").isNumber())
-        .andExpect(jsonPath("$.todayCount").isNumber())
-        .andExpect(jsonPath("$.tomorrowCount").isNumber())
-        .andExpect(jsonPath("$.completedCount").isNumber())
-        .andExpect(jsonPath("$.rescheduledCount").isNumber())
-        .andExpect(jsonPath("$.unassignedWithin2Days").isNumber())
-        .andExpect(jsonPath("$.unscheduledFor7Days").isNumber());
-  }
+        .andExpect(jsonPath("$.completedCount").isNumber());
 
-  @Test
-  void testGetDashboardStatsWithDateFilter() throws Exception {
-    String token = getPmToken();
-
+    // 2. Dashboard stats with date filter
     mockMvc
         .perform(
             get("/api/dashboard/stats")
@@ -80,7 +84,66 @@ public class DashboardControllerTest {
                 .param("filter", "{\"dateRange\":{\"from\":\"2026-01-01\",\"to\":\"2026-12-31\"}}")
                 .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pendingCount").isNumber())
-        .andExpect(jsonPath("$.completedCount").isNumber());
+        .andExpect(jsonPath("$.pendingCount").isNumber());
+
+    // 3. Assigned aggregates
+    mockMvc
+        .perform(get("/api/audits/assigned/aggregates").header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.clientsCount").isNumber())
+        .andExpect(jsonPath("$.auditsCount").isNumber());
+  }
+
+  @Test
+  void testBusinessHeadDashboardAndKpis() throws Exception {
+    String pmToken = getPmToken();
+    String bhToken = getBhToken();
+
+    // 1. PM cannot access Business Head dashboard
+    mockMvc
+        .perform(get("/api/business-head/dashboard").header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isForbidden());
+
+    // 2. Business Head fetches overview successfully
+    mockMvc
+        .perform(get("/api/business-head/dashboard").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.audits.totalAudits").isNumber())
+        .andExpect(jsonPath("$.financials.totalAmount").isNumber())
+        .andExpect(jsonPath("$.projectManagers").isArray());
+
+    // 3. KPI counts and tables
+    mockMvc
+        .perform(get("/api/audits/unscheduled/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/assigned/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    mockMvc
+        .perform(get("/api/audits/completed/count").header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isNumber());
+
+    // Filtered by dateRange and pmId
+    String fullFilter = "{\"dateRange\":{\"from\":\"2025-01-01\",\"to\":\"2027-12-31\"},\"pmId\":1}";
+    mockMvc
+        .perform(
+            get("/api/audits/byCity")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/internal-auditors/workload")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
   }
 }

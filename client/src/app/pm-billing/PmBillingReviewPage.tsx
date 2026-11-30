@@ -515,7 +515,7 @@ export const PmBillingReviewPage: React.FC = () => {
               <p className="font-semibold text-foreground">
                 {billing?.auditorName ||
                   audit?.assignedEmps?.[0]?.employee?.name ||
-                  audit?.assignedVars?.[0]?.variable?.name ||
+                  (audit?.assignedAgents || audit?.assignedVars)?.[0]?.variable?.name ||
                   audit?.vendor?.name ||
                   "Assigned Auditor"}
               </p>

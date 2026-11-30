@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.AssignedEmpRepository;
-import com.adjectus.auditops.audit.AssignedVariable;
-import com.adjectus.auditops.audit.AssignedVarRepository;
+import com.adjectus.auditops.audit.AssignedAgent;
+import com.adjectus.auditops.audit.AssignedAgentRepository;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditQcMedia;
 import com.adjectus.auditops.audit.AuditQcMediaRepository;
@@ -62,7 +62,7 @@ public class DevDataSeeder implements CommandLineRunner {
   private final StoreTypeSeeder storeTypeSeeder;
   private final StoreSeeder storeSeeder;
   private final AuditSeeder auditSeeder;
-  private final AssignedVarSeeder assignedVarSeeder;
+  private final AssignedAgentSeeder assignedAgentSeeder;
 
   private final BillingSeeder billingSeeder;
   private final NotificationSeeder notificationSeeder;
@@ -75,7 +75,7 @@ public class DevDataSeeder implements CommandLineRunner {
   private final VariableRepository variableRepo;
   private final PasswordEncoder passwordEncoder;
   private final AssignedEmpRepository assignedEmpRepo;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
   private final NotificationRepository notificationRepo;
   private final CompletedRepository completedRepo;
   private final AuditSelfieRepository auditSelfieRepo;
@@ -176,7 +176,7 @@ public class DevDataSeeder implements CommandLineRunner {
     List<Store> stores = storeSeeder.seed(500, cities, brands, storeTypes);
     List<Audit> audits = auditSeeder.seed(completeds, cancelleds, vendors, proformas, stores);
 
-    assignedVarSeeder.seed(audits, allVariables);
+    assignedAgentSeeder.seed(audits, allVariables);
     assignedEmpSeeder.seed(audits, allInternalAuditors);
     assignedFreelancerSeeder.seed(audits, freelancers);
 
@@ -254,14 +254,11 @@ public class DevDataSeeder implements CommandLineRunner {
 
       // In-review audits assigned to developer vendor agent auditor
       if (developerVar != null && developerVar.getVendor() != null) {
-        audits.get(1).setVendor(developerVar.getVendor());
-        assignedVarRepo.save(new AssignedVariable(null, audits.get(1), developerVar));
-        audits.get(6).setVendor(developerVar.getVendor());
-        assignedVarRepo.save(new AssignedVariable(null, audits.get(6), developerVar));
+        assignedAgentRepo.save(new AssignedAgent(null, audits.get(1), developerVar));
+        assignedAgentRepo.save(new AssignedAgent(null, audits.get(6), developerVar));
 
         // Approved completed audit assigned to developer vendor agent auditor
-        audits.get(51).setVendor(developerVar.getVendor());
-        assignedVarRepo.save(new AssignedVariable(null, audits.get(51), developerVar));
+        assignedAgentRepo.save(new AssignedAgent(null, audits.get(51), developerVar));
       }
     }
 
@@ -270,7 +267,7 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     if (developerVar != null && audits.size() > 2003 && developerVar.getVendor() != null) {
-      assignedVarRepo.save(new AssignedVariable(null, audits.get(2003), developerVar));
+      assignedAgentRepo.save(new AssignedAgent(null, audits.get(2003), developerVar));
     }
 
     // Seed sample check-in / check-out selfies and QC media for in-review audits

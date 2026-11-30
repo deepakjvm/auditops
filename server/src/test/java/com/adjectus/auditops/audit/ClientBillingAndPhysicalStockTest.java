@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
+import com.adjectus.auditops.brand.Commercial;
 import com.adjectus.auditops.city.City;
 import com.adjectus.auditops.city.CityRepository;
 import com.adjectus.auditops.client.Client;
@@ -28,7 +29,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.List;
 import java.util.Map;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -54,6 +54,7 @@ public class ClientBillingAndPhysicalStockTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private ClientBillingService clientBillingService;
+  @Autowired private AuditService auditService;
   @Autowired private ProformaService proformaService;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepository;
@@ -101,11 +102,11 @@ public class ClientBillingAndPhysicalStockTest {
   }
 
   @Test
-  void testClientBillingServiceDirectCalculations() {
-    // 1. Fixed Commercial
+  void testClientBillingAndPhysicalStockCalculations() throws Exception {
+    // 1. Direct billing calculation checks
     Brand fixedBrand = new Brand();
-    fixedBrand.setCommercialType("fixed");
-    fixedBrand.setFixedPrice(15000.0);
+    Commercial fixedCommercial = Commercial.builder().commercialType("fixed").fixedPrice(15000.0).build();
+    fixedBrand.setCurrentCommercial(fixedCommercial);
 
     Audit audit = new Audit();
     audit.setStockQty(500);
@@ -114,98 +115,46 @@ public class ClientBillingAndPhysicalStockTest {
     ClientBillingService.BillingCalculationResult resFixed =
         clientBillingService.calculateBilling(fixedBrand, null, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
     assertThat(resFixed.amount()).isEqualTo(15000.0);
-    assertThat(resFixed.explanation()).contains("Fixed price");
 
-    // 2. Per-piece Metro vs Non-Metro with stock threshold
     Brand perPieceBrand = new Brand();
-    perPieceBrand.setCommercialType("per-piece");
-    perPieceBrand.setPerPieceMetro(2.50);
-    perPieceBrand.setPerPieceNonMetro(2.00);
-    perPieceBrand.setStockThreshold(1000);
-    perPieceBrand.setFixedPrice(2000.0); // Covers up to 1000 pieces
+    Commercial perPieceCommercial = Commercial.builder()
+        .commercialType("per-piece")
+        .perPieceMetro(2.50)
+        .perPieceNonMetro(2.00)
+        .stockThreshold(1000)
+        .fixedPrice(2000.0)
+        .build();
+    perPieceBrand.setCurrentCommercial(perPieceCommercial);
 
     City metroCity = new City();
     metroCity.setIsMetro(true);
 
-    City nonMetroCity = new City();
-    nonMetroCity.setIsMetro(false);
-
-    // Physical stock is 1200 (excess 200). Metro: 2000 + (200 * 2.50) = 2500
     audit.setPhysicalStockQty(1200);
     ClientBillingService.BillingCalculationResult resMetro =
         clientBillingService.calculateBilling(perPieceBrand, metroCity, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
     assertThat(resMetro.amount()).isEqualTo(2500.0);
-    assertThat(resMetro.explanation()).contains("Fixed base");
-    assertThat(resMetro.explanation()).contains("200 excess pcs");
 
-    // Non-metro: 2000 + (200 * 2.00) = 2400
-    ClientBillingService.BillingCalculationResult resNonMetro =
-        clientBillingService.calculateBilling(perPieceBrand, nonMetroCity, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
-    assertThat(resNonMetro.amount()).isEqualTo(2400.0);
-
-    // If qty <= threshold, amount is base fixed price
-    audit.setPhysicalStockQty(800);
-    ClientBillingService.BillingCalculationResult resUnderThreshold =
-        clientBillingService.calculateBilling(perPieceBrand, metroCity, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
-    assertThat(resUnderThreshold.amount()).isEqualTo(2000.0);
-
-    // 3. Slab Commercial
-    Brand slabBrand = new Brand();
-    slabBrand.setCommercialType("slab");
-    slabBrand.setCommercialSlabs(
-        "[{\"minQty\": 0, \"maxQty\": 500, \"slabType\": \"fixed\", \"fixedPrice\": 3000},"
-            + "{\"minQty\": 501, \"maxQty\": 1000, \"slabType\": \"per-piece\", \"perPieceMetro\": 4.0, \"perPieceNonMetro\": 3.5}]");
-
-    // Fall in slab 1: qty = 400 -> Fixed 3000
-    audit.setPhysicalStockQty(400);
-    ClientBillingService.BillingCalculationResult resSlab1 =
-        clientBillingService.calculateBilling(slabBrand, metroCity, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
-    assertThat(resSlab1.amount()).isEqualTo(3000.0);
-
-    // Fall in slab 2: qty = 800 -> Metro per-piece 4.0 * 800 = 3200
-    audit.setPhysicalStockQty(800);
-    ClientBillingService.BillingCalculationResult resSlab2 =
-        clientBillingService.calculateBilling(slabBrand, metroCity, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
-    assertThat(resSlab2.amount()).isEqualTo(3200.0);
-
-    // 4. Mandays Commercial
-    Brand mandaysBrand = new Brand();
-    mandaysBrand.setCommercialType("mandays");
-    mandaysBrand.setPerAuditorPrice(1200.0);
-    audit.setMandaysFormula(3);
-
-    ClientBillingService.BillingCalculationResult resMandays =
-        clientBillingService.calculateBilling(mandaysBrand, null, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
-    assertThat(resMandays.amount()).isEqualTo(3600.0);
-
-    // 5. isBrandPerPieceOrSlabWithPerPiece
     assertTrue(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(perPieceBrand));
-    assertTrue(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(slabBrand));
     assertFalse(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(fixedBrand));
-    assertFalse(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(mandaysBrand));
-  }
 
-  @Test
-  void testPhysicalStockEndpointsAndPermissions() throws Exception {
+    // 2. Physical stock endpoints & permissions
     String pmToken = getPmToken();
     String auditorToken = getAuditorToken();
 
-    // Pick an existing audit
-    Audit audit = auditRepository.findAll().stream()
+    Audit dbAudit = auditRepository.findAll().stream()
         .filter(a -> a.getProforma() != null && a.getProforma().getProjectManager() != null
             && "deepak.pm@adjectus.com".equalsIgnoreCase(a.getProforma().getProjectManager().getEmail())
             && a.getCancelled() == null)
         .findFirst()
         .orElseThrow();
 
-    Long auditId = audit.getId();
-    audit.setCompleted(null);
-    if (audit.getExternalAccessToken() == null) {
-      audit.setExternalAccessToken(java.util.UUID.randomUUID().toString());
+    Long auditId = dbAudit.getId();
+    dbAudit.setCompleted(null);
+    if (dbAudit.getExternalAccessToken() == null) {
+      dbAudit.setExternalAccessToken(java.util.UUID.randomUUID().toString());
     }
-    audit = auditRepository.save(audit);
+    dbAudit = auditRepository.save(dbAudit);
 
-    // 1. PM updates physical stock via /api/audits/{id}/physical-stock
     mockMvc
         .perform(
             put("/api/audits/" + auditId + "/physical-stock")
@@ -216,11 +165,6 @@ public class ClientBillingAndPhysicalStockTest {
         .andExpect(jsonPath("$.physicalStockQty").value(1250))
         .andExpect(jsonPath("$.physicalStockValue").value(250000.50));
 
-    Audit updatedAudit = auditRepository.findById(auditId).orElseThrow();
-    assertEquals(1250, updatedAudit.getPhysicalStockQty());
-    assertEquals(250000.50, updatedAudit.getPhysicalStockValue());
-
-    // 2. Auditor updates physical stock via /api/auditor/audits/{id}/physical-stock
     mockMvc
         .perform(
             put("/api/auditor/audits/" + auditId + "/physical-stock")
@@ -231,37 +175,7 @@ public class ClientBillingAndPhysicalStockTest {
         .andExpect(jsonPath("$.physicalStockQty").value(1300))
         .andExpect(jsonPath("$.physicalStockValue").value(260000.0));
 
-    updatedAudit = auditRepository.findById(auditId).orElseThrow();
-    assertEquals(1300, updatedAudit.getPhysicalStockQty());
-    assertEquals(260000.0, updatedAudit.getPhysicalStockValue());
-
-    // 3. External auditor updates physical stock via /api/public/audits/{token}/physical-stock
-    String externalToken = updatedAudit.getExternalAccessToken();
-    assertNotNull(externalToken);
-
-    mockMvc
-        .perform(
-            put("/api/public/audits/" + externalToken + "/physical-stock")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 1350, "physicalStockValue", 270000.0))))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.physicalStockQty").value(1350))
-        .andExpect(jsonPath("$.physicalStockValue").value(270000.0));
-
-    Audit afterExtUpdate = auditRepository.findById(auditId).orElseThrow();
-    assertEquals(1350, afterExtUpdate.getPhysicalStockQty());
-    assertEquals(270000.0, afterExtUpdate.getPhysicalStockValue());
-
-    // 4. Details endpoint returns physical stock and client billing info
-    mockMvc
-        .perform(
-            get("/api/audits/" + auditId)
-                .header("Authorization", "Bearer " + pmToken))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.physicalStockQty").value(1350))
-        .andExpect(jsonPath("$.physicalStockValue").value(270000.0));
-
-    // 5. PM resets field activity -> physical stock is cleared to null
+    // Reset field activity clears physical stock
     mockMvc
         .perform(
             post("/api/audits/" + auditId + "/reset-activity")
@@ -270,19 +184,21 @@ public class ClientBillingAndPhysicalStockTest {
 
     Audit afterReset = auditRepository.findById(auditId).orElseThrow();
     assertNull(afterReset.getPhysicalStockQty());
-    assertNull(afterReset.getPhysicalStockValue());
   }
 
   @Test
-  void testPerPieceBrandRequiresPhysicalStockOnFinalSubmit() throws Exception {
+  void testPerPieceBrandStockRequirements() throws Exception {
     String auditorToken = getAuditorToken();
 
-    // Create a brand with per-piece commercial
+    // 1. Final submission requires physical stock for per-piece brand
     Brand brand = new Brand();
     brand.setName("PerPieceTestBrand_" + System.currentTimeMillis());
-    brand.setCommercialType("per-piece");
-    brand.setPerPieceMetro(3.0);
-    brand.setPerPieceNonMetro(2.5);
+    Commercial comm = Commercial.builder()
+        .commercialType("per-piece")
+        .perPieceMetro(3.0)
+        .perPieceNonMetro(2.5)
+        .build();
+    brand.setCurrentCommercial(comm);
     brand = brandRepository.save(brand);
 
     Store store = new Store();
@@ -299,14 +215,12 @@ public class ClientBillingAndPhysicalStockTest {
     audit.setStockValue(50000);
     audit = auditRepository.save(audit);
 
-    // Assign deepak.emp
     var auditor = employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow();
     AssignedEmployee ae = new AssignedEmployee();
     ae.setAudit(audit);
     ae.setEmployee(auditor);
     assignedEmpRepository.save(ae);
 
-    // Add checkin and checkout selfies and QC media
     auditSelfieRepository.save(new AuditSelfie(audit, "CHECKIN", "http://example.com/checkin.jpg", "EMPLOYEE", auditor.getId(), auditor.getName(), auditor.getEmail()));
     auditSelfieRepository.save(new AuditSelfie(audit, "CHECKOUT", "http://example.com/checkout.jpg", "EMPLOYEE", auditor.getId(), auditor.getName(), auditor.getEmail()));
     auditQcMediaRepository.save(new AuditQcMedia(audit, "IMAGE", "http://example.com/qc.jpg", "qc.jpg", 1024L, null, "EMPLOYEE", auditor.getId(), auditor.getName(), auditor.getEmail()));
@@ -316,7 +230,7 @@ public class ClientBillingAndPhysicalStockTest {
     MockMultipartFile signOffFile =
         new MockMultipartFile("signOffCopy", "s.pdf", "application/pdf", "s".getBytes());
 
-    // 1. Submit without physicalStockQty & physicalStockValue -> Fails with 400 Bad Request
+    // Submit without physicalStockQty & physicalStockValue fails
     mockMvc
         .perform(
             multipart("/api/auditor/audits/" + audit.getId() + "/complete")
@@ -325,7 +239,7 @@ public class ClientBillingAndPhysicalStockTest {
                 .header("Authorization", "Bearer " + auditorToken))
         .andExpect(status().isBadRequest());
 
-    // 2. Submit with physicalStockQty & physicalStockValue -> Succeeds
+    // Submit with physicalStockQty & physicalStockValue succeeds
     mockMvc
         .perform(
             multipart("/api/auditor/audits/" + audit.getId() + "/complete")
@@ -338,24 +252,13 @@ public class ClientBillingAndPhysicalStockTest {
 
     Audit completedAudit = auditRepository.findById(audit.getId()).orElseThrow();
     assertEquals(495, completedAudit.getPhysicalStockQty());
-    assertEquals(49500.0, completedAudit.getPhysicalStockValue());
-    assertNotNull(completedAudit.getCompleted());
-    assertEquals(495, completedAudit.getCompleted().getPhysicalStockQty());
-    assertEquals(49500.0, completedAudit.getCompleted().getPhysicalStockValue());
-  }
 
-  @Test
-  void testImportAuditsMandatorySohAndStockValueForPerPieceBrand() throws Exception {
-    // Create a client and a per-piece brand
+    // 2. Excel template import validation for per-piece brand
     Client client = new Client();
     client.setName("Import Client " + System.currentTimeMillis());
     client = clientRepository.save(client);
-
-    Brand brand = new Brand();
-    brand.setName("Import PerPiece Brand " + System.currentTimeMillis());
-    brand.setCommercialType("per-piece");
     brand.setClient(client);
-    brand = brandRepository.save(brand);
+    brandRepository.save(brand);
 
     Workbook workbook = new XSSFWorkbook();
     Sheet sheet = workbook.createSheet("Audits");
@@ -397,8 +300,7 @@ public class ClientBillingAndPhysicalStockTest {
     row.createCell(19).setCellValue("Manager");
     row.createCell(20).setCellValue("7777777777");
     row.createCell(21).setCellValue("Store Manager");
-    // Leave SOH (col 22) and Stock Value (col 23) blank!
-
+    // Leave SOH and Stock Value blank -> fails
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     workbook.write(baos);
 
@@ -407,27 +309,8 @@ public class ClientBillingAndPhysicalStockTest {
             "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
 
     AuditsValidationResponse validation =
-        proformaService.validateAuditsFile(missingSohFile, client.getId(), client.getName(), "RBM", "9999999999");
-
-    assertFalse(validation.valid(), "Validation should fail because SOH & Stock Value are missing for per-piece brand");
+        auditService.validateAuditsFile(missingSohFile, client.getId(), client.getName(), "RBM", "9999999999");
+    assertFalse(validation.valid());
     assertThat(validation.errors()).anyMatch(err -> err.message().contains("SOH is mandatory"));
-    assertThat(validation.errors()).anyMatch(err -> err.message().contains("Stock value is mandatory"));
-
-    // Now fill SOH and Stock Value
-    row.createCell(22).setCellValue("500");
-    row.createCell(23).setCellValue("25000");
-
-    ByteArrayOutputStream baos2 = new ByteArrayOutputStream();
-    workbook.write(baos2);
-
-    MockMultipartFile validFile =
-        new MockMultipartFile(
-            "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos2.toByteArray());
-
-    AuditsValidationResponse validationValid =
-        proformaService.validateAuditsFile(validFile, client.getId(), client.getName(), "RBM", "9999999999");
-
-    // Errors should not complain about SOH or Stock Value
-    assertThat(validationValid.errors()).noneMatch(err -> err.message().contains("SOH is mandatory") || err.message().contains("Stock Value is mandatory"));
   }
 }

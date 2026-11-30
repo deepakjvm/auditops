@@ -45,7 +45,7 @@ public class BrandController {
   private final BrandService svc;
   private final ClientService clientSvc;
   private final StorageService storageService;
-  private final BrandCommercialHistoryRepository commercialHistoryRepo;
+  private final CommercialRepository commercialRepo;
   private final ProjectMgrRepository projectMgrRepo;
   private final BusinessHeadRepository businessHeadRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
@@ -55,13 +55,13 @@ public class BrandController {
       BrandService brandService,
       ClientService clientService,
       @Autowired(required = false) StorageService storageService,
-      BrandCommercialHistoryRepository commercialHistoryRepo,
+      CommercialRepository commercialRepo,
       ProjectMgrRepository projectMgrRepo,
       BusinessHeadRepository businessHeadRepo) {
     this.svc = brandService;
     this.clientSvc = clientService;
     this.storageService = storageService;
-    this.commercialHistoryRepo = commercialHistoryRepo;
+    this.commercialRepo = commercialRepo;
     this.projectMgrRepo = projectMgrRepo;
     this.businessHeadRepo = businessHeadRepo;
   }
@@ -69,10 +69,10 @@ public class BrandController {
   public BrandController(
       BrandService brandService,
       ClientService clientService,
-      BrandCommercialHistoryRepository commercialHistoryRepo,
+      CommercialRepository commercialRepo,
       ProjectMgrRepository projectMgrRepo,
       BusinessHeadRepository businessHeadRepo) {
-    this(brandService, clientService, null, commercialHistoryRepo, projectMgrRepo, businessHeadRepo);
+    this(brandService, clientService, null, commercialRepo, projectMgrRepo, businessHeadRepo);
   }
 
   private String resolveUserDisplayName(String email) {
@@ -155,11 +155,12 @@ public class BrandController {
     List<Brand> list = page.getContent();
     if (storageService != null) {
       for (Brand b : list) {
-        if (b.getCommercialAgreementUrl() != null && !b.getCommercialAgreementUrl().isBlank()) {
+        Commercial comm = b.getCurrentCommercial();
+        if (comm != null && comm.getCommercialAgreementUrl() != null && !comm.getCommercialAgreementUrl().isBlank()) {
           try {
-            String presigned = storageService.generatePresignedUrl(b.getCommercialAgreementUrl(), Duration.ofHours(24));
+            String presigned = storageService.generatePresignedUrl(comm.getCommercialAgreementUrl(), Duration.ofHours(24));
             if (presigned != null && !presigned.isBlank()) {
-              b.setCommercialAgreementUrl(presigned);
+              comm.setCommercialAgreementUrl(presigned);
             }
           } catch (Exception ignored) {
           }
@@ -184,11 +185,12 @@ public class BrandController {
         return ResponseEntity.notFound().build();
       }
     }
-    if (brand.getCommercialAgreementUrl() != null && !brand.getCommercialAgreementUrl().isBlank() && storageService != null) {
+    Commercial comm = brand.getCurrentCommercial();
+    if (comm != null && comm.getCommercialAgreementUrl() != null && !comm.getCommercialAgreementUrl().isBlank() && storageService != null) {
       try {
-        String presigned = storageService.generatePresignedUrl(brand.getCommercialAgreementUrl(), Duration.ofHours(24));
+        String presigned = storageService.generatePresignedUrl(comm.getCommercialAgreementUrl(), Duration.ofHours(24));
         if (presigned != null && !presigned.isBlank()) {
-          brand.setCommercialAgreementUrl(presigned);
+          comm.setCommercialAgreementUrl(presigned);
         }
       } catch (Exception ignored) {
       }
@@ -395,21 +397,27 @@ public class BrandController {
     Brand brand = new Brand();
     brand.setName(req.name().trim());
     brand.setClient(client);
-    brand.setCommercialAgreementUrl(req.commercialAgreementUrl());
-    brand.setCommercialNo(req.commercialNo() != null ? req.commercialNo().trim() : null);
-    brand.setCommercialType(
-        req.commercialType() != null ? req.commercialType().trim().toLowerCase() : null);
-    brand.setFixedPrice(req.fixedPrice());
-    brand.setPerPieceMetro(req.perPieceMetro());
-    brand.setPerPieceNonMetro(req.perPieceNonMetro());
-    brand.setStockThreshold(req.stockThreshold());
-    brand.setPerAuditorPrice(req.perAuditorPrice());
-    brand.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
 
-    String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
-    brand.setCommercialCreatedByEmail(currentUserEmail);
-    brand.setCommercialCreatedByName(resolveUserDisplayName(currentUserEmail));
-    brand.setCommercialCreatedAt(java.time.LocalDateTime.now());
+    boolean hasCommercial = req.commercialNo() != null || req.commercialType() != null || req.commercialAgreementUrl() != null;
+    if (hasCommercial) {
+      String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+      Commercial comm = Commercial.builder()
+          .brand(brand)
+          .commercialAgreementUrl(req.commercialAgreementUrl())
+          .commercialNo(req.commercialNo() != null ? req.commercialNo().trim() : null)
+          .commercialType(req.commercialType() != null ? req.commercialType().trim().toLowerCase() : null)
+          .fixedPrice(req.fixedPrice())
+          .perPieceMetro(req.perPieceMetro())
+          .perPieceNonMetro(req.perPieceNonMetro())
+          .stockThreshold(req.stockThreshold())
+          .perAuditorPrice(req.perAuditorPrice())
+          .commercialSlabs(extractCommercialSlabs(req.commercialSlabs()))
+          .commercialCreatedByEmail(currentUserEmail)
+          .commercialCreatedByName(resolveUserDisplayName(currentUserEmail))
+          .commercialCreatedAt(java.time.LocalDateTime.now())
+          .build();
+      brand.setCurrentCommercial(comm);
+    }
 
     Brand created = svc.create(brand);
     return ResponseEntity.created(new URI("/api/brands/" + created.getId())).body(created);
@@ -441,40 +449,50 @@ public class BrandController {
       Optional<Client> clientOpt = clientSvc.getOne(req.clientId());
       clientOpt.ifPresent(brand::setClient);
     }
-    if (req.commercialAgreementUrl() != null) {
-      brand.setCommercialAgreementUrl(req.commercialAgreementUrl());
-    }
-    if (req.commercialNo() != null) {
-      brand.setCommercialNo(req.commercialNo().trim());
-    }
-    if (req.commercialType() != null) {
-      validateCommercialTypeFields(req);
-      brand.setCommercialType(req.commercialType().trim().toLowerCase());
-    }
-    if (req.fixedPrice() != null) {
-      brand.setFixedPrice(req.fixedPrice());
-    }
-    if (req.perPieceMetro() != null) {
-      brand.setPerPieceMetro(req.perPieceMetro());
-    }
-    if (req.perPieceNonMetro() != null) {
-      brand.setPerPieceNonMetro(req.perPieceNonMetro());
-    }
-    if (req.stockThreshold() != null) {
-      brand.setStockThreshold(req.stockThreshold());
-    }
-    if (req.perAuditorPrice() != null) {
-      brand.setPerAuditorPrice(req.perAuditorPrice());
-    }
-    if (req.commercialSlabs() != null) {
-      brand.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
-    }
-    if (req.commercialType() != null || req.commercialNo() != null || req.commercialAgreementUrl() != null) {
-      if (brand.getCommercialCreatedAt() == null) {
+
+    Commercial comm = brand.getCurrentCommercial();
+    boolean hasCommercialFields = req.commercialAgreementUrl() != null || req.commercialNo() != null
+        || req.commercialType() != null || req.fixedPrice() != null || req.perPieceMetro() != null
+        || req.perPieceNonMetro() != null || req.stockThreshold() != null || req.perAuditorPrice() != null
+        || req.commercialSlabs() != null;
+
+    if (hasCommercialFields) {
+      if (comm == null) {
+        comm = new Commercial();
+        comm.setBrand(brand);
         String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
-        brand.setCommercialCreatedByEmail(currentUserEmail);
-        brand.setCommercialCreatedByName(resolveUserDisplayName(currentUserEmail));
-        brand.setCommercialCreatedAt(java.time.LocalDateTime.now());
+        comm.setCommercialCreatedByEmail(currentUserEmail);
+        comm.setCommercialCreatedByName(resolveUserDisplayName(currentUserEmail));
+        comm.setCommercialCreatedAt(java.time.LocalDateTime.now());
+        brand.setCurrentCommercial(comm);
+      }
+      if (req.commercialAgreementUrl() != null) {
+        comm.setCommercialAgreementUrl(req.commercialAgreementUrl());
+      }
+      if (req.commercialNo() != null) {
+        comm.setCommercialNo(req.commercialNo().trim());
+      }
+      if (req.commercialType() != null) {
+        validateCommercialTypeFields(req);
+        comm.setCommercialType(req.commercialType().trim().toLowerCase());
+      }
+      if (req.fixedPrice() != null) {
+        comm.setFixedPrice(req.fixedPrice());
+      }
+      if (req.perPieceMetro() != null) {
+        comm.setPerPieceMetro(req.perPieceMetro());
+      }
+      if (req.perPieceNonMetro() != null) {
+        comm.setPerPieceNonMetro(req.perPieceNonMetro());
+      }
+      if (req.stockThreshold() != null) {
+        comm.setStockThreshold(req.stockThreshold());
+      }
+      if (req.perAuditorPrice() != null) {
+        comm.setPerAuditorPrice(req.perAuditorPrice());
+      }
+      if (req.commercialSlabs() != null) {
+        comm.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
       }
     }
 
@@ -502,7 +520,7 @@ public class BrandController {
   }
 
   @GetMapping("/api/brands/{id}/commercial-history")
-  public ResponseEntity<List<BrandCommercialHistory>> getCommercialHistory(@PathVariable long id) {
+  public ResponseEntity<List<Commercial>> getCommercialHistory(@PathVariable long id) {
     Optional<Brand> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -517,11 +535,12 @@ public class BrandController {
       }
     }
 
-    List<BrandCommercialHistory> historyList =
-        commercialHistoryRepo.findByBrandId(id, Sort.by(Sort.Direction.DESC, "archivedAt"));
+    Long currentCommId = brand.getCurrentCommercial() != null ? brand.getCurrentCommercial().getId() : -1L;
+    List<Commercial> historyList =
+        commercialRepo.findByBrandIdAndIdNot(id, currentCommId, Sort.by(Sort.Direction.DESC, "id"));
 
     if (storageService != null) {
-      for (BrandCommercialHistory h : historyList) {
+      for (Commercial h : historyList) {
         if (h.getCommercialAgreementUrl() != null && !h.getCommercialAgreementUrl().isBlank()) {
           try {
             String presigned =
@@ -555,35 +574,7 @@ public class BrandController {
       }
     }
 
-    // 1. Archive previous commercial data if present
-    if (brand.getCommercialAgreementUrl() != null
-        || brand.getCommercialNo() != null
-        || brand.getCommercialType() != null) {
-      BrandCommercialHistory history = new BrandCommercialHistory();
-      history.setBrand(brand);
-      history.setCommercialAgreementUrl(brand.getCommercialAgreementUrl());
-      history.setCommercialNo(brand.getCommercialNo());
-      history.setCommercialType(brand.getCommercialType());
-      history.setFixedPrice(brand.getFixedPrice());
-      history.setPerPieceMetro(brand.getPerPieceMetro());
-      history.setPerPieceNonMetro(brand.getPerPieceNonMetro());
-      history.setStockThreshold(brand.getStockThreshold());
-      history.setPerAuditorPrice(brand.getPerAuditorPrice());
-      history.setCommercialSlabs(brand.getCommercialSlabs());
-
-      // Preserve creator metadata of the commercial being archived
-      history.setCommercialCreatedByName(brand.getCommercialCreatedByName());
-      history.setCommercialCreatedByEmail(brand.getCommercialCreatedByEmail());
-      history.setCommercialCreatedAt(brand.getCommercialCreatedAt());
-
-      history.setArchivedAt(java.time.LocalDateTime.now());
-      String actingEmail = SecurityUtils.getCurrentUserEmail().orElse("");
-      history.setArchivedByName(resolveUserDisplayName(actingEmail));
-      history.setArchivedByEmail(actingEmail);
-      commercialHistoryRepo.save(history);
-    }
-
-    // 2. Validate new commercial data
+    // 1. Validate new commercial data
     if (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank()) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Commercial agreement document is required");
@@ -596,21 +587,26 @@ public class BrandController {
     }
     validateCommercialTypeFields(req);
 
-    // 3. Update brand with new commercial values
-    brand.setCommercialAgreementUrl(req.commercialAgreementUrl());
-    brand.setCommercialNo(req.commercialNo().trim());
-    brand.setCommercialType(req.commercialType().trim().toLowerCase());
-    brand.setFixedPrice(req.fixedPrice());
-    brand.setPerPieceMetro(req.perPieceMetro());
-    brand.setPerPieceNonMetro(req.perPieceNonMetro());
-    brand.setStockThreshold(req.stockThreshold());
-    brand.setPerAuditorPrice(req.perAuditorPrice());
-    brand.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
-
+    // 2. Create and set new active commercial
     String actingEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
-    brand.setCommercialCreatedByEmail(actingEmail);
-    brand.setCommercialCreatedByName(resolveUserDisplayName(actingEmail));
-    brand.setCommercialCreatedAt(java.time.LocalDateTime.now());
+    Commercial newCommercial = Commercial.builder()
+        .brand(brand)
+        .commercialAgreementUrl(req.commercialAgreementUrl())
+        .commercialNo(req.commercialNo().trim())
+        .commercialType(req.commercialType().trim().toLowerCase())
+        .fixedPrice(req.fixedPrice())
+        .perPieceMetro(req.perPieceMetro())
+        .perPieceNonMetro(req.perPieceNonMetro())
+        .stockThreshold(req.stockThreshold())
+        .perAuditorPrice(req.perAuditorPrice())
+        .commercialSlabs(extractCommercialSlabs(req.commercialSlabs()))
+        .commercialCreatedByEmail(actingEmail)
+        .commercialCreatedByName(resolveUserDisplayName(actingEmail))
+        .commercialCreatedAt(java.time.LocalDateTime.now())
+        .build();
+
+    commercialRepo.save(newCommercial);
+    brand.setCurrentCommercial(newCommercial);
 
     Brand updated = svc.update(brand);
     return ResponseEntity.ok(updated);

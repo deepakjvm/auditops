@@ -2,6 +2,7 @@ package com.adjectus.auditops.audit;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -13,22 +14,24 @@ import com.adjectus.auditops.audit.dto.AuditWithAuditors;
 import com.adjectus.auditops.audit.dto.CompletedFilters;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.vendor.Variable;
+import com.adjectus.auditops.vendor.Vendor;
 
 @Service
 public class CompletedService {
   private final AuditRepository repo;
   private final AssignedEmpRepository assignedEmpRepo;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
   private final AuditService auditService;
 
   public CompletedService(
       AuditRepository auditRepository,
       AssignedEmpRepository assignedEmpRepository,
-      AssignedVarRepository assignedVarRepository,
+      AssignedAgentRepository assignedAgentRepository,
       AuditService auditService) {
     this.repo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
-    this.assignedVarRepo = assignedVarRepository;
+    this.assignedAgentRepo = assignedAgentRepository;
     this.auditService = auditService;
   }
 
@@ -128,27 +131,36 @@ public class CompletedService {
       return new PageImpl<>(List.of(), auditsPage.getPageable(), auditsPage.getTotalElements());
     }
     List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
-    List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedAgent> assignedVariables = assignedAgentRepo.findByAuditIn(audits);
     Map<Long, List<AssignedEmployee>> assiEmpsByAudits =
         assignedEmployees.stream().collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
-    Map<Long, List<AssignedVariable>> assiVarsByAudits =
+    Map<Long, List<AssignedAgent>> assiVarsByAudits =
         assignedVariables.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
     return new PageImpl<>(
         audits.stream()
             .map(
-                (aud) ->
-                    new AuditWithAuditors(
-                        aud.getId(),
-                        aud.getStockQty(),
-                        aud.getStockValue(),
-                        aud.getScheduledDate(),
-                        aud.getStore(),
-                        aud.getStore().getCity(),
-                        aud.getVendor(),
-                        aud.getCompleted(),
-                        aud.getCancelled(),
-                        assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
-                        assiVarsByAudits.getOrDefault(aud.getId(), List.of())))
+                (aud) -> {
+                  List<AssignedAgent> audVars = assiVarsByAudits.getOrDefault(aud.getId(), List.of());
+                  Vendor vendor = audVars.stream()
+                      .map(AssignedAgent::getVariable)
+                      .filter(Objects::nonNull)
+                      .map(Variable::getVendor)
+                      .filter(Objects::nonNull)
+                      .findFirst()
+                      .orElse(null);
+                  return new AuditWithAuditors(
+                      aud.getId(),
+                      aud.getStockQty(),
+                      aud.getStockValue(),
+                      aud.getScheduledDate(),
+                      aud.getStore(),
+                      aud.getStore().getCity(),
+                      vendor,
+                      aud.getCompleted(),
+                      aud.getCancelled(),
+                      assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
+                      audVars);
+                })
             .toList(),
         auditsPage.getPageable(),
         auditsPage.getTotalElements());

@@ -39,7 +39,7 @@ public class AssignedAndCompletedControllerTest {
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private AuditRepository auditRepo;
   @Autowired private AssignedEmpRepository assignedEmpRepo;
-  @Autowired private AssignedVarRepository assignedVarRepo;
+  @Autowired private AssignedAgentRepository assignedAgentRepo;
   @Autowired private AssignedFreelancerRepository assignedFreelancerRepo;
   @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private FreelancerRepository freelancerRepo;
@@ -157,7 +157,7 @@ public class AssignedAndCompletedControllerTest {
     Audit reloaded = auditRepo.findById(audit.getId()).orElseThrow();
     List<AssignedEmployee> assignedEmps = assignedEmpRepo.findByAuditIn(List.of(reloaded));
     assertThat(assignedEmps).hasSize(2);
-    List<AssignedVariable> assignedVars = assignedVarRepo.findByAuditIn(List.of(reloaded));
+    List<AssignedAgent> assignedVars = assignedAgentRepo.findByAuditIn(List.of(reloaded));
     assertThat(assignedVars).hasSize(1);
     assertThat(assignedVars.get(0).getVariable().getId()).isEqualTo(var1.getId());
   }

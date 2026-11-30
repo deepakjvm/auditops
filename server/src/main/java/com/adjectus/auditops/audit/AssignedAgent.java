@@ -21,8 +21,8 @@ import com.adjectus.auditops.vendor.Variable;
 @Getter
 @Setter
 @Entity
-@Table(name = "assigned_variables")
-public class AssignedVariable {
+@Table(name = "assigned_agents")
+public class AssignedAgent {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -48,7 +48,7 @@ public class AssignedVariable {
   @Column(name = "leaving_at")
   private LocalDateTime leavingAt;
 
-  public AssignedVariable(Long id, Audit audit, Variable variable) {
+  public AssignedAgent(Long id, Audit audit, Variable variable) {
     this(id, audit, variable, null, null, null, null);
   }
 }

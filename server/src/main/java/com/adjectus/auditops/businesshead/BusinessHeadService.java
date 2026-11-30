@@ -106,26 +106,22 @@ public class BusinessHeadService {
           COUNT(a.id) FILTER (WHERE a.completed_id IS NOT NULL) AS completed_audits,
           COUNT(a.id) FILTER (WHERE a.cancelled_id IS NOT NULL) AS cancelled_audits,
           COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND (
-            a.vendor_id IS NOT NULL
-            OR EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
+            EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
             OR EXISTS (SELECT 1 FROM assigned_freelancers af WHERE af.audit_id = a.id)
-            OR EXISTS (SELECT 1 FROM assigned_variables av WHERE av.audit_id = a.id)
-            OR EXISTS (SELECT 1 FROM assigned_vendors avn WHERE avn.audit_id = a.id)
+            OR EXISTS (SELECT 1 FROM assigned_agents aa WHERE aa.audit_id = a.id)
           )) AS active_audits,
-          COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.scheduled_date IS NOT NULL AND (
-            a.vendor_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
+          COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.audit_date IS NOT NULL AND (
+            NOT EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
             AND NOT EXISTS (SELECT 1 FROM assigned_freelancers af WHERE af.audit_id = a.id)
-            AND NOT EXISTS (SELECT 1 FROM assigned_variables av WHERE av.audit_id = a.id)
-            AND NOT EXISTS (SELECT 1 FROM assigned_vendors av WHERE av.audit_id = a.id)
+            AND NOT EXISTS (SELECT 1 FROM assigned_agents aa WHERE aa.audit_id = a.id)
           )) AS scheduled_audits,
-          COUNT(a.id) FILTER (WHERE a.cancelled_id IS NULL AND a.scheduled_date IS NULL) AS pending_audits,
+          COUNT(a.id) FILTER (WHERE a.cancelled_id IS NULL AND a.audit_date IS NULL) AS pending_audits,
           COALESCE(SUM(a.stock_qty), 0) AS total_stock_qty,
           COALESCE(SUM(a.stock_value), 0) AS total_stock_value
         FROM audits a
         """
             + (hasDates
-                ? " LEFT JOIN proforma_invoices pi ON a.proforma_id = pi.id WHERE (a.scheduled_date BETWEEN :from AND :to OR (a.scheduled_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"
+                ? " LEFT JOIN proforma_invoices pi ON a.proforma_id = pi.id WHERE (a.audit_date BETWEEN :from AND :to OR (a.audit_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"
                 : "");
 
     Query query = em.createNativeQuery(sql);
@@ -192,25 +188,21 @@ public class BusinessHeadService {
             COUNT(a.id) FILTER (WHERE a.completed_id IS NOT NULL) AS completed_audits,
             COUNT(a.id) FILTER (WHERE a.cancelled_id IS NOT NULL) AS cancelled_audits,
             COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND (
-              a.vendor_id IS NOT NULL
-              OR EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
+              EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
               OR EXISTS (SELECT 1 FROM assigned_freelancers af WHERE af.audit_id = a.id)
-              OR EXISTS (SELECT 1 FROM assigned_variables av WHERE av.audit_id = a.id)
-              OR EXISTS (SELECT 1 FROM assigned_vendors avn WHERE avn.audit_id = a.id)
+              OR EXISTS (SELECT 1 FROM assigned_agents aa WHERE aa.audit_id = a.id)
             )) AS active_audits,
-            COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.scheduled_date IS NOT NULL AND (
-              a.vendor_id IS NULL
-              AND NOT EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
+            COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.audit_date IS NOT NULL AND (
+              NOT EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
               AND NOT EXISTS (SELECT 1 FROM assigned_freelancers af WHERE af.audit_id = a.id)
-              AND NOT EXISTS (SELECT 1 FROM assigned_variables av WHERE av.audit_id = a.id)
-              AND NOT EXISTS (SELECT 1 FROM assigned_vendors avn WHERE avn.audit_id = a.id)
+              AND NOT EXISTS (SELECT 1 FROM assigned_agents aa WHERE aa.audit_id = a.id)
             )) AS scheduled_audits,
-            COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.scheduled_date IS NULL) AS pending_audits
+            COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.audit_date IS NULL) AS pending_audits
           FROM audits a
           JOIN proforma_invoices pi ON a.proforma_id = pi.id
         """
             + (hasDates
-                ? " WHERE (a.scheduled_date BETWEEN :from AND :to OR (a.scheduled_date IS NULL AND pi.creation_date BETWEEN :from AND :to)) "
+                ? " WHERE (a.audit_date BETWEEN :from AND :to OR (a.audit_date IS NULL AND pi.creation_date BETWEEN :from AND :to)) "
                 : " ")
             + """
           GROUP BY pi.project_manager_id
@@ -316,13 +308,11 @@ public class BusinessHeadService {
           COUNT(a.id) AS total_audits,
           COUNT(a.id) FILTER (WHERE a.completed_id IS NOT NULL) AS completed_audits,
           COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND (
-            a.vendor_id IS NOT NULL
-            OR EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
+            EXISTS (SELECT 1 FROM assigned_employees ae WHERE ae.audit_id = a.id)
             OR EXISTS (SELECT 1 FROM assigned_freelancers af WHERE af.audit_id = a.id)
-            OR EXISTS (SELECT 1 FROM assigned_variables av WHERE av.audit_id = a.id)
-            OR EXISTS (SELECT 1 FROM assigned_vendors avn WHERE avn.audit_id = a.id)
+            OR EXISTS (SELECT 1 FROM assigned_agents aa WHERE aa.audit_id = a.id)
           )) AS active_audits,
-          COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.scheduled_date IS NULL) AS pending_audits,
+          COUNT(a.id) FILTER (WHERE a.completed_id IS NULL AND a.cancelled_id IS NULL AND a.audit_date IS NULL) AS pending_audits,
           COALESCE(SUM(pi.amount), 0) AS proforma_amount
         FROM clients c
         JOIN brands b ON b.client_id = c.id
@@ -331,7 +321,7 @@ public class BusinessHeadService {
         LEFT JOIN proforma_invoices pi ON a.proforma_id = pi.id
         """
             + (hasDates
-                ? " WHERE (a.scheduled_date BETWEEN :from AND :to OR (a.scheduled_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"
+                ? " WHERE (a.audit_date BETWEEN :from AND :to OR (a.audit_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"
                 : "")
             + """
         GROUP BY c.id, c.name
@@ -379,7 +369,7 @@ public class BusinessHeadService {
         JOIN audits a ON a.store_id = s.id
         """
             + (hasDates
-                ? " LEFT JOIN proforma_invoices pi ON a.proforma_id = pi.id WHERE (a.scheduled_date BETWEEN :from AND :to OR (a.scheduled_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"
+                ? " LEFT JOIN proforma_invoices pi ON a.proforma_id = pi.id WHERE (a.audit_date BETWEEN :from AND :to OR (a.audit_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"
                 : "")
             + """
         GROUP BY ci.id, ci.name

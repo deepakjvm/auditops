@@ -61,10 +61,6 @@ public class Vendor {
   private Boolean hasCompletedAudits;
 
   @Transient
-  @JsonProperty("hasOngoingAudits")
-  private Boolean hasOngoingAudits = false;
-
-  @Transient
   @JsonProperty("lastUsedForAuditingDate")
   private LocalDate lastUsedForAuditingDate;
 

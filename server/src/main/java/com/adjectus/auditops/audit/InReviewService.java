@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -21,12 +22,14 @@ import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.notification.NotificationService;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.vendor.Variable;
+import com.adjectus.auditops.vendor.Vendor;
 
 @Service
 public class InReviewService {
   private final AuditRepository repo;
   private final AssignedEmpRepository assignedEmpRepo;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
   private final AuditService auditService;
   private final AuditorService auditorService;
   private final ProjectMgrRepository projectMgrRepository;
@@ -35,7 +38,7 @@ public class InReviewService {
   public InReviewService(
       AuditRepository auditRepository,
       AssignedEmpRepository assignedEmpRepository,
-      AssignedVarRepository assignedVarRepository,
+      AssignedAgentRepository assignedAgentRepository,
       AuditService auditService,
       AuditorService auditorService,
       ProjectMgrRepository projectMgrRepository,
@@ -43,7 +46,7 @@ public class InReviewService {
       NotificationService notificationService) {
     this.repo = auditRepository;
     this.assignedEmpRepo = assignedEmpRepository;
-    this.assignedVarRepo = assignedVarRepository;
+    this.assignedAgentRepo = assignedAgentRepository;
     this.auditService = auditService;
     this.auditorService = auditorService;
     this.projectMgrRepository = projectMgrRepository;
@@ -139,27 +142,36 @@ public class InReviewService {
       return new PageImpl<>(List.of(), auditsPage.getPageable(), auditsPage.getTotalElements());
     }
     List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
-    List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedAgent> assignedVariables = assignedAgentRepo.findByAuditIn(audits);
     Map<Long, List<AssignedEmployee>> assiEmpsByAudits =
         assignedEmployees.stream().collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
-    Map<Long, List<AssignedVariable>> assiVarsByAudits =
+    Map<Long, List<AssignedAgent>> assiVarsByAudits =
         assignedVariables.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
     return new PageImpl<>(
         audits.stream()
             .map(
-                (aud) ->
-                    new AuditWithAuditors(
-                        aud.getId(),
-                        aud.getStockQty(),
-                        aud.getStockValue(),
-                        aud.getScheduledDate(),
-                        aud.getStore(),
-                        aud.getStore().getCity(),
-                        aud.getVendor(),
-                        aud.getCompleted(),
-                        aud.getCancelled(),
-                        assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
-                        assiVarsByAudits.getOrDefault(aud.getId(), List.of())))
+                (aud) -> {
+                  List<AssignedAgent> audVars = assiVarsByAudits.getOrDefault(aud.getId(), List.of());
+                  Vendor vendor = audVars.stream()
+                      .map(AssignedAgent::getVariable)
+                      .filter(Objects::nonNull)
+                      .map(Variable::getVendor)
+                      .filter(Objects::nonNull)
+                      .findFirst()
+                      .orElse(null);
+                  return new AuditWithAuditors(
+                      aud.getId(),
+                      aud.getStockQty(),
+                      aud.getStockValue(),
+                      aud.getScheduledDate(),
+                      aud.getStore(),
+                      aud.getStore().getCity(),
+                      vendor,
+                      aud.getCompleted(),
+                      aud.getCancelled(),
+                      assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
+                      audVars);
+                })
             .toList(),
         auditsPage.getPageable(),
         auditsPage.getTotalElements());
@@ -294,14 +306,14 @@ public class InReviewService {
         String title = "Audit Submission Rejected: " + storeName;
         String message = "Your submission for " + storeName + " was rejected. Reason: " + rejectionReason.trim();
         List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
-        List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+        List<AssignedAgent> vars = assignedAgentRepo.findByAuditIn(List.of(audit));
         for (AssignedEmployee ae : emps) {
           if (ae.getEmployee() != null && ae.getEmployee().getEmail() != null) {
             notificationService.createNotification(
                 ae.getEmployee().getEmail(), "ROLE_AUDITOR", title, message, "WARNING", "/auditor/in-review");
           }
         }
-        for (AssignedVariable av : vars) {
+        for (AssignedAgent av : vars) {
           if (av.getVariable() != null && av.getVariable().getEmail() != null) {
             notificationService.createNotification(
                 av.getVariable().getEmail(), "ROLE_AUDITOR", title, message, "WARNING", "/auditor/in-review");

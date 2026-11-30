@@ -23,9 +23,18 @@ public interface AuditUnassignedAuditorRepository
   List<AuditUnassignedAuditor> findByEmployeeId(@Param("employeeId") Long employeeId);
 
   @Query(
-      "SELECT u.audit FROM AuditUnassignedAuditor u WHERE u.internalAuditor.id = :employeeId "
-          + "AND u.audit.id NOT IN (SELECT ae.audit.id FROM AssignedEmployee ae WHERE ae.internalAuditor.id = :employeeId) "
-          + "ORDER BY u.unassignedAt DESC")
+      value =
+          "SELECT a FROM AuditUnassignedAuditor u JOIN u.audit a "
+              + "LEFT JOIN FETCH a.store s "
+              + "LEFT JOIN FETCH s.brand b "
+              + "LEFT JOIN FETCH b.client c "
+              + "LEFT JOIN FETCH s.city ci "
+              + "WHERE u.internalAuditor.id = :employeeId "
+              + "AND a.id NOT IN (SELECT ae.audit.id FROM AssignedEmployee ae WHERE ae.internalAuditor.id = :employeeId) "
+              + "ORDER BY u.unassignedAt DESC",
+      countQuery =
+          "SELECT COUNT(u) FROM AuditUnassignedAuditor u WHERE u.internalAuditor.id = :employeeId "
+              + "AND u.audit.id NOT IN (SELECT ae.audit.id FROM AssignedEmployee ae WHERE ae.internalAuditor.id = :employeeId)")
   Page<Audit> findUnassignedAuditsForEmployee(@Param("employeeId") Long employeeId, Pageable pageable);
 
   @Query(

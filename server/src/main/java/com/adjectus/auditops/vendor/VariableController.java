@@ -25,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import com.adjectus.auditops.audit.AssignedVarRepository;
+import com.adjectus.auditops.audit.AssignedAgentRepository;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.vendor.dto.VariableRequest;
 
@@ -33,21 +33,21 @@ import com.adjectus.auditops.vendor.dto.VariableRequest;
 public class VariableController {
   private final VariableService svc;
   private final VendorService vendorSvc;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   public VariableController(
       VariableService variableService,
       VendorService vendorService,
-      AssignedVarRepository assignedVarRepo) {
+      AssignedAgentRepository assignedAgentRepo) {
     this.svc = variableService;
     this.vendorSvc = vendorService;
-    this.assignedVarRepo = assignedVarRepo;
+    this.assignedAgentRepo = assignedAgentRepo;
   }
 
   private void populateCompletedAudits(List<Variable> list) {
     if (list == null || list.isEmpty()) return;
-    List<Long> completedIds = assignedVarRepo.findVariableIdsWithCompletedAudits();
+    List<Long> completedIds = assignedAgentRepo.findVariableIdsWithCompletedAudits();
     Set<Long> completedSet = new HashSet<>(completedIds);
     for (Variable var : list) {
       var.setHasCompletedAudits(completedSet.contains(var.getId()));
@@ -133,7 +133,7 @@ public class VariableController {
     return svc.getOne(id)
         .map(
             var -> {
-              var.setHasCompletedAudits(assignedVarRepo.hasCompletedAudits(var.getId()));
+              var.setHasCompletedAudits(assignedAgentRepo.hasCompletedAudits(var.getId()));
               return ResponseEntity.ok(var);
             })
         .orElseGet(() -> ResponseEntity.notFound().build());
@@ -206,7 +206,7 @@ public class VariableController {
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
-    if (assignedVarRepo.hasCompletedAudits(id)) {
+    if (assignedAgentRepo.hasCompletedAudits(id)) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Cannot delete vendor agent who has completed audits");
     }

@@ -32,6 +32,7 @@ import com.adjectus.auditops.city.CityRepository;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.internalauditor.dto.InternalAuditorRequest;
+import com.adjectus.auditops.internalauditor.dto.InternalAuditorResponse;
 import com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload;
 
 @RestController
@@ -102,7 +103,7 @@ public class InternalAuditorController {
   }
 
   @GetMapping("/api/internal-auditors")
-  public ResponseEntity<List<InternalAuditor>> getAll(
+  public ResponseEntity<List<InternalAuditorResponse>> getAll(
       HttpServletRequest request,
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
@@ -118,7 +119,7 @@ public class InternalAuditorController {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
-        return ResponseEntity.ok().body(svc.getMany(ids));
+        return ResponseEntity.ok().body(svc.toResponses(svc.getMany(ids)));
       }
       if (root.has("active") && !root.get("active").isNull()) {
         activeFilter = root.get("active").asBoolean();
@@ -157,36 +158,25 @@ public class InternalAuditorController {
             ? svc.getAllWithFilter(q, activeFilter, oyoFilter, includePmsFilter, pageable)
             : svc.getAll(activeFilter, oyoFilter, includePmsFilter, pageable);
 
-    if (auditRepo != null) {
-      List<Long> ongoingAuditorIds = auditRepo.findInternalAuditorIdsWithOngoingAudits();
-      Set<Long> ongoingSet = new HashSet<>(ongoingAuditorIds);
-      for (InternalAuditor ia : page.getContent()) {
-        ia.setHasOngoingAudits(ongoingSet.contains(ia.getId()));
-      }
-    }
+    List<InternalAuditorResponse> responses = svc.toResponses(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add("Content-Range", "internalAuditors " + start + "-" + end + "/" + page.getTotalElements());
 
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    return ResponseEntity.ok().headers(headers).body(responses);
   }
 
   @GetMapping("/api/internal-auditors/{id}")
-  public ResponseEntity<InternalAuditor> getOne(@PathVariable long id) {
+  public ResponseEntity<InternalAuditorResponse> getOne(@PathVariable long id) {
     return svc.getOne(id)
-        .map((auditor) -> {
-          if (auditRepo != null) {
-            auditor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForInternalAuditor(id));
-          }
-          return ResponseEntity.ok().body(auditor);
-        })
+        .map(auditor -> ResponseEntity.ok().body(svc.toResponse(auditor)))
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PostMapping("/api/internal-auditors")
-  public ResponseEntity<InternalAuditor> create(@RequestBody InternalAuditorRequest reqBody)
+  public ResponseEntity<InternalAuditorResponse> create(@RequestBody InternalAuditorRequest reqBody)
       throws URISyntaxException {
     InternalAuditor auditor = new InternalAuditor();
     auditor.setName(reqBody.name());
@@ -201,11 +191,12 @@ public class InternalAuditorController {
     auditor.setIsOyo(reqBody.isOyo() != null ? reqBody.isOyo() : com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm());
 
     InternalAuditor savedAuditor = svc.create(auditor);
-    return ResponseEntity.created(new URI("/api/internal-auditors/" + savedAuditor.getId())).body(savedAuditor);
+    return ResponseEntity.created(new URI("/api/internal-auditors/" + savedAuditor.getId()))
+        .body(svc.toResponse(savedAuditor));
   }
 
   @PutMapping("/api/internal-auditors/{id}")
-  public ResponseEntity<InternalAuditor> update(
+  public ResponseEntity<InternalAuditorResponse> update(
       @PathVariable long id, @RequestBody InternalAuditorRequest reqBody) {
     Optional<InternalAuditor> auditorOptional = svc.getOne(id);
 
@@ -234,7 +225,7 @@ public class InternalAuditorController {
       existingAuditor.setVehicle(reqBody.vehicle());
     }
     if (reqBody.active() != null && !reqBody.active()) {
-      if (auditRepo != null && auditRepo.hasOngoingAuditsForInternalAuditor(id)) {
+      if (svc.hasOngoingAudits(id)) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Cannot mark internal auditor inactive because they are assigned to ongoing audits.");
@@ -248,22 +239,20 @@ public class InternalAuditorController {
     }
 
     InternalAuditor updatedAuditor = svc.update(existingAuditor);
-    if (auditRepo != null) {
-      updatedAuditor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForInternalAuditor(id));
-    }
-    return ResponseEntity.ok().body(updatedAuditor);
+    return ResponseEntity.ok().body(svc.toResponse(updatedAuditor));
   }
 
   @DeleteMapping("/api/internal-auditors/{id}")
-  public ResponseEntity<InternalAuditor> delete(@PathVariable long id) {
+  public ResponseEntity<InternalAuditorResponse> delete(@PathVariable long id) {
     Optional<InternalAuditor> auditorOptional = svc.getOne(id);
 
     if (auditorOptional.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
 
-    svc.delete(auditorOptional.get());
-    return ResponseEntity.ok().body(auditorOptional.get());
+    InternalAuditor auditor = auditorOptional.get();
+    svc.delete(auditor);
+    return ResponseEntity.ok().body(svc.toResponse(auditor));
   }
 
   @GetMapping("/api/internal-auditors/workload")

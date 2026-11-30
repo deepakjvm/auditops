@@ -79,8 +79,6 @@ function App() {
 
         {/* Backward compatibility redirects for proformas2 and audits2 */}
         <Route path="/proformas2" element={<Navigate to="/proformas" replace />} />
-        <Route path="/proformas2/create" element={<Navigate to="/audits/import" replace />} />
-        <Route path="/proformas/create" element={<Navigate to="/audits/import" replace />} />
         <Route path="/proformas2/:proformaId/audits" element={<ProformaAuditsRedirect />} />
         <Route path="/audits2" element={<Navigate to="/audits" replace />} />
         <Route path="/audits2/*" element={<Navigate to="/audits" replace />} />

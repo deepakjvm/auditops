@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.brand.Commercial;
 import com.adjectus.auditops.storage.StorageService;
 
 @Slf4j
@@ -111,8 +112,9 @@ public class ExternalAuditController {
       }
       if (audit.getStore().getBrand() != null) {
         storeData.put("brandName", audit.getStore().getBrand().getName());
-        storeData.put("commercialType", audit.getStore().getBrand().getCommercialType());
-        storeData.put("commercialSlabs", audit.getStore().getBrand().getCommercialSlabs());
+        Commercial comm = audit.getStore().getBrand().getCurrentCommercial();
+        storeData.put("commercialType", comm != null ? comm.getCommercialType() : null);
+        storeData.put("commercialSlabs", comm != null ? comm.getCommercialSlabs() : null);
         if (audit.getStore().getBrand().getClient() != null) {
           storeData.put("clientName", audit.getStore().getBrand().getClient().getName());
         }

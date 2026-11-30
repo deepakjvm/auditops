@@ -81,8 +81,7 @@ public class AuditUpdateService {
   private final AuditPostCompletionChangeRepository postCompletionChangeRepo;
   private final AuditUnassignedAuditorRepository unassignedAuditorRepo;
   private final AssignedEmpRepository assignedEmpRepo;
-  private final AssignedVendorRepository assignedVendorRepo;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
   private final AssignedFreelancerRepository assignedFreelancerRepo;
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final DataFormatter dataFormatter = new DataFormatter();
@@ -102,8 +101,7 @@ public class AuditUpdateService {
       AuditPostCompletionChangeRepository postCompletionChangeRepo,
       AuditUnassignedAuditorRepository unassignedAuditorRepo,
       AssignedEmpRepository assignedEmpRepo,
-      AssignedVendorRepository assignedVendorRepo,
-      AssignedVarRepository assignedVarRepo,
+      AssignedAgentRepository assignedAgentRepo,
       AssignedFreelancerRepository assignedFreelancerRepo) {
     this.auditRepo = auditRepo;
     this.storeRepo = storeRepo;
@@ -119,8 +117,7 @@ public class AuditUpdateService {
     this.postCompletionChangeRepo = postCompletionChangeRepo;
     this.unassignedAuditorRepo = unassignedAuditorRepo;
     this.assignedEmpRepo = assignedEmpRepo;
-    this.assignedVendorRepo = assignedVendorRepo;
-    this.assignedVarRepo = assignedVarRepo;
+    this.assignedAgentRepo = assignedAgentRepo;
     this.assignedFreelancerRepo = assignedFreelancerRepo;
   }
 
@@ -231,17 +228,10 @@ public class AuditUpdateService {
                 .filter(ae -> ae.getAudit() != null)
                 .collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
 
-    Map<Long, List<AssignedVendor>> vendorsByAuditId =
+    Map<Long, List<AssignedAgent>> varsByAuditId =
         audits.isEmpty()
             ? Map.of()
-            : assignedVendorRepo.findByAuditIn(audits).stream()
-                .filter(av -> av.getAudit() != null)
-                .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
-
-    Map<Long, List<AssignedVariable>> varsByAuditId =
-        audits.isEmpty()
-            ? Map.of()
-            : assignedVarRepo.findByAuditIn(audits).stream()
+            : assignedAgentRepo.findByAuditIn(audits).stream()
                 .filter(av -> av.getAudit() != null)
                 .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
 
@@ -277,8 +267,7 @@ public class AuditUpdateService {
         ProformaInvoice pi = audit.getProforma();
 
         List<AssignedEmployee> emps = empsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
-        List<AssignedVendor> avs = vendorsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
-        List<AssignedVariable> vars = varsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
+        List<AssignedAgent> vars = varsByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
         List<AssignedFreelancer> fls = freelancersByAuditId.getOrDefault(audit.getId(), Collections.emptyList());
 
         String internalTeam =
@@ -293,35 +282,33 @@ public class AuditUpdateService {
         List<String> vendorDayFeesList = new ArrayList<>();
         List<String> vendorNightFeesList = new ArrayList<>();
 
-        if (!avs.isEmpty()) {
-          for (AssignedVendor av : avs) {
-            Vendor v = av.getVendor();
-            if (v != null && v.getName() != null && !v.getName().isBlank()) {
+        List<Vendor> vends =
+            vars.stream()
+                .map(AssignedAgent::getVariable)
+                .filter(Objects::nonNull)
+                .map(Variable::getVendor)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (!vends.isEmpty()) {
+          for (Vendor v : vends) {
+            if (v.getName() != null && !v.getName().isBlank()) {
               vendorNamesList.add(v.getName());
               vendorPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
-              Integer dayFee = av.getDayFee() != null ? av.getDayFee() : (v.getDayFee() != null ? v.getDayFee() : (av.getFee() != null ? av.getFee() : v.getFee()));
-              Integer nightFee = av.getNightFee() != null ? av.getNightFee() : (v.getNightFee() != null ? v.getNightFee() : null);
+              Integer dayFee = v.getDayFee() != null ? v.getDayFee() : v.getFee();
+              Integer nightFee = v.getNightFee();
               vendorDayFeesList.add(dayFee != null ? String.valueOf(dayFee) : "");
               vendorNightFeesList.add(nightFee != null ? String.valueOf(nightFee) : "");
-              Integer fee = av.getFee() != null ? av.getFee() : (dayFee != null ? dayFee : v.getFee());
+              Integer fee = dayFee != null ? dayFee : v.getFee();
               vendorFeesList.add(fee != null ? String.valueOf(fee) : "");
             }
-          }
-        } else if (audit.getVendor() != null) {
-          Vendor v = audit.getVendor();
-          if (v.getName() != null && !v.getName().isBlank()) {
-            vendorNamesList.add(v.getName());
-            vendorPhonesList.add(v.getPhoneNum() != null ? v.getPhoneNum() : "");
-            Integer dayFee = v.getDayFee() != null ? v.getDayFee() : v.getFee();
-            vendorDayFeesList.add(dayFee != null ? String.valueOf(dayFee) : "");
-            vendorNightFeesList.add(v.getNightFee() != null ? String.valueOf(v.getNightFee()) : "");
-            vendorFeesList.add(dayFee != null ? String.valueOf(dayFee) : (v.getFee() != null ? String.valueOf(v.getFee()) : ""));
           }
         }
 
         List<String> agentNamesList = new ArrayList<>();
         List<String> agentPhonesList = new ArrayList<>();
-        for (AssignedVariable avar : vars) {
+        for (AssignedAgent avar : vars) {
           Variable v = avar.getVariable();
           if (v != null && v.getName() != null && !v.getName().isBlank()) {
             agentNamesList.add(v.getName());
@@ -1866,8 +1853,8 @@ public class AuditUpdateService {
                   + "' does not exist. Please create it under your client in the Client Directory first.");
         }
         store.setBrand(brand);
-        if (brand.getCommercialType() != null) {
-          audit.setCommercial(brand.getCommercialType());
+        if (brand.getCurrentCommercial() != null && brand.getCurrentCommercial().getCommercialType() != null) {
+          audit.setCommercial(brand.getCurrentCommercial().getCommercialType());
         }
       }
       storeRepo.save(store);
@@ -1937,30 +1924,15 @@ public class AuditUpdateService {
       List<Long> vendorIds = extractLongList(rowMap.get("vendorIds"));
       List<Long> varIds = extractLongList(rowMap.get("variableIds"));
 
-      assignedVendorRepo.deleteByAudit(audit);
-      assignedVarRepo.deleteByAudit(audit);
+      assignedAgentRepo.deleteByAudit(audit);
 
       if (!vendorIds.isEmpty()) {
-        for (Long vid : vendorIds) {
-          vendorRepo.findById(vid).ifPresent(matchedVendor -> {
-            AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
-            boolean isNight = audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT;
-            Integer shiftFee = isNight
-                ? (matchedVendor.getNightFee() != null ? matchedVendor.getNightFee() : (matchedVendor.getDayFee() != null ? matchedVendor.getDayFee() : matchedVendor.getFee()))
-                : (matchedVendor.getDayFee() != null ? matchedVendor.getDayFee() : matchedVendor.getFee());
-            av.setFee(shiftFee);
-            av.setDayFee(matchedVendor.getDayFee());
-            av.setNightFee(matchedVendor.getNightFee());
-            assignedVendorRepo.save(av);
-          });
-        }
         for (Long varId : varIds) {
           variableRepo.findById(varId).ifPresent(matchedVar -> {
-            AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
-            assignedVarRepo.save(avar);
+            AssignedAgent avar = new AssignedAgent(null, audit, matchedVar);
+            assignedAgentRepo.save(avar);
           });
         }
-        audit.setVendor(vendorRepo.findById(vendorIds.get(0)).orElse(null));
       } else {
         List<String> vendorNames = splitCommaSeparated(rowMap.get("vendor"));
         List<String> vendorPhones = splitCommaSeparated(rowMap.get("vendorPhone"));
@@ -2018,11 +1990,6 @@ public class AuditUpdateService {
               matchedVendor = vendorRepo.save(matchedVendor);
             }
             resolvedVendors.add(matchedVendor);
-            AssignedVendor av = new AssignedVendor(null, audit, matchedVendor);
-            av.setFee(shiftFee);
-            av.setDayFee(dayFee != null ? dayFee : matchedVendor.getDayFee());
-            av.setNightFee(nightFee != null ? nightFee : matchedVendor.getNightFee());
-            assignedVendorRepo.save(av);
           }
 
           // Vendor Agents
@@ -2042,13 +2009,10 @@ public class AuditUpdateService {
                 matchedVar.setRole("ROLE_AUDITOR");
                 matchedVar = variableRepo.save(matchedVar);
               }
-              AssignedVariable avar = new AssignedVariable(null, audit, matchedVar);
-              assignedVarRepo.save(avar);
+              AssignedAgent avar = new AssignedAgent(null, audit, matchedVar);
+              assignedAgentRepo.save(avar);
             }
           }
-          audit.setVendor(!resolvedVendors.isEmpty() ? resolvedVendors.get(0) : null);
-        } else {
-          audit.setVendor(null);
         }
       }
     }
@@ -2186,8 +2150,7 @@ public class AuditUpdateService {
     m.put("Stock Value", a.getStockValue() != null ? String.valueOf(a.getStockValue()) : "-");
     m.put("Sub/Super-stockist", s != null && s.getStockistType() != null ? s.getStockistType().name() : "-");
     List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(a));
-    List<AssignedVendor> vendors = assignedVendorRepo.findByAuditIn(List.of(a));
-    List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(a));
+    List<AssignedAgent> vars = assignedAgentRepo.findByAuditIn(List.of(a));
     List<AssignedFreelancer> freelancers = assignedFreelancerRepo.findByAuditIn(List.of(a));
 
     m.put(
@@ -2198,9 +2161,13 @@ public class AuditUpdateService {
             .collect(Collectors.joining(", ")));
     m.put(
         "Vendor",
-        vendors.stream()
-            .map(av -> av.getVendor() != null ? av.getVendor().getName() : "")
-            .filter(str -> !str.isBlank())
+        vars.stream()
+            .map(AssignedAgent::getVariable)
+            .filter(Objects::nonNull)
+            .map(Variable::getVendor)
+            .filter(Objects::nonNull)
+            .map(Vendor::getName)
+            .distinct()
             .collect(Collectors.joining(", ")));
     m.put(
         "Vendor Agents",

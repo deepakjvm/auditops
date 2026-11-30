@@ -24,13 +24,10 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.common.util.RaQueryParser;
-import com.adjectus.auditops.proforma.dto.AuditsValidationResponse;
 import com.adjectus.auditops.proforma.dto.PiAuditFilters;
 import com.adjectus.auditops.proforma.dto.PiAuditResponse;
 import com.adjectus.auditops.proforma.dto.PiShow;
 import com.adjectus.auditops.proforma.dto.ProformaClientLi;
-import com.adjectus.auditops.proforma.dto.ProformaCreateRequest;
-import com.adjectus.auditops.proforma.dto.ProformaCreateResponse;
 import com.adjectus.auditops.proforma.dto.ProformaFilters;
 import com.adjectus.auditops.proforma.dto.ProformaShow;
 import com.adjectus.auditops.proforma.dto.ProformaSummaryResponse;
@@ -142,102 +139,6 @@ public class ProformaController {
     long pageSize = rangeValues[1] - rangeValues[0] + 1;
     long pageNumber = rangeValues[0] / pageSize;
     return PageRequest.of((int) pageNumber, (int) pageSize, sorting);
-  }
-
-  @PostMapping("/api/proformas")
-  public ProformaCreateResponse createProforma(
-      @ModelAttribute ProformaCreateRequest reqBody,
-      @RequestParam(value = "audits", required = false) MultipartFile auditsFallback,
-      @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFileFallback,
-      @RequestParam(value = "invoiceDocument", required = false) MultipartFile invoiceDocFallback,
-      @RequestParam(value = "invoiceDocumentFile", required = false)
-          MultipartFile invoiceDocFileFallback,
-      @RequestParam(value = "document", required = false) MultipartFile docFallback,
-      @RequestParam(value = "purchaseOrderDocument", required = false) MultipartFile poDocFallback,
-      @RequestParam(value = "purchaseOrderDocumentFile", required = false)
-          MultipartFile poDocFileFallback,
-      @RequestParam(value = "purchaseOrder", required = false) MultipartFile poFallback,
-      @RequestParam(value = "number", required = false) String numberFallback,
-      @RequestParam(value = "amount", required = false) Integer amountFallback,
-      @RequestParam(value = "clientId", required = false) Long clientIdFallback,
-      @RequestParam(value = "client", required = false) String clientFallback,
-      @RequestParam(value = "regionalBizMgr", required = false) String rbmFallback,
-      @RequestParam(value = "rbmNum", required = false) String rbmNumFallback)
-      throws IOException {
-    String number = reqBody != null && reqBody.number() != null ? reqBody.number() : numberFallback;
-    Integer amount =
-        reqBody != null && reqBody.amount() != null ? reqBody.amount() : amountFallback;
-    Long clientId =
-        reqBody != null && reqBody.clientId() != null ? reqBody.clientId() : clientIdFallback;
-    String clientName =
-        reqBody != null && reqBody.client() != null ? reqBody.client() : clientFallback;
-    String rbm =
-        reqBody != null && reqBody.regionalBizMgr() != null
-            ? reqBody.regionalBizMgr()
-            : rbmFallback;
-    String rbmNum = reqBody != null && reqBody.rbmNum() != null ? reqBody.rbmNum() : rbmNumFallback;
-    MultipartFile file = null;
-    if (reqBody != null && reqBody.auditsFile() != null) {
-      file = reqBody.auditsFile();
-    } else if (auditsFileFallback != null) {
-      file = auditsFileFallback;
-    } else if (auditsFallback != null) {
-      file = auditsFallback;
-    }
-    if (file == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audits file must be provided");
-    }
-
-    MultipartFile invoiceDoc = null;
-    if (reqBody != null && reqBody.invoiceDocument() != null) {
-      invoiceDoc = reqBody.invoiceDocument();
-    } else if (invoiceDocFallback != null) {
-      invoiceDoc = invoiceDocFallback;
-    } else if (invoiceDocFileFallback != null) {
-      invoiceDoc = invoiceDocFileFallback;
-    } else if (docFallback != null) {
-      invoiceDoc = docFallback;
-    }
-
-    MultipartFile purchaseOrderDoc = null;
-    if (reqBody != null && reqBody.purchaseOrderDocument() != null) {
-      purchaseOrderDoc = reqBody.purchaseOrderDocument();
-    } else if (poDocFallback != null) {
-      purchaseOrderDoc = poDocFallback;
-    } else if (poDocFileFallback != null) {
-      purchaseOrderDoc = poDocFileFallback;
-    } else if (poFallback != null) {
-      purchaseOrderDoc = poFallback;
-    }
-
-    return svc.createProforma(
-        number, amount, file, invoiceDoc, purchaseOrderDoc, clientId, clientName, rbm, rbmNum);
-  }
-
-  @PostMapping("/api/proformas/validate-audits")
-  public AuditsValidationResponse validateAudits(
-      @RequestParam(value = "auditsFile", required = false) MultipartFile auditsFile,
-      @RequestParam(value = "audits", required = false) MultipartFile auditsFallback,
-      @RequestParam(value = "clientId", required = false) Long clientId,
-      @RequestParam(value = "client", required = false) String clientName,
-      @RequestParam(value = "regionalBizMgr", required = false) String regionalBizMgr,
-      @RequestParam(value = "rbmNum", required = false) String rbmNum) {
-    MultipartFile file = auditsFile != null ? auditsFile : auditsFallback;
-    return svc.validateAuditsFile(file, clientId, clientName, regionalBizMgr, rbmNum);
-  }
-
-  @GetMapping("/api/proformas/audits-template")
-  public ResponseEntity<byte[]> getAuditsTemplate(
-      @RequestParam(value = "isOyo", required = false) Boolean isOyo) throws IOException {
-    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && svc.isCurrentUserOyoPm());
-    byte[] templateBytes = oyo ? svc.generateOyoAuditsTemplate() : svc.generateAuditsTemplate();
-    String filename = oyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx";
-    return ResponseEntity.ok()
-        .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-        .contentType(
-            MediaType.parseMediaType(
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-        .body(templateBytes);
   }
 
   @GetMapping(value = {"/api/proformas/{id}/document", "/api/proformas/{id}/invoice-document"})

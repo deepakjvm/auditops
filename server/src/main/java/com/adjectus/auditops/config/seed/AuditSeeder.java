@@ -40,12 +40,6 @@ public class AuditSeeder {
     for (int i = 0; i < completeds.size(); i++) {
       Audit audit = new Audit();
 
-      // around half the employees have variables assigned
-      int auditorType = ThreadLocalRandom.current().nextInt(1, 2 + 1);
-      if (auditorType == 1 && vendors != null && !vendors.isEmpty()) {
-        audit.setVendor(faker.options().nextElement(vendors));
-      }
-
       audit.setCompleted(completeds.get(i));
       audit.setScheduledDate(completeds.get(i).getDate());
       audit.setTimeFrom(java.time.LocalTime.of(10, 0));
@@ -57,12 +51,6 @@ public class AuditSeeder {
     // auditors assigned but scheduled date has not arrived
     for (int i = 0; i < 500; i++) {
       Audit audit = new Audit();
-
-      // around half the assigned audits have vendor assigned
-      int auditorType = ThreadLocalRandom.current().nextInt(1, 2 + 1);
-      if (auditorType == 1 && vendors != null && !vendors.isEmpty()) {
-        audit.setVendor(faker.options().nextElement(vendors));
-      }
 
       audit.setTimeFrom(java.time.LocalTime.of(9, 30));
       audit.setTimeTo(java.time.LocalTime.of(17, 30));
@@ -141,25 +129,19 @@ public class AuditSeeder {
       audits.get(2000).setStore(stores.get(0));
       audits.get(2000).setProforma(janeDoeProforma);
       audits.get(2000).setScheduledDate(LocalDate.now());
-      audits.get(2000).setVendor(null);
 
       audits.get(2001).setStore(stores.get(1));
       audits.get(2001).setProforma(janeDoeProforma);
       audits.get(2001).setScheduledDate(LocalDate.now().minusDays(2));
-      audits.get(2001).setVendor(null);
 
       audits.get(2002).setStore(stores.get(2));
       audits.get(2002).setProforma(janeDoeProforma);
       audits.get(2002).setScheduledDate(LocalDate.now().minusDays(5));
-      if (vendors != null && !vendors.isEmpty()) {
-        audits.get(2002).setVendor(vendors.get(0));
-      }
 
-      if (audits.size() > 2003 && vendors != null && !vendors.isEmpty()) {
+      if (audits.size() > 2003) {
         audits.get(2003).setStore(stores.size() > 3 ? stores.get(3) : stores.get(0));
         audits.get(2003).setProforma(janeDoeProforma);
         audits.get(2003).setScheduledDate(LocalDate.now());
-        audits.get(2003).setVendor(vendors.get(0));
       }
     }
 

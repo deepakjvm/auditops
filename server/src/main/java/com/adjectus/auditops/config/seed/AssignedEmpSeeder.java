@@ -47,19 +47,19 @@ public class AssignedEmpSeeder {
         // Explicit primary employee assignment is handled below
         continue;
       }
-      if (i == 2003 && audit.getVendor() != null) {
+      if (i == 2003) {
         // Pure vendor audit - deliberately no employee assigned
         continue;
       }
 
-      if (audit.getVendor() == null) {
-        // No vendor: internal employee is required for the audit to be assigned
+      if (i % 2 != 0) {
+        // No vendor agent: internal employee is required for the audit to be assigned
         AssignedEmployee assignedEmp = new AssignedEmployee();
         assignedEmp.setAudit(audit);
         assignedEmp.setEmployee(employees.get(ThreadLocalRandom.current().nextInt(employees.size())));
         assignedEmps.add(assignedEmp);
       } else {
-        // Vendor assigned: internal employee is optional (~20% dual-assigned, rest vendor-only)
+        // Vendor agent assigned: internal employee is optional (~20% dual-assigned, rest vendor-only)
         if (ThreadLocalRandom.current().nextInt(1, 5 + 1) == 1) {
           AssignedEmployee assignedEmp = new AssignedEmployee();
           assignedEmp.setAudit(audit);

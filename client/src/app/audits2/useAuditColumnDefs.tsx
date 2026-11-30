@@ -581,7 +581,7 @@ export const useAuditColumnDefs = ({
               params.data?.assignedEmps?.length ??
               params.data?.internalEmployees?.length ??
               0;
-            const vars = params.data?.assignedVars?.length ?? 0;
+            const vars = (params.data?.assignedAgents || params.data?.assignedVars)?.length ?? 0;
             const free =
               params.data?.assignedFreelancers?.length ??
               params.data?.freelancers?.length ??
@@ -657,22 +657,35 @@ export const useAuditColumnDefs = ({
           flex: 0.9,
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
-            if (params.data?.vendor?.name) return params.data.vendor.name;
-            if (params.data?.assignedVendors && params.data.assignedVendors.length > 0) {
-              const names = params.data.assignedVendors
-                .map((av: any) => av.vendor?.name || av.name)
-                .filter(Boolean);
+            if (params.data?.vendors && params.data.vendors.length > 0) {
+              const names = params.data.vendors.map((v: any) => v?.name).filter(Boolean);
               if (names.length > 0) return names.join(", ");
             }
+            const agentList = params.data?.assignedAgents || params.data?.assignedVars;
+            if (agentList && agentList.length > 0) {
+              const names = agentList
+                .map((av: any) => av.variable?.vendor?.name)
+                .filter(Boolean)
+                .filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i);
+              if (names.length > 0) return names.join(", ");
+            }
+            if (params.data?.vendor?.name) return params.data.vendor.name;
             return "-";
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
+            const agentList = params.data?.assignedAgents || params.data?.assignedVars;
             const v =
-              params.data?.vendor?.name ||
-              params.data?.assignedVendors
-                ?.map((av: any) => av.vendor?.name || av.name)
-                .filter(Boolean)
-                .join(", ");
+              (params.data?.vendors && params.data.vendors.length > 0
+                ? params.data.vendors.map((vend: any) => vend?.name).filter(Boolean).join(", ")
+                : "") ||
+              (agentList && agentList.length > 0
+                ? agentList
+                    .map((av: any) => av.variable?.vendor?.name)
+                    .filter(Boolean)
+                    .filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i)
+                    .join(", ")
+                : "") ||
+              params.data?.vendor?.name;
             if (!v) return <span className="text-muted-foreground">-</span>;
             return <span className="truncate" title={v}>{v}</span>;
           },
@@ -684,8 +697,9 @@ export const useAuditColumnDefs = ({
           flex: 0.9,
           filter: "agTextColumnFilter",
           valueGetter: (params) => {
-            if (params.data?.assignedVars && params.data.assignedVars.length > 0) {
-              const names = params.data.assignedVars
+            const agentList = params.data?.assignedAgents || params.data?.assignedVars;
+            if (agentList && agentList.length > 0) {
+              const names = agentList
                 .map((av: any) => av.variable?.name || av.name)
                 .filter(Boolean);
             if (names.length > 0) return names.join(", ");
@@ -693,7 +707,8 @@ export const useAuditColumnDefs = ({
             return "-";
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
-            const agents = params.data?.assignedVars
+            const agentList = params.data?.assignedAgents || params.data?.assignedVars;
+            const agents = agentList
               ?.map((av: any) => av.variable?.name || av.name)
               .filter(Boolean)
               .join(", ");
@@ -973,7 +988,7 @@ export const useAuditColumnDefs = ({
             params.data?.assignedEmps?.length ??
             params.data?.internalEmployees?.length ??
             0;
-          const vars = params.data?.assignedVars?.length ?? 0;
+          const vars = (params.data?.assignedAgents || params.data?.assignedVars)?.length ?? 0;
           const free =
             params.data?.assignedFreelancers?.length ??
             params.data?.freelancers?.length ??
@@ -1049,22 +1064,35 @@ export const useAuditColumnDefs = ({
         flex: 0.9,
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
-          if (params.data?.vendor?.name) return params.data.vendor.name;
-          if (params.data?.assignedVendors && params.data.assignedVendors.length > 0) {
-            const names = params.data.assignedVendors
-              .map((av: any) => av.vendor?.name || av.name)
-              .filter(Boolean);
+          if (params.data?.vendors && params.data.vendors.length > 0) {
+            const names = params.data.vendors.map((v: any) => v?.name).filter(Boolean);
             if (names.length > 0) return names.join(", ");
           }
+          const agentList = params.data?.assignedAgents || params.data?.assignedVars;
+          if (agentList && agentList.length > 0) {
+            const names = agentList
+              .map((av: any) => av.variable?.vendor?.name)
+              .filter(Boolean)
+              .filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i);
+            if (names.length > 0) return names.join(", ");
+          }
+          if (params.data?.vendor?.name) return params.data.vendor.name;
           return "-";
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
+          const agentList = params.data?.assignedAgents || params.data?.assignedVars;
           const v =
-            params.data?.vendor?.name ||
-            params.data?.assignedVendors
-              ?.map((av: any) => av.vendor?.name || av.name)
-              .filter(Boolean)
-              .join(", ");
+            (params.data?.vendors && params.data.vendors.length > 0
+              ? params.data.vendors.map((vend: any) => vend?.name).filter(Boolean).join(", ")
+              : "") ||
+            (agentList && agentList.length > 0
+              ? agentList
+                  .map((av: any) => av.variable?.vendor?.name)
+                  .filter(Boolean)
+                  .filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i)
+                  .join(", ")
+              : "") ||
+            params.data?.vendor?.name;
           if (!v) return <span className="text-muted-foreground">-</span>;
           return <span className="truncate" title={v}>{v}</span>;
         },
@@ -1076,8 +1104,9 @@ export const useAuditColumnDefs = ({
         flex: 0.9,
         filter: "agTextColumnFilter",
         valueGetter: (params) => {
-          if (params.data?.assignedVars && params.data.assignedVars.length > 0) {
-            const names = params.data.assignedVars
+          const agentList = params.data?.assignedAgents || params.data?.assignedVars;
+          if (agentList && agentList.length > 0) {
+            const names = agentList
               .map((av: any) => av.variable?.name || av.name)
               .filter(Boolean);
             if (names.length > 0) return names.join(", ");
@@ -1085,7 +1114,8 @@ export const useAuditColumnDefs = ({
           return "-";
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
-          const agents = params.data?.assignedVars
+          const agentList = params.data?.assignedAgents || params.data?.assignedVars;
+          const agents = agentList
             ?.map((av: any) => av.variable?.name || av.name)
             .filter(Boolean)
             .join(", ");

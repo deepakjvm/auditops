@@ -2,22 +2,54 @@ package com.adjectus.auditops.projectmanager;
 
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditorService;
+import com.adjectus.auditops.projectmanager.dto.ProjectManagerResponse;
 
 @Service
 @RequiredArgsConstructor
 public class ProjectManagerService {
   private final ProjectMgrRepository repo;
   private final ObjectProvider<InternalAuditorService> internalAuditorServiceProvider;
+  private final AuditRepository auditRepo;
+
+  public boolean hasOngoingAudits(Long pmId) {
+    return auditRepo != null && pmId != null && auditRepo.hasOngoingAuditsForProjectManager(pmId);
+  }
+
+  public Set<Long> getProjectManagerIdsWithOngoingAudits() {
+    return auditRepo != null
+        ? new HashSet<>(auditRepo.findProjectManagerIdsWithOngoingAudits())
+        : Collections.emptySet();
+  }
+
+  public ProjectManagerResponse toResponse(ProjectManager pm) {
+    if (pm == null) return null;
+    return ProjectManagerResponse.from(pm, hasOngoingAudits(pm.getId()));
+  }
+
+  public ProjectManagerResponse toResponse(ProjectManager pm, Set<Long> ongoingSet) {
+    if (pm == null) return null;
+    return ProjectManagerResponse.from(pm, ongoingSet != null && ongoingSet.contains(pm.getId()));
+  }
+
+  public List<ProjectManagerResponse> toResponses(List<ProjectManager> pms) {
+    if (pms == null || pms.isEmpty()) return Collections.emptyList();
+    Set<Long> ongoingSet = getProjectManagerIdsWithOngoingAudits();
+    return pms.stream().map(pm -> toResponse(pm, ongoingSet)).toList();
+  }
 
   public Page<ProjectManager> getAll(Pageable pageable) {
     return getAll(null, pageable);

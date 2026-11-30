@@ -16,8 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.adjectus.auditops.audit.AssignedEmpRepository;
 import com.adjectus.auditops.audit.AssignedEmployee;
-import com.adjectus.auditops.audit.AssignedVarRepository;
-import com.adjectus.auditops.audit.AssignedVariable;
+import com.adjectus.auditops.audit.AssignedAgent;
+import com.adjectus.auditops.audit.AssignedAgentRepository;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.notification.dto.NotificationDto;
@@ -29,7 +29,7 @@ public class NotificationService {
   private final NotificationRepository repo;
   private final AuditRepository auditRepo;
   private final AssignedEmpRepository assignedEmpRepo;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
 
   @Transactional(readOnly = true)
   public List<NotificationDto> getNotifications(
@@ -122,7 +122,7 @@ public class NotificationService {
 
     // 2. Alert for Assigned Auditors
     List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(overdueAudits);
-    List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(overdueAudits);
+    List<AssignedAgent> vars = assignedAgentRepo.findByAuditIn(overdueAudits);
 
     Map<String, List<Audit>> auditsByAuditorEmail = new HashMap<>();
     for (AssignedEmployee ae : emps) {
@@ -134,7 +134,7 @@ public class NotificationService {
             .add(ae.getAudit());
       }
     }
-    for (AssignedVariable av : vars) {
+    for (AssignedAgent av : vars) {
       if (av.getVariable() != null
           && av.getVariable().getEmail() != null
           && !av.getVariable().getEmail().isBlank()) {

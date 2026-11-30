@@ -203,7 +203,7 @@ export const AuditorBillingDisputed: React.FC = () => {
               source="assignedEmps"
               render={(record: any) => {
                 const emp = record.assignedEmps?.[0]?.employee;
-                const vVar = record.assignedVars?.[0]?.variable;
+                const vVar = (record.assignedAgents || record.assignedVars)?.[0]?.variable;
                 const vendor = record.vendor;
                 if (emp) return <span className="text-xs font-medium">{emp.name}</span>;
                 if (vVar) return <span className="text-xs font-medium">{vVar.name}</span>;

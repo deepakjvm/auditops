@@ -32,6 +32,7 @@ import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
 import com.adjectus.auditops.client.dto.ClientRequest;
+import com.adjectus.auditops.client.dto.ClientResponse;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.security.SecurityUtils;
 
@@ -66,7 +67,7 @@ public class ClientController {
   }
 
   @GetMapping("/api/clients")
-  public ResponseEntity<List<Client>> getAll(
+  public ResponseEntity<List<ClientResponse>> getAll(
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
       @RequestParam(required = false) String filter,
@@ -81,7 +82,7 @@ public class ClientController {
       JsonNode root = mapper.readTree(filter);
       if (root.has("id")) {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
-        return ResponseEntity.ok().body(svc.getMany(ids));
+        return ResponseEntity.ok().body(svc.toResponses(svc.getMany(ids)));
       }
       if (root.has("active") && !root.get("active").isNull()) {
         activeFilter = root.get("active").asBoolean();
@@ -120,24 +121,18 @@ public class ClientController {
       page = svc.getAllWithFilter(q, activeFilter, null, pageable);
     }
 
-    if (auditRepo != null) {
-      List<Long> ongoingClientIds = auditRepo.findClientIdsWithOngoingAudits();
-      Set<Long> ongoingSet = new HashSet<>(ongoingClientIds);
-      for (Client c : page.getContent()) {
-        c.setHasOngoingAudits(ongoingSet.contains(c.getId()));
-      }
-    }
+    List<ClientResponse> responses = svc.toResponses(page.getContent());
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add("Content-Range", "clients " + start + "-" + end + "/" + page.getTotalElements());
 
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    return ResponseEntity.ok().headers(headers).body(responses);
   }
 
   @GetMapping("/api/clients/{id}")
-  public ResponseEntity<Client> getOne(@PathVariable long id) {
+  public ResponseEntity<ClientResponse> getOne(@PathVariable long id) {
     Optional<Client> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -149,16 +144,17 @@ public class ClientController {
         return ResponseEntity.notFound().build();
       }
     }
-    if (auditRepo != null) {
-      client.setHasOngoingAudits(auditRepo.hasOngoingAuditsForClient(id));
-    }
-    return ResponseEntity.ok().body(client);
+    return ResponseEntity.ok().body(svc.toResponse(client));
   }
 
   @PostMapping("/api/clients")
   @Transactional(rollbackFor = Exception.class)
-  public ResponseEntity<Client> create(@RequestBody ClientRequest reqBody)
+  public ResponseEntity<ClientResponse> create(@RequestBody ClientRequest reqBody)
       throws URISyntaxException {
+    if (SecurityUtils.isCurrentUserOyoPm()) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "Oyo Project Managers cannot create clients");
+    }
     if (reqBody.name() == null || reqBody.name().isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client name is required");
     }
@@ -174,25 +170,19 @@ public class ClientController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "RBM phone number must be 10 digits");
     }
 
-    Client client =
-        new Client(
-            null,
-            reqBody.name().trim(),
-            reqBody.regionalBizMgr().trim(),
-            reqBody.rbmNum().trim());
+    Client client = new Client();
+    client.setName(reqBody.name().trim());
+    client.setRegionalBizMgr(reqBody.regionalBizMgr().trim());
+    client.setRbmNum(reqBody.rbmNum().trim());
     client.setActive(reqBody.active() != null ? reqBody.active() : true);
 
     String userEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
-    client.setCreatedByEmail(userEmail);
     if (userEmail != null) {
       if (projectMgrRepo != null) {
-        projectMgrRepo.findByEmailIgnoreCase(userEmail).ifPresent(pm -> client.setCreatedByName(pm.getName()));
+        projectMgrRepo.findByEmailIgnoreCase(userEmail).ifPresent(client::setCreatedByPm);
       }
-      if (client.getCreatedByName() == null && businessHeadRepo != null) {
-        businessHeadRepo.findByEmailIgnoreCase(userEmail).ifPresent(bh -> client.setCreatedByName(bh.getName()));
-      }
-      if (client.getCreatedByName() == null) {
-        client.setCreatedByName(userEmail);
+      if (client.getCreatedByPm() == null && businessHeadRepo != null) {
+        businessHeadRepo.findByEmailIgnoreCase(userEmail).ifPresent(client::setCreatedByBh);
       }
     }
 
@@ -201,19 +191,20 @@ public class ClientController {
     List<String> brandNames = reqBody.extractBrandNames();
     for (String brandName : brandNames) {
       if (!brandName.isBlank()) {
-        Brand brand = new Brand(null, brandName, createdClient);
+        Brand brand = new Brand();
+        brand.setName(brandName);
+        brand.setClient(createdClient);
         brandRepo.save(brand);
-        createdClient.getBrands().add(brand);
       }
     }
 
     return ResponseEntity.created(new URI("/api/clients/" + createdClient.getId()))
-        .body(createdClient);
+        .body(svc.toResponse(createdClient));
   }
 
   @PutMapping("/api/clients/{id}")
   @Transactional(rollbackFor = Exception.class)
-  public ResponseEntity<Client> update(@PathVariable long id, @RequestBody ClientRequest reqBody) {
+  public ResponseEntity<ClientResponse> update(@PathVariable long id, @RequestBody ClientRequest reqBody) {
     Optional<Client> optional = svc.getOne(id);
 
     if (optional.isEmpty()) {
@@ -252,7 +243,7 @@ public class ClientController {
       client.setRbmNum(reqBody.rbmNum().trim());
     }
     if (reqBody.active() != null && !reqBody.active()) {
-      if (auditRepo != null && auditRepo.hasOngoingAuditsForClient(id)) {
+      if (svc.hasOngoingAudits(id)) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Cannot mark client inactive because they have audits that are not completed.");
@@ -264,27 +255,25 @@ public class ClientController {
 
     if (reqBody.brands() != null) {
       List<String> newBrandNames = reqBody.extractBrandNames();
-      // Add any brand names not already in client.getBrands()
+      List<Brand> existingBrands = brandRepo.findByClientId(id);
       for (String bName : newBrandNames) {
         boolean exists =
-            client.getBrands().stream().anyMatch(b -> b.getName().equalsIgnoreCase(bName));
+            existingBrands.stream().anyMatch(b -> b.getName().equalsIgnoreCase(bName));
         if (!exists && !bName.isBlank()) {
-          Brand newBrand = new Brand(null, bName, client);
+          Brand newBrand = new Brand();
+          newBrand.setName(bName);
+          newBrand.setClient(client);
           brandRepo.save(newBrand);
-          client.getBrands().add(newBrand);
         }
       }
     }
 
     Client updatedClient = svc.update(client);
-    if (auditRepo != null) {
-      updatedClient.setHasOngoingAudits(auditRepo.hasOngoingAuditsForClient(id));
-    }
-    return ResponseEntity.ok().body(updatedClient);
+    return ResponseEntity.ok().body(svc.toResponse(updatedClient));
   }
 
   @DeleteMapping("/api/clients/{id}")
-  public ResponseEntity<Client> delete(@PathVariable long id) {
+  public ResponseEntity<ClientResponse> delete(@PathVariable long id) {
     Optional<Client> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -296,7 +285,8 @@ public class ClientController {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to delete this client");
       }
     }
+    ClientResponse response = svc.toResponse(client);
     svc.delete(client);
-    return ResponseEntity.ok().body(client);
+    return ResponseEntity.ok().body(response);
   }
 }

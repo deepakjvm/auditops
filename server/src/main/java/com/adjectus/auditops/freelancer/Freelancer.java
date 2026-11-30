@@ -48,10 +48,6 @@ public class Freelancer {
   private Boolean hasCompletedAudits;
 
   @Transient
-  @JsonProperty("hasOngoingAudits")
-  private Boolean hasOngoingAudits = false;
-
-  @Transient
   @JsonProperty("auditingThatDay")
   private Boolean auditingThatDay;
 

@@ -110,7 +110,7 @@ public class AuditorController {
     Sort sorting =
         (sort != null && !sort.isBlank())
             ? RaQueryParser.parseSort(sort)
-            : Sort.by("scheduledDate").descending();
+            : Sort.by("auditDate").descending();
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -328,7 +328,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", false);
+    Sort sorting = parseSafeSort(sort, "auditDate", false);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -421,7 +421,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", false);
+    Sort sorting = parseSafeSort(sort, "auditDate", false);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -474,7 +474,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", false);
+    Sort sorting = parseSafeSort(sort, "auditDate", false);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -567,7 +567,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", false);
+    Sort sorting = parseSafeSort(sort, "auditDate", false);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -620,7 +620,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+    Sort sorting = parseSafeSort(sort, "auditDate", true);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -712,7 +712,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+    Sort sorting = parseSafeSort(sort, "auditDate", true);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -771,13 +771,13 @@ public class AuditorController {
 
     Sort sorting;
     if (sort != null && !sort.isBlank() && !sort.equals("[\"scheduledDate\", \"DESC\"]")) {
-      sorting = parseSafeSort(sort, "scheduledDate", true);
+      sorting = parseSafeSort(sort, "auditDate", true);
     } else if ("DISPUTED".equalsIgnoreCase(billingStatus)
         || "DISPUTED_SENT".equalsIgnoreCase(billingStatus)
         || "DISPUTED_RESPONDED".equalsIgnoreCase(billingStatus)) {
       sorting = parseSafeSort(null, "billingRequest.lastInteractionAt", true);
     } else {
-      sorting = parseSafeSort(sort, "scheduledDate", true);
+      sorting = parseSafeSort(sort, "auditDate", true);
     }
 
     long offset = rangeValues[0];
@@ -926,7 +926,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+    Sort sorting = parseSafeSort(sort, "auditDate", true);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -984,7 +984,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+    Sort sorting = parseSafeSort(sort, "auditDate", true);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -1078,7 +1078,7 @@ public class AuditorController {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
 
-    Sort sorting = parseSafeSort(sort, "scheduledDate", true);
+    Sort sorting = parseSafeSort(sort, "auditDate", true);
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -1214,6 +1214,7 @@ public class AuditorController {
           String prop = order.getProperty();
           if (prop.equals("id")
               || prop.equals("scheduledDate")
+              || prop.equals("auditDate")
               || prop.equals("stockQty")
               || prop.equals("stockValue")
               || prop.equals("completed.date")

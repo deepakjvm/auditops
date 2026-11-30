@@ -177,16 +177,17 @@ export const clientsExporter: Exporter<Client> = (records) => {
     const brandNames = brands.map((b) => b.name).filter(Boolean).join(", ");
     const commercialDetails = brands
       .map((b) => {
-        if (!b.commercialType) return `${b.name} (No commercial)`;
-        if (b.commercialType === "fixed") return `${b.name} (Fixed: ₹${b.fixedPrice ?? 0})`;
-        if (b.commercialType === "per-piece") {
-          return `${b.name} (Per-piece: Metro ₹${b.perPieceMetro ?? 0}, Non-Metro ₹${b.perPieceNonMetro ?? 0}${
-            b.stockThreshold ? `, Base up to ${b.stockThreshold} pcs: ₹${b.fixedPrice ?? 0}` : ""
+        const comm = b.currentCommercial || b;
+        if (!comm.commercialType) return `${b.name} (No commercial)`;
+        if (comm.commercialType === "fixed") return `${b.name} (Fixed: ₹${comm.fixedPrice ?? 0})`;
+        if (comm.commercialType === "per-piece") {
+          return `${b.name} (Per-piece: Metro ₹${comm.perPieceMetro ?? 0}, Non-Metro ₹${comm.perPieceNonMetro ?? 0}${
+            comm.stockThreshold ? `, Base up to ${comm.stockThreshold} pcs: ₹${comm.fixedPrice ?? 0}` : ""
           })`;
         }
-        if (b.commercialType === "mandays") return `${b.name} (Mandays: ₹${b.perAuditorPrice ?? 0}/auditor)`;
-        if (b.commercialType === "slab") return `${b.name} (Slab tiers)`;
-        return `${b.name} (${b.commercialType})`;
+        if (comm.commercialType === "mandays") return `${b.name} (Mandays: ₹${comm.perAuditorPrice ?? 0}/auditor)`;
+        if (comm.commercialType === "slab") return `${b.name} (Slab tiers)`;
+        return `${b.name} (${comm.commercialType})`;
       })
       .join("; ");
 
@@ -200,8 +201,8 @@ export const clientsExporter: Exporter<Client> = (records) => {
       brandNames,
       commercialDetails,
       c.hasOngoingAudits ? "Yes" : "No",
-      c.createdByName || "",
-      c.createdByEmail || "",
+      c.createdByPm?.name || c.createdByBh?.name || "",
+      c.createdByPm?.email || c.createdByBh?.email || "",
     ];
   });
 
@@ -396,8 +397,12 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
         .map((f: any) => f.freelancer?.name || f.name)
         .filter(Boolean)
         .join(", ");
-      const vendorName = a.vendor?.name || (a.assignedVendors || []).map((v: any) => v.vendor?.name || v.name).filter(Boolean).join(", ");
-      const agents = (a.assignedVars || [])
+      const vendorName =
+        (a.vendors || []).map((v: any) => v?.name).filter(Boolean).join(", ") ||
+        ((a.assignedAgents || a.assignedVars || [])).map((av: any) => av.variable?.vendor?.name).filter(Boolean).filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i).join(", ") ||
+        a.vendor?.name ||
+        "";
+      const agents = ((a.assignedAgents || a.assignedVars || []))
         .map((v: any) => v.variable?.name || v.name)
         .filter(Boolean)
         .join(", ");
@@ -492,8 +497,12 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
         .map((f: any) => f.freelancer?.name || f.name)
         .filter(Boolean)
         .join(", ");
-      const vendorName = a.vendor?.name || (a.assignedVendors || []).map((v: any) => v.vendor?.name || v.name).filter(Boolean).join(", ");
-      const agents = (a.assignedVars || [])
+      const vendorName =
+        (a.vendors || []).map((v: any) => v?.name).filter(Boolean).join(", ") ||
+        ((a.assignedAgents || a.assignedVars || [])).map((av: any) => av.variable?.vendor?.name).filter(Boolean).filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i).join(", ") ||
+        a.vendor?.name ||
+        "";
+      const agents = ((a.assignedAgents || a.assignedVars || []))
         .map((v: any) => v.variable?.name || v.name)
         .filter(Boolean)
         .join(", ");
@@ -618,7 +627,7 @@ export function exportBillingCsv(items: any[]) {
   const rows = (items || []).map((b) => {
     const billing = b.billing;
     const emp = b.assignedEmps?.[0]?.employee;
-    const vVar = b.assignedVars?.[0]?.variable;
+    const vVar = (b.assignedAgents || b.assignedVars)?.[0]?.variable;
     const vendor = b.vendor;
     let auditorStr = "—";
     if (emp) auditorStr = `${emp.name} (Internal)`;

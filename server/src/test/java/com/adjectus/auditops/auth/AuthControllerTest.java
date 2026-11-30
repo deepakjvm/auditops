@@ -11,7 +11,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,38 +35,34 @@ public class AuthControllerTest {
   }
 
   @Test
-  void testLoginWithWrongPasswordReturns401() throws Exception {
-    Map<String, String> request =
+  void testLoginAndAccessProtectedEndpoints() throws Exception {
+    // 1. Wrong password returns 401
+    Map<String, String> wrongRequest =
         Map.of("email", "deepak.pm@adjectus.com", "password", "wrongpassword");
-
     mockMvc
         .perform(
             post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+                .content(objectMapper.writeValueAsString(wrongRequest)))
         .andExpect(status().isUnauthorized());
-  }
 
-  @Test
-  void testLoginSuccessAndAccessProtectedEndpoint() throws Exception {
-    Map<String, String> request =
+    // 2. Successful login returns token
+    Map<String, String> validRequest =
         Map.of("email", "deepak.pm@adjectus.com", "password", "password");
-
     MvcResult result =
         mockMvc
             .perform(
                 post("/api/auth/login")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(request)))
+                    .content(objectMapper.writeValueAsString(validRequest)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.token").isNotEmpty())
             .andExpect(jsonPath("$.email").value("deepak.pm@adjectus.com"))
             .andReturn();
 
-    String responseBody = result.getResponse().getContentAsString();
-    String token = objectMapper.readTree(responseBody).get("token").asText();
+    String token = objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
 
-    // Access protected endpoint with Bearer token
+    // Access protected endpoint and /api/auth/me
     mockMvc
         .perform(
             get("/api/clients")
@@ -77,7 +72,6 @@ public class AuthControllerTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());
 
-    // Access /api/auth/me
     mockMvc
         .perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
@@ -105,21 +99,19 @@ public class AuthControllerTest {
     String token =
         objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
 
-    // Auditor CAN access /api/auth/me
+    // Auditor CAN access /api/auth/me, /api/auditor/profile, /api/auditor/audits
     mockMvc
         .perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.role").value("ROLE_AUDITOR"))
         .andExpect(jsonPath("$.auditorType").value("EMPLOYEE"));
 
-    // Auditor CAN access auditor profile
     mockMvc
         .perform(get("/api/auditor/profile").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.auditorType").value("EMPLOYEE"))
         .andExpect(jsonPath("$.stats").exists());
 
-    // Auditor CAN access their audits
     mockMvc
         .perform(get("/api/auditor/audits").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk());

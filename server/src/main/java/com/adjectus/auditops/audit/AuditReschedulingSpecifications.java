@@ -95,11 +95,11 @@ public class AuditReschedulingSpecifications {
     return (root, cq, cb) -> {
       var audit = root.join("audit", JoinType.INNER);
       if (dateRange.from() != null && dateRange.to() != null) {
-        return cb.between(audit.get("scheduledDate"), dateRange.from(), dateRange.to());
+        return cb.between(audit.get("auditDate"), dateRange.from(), dateRange.to());
       } else if (dateRange.from() != null) {
-        return cb.greaterThanOrEqualTo(audit.get("scheduledDate"), dateRange.from());
+        return cb.greaterThanOrEqualTo(audit.get("auditDate"), dateRange.from());
       } else if (dateRange.to() != null) {
-        return cb.lessThanOrEqualTo(audit.get("scheduledDate"), dateRange.to());
+        return cb.lessThanOrEqualTo(audit.get("auditDate"), dateRange.to());
       }
       return null;
     };

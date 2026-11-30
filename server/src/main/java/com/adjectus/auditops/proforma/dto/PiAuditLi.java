@@ -10,7 +10,11 @@ public interface PiAuditLi {
 
   Integer getStockQty();
 
-  LocalDate getScheduledDate();
+  LocalDate getAuditDate();
+
+  default LocalDate getScheduledDate() {
+    return getAuditDate();
+  }
 
   LocalTime getTimeFrom();
 

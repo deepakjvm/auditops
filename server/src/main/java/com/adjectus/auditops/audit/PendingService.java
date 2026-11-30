@@ -118,6 +118,16 @@ public class PendingService {
   }
 
   @Transactional(rollbackFor = Exception.class)
+  public Audit setAuditDate(Long id, LocalDate auditDate) {
+    return setScheduledDate(id, auditDate, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Audit setAuditDate(Long id, LocalDate auditDate, String reason) {
+    return setScheduledDate(id, auditDate, reason);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
   public Audit setScheduledDate(Long id, LocalDate scheduledDate) {
     return setScheduledDate(id, scheduledDate, null);
   }
@@ -164,7 +174,6 @@ public class PendingService {
     }
 
     audit.setScheduledDate(scheduledDate);
-    audit.setScheduledAt(LocalDateTime.now());
     Audit saved = repo.save(audit);
 
     if (isReschedule && auditReschedulingRepo != null) {

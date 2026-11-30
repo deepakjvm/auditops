@@ -4,10 +4,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.adjectus.auditops.audit.AssignedAgent;
 import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.AssignedFreelancer;
-import com.adjectus.auditops.audit.AssignedVariable;
-import com.adjectus.auditops.audit.AssignedVendor;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
 import com.adjectus.auditops.proforma.ProformaInvoice;
@@ -22,7 +24,6 @@ public record AuditDetailResponse(
     LocalDate scheduledDate,
     LocalTime timeFrom,
     LocalTime timeTo,
-    LocalDateTime scheduledAt,
     LocalDateTime assignedAt,
     Store store,
     ProformaInvoice proforma,
@@ -30,9 +31,10 @@ public record AuditDetailResponse(
     Completed completed,
     Cancelled cancelled,
     List<AssignedEmployee> assignedEmps,
-    List<AssignedVariable> assignedVars,
+    @JsonAlias({"assignedVars", "assignedAgents"})
+    List<AssignedAgent> assignedAgents,
     List<AssignedFreelancer> assignedFreelancers,
-    List<AssignedVendor> assignedVendors,
+    List<Vendor> vendors,
     String externalAccessToken,
     Boolean canRejectFieldActivity,
     String note,
@@ -42,10 +44,35 @@ public record AuditDetailResponse(
     Double clientBillingAmount,
     String clientBillingExplanation) {
 
+  @JsonProperty("assignedVars")
+  public List<AssignedAgent> assignedVars() {
+    return assignedAgents;
+  }
+
   public AuditDetailResponse {
+    if (vendor == null && vendors != null && !vendors.isEmpty()) {
+      vendor = vendors.get(0);
+    } else if (vendor == null && assignedAgents != null) {
+      vendor = assignedAgents.stream()
+          .map(AssignedAgent::getVariable)
+          .filter(Objects::nonNull)
+          .map(v -> v.getVendor())
+          .filter(Objects::nonNull)
+          .findFirst()
+          .orElse(null);
+    }
+    if (vendors == null && assignedAgents != null) {
+      vendors = assignedAgents.stream()
+          .map(AssignedAgent::getVariable)
+          .filter(Objects::nonNull)
+          .map(v -> v.getVendor())
+          .filter(Objects::nonNull)
+          .distinct()
+          .toList();
+    }
     if (mandays == null) {
       mandays = (assignedEmps != null ? assignedEmps.size() : 0)
-          + (assignedVars != null ? assignedVars.size() : 0)
+          + (assignedAgents != null ? assignedAgents.size() : 0)
           + (assignedFreelancers != null ? assignedFreelancers.size() : 0);
     }
   }
@@ -58,7 +85,6 @@ public record AuditDetailResponse(
       LocalDate scheduledDate,
       LocalTime timeFrom,
       LocalTime timeTo,
-      LocalDateTime scheduledAt,
       LocalDateTime assignedAt,
       Store store,
       ProformaInvoice proforma,
@@ -66,9 +92,9 @@ public record AuditDetailResponse(
       Completed completed,
       Cancelled cancelled,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedAgents,
       List<AssignedFreelancer> assignedFreelancers,
-      List<AssignedVendor> assignedVendors,
+      List<Vendor> vendors,
       String externalAccessToken,
       Boolean canRejectFieldActivity,
       String note,
@@ -81,7 +107,6 @@ public record AuditDetailResponse(
         scheduledDate,
         timeFrom,
         timeTo,
-        scheduledAt,
         assignedAt,
         store,
         proforma,
@@ -89,9 +114,9 @@ public record AuditDetailResponse(
         completed,
         cancelled,
         assignedEmps,
-        assignedVars,
+        assignedAgents,
         assignedFreelancers,
-        assignedVendors,
+        vendors,
         externalAccessToken,
         canRejectFieldActivity,
         note,
@@ -110,7 +135,6 @@ public record AuditDetailResponse(
       LocalDate scheduledDate,
       LocalTime timeFrom,
       LocalTime timeTo,
-      LocalDateTime scheduledAt,
       LocalDateTime assignedAt,
       Store store,
       ProformaInvoice proforma,
@@ -118,9 +142,9 @@ public record AuditDetailResponse(
       Completed completed,
       Cancelled cancelled,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedAgents,
       List<AssignedFreelancer> assignedFreelancers,
-      List<AssignedVendor> assignedVendors,
+      List<Vendor> vendors,
       String externalAccessToken,
       Boolean canRejectFieldActivity,
       String note) {
@@ -132,7 +156,6 @@ public record AuditDetailResponse(
         scheduledDate,
         timeFrom,
         timeTo,
-        scheduledAt,
         assignedAt,
         store,
         proforma,
@@ -140,9 +163,9 @@ public record AuditDetailResponse(
         completed,
         cancelled,
         assignedEmps,
-        assignedVars,
+        assignedAgents,
         assignedFreelancers,
-        assignedVendors,
+        vendors,
         externalAccessToken,
         canRejectFieldActivity,
         note,
@@ -157,7 +180,6 @@ public record AuditDetailResponse(
       LocalDate scheduledDate,
       LocalTime timeFrom,
       LocalTime timeTo,
-      LocalDateTime scheduledAt,
       LocalDateTime assignedAt,
       Store store,
       ProformaInvoice proforma,
@@ -165,9 +187,9 @@ public record AuditDetailResponse(
       Completed completed,
       Cancelled cancelled,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedAgents,
       List<AssignedFreelancer> assignedFreelancers,
-      List<AssignedVendor> assignedVendors,
+      List<Vendor> vendors,
       String externalAccessToken,
       Boolean canRejectFieldActivity) {
     this(
@@ -178,7 +200,6 @@ public record AuditDetailResponse(
         scheduledDate,
         timeFrom,
         timeTo,
-        scheduledAt,
         assignedAt,
         store,
         proforma,
@@ -186,9 +207,9 @@ public record AuditDetailResponse(
         completed,
         cancelled,
         assignedEmps,
-        assignedVars,
+        assignedAgents,
         assignedFreelancers,
-        assignedVendors,
+        vendors,
         externalAccessToken,
         canRejectFieldActivity,
         null);
@@ -202,7 +223,6 @@ public record AuditDetailResponse(
       LocalDate scheduledDate,
       LocalTime timeFrom,
       LocalTime timeTo,
-      LocalDateTime scheduledAt,
       LocalDateTime assignedAt,
       Store store,
       ProformaInvoice proforma,
@@ -210,9 +230,9 @@ public record AuditDetailResponse(
       Completed completed,
       Cancelled cancelled,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedAgents,
       List<AssignedFreelancer> assignedFreelancers,
-      List<AssignedVendor> assignedVendors,
+      List<Vendor> vendors,
       String externalAccessToken) {
     this(
         id,
@@ -222,7 +242,6 @@ public record AuditDetailResponse(
         scheduledDate,
         timeFrom,
         timeTo,
-        scheduledAt,
         assignedAt,
         store,
         proforma,
@@ -230,9 +249,9 @@ public record AuditDetailResponse(
         completed,
         cancelled,
         assignedEmps,
-        assignedVars,
+        assignedAgents,
         assignedFreelancers,
-        assignedVendors,
+        vendors,
         externalAccessToken,
         false);
   }

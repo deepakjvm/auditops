@@ -30,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
+import com.adjectus.auditops.freelancer.dto.FreelancerResponse;
 import com.adjectus.auditops.freelancer.dto.FreelancerWorkload;
 
 @RestController
@@ -73,16 +74,13 @@ public class FreelancerController {
     if (list == null || list.isEmpty()) return;
     List<Long> completedIds = assignedFreelancerRepo.findFreelancerIdsWithCompletedAudits();
     Set<Long> completedSet = new HashSet<>(completedIds);
-    List<Long> ongoingIds = auditRepo != null ? auditRepo.findFreelancerIdsWithOngoingAudits() : List.of();
-    Set<Long> ongoingSet = new HashSet<>(ongoingIds);
     for (Freelancer fl : list) {
       fl.setHasCompletedAudits(completedSet.contains(fl.getId()));
-      fl.setHasOngoingAudits(ongoingSet.contains(fl.getId()));
     }
   }
 
   @GetMapping("/api/freelancers")
-  public ResponseEntity<List<Freelancer>> getAll(
+  public ResponseEntity<List<FreelancerResponse>> getAll(
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
       @RequestParam(required = false) String filter)
@@ -103,7 +101,7 @@ public class FreelancerController {
           list = list.stream().filter(fl -> !Boolean.TRUE.equals(fl.getIsOyo())).toList();
         }
         populateCompletedAudits(list);
-        return ResponseEntity.ok().body(list);
+        return ResponseEntity.ok().body(svc.toResponses(list));
       }
       if (root.has("active") && !root.get("active").isNull()) {
         activeFilter = root.get("active").asBoolean();
@@ -142,11 +140,11 @@ public class FreelancerController {
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add("Content-Range", "freelancers " + start + "-" + end + "/" + page.getTotalElements());
 
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    return ResponseEntity.ok().headers(headers).body(svc.toResponses(page.getContent()));
   }
 
   @GetMapping("/api/freelancers/{id}")
-  public ResponseEntity<Freelancer> getOne(@PathVariable long id) {
+  public ResponseEntity<FreelancerResponse> getOne(@PathVariable long id) {
     Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
     return svc.getOne(id)
         .filter(
@@ -161,16 +159,13 @@ public class FreelancerController {
         .map(
             fl -> {
               fl.setHasCompletedAudits(assignedFreelancerRepo.hasCompletedAudits(fl.getId()));
-              if (auditRepo != null) {
-                fl.setHasOngoingAudits(auditRepo.hasOngoingAuditsForFreelancer(fl.getId()));
-              }
-              return ResponseEntity.ok(fl);
+              return ResponseEntity.ok(svc.toResponse(fl));
             })
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PostMapping("/api/freelancers")
-  public ResponseEntity<Freelancer> create(@RequestBody Map<String, Object> reqBody)
+  public ResponseEntity<FreelancerResponse> create(@RequestBody Map<String, Object> reqBody)
       throws URISyntaxException {
     String name = (String) reqBody.get("name");
     String phoneNum = (String) reqBody.get("phoneNum");
@@ -213,11 +208,11 @@ public class FreelancerController {
     }
     populateCreator(fl);
     Freelancer created = svc.create(fl);
-    return ResponseEntity.created(new URI("/api/freelancers/" + created.getId())).body(created);
+    return ResponseEntity.created(new URI("/api/freelancers/" + created.getId())).body(svc.toResponse(created));
   }
 
   @PutMapping("/api/freelancers/{id}")
-  public ResponseEntity<Freelancer> update(
+  public ResponseEntity<FreelancerResponse> update(
       @PathVariable long id, @RequestBody Map<String, Object> reqBody) {
     Optional<Freelancer> optional = svc.getOne(id);
     if (optional.isEmpty()) {
@@ -280,7 +275,7 @@ public class FreelancerController {
       Object actObj = reqBody.get("active");
       if (actObj != null) {
         boolean targetActive = Boolean.parseBoolean(actObj.toString());
-        if (!targetActive && auditRepo != null && auditRepo.hasOngoingAuditsForFreelancer(id)) {
+        if (!targetActive && svc.hasOngoingAudits(id)) {
           throw new ResponseStatusException(
               HttpStatus.BAD_REQUEST,
               "Cannot mark freelancer inactive because they are assigned to ongoing audits.");
@@ -289,14 +284,11 @@ public class FreelancerController {
       }
     }
     Freelancer updated = svc.update(fl);
-    if (auditRepo != null) {
-      updated.setHasOngoingAudits(auditRepo.hasOngoingAuditsForFreelancer(id));
-    }
-    return ResponseEntity.ok(updated);
+    return ResponseEntity.ok(svc.toResponse(updated));
   }
 
   @DeleteMapping("/api/freelancers/{id}")
-  public ResponseEntity<Freelancer> delete(@PathVariable long id) {
+  public ResponseEntity<FreelancerResponse> delete(@PathVariable long id) {
     Optional<Freelancer> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -313,7 +305,7 @@ public class FreelancerController {
           HttpStatus.BAD_REQUEST, "Cannot delete freelancer who has completed audits");
     }
     svc.delete(optional.get());
-    return ResponseEntity.ok(optional.get());
+    return ResponseEntity.ok(svc.toResponse(optional.get()));
   }
 
   private String resolveTargetPmEmail(String filter, Long pmId) {

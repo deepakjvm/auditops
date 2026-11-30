@@ -35,8 +35,9 @@ export function calculateClientBilling(
   audit?: Partial<AuditDetailResponse> | null,
 ): ClientBillingCalculation {
   const isMetro = Boolean(store?.city?.isMetro);
+  const comm = brand?.currentCommercial || brand;
 
-  if (!brand || !brand.commercialType || !brand.commercialType.trim()) {
+  if (!comm || !comm.commercialType || !comm.commercialType.trim()) {
     return {
       commercialType: "N/A",
       isConfigured: false,
@@ -51,7 +52,7 @@ export function calculateClientBilling(
     };
   }
 
-  const commType = brand.commercialType.trim().toLowerCase();
+  const commType = comm.commercialType.trim().toLowerCase();
   const physicalQty =
     audit?.physicalStockQty != null ? Number(audit.physicalStockQty) : null;
   const sohQty = audit?.stockQty != null ? Number(audit.stockQty) : null;
@@ -66,7 +67,7 @@ export function calculateClientBilling(
 
   switch (commType) {
     case "fixed": {
-      const fixed = brand.fixedPrice != null ? Number(brand.fixedPrice) : null;
+      const fixed = comm.fixedPrice != null ? Number(comm.fixedPrice) : null;
       if (fixed == null) {
         return {
           commercialType: "fixed",
@@ -98,11 +99,11 @@ export function calculateClientBilling(
     case "per-piece":
     case "perpiece": {
       const rate = isMetro
-        ? brand.perPieceMetro != null
-          ? Number(brand.perPieceMetro)
+        ? comm.perPieceMetro != null
+          ? Number(comm.perPieceMetro)
           : null
-        : brand.perPieceNonMetro != null
-          ? Number(brand.perPieceNonMetro)
+        : comm.perPieceNonMetro != null
+          ? Number(comm.perPieceNonMetro)
           : null;
 
       if (rate == null) {
@@ -120,9 +121,9 @@ export function calculateClientBilling(
       }
 
       const threshold =
-        brand.stockThreshold != null ? Number(brand.stockThreshold) : null;
+        comm.stockThreshold != null ? Number(comm.stockThreshold) : null;
       const baseFixed =
-        brand.fixedPrice != null ? Number(brand.fixedPrice) : null;
+        comm.fixedPrice != null ? Number(comm.fixedPrice) : null;
 
       if (
         threshold != null &&
@@ -175,7 +176,7 @@ export function calculateClientBilling(
     }
 
     case "slab": {
-      if (!brand.commercialSlabs) {
+      if (!comm.commercialSlabs) {
         return {
           commercialType: "slab",
           isConfigured: false,
@@ -191,7 +192,7 @@ export function calculateClientBilling(
       }
 
       try {
-        const slabs: CommercialSlabItem[] = JSON.parse(brand.commercialSlabs);
+        const slabs: CommercialSlabItem[] = JSON.parse(comm.commercialSlabs);
         if (!Array.isArray(slabs) || slabs.length === 0) {
           throw new Error("Empty slabs");
         }
@@ -276,7 +277,7 @@ export function calculateClientBilling(
 
     case "mandays": {
       const pricePerAuditor =
-        brand.perAuditorPrice != null ? Number(brand.perAuditorPrice) : null;
+        comm.perAuditorPrice != null ? Number(comm.perAuditorPrice) : null;
       if (pricePerAuditor == null) {
         return {
           commercialType: "mandays",
@@ -294,7 +295,7 @@ export function calculateClientBilling(
 
       const teamCount =
         (audit?.assignedEmps?.length || 0) +
-        (audit?.assignedVars?.length || 0) +
+        ((audit?.assignedAgents || audit?.assignedVars)?.length || 0) +
         (audit?.assignedFreelancers?.length || 0);
       const effectiveMandays =
         audit?.mandays && audit.mandays > 0
@@ -320,14 +321,14 @@ export function calculateClientBilling(
 
     default:
       return {
-        commercialType: brand.commercialType,
+        commercialType: comm.commercialType,
         isConfigured: false,
         amount: null,
         baseQuantity: null,
         quantityType: "none",
         rate: null,
         isMetro,
-        formulaDescription: `Commercial model: ${brand.commercialType}`,
+        formulaDescription: `Commercial model: ${comm.commercialType}`,
         explanation:
           "Commercial terms are not recognized for automated client billing.",
       };

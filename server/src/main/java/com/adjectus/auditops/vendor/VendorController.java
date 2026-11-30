@@ -33,6 +33,7 @@ import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.storage.StorageService;
 import com.adjectus.auditops.vendor.dto.VendorRequest;
+import com.adjectus.auditops.vendor.dto.VendorResponse;
 import com.adjectus.auditops.vendor.dto.VendorWorkload;
 
 @RestController
@@ -41,7 +42,7 @@ public class VendorController {
   private final VariableRepository variableRepo;
   private final com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo;
   private final com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo;
-  private final com.adjectus.auditops.audit.AssignedVarRepository assignedVarRepo;
+  private final com.adjectus.auditops.audit.AssignedAgentRepository assignedAgentRepo;
   private final com.adjectus.auditops.audit.AuditRepository auditRepo;
   private final StorageService storageService;
   private static final ObjectMapper mapper = new ObjectMapper();
@@ -52,7 +53,7 @@ public class VendorController {
       VariableRepository variableRepository,
       com.adjectus.auditops.auth.ProjectMgrRepository projectMgrRepo,
       com.adjectus.auditops.auth.BusinessHeadRepository businessHeadRepo,
-      com.adjectus.auditops.audit.AssignedVarRepository assignedVarRepo,
+      com.adjectus.auditops.audit.AssignedAgentRepository assignedAgentRepo,
       com.adjectus.auditops.audit.AuditRepository auditRepo,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
           StorageService storageService) {
@@ -60,7 +61,7 @@ public class VendorController {
     this.variableRepo = variableRepository;
     this.projectMgrRepo = projectMgrRepo;
     this.businessHeadRepo = businessHeadRepo;
-    this.assignedVarRepo = assignedVarRepo;
+    this.assignedAgentRepo = assignedAgentRepo;
     this.auditRepo = auditRepo;
     this.storageService = storageService;
   }
@@ -111,25 +112,17 @@ public class VendorController {
     if (list == null || list.isEmpty()) return;
 
     java.util.Set<Long> completedIds = new java.util.HashSet<>();
-    if (assignedVarRepo != null) {
-      completedIds.addAll(assignedVarRepo.findVendorIdsWithCompletedAudits());
-    }
-    if (auditRepo != null) {
-      completedIds.addAll(auditRepo.findVendorIdsWithDirectCompletedAudits());
+    if (assignedAgentRepo != null) {
+      completedIds.addAll(assignedAgentRepo.findVendorIdsWithCompletedAudits());
     }
 
     java.util.Map<Long, java.time.LocalDate> lastUsedMap = new java.util.HashMap<>();
-    java.util.Set<Long> ongoingIds = new java.util.HashSet<>();
     if (auditRepo != null) {
-      ongoingIds.addAll(auditRepo.findVendorIdsWithOngoingAudits());
-      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByDirectVendor());
-      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedVariableVendor());
-      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedVendor());
+      mergeLastUsed(lastUsedMap, auditRepo.findLastUsedDateByAssignedAgentVendor());
     }
 
     for (Vendor v : list) {
       v.setHasCompletedAudits(completedIds.contains(v.getId()));
-      v.setHasOngoingAudits(ongoingIds.contains(v.getId()));
       v.setLastUsedForAuditingDate(lastUsedMap.get(v.getId()));
     }
   }
@@ -177,7 +170,7 @@ public class VendorController {
 
 
   @GetMapping("/api/vendors")
-  public ResponseEntity<List<Vendor>> getAll(
+  public ResponseEntity<List<VendorResponse>> getAll(
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
       @RequestParam(required = false) String filter)
@@ -198,7 +191,7 @@ public class VendorController {
           list = list.stream().filter(v -> !Boolean.TRUE.equals(v.getIsOyo())).toList();
         }
         populateVendorExtras(list);
-        return ResponseEntity.ok().body(list);
+        return ResponseEntity.ok().body(svc.toResponses(list));
       }
       if (root.has("active") && !root.get("active").isNull()) {
         activeFilter = root.get("active").asBoolean();
@@ -237,11 +230,11 @@ public class VendorController {
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add("Content-Range", "vendors " + start + "-" + end + "/" + page.getTotalElements());
 
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    return ResponseEntity.ok().headers(headers).body(svc.toResponses(page.getContent()));
   }
 
   @GetMapping("/api/vendors/{id}")
-  public ResponseEntity<Vendor> getOne(@PathVariable long id) {
+  public ResponseEntity<VendorResponse> getOne(@PathVariable long id) {
     Boolean oyoFilter = com.adjectus.auditops.security.SecurityUtils.getOyoPmFilter();
     return svc.getOne(id)
         .filter(
@@ -257,21 +250,20 @@ public class VendorController {
             vendor -> {
               boolean hasCompleted =
                   (auditRepo != null && auditRepo.hasCompletedAuditsForVendor(id))
-                      || (assignedVarRepo != null
-                          && assignedVarRepo.hasCompletedAuditsByVendorAgents(id));
+                      || (assignedAgentRepo != null
+                          && assignedAgentRepo.hasCompletedAuditsByVendorAgents(id));
               vendor.setHasCompletedAudits(hasCompleted);
               if (auditRepo != null) {
-                vendor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForVendor(id));
                 vendor.setLastUsedForAuditingDate(auditRepo.findLastUsedDateForVendor(id));
               }
-              return ResponseEntity.ok(vendor);
+              return ResponseEntity.ok(svc.toResponse(vendor));
             })
         .orElseGet(() -> ResponseEntity.notFound().build());
   }
 
   @PostMapping(value = "/api/vendors", consumes = MediaType.APPLICATION_JSON_VALUE)
   @Transactional(rollbackFor = Exception.class)
-  public ResponseEntity<Vendor> create(@RequestBody VendorRequest reqBody)
+  public ResponseEntity<VendorResponse> create(@RequestBody VendorRequest reqBody)
       throws URISyntaxException {
     Vendor vendor = new Vendor();
     vendor.setName(reqBody.name());
@@ -313,12 +305,12 @@ public class VendorController {
     }
 
     return ResponseEntity.created(new URI("/api/vendors/" + createdVendor.getId()))
-        .body(createdVendor);
+        .body(svc.toResponse(createdVendor));
   }
 
   @PostMapping(value = "/api/vendors", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @Transactional(rollbackFor = Exception.class)
-  public ResponseEntity<Vendor> createMultipart(
+  public ResponseEntity<VendorResponse> createMultipart(
       @RequestParam("name") String name,
       @RequestParam(value = "phoneNum", required = false) String phoneNum,
       @RequestParam(value = "agreementUrl", required = false) String agreementUrl,
@@ -392,12 +384,12 @@ public class VendorController {
     }
 
     return ResponseEntity.created(new URI("/api/vendors/" + createdVendor.getId()))
-        .body(createdVendor);
+        .body(svc.toResponse(createdVendor));
   }
 
   @PutMapping(value = "/api/vendors/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
   @Transactional(rollbackFor = Exception.class)
-  public ResponseEntity<Vendor> update(@PathVariable long id, @RequestBody VendorRequest reqBody) {
+  public ResponseEntity<VendorResponse> update(@PathVariable long id, @RequestBody VendorRequest reqBody) {
     Optional<Vendor> optional = svc.getOne(id);
 
     if (optional.isEmpty()) {
@@ -426,7 +418,7 @@ public class VendorController {
       vendor.setCommercialUrl(reqBody.commercialUrl());
     }
     if (reqBody.active() != null && !reqBody.active()) {
-      if (auditRepo != null && auditRepo.hasOngoingAuditsForVendor(id)) {
+      if (svc.hasOngoingAudits(id)) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Cannot mark vendor inactive because they are assigned to ongoing audits.");
@@ -461,15 +453,12 @@ public class VendorController {
     }
 
     Vendor updatedVendor = svc.update(vendor);
-    if (auditRepo != null) {
-      updatedVendor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForVendor(id));
-    }
-    return ResponseEntity.ok().body(updatedVendor);
+    return ResponseEntity.ok().body(svc.toResponse(updatedVendor));
   }
 
   @PutMapping(value = "/api/vendors/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   @Transactional(rollbackFor = Exception.class)
-  public ResponseEntity<Vendor> updateMultipart(
+  public ResponseEntity<VendorResponse> updateMultipart(
       @PathVariable long id,
       @RequestParam(value = "name", required = false) String name,
       @RequestParam(value = "phoneNum", required = false) String phoneNum,
@@ -507,7 +496,7 @@ public class VendorController {
       vendor.setPhoneNum(phoneNum);
     }
     if (active != null && !active) {
-      if (auditRepo != null && auditRepo.hasOngoingAuditsForVendor(id)) {
+      if (svc.hasOngoingAudits(id)) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST,
             "Cannot mark vendor inactive because they are assigned to ongoing audits.");
@@ -565,10 +554,7 @@ public class VendorController {
     }
 
     Vendor updatedVendor = svc.update(vendor);
-    if (auditRepo != null) {
-      updatedVendor.setHasOngoingAudits(auditRepo.hasOngoingAuditsForVendor(id));
-    }
-    return ResponseEntity.ok().body(updatedVendor);
+    return ResponseEntity.ok().body(svc.toResponse(updatedVendor));
   }
 
   @PostMapping(value = "/api/vendors/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -589,7 +575,7 @@ public class VendorController {
   }
 
   @DeleteMapping("/api/vendors/{id}")
-  public ResponseEntity<Vendor> delete(@PathVariable long id) {
+  public ResponseEntity<VendorResponse> delete(@PathVariable long id) {
     Optional<Vendor> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -604,15 +590,15 @@ public class VendorController {
     }
     boolean hasCompletedAudits =
         (auditRepo != null && auditRepo.hasCompletedAuditsForVendor(id))
-            || (assignedVarRepo != null
-                && assignedVarRepo.hasCompletedAuditsByVendorAgents(id));
+            || (assignedAgentRepo != null
+                && assignedAgentRepo.hasCompletedAuditsByVendorAgents(id));
     if (hasCompletedAudits) {
       throw new org.springframework.web.server.ResponseStatusException(
           org.springframework.http.HttpStatus.BAD_REQUEST,
           "Cannot delete vendor whose agents have completed audits");
     }
     svc.delete(optional.get());
-    return ResponseEntity.ok().body(optional.get());
+    return ResponseEntity.ok().body(svc.toResponse(optional.get()));
   }
 
   private DateRange parseDateRangeFilter(String filter) {

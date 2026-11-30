@@ -1,6 +1,7 @@
 package com.adjectus.auditops.brand;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.adjectus.auditops.client.Client;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -12,11 +13,6 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import com.adjectus.auditops.client.Client;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.OneToMany;
-import java.util.ArrayList;
-import java.util.List;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -33,31 +29,9 @@ public class Brand {
 
   @ManyToOne
   @JoinColumn(name = "client_id")
-  @JsonIgnoreProperties("brands")
   private Client client;
 
-  @OneToMany(mappedBy = "brand", cascade = CascadeType.ALL, orphanRemoval = true)
-  @JsonIgnoreProperties("brand")
-  private List<BrandCommercialHistory> commercialHistories = new ArrayList<>();
-
-  private String commercialAgreementUrl;
-  private String commercialNo;
-  private String commercialType;
-  private Double fixedPrice;
-  private Double perPieceMetro;
-  private Double perPieceNonMetro;
-  private Integer stockThreshold;
-
-  private Double perAuditorPrice;
-  @jakarta.persistence.Column(name = "commercial_slabs", columnDefinition = "TEXT")
-  private String commercialSlabs;
-  private String commercialCreatedByName;
-  private String commercialCreatedByEmail;
-  private java.time.LocalDateTime commercialCreatedAt;
-
-  public Brand(Long id, String name, Client client) {
-    this.id = id;
-    this.name = name;
-    this.client = client;
-  }
+  @ManyToOne(cascade = CascadeType.ALL)
+  @JoinColumn(name = "current_commercial_id")
+  private Commercial currentCommercial;
 }

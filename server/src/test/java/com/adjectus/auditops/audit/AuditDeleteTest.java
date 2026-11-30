@@ -2,6 +2,7 @@ package com.adjectus.auditops.audit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,9 @@ import org.springframework.web.context.WebApplicationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.adjectus.auditops.auth.ProjectManager;
@@ -63,57 +66,39 @@ public class AuditDeleteTest {
 
   @Test
   @Transactional
-  void testDeleteScheduledAuditSucceeds() throws Exception {
+  void testAuditDeletionAndCascadeRules() throws Exception {
     String pmToken = getPmToken();
     Store store = storeRepo.findAll().stream().findFirst().orElseThrow();
 
+    // 1. Delete scheduled audit succeeds
     Audit audit = new Audit();
     audit.setStore(store);
     audit.setScheduledDate(LocalDate.now().plusDays(2));
     audit = auditRepo.saveAndFlush(audit);
 
     mockMvc
-        .perform(
-            delete("/api/audits/" + audit.getId())
-                .header("Authorization", "Bearer " + pmToken))
+        .perform(delete("/api/audits/" + audit.getId()).header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
-
     assertThat(auditRepo.findById(audit.getId())).isEmpty();
-  }
 
-  @Test
-  @Transactional
-  void testDeleteCompletedAuditFailsWithBadRequest() throws Exception {
-    String pmToken = getPmToken();
-    Store store = storeRepo.findAll().stream().findFirst().orElseThrow();
-
-    Audit audit = new Audit();
-    audit.setStore(store);
-    audit.setScheduledDate(LocalDate.now().minusDays(1));
-
+    // 2. Delete completed audit fails with 400
+    Audit completedAudit = new Audit();
+    completedAudit.setStore(store);
+    completedAudit.setScheduledDate(LocalDate.now().minusDays(1));
     Completed completed = new Completed();
     completed = completedRepo.saveAndFlush(completed);
-    audit.setCompleted(completed);
-    audit = auditRepo.saveAndFlush(audit);
+    completedAudit.setCompleted(completed);
+    completedAudit = auditRepo.saveAndFlush(completedAudit);
 
     mockMvc
-        .perform(
-            delete("/api/audits/" + audit.getId())
-                .header("Authorization", "Bearer " + pmToken))
+        .perform(delete("/api/audits/" + completedAudit.getId()).header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isBadRequest());
+    assertThat(auditRepo.findById(completedAudit.getId())).isPresent();
 
-    assertThat(auditRepo.findById(audit.getId())).isPresent();
-  }
-
-  @Test
-  @Transactional
-  void testDeletingAllAuditsOfPiDeletesPi() throws Exception {
-    String pmToken = getPmToken();
-    Store store = storeRepo.findAll().stream().findFirst().orElseThrow();
+    // 3. Deleting all audits of a PI auto-deletes the PI
     ProjectManager pm = pmRepo.findByEmail("deepak.pm@adjectus.com").orElse(null);
-
     ProformaInvoice pi = new ProformaInvoice();
-    pi.setNumber("PI-DEL-TEST-001");
+    pi.setNumber("PI-DEL-CASCADE-" + System.currentTimeMillis());
     pi.setProjectManager(pm);
     pi = proformaRepo.saveAndFlush(pi);
 
@@ -123,35 +108,60 @@ public class AuditDeleteTest {
     audit1.setScheduledDate(LocalDate.now().plusDays(3));
     audit1 = auditRepo.saveAndFlush(audit1);
 
-    Audit audit2 = new Audit();
-    audit2.setStore(store);
-    audit2.setProforma(pi);
-    audit2.setScheduledDate(LocalDate.now().plusDays(4));
-    audit2 = auditRepo.saveAndFlush(audit2);
-
     Long piId = pi.getId();
     Long audit1Id = audit1.getId();
-    Long audit2Id = audit2.getId();
 
-    // Delete 1st audit: PI should still exist
     mockMvc
-        .perform(
-            delete("/api/audits/" + audit1Id)
-                .header("Authorization", "Bearer " + pmToken))
+        .perform(delete("/api/audits/" + audit1Id).header("Authorization", "Bearer " + pmToken))
         .andExpect(status().isOk());
 
     assertThat(auditRepo.findById(audit1Id)).isEmpty();
-    assertThat(auditRepo.findById(audit2Id)).isPresent();
-    assertThat(proformaRepo.findById(piId)).isPresent();
+    assertThat(proformaRepo.findById(piId)).isEmpty();
+  }
 
-    // Delete 2nd audit: PI should now be automatically deleted
+  @Test
+  void testAuditCancellationAndResetToPending() throws Exception {
+    String token = getPmToken();
+
+    List<Audit> available =
+        auditRepo.findAll().stream()
+            .filter(a -> a.getCompleted() == null && a.getCancelled() == null)
+            .toList();
+    assertThat(available.size()).isGreaterThanOrEqualTo(2);
+
+    Audit audit1 = available.get(0);
+    Audit audit2 = available.get(1);
+
+    // Cancel single audit
     mockMvc
         .perform(
-            delete("/api/audits/" + audit2Id)
-                .header("Authorization", "Bearer " + pmToken))
+            put("/api/audits/" + audit1.getId() + "/cancel")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("reason", "Store temporarily closed"))))
         .andExpect(status().isOk());
 
-    assertThat(auditRepo.findById(audit2Id)).isEmpty();
-    assertThat(proformaRepo.findById(piId)).isEmpty();
+    Audit updated1 = auditRepo.findById(audit1.getId()).orElseThrow();
+    assertThat(updated1.getCancelled()).isNotNull();
+
+    // Bulk cancel
+    mockMvc
+        .perform(
+            put("/api/audits/bulk-cancel")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("ids", List.of(audit2.getId()), "reason", "Client request"))))
+        .andExpect(status().isOk());
+
+    // Reset cancelled audit to pending
+    mockMvc
+        .perform(
+            put("/api/audits/cancelled/" + audit1.getId() + "/reset-to-pending")
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+
+    Audit resetAudit = auditRepo.findById(audit1.getId()).orElseThrow();
+    assertThat(resetAudit.getCancelled()).isNull();
+    assertThat(resetAudit.getScheduledDate()).isNull();
   }
 }

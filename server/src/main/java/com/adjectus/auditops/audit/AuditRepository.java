@@ -126,7 +126,7 @@ public interface AuditRepository
       From Audit a
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        AND a.scheduledDate IS NULL
+        AND a.auditDate IS NULL
         AND a.cancelled IS NULL
         AND (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       Group By
@@ -141,7 +141,7 @@ public interface AuditRepository
       From Audit a
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        AND a.scheduledDate IS NULL
+        AND a.auditDate IS NULL
         AND a.cancelled IS NULL
         AND (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       """)
@@ -162,26 +162,30 @@ public interface AuditRepository
         a.store.brand.client.name,
         a.store.brand.client.regionalBizMgr,
         a.store.brand.client.rbmNum,
-        Count(*),
-        Max(a.scheduledAt)
+        Count(*)
       )
       From Audit a
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And a.scheduledDate > Current_date
-        And a.vendor Is Null And Not Exists (
+        And a.auditDate > Current_date
+        And Not Exists (
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
+        ) And Not Exists (
+          Select af
+          From AssignedFreelancer af
+          Where af.audit = a
+        ) And Not Exists (
+          Select av
+          From AssignedAgent av
+          Where av.audit = a
         ) And a.cancelled Is Null
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       Group By a.store.brand.client.id,
         a.store.brand.client.name,
         a.store.brand.client.regionalBizMgr,
         a.store.brand.client.rbmNum
-      Order By
-        Case When Max(a.scheduledAt) >= :tenMinutesAgo Then 0 Else 1 End Asc,
-        Case When Max(a.scheduledAt) >= :tenMinutesAgo Then Max(a.scheduledAt) Else Null End Desc Nulls Last
       """,
       countQuery =
           """
@@ -189,23 +193,30 @@ public interface AuditRepository
       From Audit a
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And a.scheduledDate > Current_date
-        And a.vendor Is Null And Not Exists (
+        And a.auditDate > Current_date
+        And Not Exists (
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
+        ) And Not Exists (
+          Select af
+          From AssignedFreelancer af
+          Where af.audit = a
+        ) And Not Exists (
+          Select av
+          From AssignedAgent av
+          Where av.audit = a
         ) And a.cancelled Is Null
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       """)
   Page<ClientListItem> getScheduledClientLi(
       @Param("clientQry") String clientQry,
-      @Param("tenMinutesAgo") LocalDateTime tenMinutesAgo,
       @Param("pmEmail") String pmEmail,
       Pageable pageable);
 
   default Page<ClientListItem> getScheduledClientLi(
-      String clientQry, LocalDateTime tenMinutesAgo, Pageable pageable) {
-    return getScheduledClientLi(clientQry, tenMinutesAgo, null, pageable);
+      String clientQry, Pageable pageable) {
+    return getScheduledClientLi(clientQry, null, pageable);
   }
 
   @Query(
@@ -222,10 +233,18 @@ public interface AuditRepository
       From Audit a
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And (a.vendor Is Not Null Or Exists (
+        And (Exists (
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
+        ) Or Exists (
+          Select af
+          From AssignedFreelancer af
+          Where af.audit = a
+        ) Or Exists (
+          Select av
+          From AssignedAgent av
+          Where av.audit = a
         )) And a.cancelled Is Null And (a.completed Is Null Or a.completed.status = 'DRAFT')
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       Group By a.store.brand.client.id,
@@ -242,10 +261,18 @@ public interface AuditRepository
       From Audit a
       Left Join a.proforma.projectManager pm
       Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        And (a.vendor Is Not Null Or Exists (
+        And (Exists (
           Select ae
           From AssignedEmployee ae
           Where ae.audit = a
+        ) Or Exists (
+          Select af
+          From AssignedFreelancer af
+          Where af.audit = a
+        ) Or Exists (
+          Select av
+          From AssignedAgent av
+          Where av.audit = a
         )) And a.cancelled Is Null And (a.completed Is Null Or a.completed.status = 'DRAFT')
         And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
       """)
@@ -387,18 +414,14 @@ public interface AuditRepository
         ci.id as id,
         ci.name as city,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null) As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And a.vendor_id Is Null
+        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
           And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)) As scheduled,
+          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)) As scheduled,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (a.vendor_id Is Not Null
-            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
             Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))) As assigned,
+            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))) As assigned,
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From cities ci
@@ -430,23 +453,19 @@ public interface AuditRepository
       Select
         ci.id as id,
         ci.name as city,
-        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.scheduled_date Between :from And :to) As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And a.vendor_id Is Null
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.audit_date Between :from And :to) As pending,
+        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
           And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)
-          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
+          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)
+          And (a.audit_date >= :from And a.audit_date <= :to)) As scheduled,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (a.vendor_id Is Not Null
-            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
             Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))
-          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
-        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
-        Count(a.id) Filter (Where a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As total
+            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))
+          And (a.audit_date >= :from And a.audit_date <= :to)) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As completed,
+        Count(a.id) Filter (Where a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As total
       From cities ci
       Left Join stores s On s.city_id = ci.id
       Left Join audits a On a.store_id = s.id
@@ -480,18 +499,14 @@ public interface AuditRepository
         c.id as id,
         c.name as client,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null) As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And a.vendor_id Is Null
+        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
           And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)) As scheduled,
+          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)) As scheduled,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (a.vendor_id Is Not Null
-            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
             Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))) As assigned,
+            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))) As assigned,
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From clients c
@@ -524,23 +539,19 @@ public interface AuditRepository
       Select
         c.id as id,
         c.name as client,
-        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.scheduled_date Between :from And :to) As pending,
-        Count(a.id) Filter (Where a.scheduled_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And a.vendor_id Is Null
+        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.audit_date Between :from And :to) As pending,
+        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
           And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
           And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id)
-          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As scheduled,
+          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)
+          And (a.audit_date >= :from And a.audit_date <= :to)) As scheduled,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (a.vendor_id Is Not Null
-            Or Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
+          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
             Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_variables av Where av.audit_id = a.id)
-            Or Exists (Select 1 From assigned_vendors avn Where avn.audit_id = a.id))
-          And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As assigned,
-        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As completed,
-        Count(a.id) Filter (Where a.cancelled_id Is Null And (a.scheduled_date >= :from And a.scheduled_date <= :to)) As total
+            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))
+          And (a.audit_date >= :from And a.audit_date <= :to)) As assigned,
+        Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As completed,
+        Count(a.id) Filter (Where a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As total
       From clients c
       Left Join brands b On b.client_id = c.id
       Left Join stores s On s.brand_id = b.id
@@ -582,9 +593,11 @@ public interface AuditRepository
       SELECT a FROM Audit a
       WHERE (a.completed IS NULL OR a.completed.status = 'DRAFT')
         AND a.cancelled IS NULL
-        AND a.scheduledDate IS NOT NULL
-        AND a.scheduledDate <= :thresholdDate
-        AND (a.vendor IS NOT NULL OR EXISTS (SELECT ae FROM AssignedEmployee ae WHERE ae.audit = a))
+        AND a.auditDate IS NOT NULL
+        AND a.auditDate <= :thresholdDate
+        AND (EXISTS (SELECT ae FROM AssignedEmployee ae WHERE ae.audit = a)
+          OR EXISTS (SELECT av FROM AssignedAgent av WHERE av.audit = a)
+          OR EXISTS (SELECT af FROM AssignedFreelancer af WHERE af.audit = a))
   """)
   List<Audit> findCriticalOverdueAssignedAudits(@Param("thresholdDate") LocalDate thresholdDate);
 
@@ -592,62 +605,32 @@ public interface AuditRepository
 
   @Query(
       """
-      SELECT COUNT(a) > 0 FROM Audit a
+      SELECT COUNT(av) > 0 FROM AssignedAgent av
+      JOIN av.audit a
       WHERE a.completed IS NOT NULL
-        AND (a.vendor.id = :vendorId OR EXISTS (
-            SELECT 1 FROM AssignedVariable av WHERE av.audit = a AND av.variable.vendor.id = :vendorId
-        ))
+        AND av.variable.vendor.id = :vendorId
       """)
   boolean hasCompletedAuditsForVendor(@Param("vendorId") Long vendorId);
 
   @Query(
       """
-      SELECT DISTINCT a.vendor.id FROM Audit a
-      WHERE a.completed IS NOT NULL AND a.vendor IS NOT NULL
-      """)
-  List<Long> findVendorIdsWithDirectCompletedAudits();
-
-  @Query(
-      """
-      SELECT a.vendor.id, MAX(COALESCE(c.date, a.scheduledDate))
-      FROM Audit a
-      LEFT JOIN a.completed c
-      WHERE a.cancelled IS NULL AND a.vendor IS NOT NULL
-      GROUP BY a.vendor.id
-      """)
-  List<Object[]> findLastUsedDateByDirectVendor();
-
-  @Query(
-      """
-      SELECT av.variable.vendor.id, MAX(COALESCE(c.date, a.scheduledDate))
-      FROM AssignedVariable av
+      SELECT av.variable.vendor.id, MAX(COALESCE(c.date, a.auditDate))
+      FROM AssignedAgent av
       JOIN av.audit a
       LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL AND av.variable.vendor IS NOT NULL
       GROUP BY av.variable.vendor.id
       """)
-  List<Object[]> findLastUsedDateByAssignedVariableVendor();
+  List<Object[]> findLastUsedDateByAssignedAgentVendor();
 
   @Query(
       """
-      SELECT avend.vendor.id, MAX(COALESCE(c.date, a.scheduledDate))
-      FROM AssignedVendor avend
-      JOIN avend.audit a
-      LEFT JOIN a.completed c
-      WHERE a.cancelled IS NULL AND avend.vendor IS NOT NULL
-      GROUP BY avend.vendor.id
-      """)
-  List<Object[]> findLastUsedDateByAssignedVendor();
-
-  @Query(
-      """
-      SELECT MAX(COALESCE(c.date, a.scheduledDate))
-      FROM Audit a
+      SELECT MAX(COALESCE(c.date, a.auditDate))
+      FROM AssignedAgent av
+      JOIN av.audit a
       LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL
-        AND (a.vendor.id = :vendorId
-          OR EXISTS (SELECT 1 FROM AssignedVariable av WHERE av.audit = a AND av.variable.vendor.id = :vendorId)
-          OR EXISTS (SELECT 1 FROM AssignedVendor avend WHERE avend.audit = a AND avend.vendor.id = :vendorId))
+        AND av.variable.vendor.id = :vendorId
       """)
   LocalDate findLastUsedDateForVendor(@Param("vendorId") Long vendorId);
 
@@ -701,42 +684,18 @@ public interface AuditRepository
 
   @Query(
       """
-      SELECT COUNT(a) > 0 FROM Audit a
+      SELECT COUNT(av) > 0 FROM AssignedAgent av
+      JOIN av.audit a
       LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL
         AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
-        AND (
-          a.vendor.id = :vendorId
-          OR EXISTS (SELECT 1 FROM AssignedVendor avend WHERE avend.audit = a AND avend.vendor.id = :vendorId)
-          OR EXISTS (SELECT 1 FROM AssignedVariable av WHERE av.audit = a AND av.variable.vendor.id = :vendorId)
-        )
+        AND av.variable.vendor.id = :vendorId
       """)
   boolean hasOngoingAuditsForVendor(@Param("vendorId") Long vendorId);
 
   @Query(
       """
-      SELECT DISTINCT a.vendor.id FROM Audit a
-      LEFT JOIN a.completed c
-      WHERE a.cancelled IS NULL
-        AND a.vendor IS NOT NULL
-        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
-      """)
-  List<Long> findVendorIdsWithDirectOngoingAudits();
-
-  @Query(
-      """
-      SELECT DISTINCT avend.vendor.id FROM AssignedVendor avend
-      JOIN avend.audit a
-      LEFT JOIN a.completed c
-      WHERE a.cancelled IS NULL
-        AND avend.vendor IS NOT NULL
-        AND (c IS NULL OR c.status = 'IN_REVIEW' OR (c.status IS NOT NULL AND c.status != 'APPROVED') OR (c.status IS NULL AND c.approvedAt IS NULL))
-      """)
-  List<Long> findVendorIdsWithAssignedOngoingAudits();
-
-  @Query(
-      """
-      SELECT DISTINCT av.variable.vendor.id FROM AssignedVariable av
+      SELECT DISTINCT av.variable.vendor.id FROM AssignedAgent av
       JOIN av.audit a
       LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL
@@ -746,13 +705,7 @@ public interface AuditRepository
   List<Long> findVendorIdsWithVariableOngoingAudits();
 
   default List<Long> findVendorIdsWithOngoingAudits() {
-    List<Long> direct = findVendorIdsWithDirectOngoingAudits();
-    List<Long> assigned = findVendorIdsWithAssignedOngoingAudits();
-    List<Long> vars = findVendorIdsWithVariableOngoingAudits();
-    java.util.Set<Long> set = new java.util.HashSet<>(direct);
-    set.addAll(assigned);
-    set.addAll(vars);
-    return new java.util.ArrayList<>(set);
+    return findVendorIdsWithVariableOngoingAudits();
   }
 
   @Query(

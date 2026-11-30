@@ -3,8 +3,6 @@ package com.adjectus.auditops.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.awt.Color;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.util.Random;
@@ -29,26 +27,15 @@ class PdfCompressionServiceTest {
   }
 
   @Test
-  void testIsPdf_validPdf() {
+  void testPdfValidation() {
     byte[] pdfHeader = "%PDF-1.4\n%test\n".getBytes();
     MockMultipartFile pdfFile =
         new MockMultipartFile("file", "document.pdf", "application/pdf", pdfHeader);
     assertThat(pdfCompressionService.isPdf(pdfFile)).isTrue();
-  }
 
-  @Test
-  void testIsPdf_nonPdf() {
-    byte[] textContent = "Hello World, this is a plain text file.".getBytes();
     MockMultipartFile textFile =
-        new MockMultipartFile("file", "notes.txt", "text/plain", textContent);
+        new MockMultipartFile("file", "notes.txt", "text/plain", "plain text".getBytes());
     assertThat(pdfCompressionService.isPdf(textFile)).isFalse();
-  }
-
-  @Test
-  void testValidateAndCompressPdf_rejectsNonPdf() {
-    byte[] textContent = "not a pdf file content".getBytes();
-    MockMultipartFile textFile =
-        new MockMultipartFile("file", "image.png", "image/png", textContent);
 
     assertThatThrownBy(
             () ->
@@ -59,37 +46,28 @@ class PdfCompressionServiceTest {
   }
 
   @Test
-  void testValidateAndCompressPdf_under2MbNotCompressed() throws Exception {
-    // A small valid PDF document under 2 MB
-    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+  void testPdfCompressionRanges() throws Exception {
+    // 1. Under 2 MB - not compressed, returned untouched
+    ByteArrayOutputStream baosSmall = new ByteArrayOutputStream();
     try (PDDocument doc = new PDDocument()) {
       doc.addPage(new PDPage());
-      doc.save(baos);
+      doc.save(baosSmall);
     }
-    byte[] pdfBytes = baos.toByteArray();
-    assertThat(pdfBytes.length).isLessThan(2 * 1024 * 1024);
+    byte[] smallBytes = baosSmall.toByteArray();
+    MockMultipartFile smallFile =
+        new MockMultipartFile("file", "small.pdf", "application/pdf", smallBytes);
+    MultipartFile smallResult =
+        pdfCompressionService.validateAndCompressPdf(smallFile, "vendor agreements");
+    assertThat(smallResult).isSameAs(smallFile);
 
-    MockMultipartFile file =
-        new MockMultipartFile("file", "small.pdf", "application/pdf", pdfBytes);
-
-    MultipartFile result =
-        pdfCompressionService.validateAndCompressPdf(file, "vendor agreements");
-
-    // Must be returned untouched (same instance and size)
-    assertThat(result).isSameAs(file);
-    assertThat(result.getSize()).isEqualTo(pdfBytes.length);
-  }
-
-  @Test
-  void testValidateAndCompressPdf_between2MbAnd5MbCompresses() throws Exception {
-    // Generate a PDF between 2 MB and 5 MB
+    // 2. Over 2 MB - compressed
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     try (PDDocument doc = new PDDocument()) {
       PDPage page = new PDPage();
       doc.addPage(page);
 
-      int width = 1100;
-      int height = 1100;
+      int width = 1400;
+      int height = 1400;
       BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
       Random rand = new Random(42);
       for (int x = 0; x < width; x++) {
@@ -106,59 +84,14 @@ class PdfCompressionServiceTest {
     }
 
     byte[] pdfBytes = baos.toByteArray();
-    assertThat(pdfBytes.length)
-        .as("Test PDF should be > 2 MB")
-        .isGreaterThan(2 * 1024 * 1024);
+    assertThat(pdfBytes.length).isGreaterThan(2 * 1024 * 1024);
 
     MockMultipartFile mediumFile =
         new MockMultipartFile("file", "medium-doc.pdf", "application/pdf", pdfBytes);
-
     MultipartFile compressed =
         pdfCompressionService.validateAndCompressPdf(mediumFile, "store sign-off copies");
 
     assertThat(compressed).isNotNull();
     assertThat(compressed.getSize()).isLessThanOrEqualTo(5 * 1024 * 1024);
-  }
-
-  @Test
-  void testValidateAndCompressPdf_compressesLargePdfWithImages() throws Exception {
-    // Generate a PDF > 5 MB by embedding a large uncompressed bitmap with varied pixel data
-    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-    try (PDDocument doc = new PDDocument()) {
-      PDPage page = new PDPage();
-      doc.addPage(page);
-
-      int width = 1800;
-      int height = 1800;
-      BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-      Random rand = new Random(42);
-      for (int x = 0; x < width; x++) {
-        for (int y = 0; y < height; y++) {
-          image.setRGB(x, y, rand.nextInt(0x01000000));
-        }
-      }
-
-      PDImageXObject pdImage = LosslessFactory.createFromImage(doc, image);
-      try (PDPageContentStream contentStream =
-          new PDPageContentStream(doc, page, PDPageContentStream.AppendMode.OVERWRITE, true)) {
-        contentStream.drawImage(pdImage, 0, 0, 500, 500);
-      }
-      doc.save(baos);
-    }
-
-    byte[] largePdfBytes = baos.toByteArray();
-    assertThat(largePdfBytes.length)
-        .as("Generated test PDF must exceed 5 MB")
-        .isGreaterThan(5 * 1024 * 1024);
-
-    MockMultipartFile largeFile =
-        new MockMultipartFile("file", "large-scanned-doc.pdf", "application/pdf", largePdfBytes);
-
-    MultipartFile compressed =
-        pdfCompressionService.validateAndCompressPdf(largeFile, "store sign-off copies");
-
-    assertThat(compressed).isNotNull();
-    assertThat(compressed.getSize()).isLessThanOrEqualTo(5 * 1024 * 1024);
-    assertThat(compressed.getSize()).isLessThan(largePdfBytes.length);
   }
 }

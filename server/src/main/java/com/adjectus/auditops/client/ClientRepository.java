@@ -26,7 +26,7 @@ public interface ClientRepository
       value = """
         SELECT DISTINCT c FROM Client c
         WHERE (
-          (c.createdByEmail IS NOT NULL AND LOWER(TRIM(c.createdByEmail)) = LOWER(TRIM(:pmEmail)))
+          (c.createdByPm IS NOT NULL AND LOWER(TRIM(c.createdByPm.email)) = LOWER(TRIM(:pmEmail)))
           OR EXISTS (
             SELECT 1 FROM Audit a
             JOIN a.store s
@@ -49,7 +49,7 @@ public interface ClientRepository
       countQuery = """
         SELECT COUNT(DISTINCT c.id) FROM Client c
         WHERE (
-          (c.createdByEmail IS NOT NULL AND LOWER(TRIM(c.createdByEmail)) = LOWER(TRIM(:pmEmail)))
+          (c.createdByPm IS NOT NULL AND LOWER(TRIM(c.createdByPm.email)) = LOWER(TRIM(:pmEmail)))
           OR EXISTS (
             SELECT 1 FROM Audit a
             JOIN a.store s
@@ -80,7 +80,7 @@ public interface ClientRepository
     FROM Client c
     WHERE c.id = :id
       AND (
-        (c.createdByEmail IS NOT NULL AND LOWER(TRIM(c.createdByEmail)) = LOWER(TRIM(:pmEmail)))
+        (c.createdByPm IS NOT NULL AND LOWER(TRIM(c.createdByPm.email)) = LOWER(TRIM(:pmEmail)))
         OR EXISTS (
           SELECT 1 FROM Audit a
           JOIN a.store s

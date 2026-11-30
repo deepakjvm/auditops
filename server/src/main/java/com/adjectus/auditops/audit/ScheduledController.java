@@ -83,8 +83,7 @@ public class ScheduledController {
             "id", "a.store.brand.client.id",
             "clientName", "a.store.brand.client.name",
             "auditsCnt", "Count(*)",
-            "totalAmount", "Sum(a.proforma.amount)",
-            "latestScheduledAt", "Max(a.scheduledAt)");
+            "totalAmount", "Sum(a.proforma.amount)");
     Sort sorting = getSorting(sort, fieldMap);
 
     long[] rangeValues = RaQueryParser.parseRange(range);
@@ -510,12 +509,12 @@ public class ScheduledController {
 
   @PutMapping({"/api/audits/scheduled/{id:[0-9]+}", "/api/audits/unassigned/{id:[0-9]+}"})
   public AuditResponse assignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
-    if (reqBody.containsKey("scheduledDate")
+    if ((reqBody.containsKey("scheduledDate") || reqBody.containsKey("auditDate"))
         && !reqBody.containsKey("employeeIds")
         && !reqBody.containsKey("vendorId")
         && !reqBody.containsKey("vendorIds")
         && !reqBody.containsKey("freelancerIds")) {
-      Object dateVal = reqBody.get("scheduledDate");
+      Object dateVal = reqBody.containsKey("auditDate") ? reqBody.get("auditDate") : reqBody.get("scheduledDate");
       LocalDate date = dateVal != null ? LocalDate.parse(dateVal.toString()) : null;
       String reason =
           reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
@@ -780,12 +779,12 @@ public class ScheduledController {
 
   @PutMapping("/api/audits/assigned/{id:[0-9]+}")
   public AuditResponse reassignAuditors(@PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
-    if (reqBody.containsKey("scheduledDate")
+    if ((reqBody.containsKey("scheduledDate") || reqBody.containsKey("auditDate"))
         && !reqBody.containsKey("employeeIds")
         && !reqBody.containsKey("vendorId")
         && !reqBody.containsKey("vendorIds")
         && !reqBody.containsKey("freelancerIds")) {
-      Object dateVal = reqBody.get("scheduledDate");
+      Object dateVal = reqBody.containsKey("auditDate") ? reqBody.get("auditDate") : reqBody.get("scheduledDate");
       LocalDate date =
           (dateVal != null && !dateVal.toString().isBlank())
               ? LocalDate.parse(dateVal.toString())

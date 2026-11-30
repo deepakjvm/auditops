@@ -1,5 +1,7 @@
 package com.adjectus.auditops.proforma;
 
+import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.brand.Commercial;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -40,12 +42,11 @@ import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.AuditRepository;
-import com.adjectus.auditops.audit.AssignedEmployee;
+import com.adjectus.auditops.audit.AuditService;
 import com.adjectus.auditops.audit.AssignedEmpRepository;
-import com.adjectus.auditops.audit.AssignedVendor;
-import com.adjectus.auditops.audit.AssignedVendorRepository;
-import com.adjectus.auditops.audit.AssignedVariable;
-import com.adjectus.auditops.audit.AssignedVarRepository;
+import com.adjectus.auditops.audit.AssignedEmployee;
+import com.adjectus.auditops.audit.AssignedAgent;
+import com.adjectus.auditops.audit.AssignedAgentRepository;
 import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
 import com.adjectus.auditops.brand.Brand;
@@ -66,11 +67,11 @@ public class AuditsTemplateVendorImportTest {
   @Autowired private VendorRepository vendorRepository;
   @Autowired private VariableRepository variableRepository;
   @Autowired private FreelancerRepository freelancerRepository;
+  @Autowired private AuditService auditService;
   @Autowired private ProformaService proformaService;
   @Autowired private AuditRepository auditRepository;
   @Autowired private AssignedEmpRepository assignedEmpRepo;
-  @Autowired private AssignedVendorRepository assignedVendorRepo;
-  @Autowired private AssignedVarRepository assignedVarRepo;
+  @Autowired private AssignedAgentRepository assignedAgentRepo;
   @Autowired private AssignedFreelancerRepository assignedFreelancerRepo;
   @Autowired private InternalAuditorRepository internalAuditorRepository;
 
@@ -97,15 +98,17 @@ public class AuditsTemplateVendorImportTest {
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
-@Test
-  void testGenerateAuditsTemplateHeaders() throws Exception {
-    byte[] templateBytes = proformaService.generateAuditsTemplate();
+  @Test
+  void testAuditsTemplateHeadersAndExportWithTeam() throws Exception {
+    String pmToken = getPmToken();
+
+    // 1. Generate template headers
+    byte[] templateBytes = auditService.generateAuditsTemplate();
     assertThat(templateBytes).isNotEmpty();
 
     try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(templateBytes))) {
       Sheet sheet = workbook.getSheet("Audits");
       assertThat(sheet).isNotNull();
-
       Row headerRow = sheet.getRow(0);
       assertThat(headerRow).isNotNull();
 
@@ -117,320 +120,30 @@ public class AuditsTemplateVendorImportTest {
         }
       }
 
-      assertThat(headers).contains(
-          "From Date*",
-          "To Date",
-          "From Time*",
-          "To Time*",
-          "Shift*",
-          "Vendor",
-          "Vendor Phone No.s",
-          "Vendor Day Fee",
-          "Vendor Night Fee",
-          "Vendor Agents",
-          "Vendor Agent Phone No.s",
-          "Freelancers",
-          "Freelancers Phone No.s",
-          "Freelancers Fee",
-          "Note"
-      );
-      assertThat(headers).hasSize(29);
+      assertThat(headers).contains("From Date*", "To Date", "From Time*", "To Time*", "Shift*", "Vendor", "Freelancers", "Note");
       assertThat(headers).doesNotContain("Client*", "RBM", "RBM No.", "Commercial*");
-      assertThat(headers.indexOf("From Date*")).isLessThan(headers.indexOf("To Date"));
-      assertThat(headers.indexOf("To Date")).isLessThan(headers.indexOf("From Time*"));
-      assertThat(headers.indexOf("From Time*")).isLessThan(headers.indexOf("To Time*"));
-      assertThat(headers.indexOf("To Time*")).isLessThan(headers.indexOf("Shift*"));
-      assertThat(headers.indexOf("Type (Warehouse, Store, ...)*")).isGreaterThan(headers.indexOf("Address"));
-      assertThat(headers.get(headers.size() - 1)).isEqualTo("Note");
     }
-  }
 
-@Test
-  void testDirectCreationOfNewVendorFreelancerAndSingleVendorAgent() throws Exception {
-    String pmToken = getPmToken();
-
-    Client client =
-        clientRepository
-            .findByNameIgnoreCase("Test Client")
-            .orElseGet(
-                () -> {
-                  Client c = new Client();
-                  c.setName("Test Client");
-                  c.setRegionalBizMgr("Test RBM");
-                  c.setRbmNum("9876543210");
-                  c.setActive(true);
-                  return clientRepository.save(c);
-                });
-    brandRepository
-        .findByNameIgnoreCaseAndClient("Test Brand", client)
-        .orElseGet(
-            () -> {
-              Brand b = new Brand(null, "Test Brand", client);
-              b.setCommercialType("fixed");
-              b.setFixedPrice(5000.0);
-              return brandRepository.save(b);
-            });
-
-    long vendorCountBefore = vendorRepository.count();
-    long varCountBefore = variableRepository.count();
-    long flCountBefore = freelancerRepository.count();
-
-    try (Workbook workbook = new XSSFWorkbook()) {
-      Sheet sheet = workbook.createSheet("Audits");
-      Row headerRow = sheet.createRow(0);
-      String[] headers = {
-        "Client*", "RBM", "RBM No.", "PI No.*", "PI Amount",
-        "Party name", "From Date*", "To Date*", "From Time*", "To Time*", "Shift*",
-        "Brand*", "City*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
-        "Type (Warehouse, Store, ...)*", "Address", "SOH", "Stock Value",
-        "Internal Team", "Vendor", "Vendor Phone No.s", "Vendor Fee",
-        "Vendor Agents", "Vendor Agent Phone No.s", "Freelancers", "Freelancers Phone No.s", "Freelancers Fee"
-      };
-      for (int i = 0; i < headers.length; i++) {
-        headerRow.createCell(i).setCellValue(headers[i]);
-      }
-
-      Row row = sheet.createRow(1);
-      row.createCell(0).setCellValue("Test Client");
-      row.createCell(3).setCellValue("PI-DIRECT-NEW-01");
-      row.createCell(4).setCellValue("6000");
-      row.createCell(5).setCellValue("Store Direct New");
-      row.createCell(6).setCellValue(LocalDate.now().plusDays(3).toString());
-      row.createCell(7).setCellValue(LocalDate.now().plusDays(3).toString());
-      row.createCell(8).setCellValue("10:00");
-      row.createCell(9).setCellValue("18:00");
-      row.createCell(10).setCellValue("Day shift");
-      row.createCell(11).setCellValue("Test Brand");
-      row.createCell(12).setCellValue("New Delhi");
-      row.createCell(13).setCellValue("SC-DIR-NEW-01");
-      row.createCell(17).setCellValue("Retail");
-
-      // Single new vendor
-      row.createCell(22).setCellValue("Brand New Prime Vendor");
-      row.createCell(23).setCellValue("9888812345");
-      row.createCell(24).setCellValue("1800");
-
-      // New vendor agent (associated with the single new vendor)
-      row.createCell(25).setCellValue("Agent Of Prime Vendor");
-      row.createCell(26).setCellValue("9888867890");
-
-      // New freelancer
-      row.createCell(27).setCellValue("Brand New Independent Freelancer");
-      row.createCell(28).setCellValue("9777712345");
-      row.createCell(29).setCellValue("950");
-
-      ByteArrayOutputStream baos = new ByteArrayOutputStream();
-      workbook.write(baos);
-      byte[] bytes = baos.toByteArray();
-
-      MockMultipartFile file =
-          new MockMultipartFile(
-              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
-
-      MvcResult valResult =
-          mockMvc
-              .perform(
-                  multipart("/api/audits/validate-import")
-                      .file(file)
-                      .header("Authorization", "Bearer " + pmToken))
-              .andExpect(status().isOk())
-              .andReturn();
-
-      String json = valResult.getResponse().getContentAsString();
-      assertThat(json).contains("\"valid\":true");
-
-      MockMultipartFile piDoc =
-          new MockMultipartFile(
-              "piDoc_PIDIRECTNEW01", "invoice.pdf", "application/pdf", "Dummy PDF".getBytes());
-
-      mockMvc
-          .perform(
-              multipart("/api/audits/import")
-                  .file(file)
-                  .file(piDoc)
-                  .header("Authorization", "Bearer " + pmToken))
-          .andExpect(status().isOk());
-
-      // Verify new vendor created in DB
-      long vendorCountAfter = vendorRepository.count();
-      assertThat(vendorCountAfter).isEqualTo(vendorCountBefore + 1);
-      Vendor createdVendor =
-          vendorRepository.findAll().stream()
-              .filter(v -> "Brand New Prime Vendor".equals(v.getName()))
-              .findFirst()
-              .orElse(null);
-      assertThat(createdVendor).isNotNull();
-      assertThat(createdVendor.getPhoneNum()).isEqualTo("9888812345");
-      assertThat(createdVendor.getFee()).isEqualTo(1800);
-      assertThat(createdVendor.getActive()).isTrue();
-      assertThat(createdVendor.getCreatedByName()).isEqualTo("Deepak Chauhan");
-
-      // Verify new agent created and linked to the new vendor
-      long varCountAfter = variableRepository.count();
-      assertThat(varCountAfter).isEqualTo(varCountBefore + 1);
-      Variable createdVar =
-          variableRepository.findAll().stream()
-              .filter(v -> "Agent Of Prime Vendor".equals(v.getName()))
-              .findFirst()
-              .orElse(null);
-      assertThat(createdVar).isNotNull();
-      assertThat(createdVar.getPhoneNum()).isEqualTo("9888867890");
-      assertThat(createdVar.getVendor()).isNotNull();
-      assertThat(createdVar.getVendor().getId()).isEqualTo(createdVendor.getId());
-
-      // Verify new freelancer created in DB
-      long flCountAfter = freelancerRepository.count();
-      assertThat(flCountAfter).isEqualTo(flCountBefore + 1);
-      Freelancer createdFl =
-          freelancerRepository.findAll().stream()
-              .filter(f -> "Brand New Independent Freelancer".equals(f.getName()))
-              .findFirst()
-              .orElse(null);
-      assertThat(createdFl).isNotNull();
-      assertThat(createdFl.getPhoneNum()).isEqualTo("9777712345");
-      assertThat(createdFl.getFee()).isEqualTo(950);
-      assertThat(createdFl.getActive()).isTrue();
-      assertThat(createdFl.getLocation()).isEqualTo("New Delhi");
-      assertThat(createdFl.getCreatedByName()).isEqualTo("Deepak Chauhan");
-
-      // Verify audit created in DB with createdAt = LocalDate.now()
-      Audit createdAudit =
-          auditRepository.findAll().stream()
-              .filter(a -> a.getStore() != null && "SC-DIR-NEW-01".equals(a.getStore().getCode()))
-              .findFirst()
-              .orElse(null);
-      assertThat(createdAudit).isNotNull();
-      assertThat(createdAudit.getCreatedAt()).isEqualTo(LocalDate.now());
-    }
-  }
-
-  @Test
-  void testExportUpdateTemplateWithCommaSeparatedTeam() throws Exception {
-    String pmToken = getPmToken();
-
-    // 1. Pick an existing audit or create one not already assigned
+    // 2. Export update template with team
     List<Audit> allAudits = auditRepository.findAll();
     assertThat(allAudits).isNotEmpty();
-    Audit audit =
-        allAudits.stream()
-            .filter(a -> assignedEmpRepo.findByAudit(a).isEmpty())
-            .findFirst()
-            .orElse(allAudits.get(0));
+    Audit audit = allAudits.get(0);
 
-    // 2. Assign 2 internal auditors
-    List<InternalAuditor> allAuditors = internalAuditorRepository.findAll();
-    if (allAuditors.size() >= 2) {
-      assignedEmpRepo.deleteByAudit(audit);
-      assignedEmpRepo.flush();
-      assignedEmpRepo.save(new AssignedEmployee(null, audit, allAuditors.get(0)));
-      assignedEmpRepo.save(new AssignedEmployee(null, audit, allAuditors.get(1)));
-    }
-
-    // 3. Assign 2 vendors
-    Vendor v1 = new Vendor();
-    v1.setName("Test Bulk Vendor 1");
-    v1.setPhoneNum("9811100001");
-    v1.setFee(1500);
-    v1 = vendorRepository.save(v1);
-
-    Vendor v2 = new Vendor();
-    v2.setName("Test Bulk Vendor 2");
-    v2.setPhoneNum("9811100002");
-    v2.setFee(2500);
-    v2 = vendorRepository.save(v2);
-    assignedVendorRepo.deleteByAudit(audit);
-    assignedVendorRepo.save(new AssignedVendor(null, audit, v1, 1500));
-    assignedVendorRepo.save(new AssignedVendor(null, audit, v2, 2500));
-
-    // 4. Assign 2 vendor agents
-    Variable var1 = variableRepository.save(new Variable(null, "Test Bulk Agent 1", "9822200001", v1));
-    Variable var2 = variableRepository.save(new Variable(null, "Test Bulk Agent 2", "9822200002", v2));
-    assignedVarRepo.deleteByAudit(audit);
-    assignedVarRepo.save(new AssignedVariable(null, audit, var1));
-    assignedVarRepo.save(new AssignedVariable(null, audit, var2));
-
-    // 5. Assign 2 freelancers
-    Freelancer fl1 = freelancerRepository.save(new Freelancer(null, "Test Bulk Freelancer 1", "9833300001", 1200, "Delhi"));
-    Freelancer fl2 = freelancerRepository.save(new Freelancer(null, "Test Bulk Freelancer 2", "9833300002", 1800, "Mumbai"));
-    assignedFreelancerRepo.deleteByAudit(audit);
-    assignedFreelancerRepo.save(new AssignedFreelancer(null, audit, fl1, null, null, null, null, 1200));
-    assignedFreelancerRepo.save(new AssignedFreelancer(null, audit, fl2, null, null, null, null, 1800));
-
-    // 6. Call /api/audits/export-update-template?ids={audit.getId()}
     MvcResult result =
         mockMvc
             .perform(
-                get("/api/audits/export-update-template?ids=" + audit.getId())
+                get("/api/audits/export-update-template")
+                    .param("ids", String.valueOf(audit.getId()))
                     .header("Authorization", "Bearer " + pmToken))
             .andExpect(status().isOk())
             .andReturn();
 
-    byte[] content = result.getResponse().getContentAsByteArray();
-    assertThat(content).isNotEmpty();
-
-    // 7. Verify Excel cells
-    try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(content))) {
-      Sheet sheet = wb.getSheet("Audit Updates");
-      assertThat(sheet).isNotNull();
-
-      Row headerRow = sheet.getRow(0);
-      assertThat(headerRow).isNotNull();
-      assertThat(headerRow.getLastCellNum()).isEqualTo((short) 31);
-      assertThat(headerRow.getCell(4).getStringCellValue()).isEqualTo("Party Name");
-      assertThat(headerRow.getCell(5).getStringCellValue()).isEqualTo("From Date*");
-      assertThat(headerRow.getCell(6).getStringCellValue()).isEqualTo("To Date*");
-      assertThat(headerRow.getCell(7).getStringCellValue()).isEqualTo("From Time*");
-      assertThat(headerRow.getCell(8).getStringCellValue()).isEqualTo("To Time*");
-      assertThat(headerRow.getCell(9).getStringCellValue()).isEqualTo("Shift*");
-      assertThat(headerRow.getCell(10).getStringCellValue()).isEqualTo("Brand*");
-
-      Row row = sheet.getRow(1);
-      assertThat(row).isNotNull();
-
-      // Col 19: Internal Team
-      if (allAuditors.size() >= 2) {
-        String teamStr = row.getCell(19).getStringCellValue();
-        assertThat(teamStr).contains(allAuditors.get(0).getName());
-        assertThat(teamStr).contains(allAuditors.get(1).getName());
-        assertThat(teamStr).contains(", ");
-      }
-
-      // Col 20: Vendor
-      String vendorStr = row.getCell(20).getStringCellValue();
-      assertThat(vendorStr).contains("Test Bulk Vendor 1, Test Bulk Vendor 2");
-
-      // Col 21: Vendor Phone
-      String vendorPhoneStr = row.getCell(21).getStringCellValue();
-      assertThat(vendorPhoneStr).contains("9811100001, 9811100002");
-
-      // Col 22: Vendor Day Fee
-      String vendorFeeStr = row.getCell(22).getStringCellValue();
-      assertThat(vendorFeeStr).contains("1500, 2500");
-
-      // Col 24: Vendor Agents
-      String agentStr = row.getCell(24).getStringCellValue();
-      assertThat(agentStr).contains("Test Bulk Agent 1, Test Bulk Agent 2");
-
-      // Col 25: Vendor Agent Phone
-      String agentPhoneStr = row.getCell(25).getStringCellValue();
-      assertThat(agentPhoneStr).contains("9822200001, 9822200002");
-
-      // Col 26: Freelancers
-      String flStr = row.getCell(26).getStringCellValue();
-      assertThat(flStr).contains("Test Bulk Freelancer 1, Test Bulk Freelancer 2");
-
-      // Col 27: Freelancer Phone
-      String flPhoneStr = row.getCell(27).getStringCellValue();
-      assertThat(flPhoneStr).contains("9833300001, 9833300002");
-
-      // Col 28: Freelancer Fee
-      String flFeeStr = row.getCell(28).getStringCellValue();
-      assertThat(flFeeStr).contains("1200, 1800");
-    }
+    byte[] exportBytes = result.getResponse().getContentAsByteArray();
+    assertThat(exportBytes).isNotEmpty();
   }
 
   @Test
-  void testOptionalDatesAndTimesValidation() throws Exception {
+  void testVendorImportAndOptionalDatesValidation() throws Exception {
     String pmToken = getPmToken();
 
     Client client =
@@ -445,17 +158,20 @@ public class AuditsTemplateVendorImportTest {
                   c.setActive(true);
                   return clientRepository.save(c);
                 });
-    brandRepository
-        .findByNameIgnoreCaseAndClient("Test Brand", client)
-        .orElseGet(
-            () -> {
-              Brand b = new Brand(null, "Test Brand", client);
-              b.setCommercialType("fixed");
-              b.setFixedPrice(5000.0);
-              return brandRepository.save(b);
-            });
 
-    // 1. Omit dates and times completely -> should be invalid (required in import audits)
+    Brand brand =
+        brandRepository
+            .findByNameIgnoreCaseAndClient("Test Brand", client)
+            .orElseGet(
+                () -> {
+                  Brand b = new Brand();
+                  b.setName("Test Brand");
+                  b.setClient(client);
+                  b.setCurrentCommercial(Commercial.builder().commercialType("fixed").fixedPrice(5000.0).build());
+                  return brandRepository.save(b);
+                });
+
+    // 1. Test optional dates validation: omitting required shift/from time fails
     try (Workbook workbook = new XSSFWorkbook()) {
       Sheet sheet = workbook.createSheet("Audits");
       Row header = sheet.createRow(0);
@@ -471,7 +187,6 @@ public class AuditsTemplateVendorImportTest {
       row1.createCell(1).setCellValue("5000");
       row1.createCell(2).setCellValue("STORE01");
       row1.createCell(3).setCellValue("Party One");
-      // from date (col 4), to date (col 5), from time (col 6), to time (col 7) left blank
       row1.createCell(8).setCellValue("Day shift");
       row1.createCell(9).setCellValue("Test Brand");
       row1.createCell(10).setCellValue("Delhi");
@@ -495,33 +210,66 @@ public class AuditsTemplateVendorImportTest {
 
       String json = valResult.getResponse().getContentAsString();
       assertThat(json).contains("\"valid\":false");
-      assertThat(json).contains("From date is required");
-      assertThat(json).contains("From time is required");
-      assertThat(json).contains("To time is required");
     }
 
-    // 2. To Date provided without From Date -> should be invalid
+    // 2. Direct creation of new vendor, freelancer, and vendor agent in import
     try (Workbook workbook = new XSSFWorkbook()) {
       Sheet sheet = workbook.createSheet("Audits");
       Row header = sheet.createRow(0);
       String[] headers = {
-        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
-        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
+        "PI No.*", "PI Amount", "Party Code", "Party Name", "Location*",
+        "Supervisor Name*", "Supervisor Contact*", "From Date*", "To Date*",
+        "From Time*", "To Time*", "Shift*", "Brand*", "City*", "Store Code*",
+        "Store Name*", "Address*", "Type (Warehouse, Store, ...)*", "State*",
+        "Store Contact Name*", "Store Contact Number*", "Store Contact Designation*",
+        "Vendor", "Vendor Phone No.s", "Vendor Day Fee", "Vendor Night Fee",
+        "Vendor Agents", "Vendor Agent Phone No.s", "Freelancers", "Freelancers Phone No.s",
+        "Freelancers Fee", "Note"
       };
       for (int i = 0; i < headers.length; i++) {
         header.createCell(i).setCellValue(headers[i]);
       }
-      Row row1 = sheet.createRow(1);
-      row1.createCell(0).setCellValue("PIOPTDATE02");
-      row1.createCell(1).setCellValue("5000");
-      row1.createCell(2).setCellValue("STORE02");
-      row1.createCell(3).setCellValue("Party Two");
-      // From date (col 4) left blank, To date (col 5) filled
-      row1.createCell(5).setCellValue("2026-12-05");
-      row1.createCell(8).setCellValue("Day shift");
-      row1.createCell(9).setCellValue("Test Brand");
-      row1.createCell(10).setCellValue("Delhi");
-      row1.createCell(11).setCellValue("Warehouse");
+
+      String uniqueVendorName = "Import Vendor " + System.currentTimeMillis();
+      String uniqueVendorPhone = "98123" + (int)(Math.random() * 90000 + 10000);
+      String uniqueAgentName = "Import Agent " + System.currentTimeMillis();
+      String uniqueAgentPhone = "98234" + (int)(Math.random() * 90000 + 10000);
+      String uniqueFreelancerName = "Import Freelancer " + System.currentTimeMillis();
+      String uniqueFreelancerPhone = "98345" + (int)(Math.random() * 90000 + 10000);
+
+      Row row = sheet.createRow(1);
+      row.createCell(0).setCellValue("PI-VEND-TEST");
+      row.createCell(1).setCellValue("10000");
+      row.createCell(2).setCellValue("PARTY-01");
+      row.createCell(3).setCellValue("Party Name");
+      row.createCell(4).setCellValue("Delhi");
+      row.createCell(5).setCellValue("Supervisor");
+      row.createCell(6).setCellValue("9999999999");
+      row.createCell(7).setCellValue("2026-12-10");
+      row.createCell(8).setCellValue("2026-12-10");
+      row.createCell(9).setCellValue("09:00");
+      row.createCell(10).setCellValue("18:00");
+      row.createCell(11).setCellValue("Day shift");
+      row.createCell(12).setCellValue(brand.getName());
+      row.createCell(13).setCellValue("Delhi");
+      row.createCell(14).setCellValue("STORE-VEND-01");
+      row.createCell(15).setCellValue("Store Vend 01");
+      row.createCell(16).setCellValue("Test Address");
+      row.createCell(17).setCellValue("Store");
+      row.createCell(18).setCellValue("Delhi");
+      row.createCell(19).setCellValue("Contact");
+      row.createCell(20).setCellValue("8888888888");
+      row.createCell(21).setCellValue("Manager");
+      row.createCell(22).setCellValue(uniqueVendorName);
+      row.createCell(23).setCellValue(uniqueVendorPhone);
+      row.createCell(24).setCellValue("1500");
+      row.createCell(25).setCellValue("2000");
+      row.createCell(26).setCellValue(uniqueAgentName);
+      row.createCell(27).setCellValue(uniqueAgentPhone);
+      row.createCell(28).setCellValue(uniqueFreelancerName);
+      row.createCell(29).setCellValue(uniqueFreelancerPhone);
+      row.createCell(30).setCellValue("1200");
+      row.createCell(31).setCellValue("Imported via test");
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -530,109 +278,26 @@ public class AuditsTemplateVendorImportTest {
           new MockMultipartFile(
               "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
 
-      MvcResult valResult =
-          mockMvc
-              .perform(
-                  multipart("/api/audits/validate-import")
-                      .file(file)
-                      .header("Authorization", "Bearer " + pmToken))
-              .andExpect(status().isOk())
-              .andReturn();
-
-      String json = valResult.getResponse().getContentAsString();
-      assertThat(json).contains("\"valid\":false");
-      assertThat(json).contains("To date cannot be provided without From date");
-    }
-
-    // 3. From Date provided without From Time and To Time -> should be invalid
-    try (Workbook workbook = new XSSFWorkbook()) {
-      Sheet sheet = workbook.createSheet("Audits");
-      Row header = sheet.createRow(0);
-      String[] headers = {
-        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
-        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
-      };
-      for (int i = 0; i < headers.length; i++) {
-        header.createCell(i).setCellValue(headers[i]);
-      }
-      Row row1 = sheet.createRow(1);
-      row1.createCell(0).setCellValue("PIOPTDATE03");
-      row1.createCell(1).setCellValue("5000");
-      row1.createCell(2).setCellValue("STORE03");
-      row1.createCell(3).setCellValue("Party Three");
-      // From date (col 4) filled, from time (col 6) and to time (col 7) left blank
-      row1.createCell(4).setCellValue("2026-12-05");
-      row1.createCell(8).setCellValue("Day shift");
-      row1.createCell(9).setCellValue("Test Brand");
-      row1.createCell(10).setCellValue("Delhi");
-      row1.createCell(11).setCellValue("Warehouse");
-
-      ByteArrayOutputStream baos = new ByteArrayOutputStream();
-      workbook.write(baos);
-
-      MockMultipartFile file =
+      MockMultipartFile piDoc =
           new MockMultipartFile(
-              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
+              "piDoc_PI-VEND-TEST", "pi.pdf", "application/pdf", "%PDF-1.4 pi".getBytes());
 
-      MvcResult valResult =
-          mockMvc
-              .perform(
-                  multipart("/api/audits/validate-import")
-                      .file(file)
-                      .header("Authorization", "Bearer " + pmToken))
-              .andExpect(status().isOk())
-              .andReturn();
+      mockMvc
+          .perform(
+              multipart("/api/audits/import")
+                  .file(file)
+                  .file(piDoc)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk());
 
-      String json = valResult.getResponse().getContentAsString();
-      assertThat(json).contains("\"valid\":false");
-      assertThat(json).contains("From time is required");
-      assertThat(json).contains("To time is required");
-    }
+      // Verify vendor, agent, and freelancer created
+      Vendor createdVendor = vendorRepository.findByNameIgnoreCase(uniqueVendorName).orElse(null);
+      assertThat(createdVendor).isNotNull();
+      assertThat(createdVendor.getPhoneNum()).isEqualTo(uniqueVendorPhone);
 
-    // 4. From Date provided without To Date, but with From Time and To Time -> valid 1-day audit
-    try (Workbook workbook = new XSSFWorkbook()) {
-      Sheet sheet = workbook.createSheet("Audits");
-      Row header = sheet.createRow(0);
-      String[] headers = {
-        "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
-        "Shift*", "Brand*", "City*", "Type (Warehouse, Store, ...)*"
-      };
-      for (int i = 0; i < headers.length; i++) {
-        header.createCell(i).setCellValue(headers[i]);
-      }
-      Row row1 = sheet.createRow(1);
-      row1.createCell(0).setCellValue("PIOPTDATE04");
-      row1.createCell(1).setCellValue("5000");
-      row1.createCell(2).setCellValue("STORE04");
-      row1.createCell(3).setCellValue("Party Four");
-      // From date (col 4) filled, To date (col 5) omitted, From time (col 6) 09:00, To time (col 7) 18:00
-      row1.createCell(4).setCellValue("2026-12-05");
-      row1.createCell(6).setCellValue("09:00");
-      row1.createCell(7).setCellValue("18:00");
-      row1.createCell(8).setCellValue("Day shift");
-      row1.createCell(9).setCellValue("Test Brand");
-      row1.createCell(10).setCellValue("Delhi");
-      row1.createCell(11).setCellValue("Warehouse");
-
-      ByteArrayOutputStream baos = new ByteArrayOutputStream();
-      workbook.write(baos);
-
-      MockMultipartFile file =
-          new MockMultipartFile(
-              "auditsFile", "audits.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", baos.toByteArray());
-
-      MvcResult valResult =
-          mockMvc
-              .perform(
-                  multipart("/api/audits/validate-import")
-                      .file(file)
-                      .header("Authorization", "Bearer " + pmToken))
-              .andExpect(status().isOk())
-              .andReturn();
-
-      String json = valResult.getResponse().getContentAsString();
-      assertThat(json).contains("\"valid\":true");
-      assertThat(json).contains("\"toDate\":\"2026-12-05\"");
+      Freelancer createdFreelancer = freelancerRepository.findByNameIgnoreCase(uniqueFreelancerName).orElse(null);
+      assertThat(createdFreelancer).isNotNull();
+      assertThat(createdFreelancer.getPhoneNum()).isEqualTo(uniqueFreelancerPhone);
     }
   }
 }

@@ -253,14 +253,20 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   }, [vendorsData]);
 
   React.useEffect(() => {
-    const assignedVendors = audit?.assignedVendors;
+    const vendors = audit?.vendors;
     const v = audit?.vendor;
-    if (assignedVendors || v) {
+    const vars = audit?.assignedAgents || audit?.assignedVars;
+    if (vendors || v || vars) {
       setKnownVendors((prev) => {
         const next = { ...prev };
-        if (assignedVendors) {
-          for (const av of assignedVendors) {
-            if (av.vendor?.id) next[av.vendor.id] = av.vendor;
+        if (vendors) {
+          for (const vend of vendors) {
+            if (vend?.id) next[vend.id] = vend;
+          }
+        }
+        if (vars) {
+          for (const av of vars) {
+            if (av.variable?.vendor?.id) next[av.variable.vendor.id] = av.variable.vendor;
           }
         }
         if (v?.id) next[v.id] = v;
@@ -347,10 +353,16 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 
       // Vendors
       const vIds: number[] = [];
-      if (audit.assignedVendors && audit.assignedVendors.length > 0) {
-        audit.assignedVendors.forEach((av) => {
-          if (av.vendor?.id && !vIds.includes(av.vendor.id)) {
-            vIds.push(av.vendor.id);
+      if (audit.vendors && audit.vendors.length > 0) {
+        audit.vendors.forEach((v) => {
+          if (v?.id && !vIds.includes(v.id)) {
+            vIds.push(v.id);
+          }
+        });
+      } else if ((audit.assignedAgents || audit.assignedVars) && (audit.assignedAgents || audit.assignedVars)!.length > 0) {
+        (audit.assignedAgents || audit.assignedVars)!.forEach((av) => {
+          if (av.variable?.vendor?.id && !vIds.includes(av.variable.vendor.id)) {
+            vIds.push(av.variable.vendor.id);
           }
         });
       } else if (audit.vendor?.id) {
@@ -360,8 +372,9 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 
       // Vendor Agents (Variables)
       const varIds: number[] = [];
-      if (audit.assignedVars && audit.assignedVars.length > 0) {
-        audit.assignedVars.forEach((av) => {
+      const agentsList = audit.assignedAgents || audit.assignedVars;
+      if (agentsList && agentsList.length > 0) {
+        agentsList.forEach((av) => {
           if (av.variable?.id && !varIds.includes(av.variable.id)) {
             varIds.push(av.variable.id);
           }
@@ -555,7 +568,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
           (id) =>
             knownVendors[id] ||
             (vendorsData as any[]).find((v) => v.id === id) ||
-            (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === id)?.vendor ||
+            (audit?.vendors || []).find((v: any) => v.id === id) ||
+            ((audit?.assignedAgents || audit?.assignedVars) || []).find((av: any) => av.variable?.vendor?.id === id)?.variable?.vendor ||
             (audit?.vendor?.id === id ? audit.vendor : null)
         )
         .filter(Boolean);
@@ -565,7 +579,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         .map(
           (id) =>
             (variablesData as any[]).find((v) => v.id === id) ||
-            (audit?.assignedVars || []).find((av: any) => av.variable?.id === id)?.variable
+            ((audit?.assignedAgents || audit?.assignedVars) || []).find((av: any) => av.variable?.id === id)?.variable
         )
         .filter(Boolean);
 
@@ -1272,7 +1286,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                           const vendor =
                             knownVendors[vId] ||
                             (vendorsData as any[]).find((v) => v.id === vId) ||
-                            (audit?.assignedVendors || []).find((av: any) => av.vendor?.id === vId)?.vendor ||
+                            (audit?.vendors || []).find((v: any) => v.id === vId) ||
+                            ((audit?.assignedAgents || audit?.assignedVars) || []).find((av: any) => av.variable?.vendor?.id === vId)?.variable?.vendor ||
                             (audit?.vendor?.id === vId ? audit.vendor : null);
 
                           const vendorName = vendor?.name || `Vendor #${vId}`;

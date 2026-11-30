@@ -58,8 +58,7 @@ public class ScheduledService {
   private final AssignedFreelancerRepository assignedFreelancerRepo;
   private final VendorRepository vendorRepo;
   private final VariableRepository variableRepo;
-  private final AssignedVarRepository assignedVarRepo;
-  private final AssignedVendorRepository assignedVendorRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
   private final AuditService auditService;
   private final NotificationService notificationService;
   private final InternalAuditorService internalAuditorService;
@@ -77,8 +76,7 @@ public class ScheduledService {
       AssignedFreelancerRepository assignedFreelancerRepository,
       VendorRepository vendorRepository,
       VariableRepository variableRepository,
-      AssignedVarRepository assignedVarRepository,
-      AssignedVendorRepository assignedVendorRepository,
+      AssignedAgentRepository assignedAgentRepository,
       AuditService auditService,
       NotificationService notificationService,
       @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -98,8 +96,7 @@ public class ScheduledService {
     this.assignedFreelancerRepo = assignedFreelancerRepository;
     this.vendorRepo = vendorRepository;
     this.variableRepo = variableRepository;
-    this.assignedVarRepo = assignedVarRepository;
-    this.assignedVendorRepo = assignedVendorRepository;
+    this.assignedAgentRepo = assignedAgentRepository;
     this.auditService = auditService;
     this.notificationService = notificationService;
     this.internalAuditorService = internalAuditorService;
@@ -117,8 +114,7 @@ public class ScheduledService {
       AssignedFreelancerRepository assignedFreelancerRepository,
       VendorRepository vendorRepository,
       VariableRepository variableRepository,
-      AssignedVarRepository assignedVarRepository,
-      AssignedVendorRepository assignedVendorRepository,
+      AssignedAgentRepository assignedAgentRepository,
       AuditService auditService,
       NotificationService notificationService) {
     this(
@@ -129,8 +125,7 @@ public class ScheduledService {
         assignedFreelancerRepository,
         vendorRepository,
         variableRepository,
-        assignedVarRepository,
-        assignedVendorRepository,
+        assignedAgentRepository,
         auditService,
         notificationService,
         null,
@@ -184,10 +179,8 @@ public class ScheduledService {
   }
 
   public Page<ClientListItem> getClientLi(String clientQry, Pageable pageable) {
-    LocalDateTime tenMinutesAgo = LocalDateTime.now().minusMinutes(10);
     return repo.getScheduledClientLi(
         clientQry != null ? clientQry : "",
-        tenMinutesAgo,
         auditService.getCurrentPmEmailOrNull(),
         pageable);
   }
@@ -450,11 +443,11 @@ public class ScheduledService {
     Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
     List<Variable> vendorVariables = variableRepo.findByVendorIdIn(vendorIds);
-    List<AssignedVariable> assignedVars =
-        assignedVarRepo.findByVariableInAndAuditCompletedIsNull(vendorVariables);
+    List<AssignedAgent> assignedVars =
+        assignedAgentRepo.findByVariableInAndAuditCompletedIsNull(vendorVariables);
 
     Set<Long> busyVariableIds = new HashSet<>();
-    for (AssignedVariable av : assignedVars) {
+    for (AssignedAgent av : assignedVars) {
       Audit audit = av.getAudit();
       if (audit == null) continue;
       if (audit.getCompleted() != null) continue;
@@ -485,10 +478,10 @@ public class ScheduledService {
     Set<LocalDate> targetDates = resolveTargetDates(targetAuditIds, targetDate);
     Set<Long> targetAuditIdSet = targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
 
-    List<AssignedVariable> assignedVars = assignedVarRepo.findByAuditCompletedIsNull();
+    List<AssignedAgent> assignedVars = assignedAgentRepo.findByAuditCompletedIsNull();
     Set<Long> busyVariableIds = new HashSet<>();
 
-    for (AssignedVariable av : assignedVars) {
+    for (AssignedAgent av : assignedVars) {
       Audit audit = av.getAudit();
       if (audit == null) continue;
       if (audit.getCompleted() != null) continue;
@@ -613,9 +606,9 @@ public class ScheduledService {
     if (!targetDates.isEmpty()) {
       Set<Long> targetAuditIdSet =
           targetAuditIds != null ? new HashSet<>(targetAuditIds) : Set.of();
-      List<AssignedVariable> assignedVars = assignedVarRepo.findByAuditCompletedIsNull();
+      List<AssignedAgent> assignedVars = assignedAgentRepo.findByAuditCompletedIsNull();
       Set<Long> busyIds = new HashSet<>();
-      for (AssignedVariable av : assignedVars) {
+      for (AssignedAgent av : assignedVars) {
         Audit audit = av.getAudit();
         if (audit == null || audit.getCompleted() != null || audit.getCancelled() != null) continue;
         if (targetAuditIdSet.contains(audit.getId())) continue;
@@ -904,9 +897,9 @@ public class ScheduledService {
 
       // (c) Variables
       if (!variables.isEmpty()) {
-        List<AssignedVariable> existingVars = assignedVarRepo.findByAuditCompletedIsNull();
+        List<AssignedAgent> existingVars = assignedAgentRepo.findByAuditCompletedIsNull();
         for (Variable v : variables) {
-          for (AssignedVariable av : existingVars) {
+          for (AssignedAgent av : existingVars) {
             if (av.getVariable() == null || !av.getVariable().getId().equals(v.getId())) continue;
             Audit existingAudit = av.getAudit();
             if (existingAudit == null) continue;
@@ -935,12 +928,10 @@ public class ScheduledService {
       // Clean up previous assignments for reassignment support
       assignedEmpRepo.deleteByAudit(audit);
       assignedFreelancerRepo.deleteByAudit(audit);
-      assignedVarRepo.deleteByAudit(audit);
-      assignedVendorRepo.deleteByAudit(audit);
+      assignedAgentRepo.deleteByAudit(audit);
       assignedEmpRepo.flush();
       assignedFreelancerRepo.flush();
-      assignedVarRepo.flush();
-      assignedVendorRepo.flush();
+      assignedAgentRepo.flush();
 
       if (!employees.isEmpty()) {
         List<AssignedEmployee> assignedEmps = new ArrayList<>();
@@ -964,28 +955,15 @@ public class ScheduledService {
         assignedFreelancerRepo.saveAll(assignedFreelancers);
       }
 
-      audit.setVendor(!vendors.isEmpty() ? vendors.get(0) : null);
-
-      if (!vendors.isEmpty()) {
-        List<AssignedVendor> assignedVendors = new ArrayList<>();
-        for (Vendor v : vendors) {
-          AssignedVendor assignedVendor = new AssignedVendor();
-          assignedVendor.setAudit(audit);
-          assignedVendor.setVendor(v);
-          assignedVendors.add(assignedVendor);
-        }
-        assignedVendorRepo.saveAll(assignedVendors);
-      }
-
       if (!variables.isEmpty()) {
-        List<AssignedVariable> assignedVars = new ArrayList<>();
+        List<AssignedAgent> assignedVars = new ArrayList<>();
         for (Variable variable : variables) {
-          AssignedVariable assignedVariable = new AssignedVariable();
+          AssignedAgent assignedVariable = new AssignedAgent();
           assignedVariable.setAudit(audit);
           assignedVariable.setVariable(variable);
           assignedVars.add(assignedVariable);
         }
-        assignedVarRepo.saveAll(assignedVars);
+        assignedAgentRepo.saveAll(assignedVars);
       }
 
       audit.setTimeFrom(timeFrom);
@@ -1158,16 +1136,23 @@ public class ScheduledService {
     }
     assignedEmpRepo.deleteByAudit(audit);
     assignedFreelancerRepo.deleteByAudit(audit);
-    assignedVarRepo.deleteByAudit(audit);
-    assignedVendorRepo.deleteByAudit(audit);
+    assignedAgentRepo.deleteByAudit(audit);
     assignedEmpRepo.flush();
     assignedFreelancerRepo.flush();
-    assignedVarRepo.flush();
-    assignedVendorRepo.flush();
-    audit.setVendor(null);
+    assignedAgentRepo.flush();
     audit.setAssignedAt(null);
     Audit saved = repo.save(audit);
     return saved;
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Audit setAuditDate(Long id, LocalDate auditDate) {
+    return setScheduledDate(id, auditDate, null);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public Audit setAuditDate(Long id, LocalDate auditDate, String reason) {
+    return setScheduledDate(id, auditDate, reason);
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -1207,12 +1192,11 @@ public class ScheduledService {
     }
 
     List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepo.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepo.findByAuditIn(List.of(audit));
     List<AssignedFreelancer> freelancers =
         assignedFreelancerRepo.findByAuditIn(List.of(audit));
 
     audit.setScheduledDate(scheduledDate);
-    audit.setScheduledAt(LocalDateTime.now());
     Audit saved = repo.save(audit);
     log.info("Audit ID {} rescheduled to {} (previous date: {})", id, scheduledDate, prevDate);
 
@@ -1294,7 +1278,7 @@ public class ScheduledService {
     }
 
     List<AssignedEmployee> allEmps = assignedEmpRepo.findByAuditIn(audits);
-    List<AssignedVariable> allVars = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedAgent> allVars = assignedAgentRepo.findByAuditIn(audits);
     List<AssignedFreelancer> allFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
 
     List<AuditRescheduling> reschedulingsToSave = new ArrayList<>();
@@ -1303,7 +1287,6 @@ public class ScheduledService {
     for (Audit audit : audits) {
       LocalDate prevDate = audit.getScheduledDate();
       audit.setScheduledDate(scheduledDate);
-      audit.setScheduledAt(now);
 
       if (auditReschedulingRepo != null && prevDate != null && !prevDate.equals(scheduledDate)) {
         AuditRescheduling history = new AuditRescheduling();
@@ -1379,7 +1362,7 @@ public class ScheduledService {
   private void sendAuditRescheduledNotificationsBulk(
       List<Audit> audits,
       List<AssignedEmployee> emps,
-      List<AssignedVariable> vars,
+      List<AssignedAgent> vars,
       List<AssignedFreelancer> freelancers,
       LocalDate newDate) {
     if (notificationService == null || audits == null || audits.isEmpty()) {
@@ -1401,7 +1384,7 @@ public class ScheduledService {
       }
     }
     if (vars != null) {
-      for (AssignedVariable av : vars) {
+      for (AssignedAgent av : vars) {
         if (av.getVariable() != null
             && av.getVariable().getEmail() != null
             && !av.getVariable().getEmail().isBlank()) {
@@ -1610,19 +1593,19 @@ public class ScheduledService {
       String s = status.toLowerCase().trim();
       if ("due".equalsIgnoreCase(s)) {
         return spec.and(
-            (root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+            (root, query, cb) -> cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
       } else if ("upcoming".equalsIgnoreCase(s) || "overview".equalsIgnoreCase(s)) {
         return spec.and(
-            (root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+            (root, query, cb) -> cb.greaterThan(root.get("auditDate"), LocalDate.now()));
       } else if ("today".equalsIgnoreCase(s)) {
         LocalDate today = LocalDate.now();
         LocalDate yesterday = today.minusDays(1);
         return spec.and(
             (root, query, cb) ->
                 cb.or(
-                    cb.equal(root.get("scheduledDate"), today),
+                    cb.equal(root.get("auditDate"), today),
                     cb.and(
-                        cb.equal(root.get("scheduledDate"), yesterday),
+                        cb.equal(root.get("auditDate"), yesterday),
                         cb.or(
                             cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
                             cb.and(
@@ -1695,9 +1678,9 @@ public class ScheduledService {
             baseSpec.and(
                 (r, q, cb) ->
                     cb.or(
-                        cb.equal(r.get("scheduledDate"), today),
+                        cb.equal(r.get("auditDate"), today),
                         cb.and(
-                            cb.equal(r.get("scheduledDate"), yesterday),
+                            cb.equal(r.get("auditDate"), yesterday),
                             cb.or(
                                 cb.equal(r.get("store").get("shift"), Shift.NIGHT_SHIFT),
                                 cb.and(
@@ -1707,10 +1690,10 @@ public class ScheduledService {
     long dueCount =
         repo.count(
             baseSpec.and(
-                (r, q, cb) -> cb.lessThanOrEqualTo(r.get("scheduledDate"), LocalDate.now())));
+                (r, q, cb) -> cb.lessThanOrEqualTo(r.get("auditDate"), LocalDate.now())));
     long upcomingCount =
         repo.count(
-            baseSpec.and((r, q, cb) -> cb.greaterThan(r.get("scheduledDate"), LocalDate.now())));
+            baseSpec.and((r, q, cb) -> cb.greaterThan(r.get("auditDate"), LocalDate.now())));
 
     return new AuditSummaryResponse(
         clientsCount, auditsCount, todayCount, dueCount, upcomingCount);
@@ -1777,39 +1760,46 @@ public class ScheduledService {
       return new PageImpl<>(List.of(), auditsPage.getPageable(), auditsPage.getTotalElements());
     }
     List<AssignedEmployee> assignedEmployees = assignedEmpRepo.findByAuditIn(audits);
-    List<AssignedVariable> assignedVariables = assignedVarRepo.findByAuditIn(audits);
+    List<AssignedAgent> assignedAgents = assignedAgentRepo.findByAuditIn(audits);
     List<AssignedFreelancer> assignedFreelancers = assignedFreelancerRepo.findByAuditIn(audits);
-    List<AssignedVendor> assignedVendors = assignedVendorRepo.findByAuditIn(audits);
 
     Map<Long, List<AssignedEmployee>> assiEmpsByAudits =
         assignedEmployees.stream().collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
-    Map<Long, List<AssignedVariable>> assiVarsByAudits =
-        assignedVariables.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
+    Map<Long, List<AssignedAgent>> assiAgentsByAudits =
+        assignedAgents.stream().collect(Collectors.groupingBy(aa -> aa.getAudit().getId()));
     Map<Long, List<AssignedFreelancer>> assiFreeByAudits =
         assignedFreelancers.stream().collect(Collectors.groupingBy(af -> af.getAudit().getId()));
-    Map<Long, List<AssignedVendor>> assiVendorsByAudits =
-        assignedVendors.stream().collect(Collectors.groupingBy(av -> av.getAudit().getId()));
 
     return new PageImpl<>(
         audits.stream()
             .map(
-                (aud) ->
-                    new AuditWithAuditors(
-                        aud.getId(),
-                        aud.getStockQty(),
-                        aud.getStockValue(),
-                        aud.getScheduledDate(),
-                        aud.getTimeFrom(),
-                        aud.getTimeTo(),
-                        aud.getStore(),
-                        aud.getStore().getCity(),
-                        aud.getVendor(),
-                        aud.getCompleted(),
-                        aud.getCancelled(),
-                        assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
-                        assiVarsByAudits.getOrDefault(aud.getId(), List.of()),
-                        assiFreeByAudits.getOrDefault(aud.getId(), List.of()),
-                        assiVendorsByAudits.getOrDefault(aud.getId(), List.of())))
+                (aud) -> {
+                  List<AssignedAgent> audVars = assiAgentsByAudits.getOrDefault(aud.getId(), List.of());
+                  List<Vendor> vendors =
+                      audVars.stream()
+                          .map(AssignedAgent::getVariable)
+                          .filter(Objects::nonNull)
+                          .map(Variable::getVendor)
+                          .filter(Objects::nonNull)
+                          .distinct()
+                          .toList();
+                  return new AuditWithAuditors(
+                      aud.getId(),
+                      aud.getStockQty(),
+                      aud.getStockValue(),
+                      aud.getScheduledDate(),
+                      aud.getTimeFrom(),
+                      aud.getTimeTo(),
+                      aud.getStore(),
+                      aud.getStore().getCity(),
+                      vendors.isEmpty() ? null : vendors.get(0),
+                      aud.getCompleted(),
+                      aud.getCancelled(),
+                      assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
+                      audVars,
+                      assiFreeByAudits.getOrDefault(aud.getId(), List.of()),
+                      vendors);
+                })
             .toList(),
         auditsPage.getPageable(),
         auditsPage.getTotalElements());

@@ -88,6 +88,15 @@ export const extractAssigneeIds = (record: any) => {
     vendorIds = record.vendorIds.filter((id: any): id is number => typeof id === "number");
   } else if (typeof record?.vendorId === "number") {
     vendorIds = [record.vendorId];
+  } else if (Array.isArray(record?.vendors) && record.vendors.length > 0) {
+    vendorIds = record.vendors
+      .map((v: any) => v?.id)
+      .filter((id: any): id is number => typeof id === "number");
+  } else if (Array.isArray(record?.assignedAgents || record?.assignedVars) && (record?.assignedAgents || record?.assignedVars).length > 0) {
+    vendorIds = (record.assignedAgents || record.assignedVars)
+      .map((av: any) => av.variable?.vendor?.id)
+      .filter((id: any): id is number => typeof id === "number")
+      .filter((id: number, i: number, arr: number[]) => arr.indexOf(id) === i);
   } else if (Array.isArray(record?.assignedVendors) && record.assignedVendors.length > 0) {
     vendorIds = record.assignedVendors
       .map((av: any) => av.vendor?.id ?? av.id)
@@ -101,8 +110,8 @@ export const extractAssigneeIds = (record: any) => {
     variableIds = record.agentIds.filter((id: any): id is number => typeof id === "number");
   } else if (typeof record?.agentId === "number") {
     variableIds = [record.agentId];
-  } else if (Array.isArray(record?.assignedVars) && record.assignedVars.length > 0) {
-    variableIds = record.assignedVars
+  } else if (Array.isArray(record?.assignedAgents || record?.assignedVars) && (record?.assignedAgents || record?.assignedVars).length > 0) {
+    variableIds = (record.assignedAgents || record.assignedVars)
       .map((av: any) => av.variable?.id ?? av.id)
       .filter((id: any): id is number => typeof id === "number");
   }

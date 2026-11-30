@@ -1,6 +1,7 @@
 package com.adjectus.auditops.audit;
 
 import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.brand.Commercial;
 import com.adjectus.auditops.city.City;
 import com.adjectus.auditops.store.Store;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,7 +45,17 @@ public class ClientBillingService {
       Integer physicalStockQty,
       Integer stockQty,
       Integer mandays) {
-    if (brand == null || brand.getCommercialType() == null || brand.getCommercialType().isBlank()) {
+    Commercial commercial = brand != null ? brand.getCurrentCommercial() : null;
+    return calculateBilling(commercial, city, physicalStockQty, stockQty, mandays);
+  }
+
+  public BillingCalculationResult calculateBilling(
+      Commercial commercial,
+      City city,
+      Integer physicalStockQty,
+      Integer stockQty,
+      Integer mandays) {
+    if (commercial == null || commercial.getCommercialType() == null || commercial.getCommercialType().isBlank()) {
       return new BillingCalculationResult(
           null,
           "No commercial terms configured for this brand.",
@@ -55,7 +66,7 @@ public class ClientBillingService {
           null);
     }
 
-    String commType = brand.getCommercialType().trim().toLowerCase(Locale.ROOT);
+    String commType = commercial.getCommercialType().trim().toLowerCase(Locale.ROOT);
     boolean isMetro = city != null && Boolean.TRUE.equals(city.getIsMetro());
 
     Integer qty = physicalStockQty != null ? physicalStockQty : stockQty;
@@ -64,7 +75,7 @@ public class ClientBillingService {
 
     switch (commType) {
       case "fixed": {
-        Double fixed = brand.getFixedPrice();
+        Double fixed = commercial.getFixedPrice();
         if (fixed == null) {
           return new BillingCalculationResult(
               null, "Fixed price commercial is selected, but fixed price amount is not set.", "fixed", null, null, null, isMetro);
@@ -81,17 +92,17 @@ public class ClientBillingService {
 
       case "per-piece":
       case "perpiece": {
-        Double rate = isMetro ? brand.getPerPieceMetro() : brand.getPerPieceNonMetro();
+        Double rate = isMetro ? commercial.getPerPieceMetro() : commercial.getPerPieceNonMetro();
         if (rate == null) {
-          rate = brand.getPerPieceMetro() != null ? brand.getPerPieceMetro() : brand.getPerPieceNonMetro();
+          rate = commercial.getPerPieceMetro() != null ? commercial.getPerPieceMetro() : commercial.getPerPieceNonMetro();
         }
         if (rate == null) {
           return new BillingCalculationResult(
               null, "Per-piece rates are not configured for this brand.", "per-piece", effectiveQty, qtyType, null, isMetro);
         }
 
-        Integer threshold = brand.getStockThreshold();
-        Double baseFixed = brand.getFixedPrice();
+        Integer threshold = commercial.getStockThreshold();
+        Double baseFixed = commercial.getFixedPrice();
 
         if (threshold != null && threshold > 0 && baseFixed != null && baseFixed > 0) {
           double total;
@@ -122,7 +133,7 @@ public class ClientBillingService {
       }
 
       case "slab": {
-        String slabsJson = brand.getCommercialSlabs();
+        String slabsJson = commercial.getCommercialSlabs();
         if (slabsJson == null || slabsJson.isBlank()) {
           return new BillingCalculationResult(
               null, "Slab pricing commercial is selected, but quantity slabs are not configured.", "slab", effectiveQty, qtyType, null, isMetro);
@@ -189,7 +200,7 @@ public class ClientBillingService {
       }
 
       case "mandays": {
-        Double pricePerAuditor = brand.getPerAuditorPrice();
+        Double pricePerAuditor = commercial.getPerAuditorPrice();
         if (pricePerAuditor == null) {
           return new BillingCalculationResult(
               null, "Mandays commercial is selected, but per-auditor price is not set.", "mandays", null, null, null, isMetro);
@@ -207,8 +218,8 @@ public class ClientBillingService {
       default: {
         return new BillingCalculationResult(
             null,
-            "Unknown or unsupported commercial type: " + brand.getCommercialType(),
-            brand.getCommercialType(),
+            "Unknown or unsupported commercial type: " + commercial.getCommercialType(),
+            commercial.getCommercialType(),
             null,
             null,
             null,
@@ -218,15 +229,20 @@ public class ClientBillingService {
   }
 
   public static boolean isBrandPerPieceOrSlabWithPerPiece(Brand brand) {
-    if (brand == null || brand.getCommercialType() == null) {
+    if (brand == null) return false;
+    return isCommercialPerPieceOrSlabWithPerPiece(brand.getCurrentCommercial());
+  }
+
+  public static boolean isCommercialPerPieceOrSlabWithPerPiece(Commercial commercial) {
+    if (commercial == null || commercial.getCommercialType() == null) {
       return false;
     }
-    String ct = brand.getCommercialType().trim().toLowerCase(Locale.ROOT);
+    String ct = commercial.getCommercialType().trim().toLowerCase(Locale.ROOT);
     if ("per-piece".equals(ct) || "perpiece".equals(ct) || "fixed+per-piece".equals(ct)) {
       return true;
     }
     if ("slab".equals(ct)) {
-      String slabs = brand.getCommercialSlabs();
+      String slabs = commercial.getCommercialSlabs();
       if (slabs != null && (slabs.contains("\"per-piece\"") || slabs.contains("'per-piece'"))) {
         return true;
       }

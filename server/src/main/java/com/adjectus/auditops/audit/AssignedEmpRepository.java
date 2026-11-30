@@ -29,7 +29,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       Select new com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload(
         ae.internalAuditor.id,
         ae.internalAuditor.name,
-        Count(*) Filter (Where a.scheduledDate = Current_date),
+        Count(*) Filter (Where a.auditDate = Current_date),
         Count(*) Filter (Where a.completed Is Null),
         Count(*) Filter (Where a.completed Is Not Null),
         Count(*)
@@ -55,10 +55,10 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       Select new com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload(
         ae.internalAuditor.id,
         ae.internalAuditor.name,
-        Count(*) Filter (Where a.scheduledDate = Current_date),
-        Count(*) Filter (Where a.completed Is Null And a.scheduledDate Between :from And :to),
-        Count(*) Filter (Where a.completed Is Not Null And a.scheduledDate Between :from And :to),
-        Count(*) Filter (Where a.scheduledDate Between :from And :to)
+        Count(*) Filter (Where a.auditDate = Current_date),
+        Count(*) Filter (Where a.completed Is Null And a.auditDate Between :from And :to),
+        Count(*) Filter (Where a.completed Is Not Null And a.auditDate Between :from And :to),
+        Count(*) Filter (Where a.auditDate Between :from And :to)
       )
       From AssignedEmployee ae
       Join ae.audit a
@@ -67,7 +67,7 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       Where a.cancelled Is Null
         And (:pmEmail Is Null Or Lower(pm.email) = :pmEmail Or Lower(ae.internalAuditor.email) = :pmEmail)
       Group By ae.internalAuditor.id, ae.internalAuditor.name
-      Order By Count(*) Filter (Where a.scheduledDate Between :from And :to) Desc
+      Order By Count(*) Filter (Where a.auditDate Between :from And :to) Desc
         """)
   List<InternalAuditorWorkload> getInternalAuditorWorkload(
       @Param("from") LocalDate from,
@@ -92,12 +92,12 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       LEFT JOIN FETCH a.proforma pi
       LEFT JOIN FETCH pi.projectManager pm
       WHERE a.cancelled IS NULL
-        AND a.scheduledDate IS NOT NULL
-        AND a.scheduledDate >= :searchStart
-        AND a.scheduledDate <= :endDate
+        AND a.auditDate IS NOT NULL
+        AND a.auditDate >= :searchStart
+        AND a.auditDate <= :endDate
         AND (:isOyo IS NULL OR ia.isOyo = :isOyo)
         AND (:pmId IS NULL OR pm.id = :pmId)
-      ORDER BY a.scheduledDate ASC
+      ORDER BY a.auditDate ASC
       """)
   List<AssignedEmployee> findAssignmentsForGantt(
       @Param("searchStart") LocalDate searchStart,

@@ -614,7 +614,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             <span className="text-base font-semibold font-mono">
                               {audit.mandays ??
                                 (audit.assignedEmps?.length || 0) +
-                                  (audit.assignedVars?.length || 0) +
+                                  ((audit.assignedAgents || audit.assignedVars)?.length || 0) +
                                   (audit.assignedFreelancers?.length || 0)}
                             </span>
                           </div>
@@ -1233,130 +1233,162 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             </div>
 
                             {/* Vendor Details */}
-                            {(audit.assignedVendors &&
-                              audit.assignedVendors.length > 0) ||
-                            audit.vendor ? (
-                              <div className="space-y-1.5">
-                                <span className="text-xs font-medium text-muted-foreground block">
-                                  Vendors (
-                                  {audit.assignedVendors?.length ||
-                                    (audit.vendor ? 1 : 0)}
-                                  )
-                                </span>
-                                {(audit.assignedVendors &&
-                                audit.assignedVendors.length > 0
-                                  ? audit.assignedVendors.map(
-                                      (av: any) => av.vendor ?? av,
-                                    )
-                                  : audit.vendor
-                                    ? [audit.vendor]
-                                    : []
-                                ).map((v: any, idx: number) => {
-                                  const isNight = Boolean(
-                                    (audit.store?.shift &&
-                                      String(audit.store.shift)
-                                        .toUpperCase()
-                                        .includes("NIGHT")) ||
-                                    (audit.timeFrom &&
-                                      audit.timeTo &&
-                                      audit.timeFrom > audit.timeTo),
-                                  );
-                                  const shiftLabel = isNight
-                                    ? "Night Shift"
-                                    : "Day Shift";
-                                  // Single master fee depending on day or night shift
-                                  const fee = isNight
-                                    ? (v.nightFee ?? v.dayFee ?? v.fee)
-                                    : (v.dayFee ?? v.fee);
+                            {(() => {
+                              const vendorAgentsList =
+                                audit.assignedAgents ||
+                                audit.assignedVars ||
+                                [];
+                              const derivedVendorsMap = new Map();
+                              vendorAgentsList.forEach((av: any) => {
+                                const v = av.variable?.vendor;
+                                if (v && !derivedVendorsMap.has(v.id)) {
+                                  derivedVendorsMap.set(v.id, v);
+                                }
+                              });
+                              const vendorList: any[] =
+                                derivedVendorsMap.size > 0
+                                  ? Array.from(derivedVendorsMap.values())
+                                  : audit.assignedVendors &&
+                                      audit.assignedVendors.length > 0
+                                    ? audit.assignedVendors.map(
+                                        (av: any) => av.vendor ?? av,
+                                      )
+                                    : audit.vendor
+                                      ? [audit.vendor]
+                                      : [];
 
-                                  return (
-                                    <div
-                                      key={v.id || idx}
-                                      className="bg-muted/30 p-2.5 rounded border text-xs space-y-1.5"
-                                    >
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs truncate">
-                                          <Briefcase className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                                          Vendor: {v.name}
-                                        </span>
-                                        {fee != null ? (
-                                          <Badge
-                                            variant="secondary"
-                                            className="text-[11px] font-medium gap-1 shrink-0"
-                                          >
-                                            <span>
-                                              ₹
-                                              {Number(fee).toLocaleString(
-                                                "en-IN",
-                                              )}
-                                            </span>
-                                            <span className="text-[10px] text-muted-foreground font-normal">
-                                              ({shiftLabel})
-                                            </span>
-                                          </Badge>
-                                        ) : null}
-                                      </div>
-                                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-[11px]">
-                                        {v.phoneNum && (
-                                          <span className="flex items-center gap-1">
-                                            <Phone className="h-3 w-3" />
-                                            {v.phoneNum}
-                                          </span>
-                                        )}
-                                        {v.email && <span>{v.email}</span>}
-                                      </div>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div className="text-xs text-muted-foreground italic">
-                                No vendor assigned.
-                              </div>
-                            )}
+                              return vendorList.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  <span className="text-xs font-medium text-muted-foreground block">
+                                    Vendors ({vendorList.length})
+                                  </span>
+                                  {vendorList.map((v: any, idx: number) => {
+                                    const isNight = Boolean(
+                                      (audit.store?.shift &&
+                                        String(audit.store.shift)
+                                          .toUpperCase()
+                                          .includes("NIGHT")) ||
+                                        (audit.timeFrom &&
+                                          audit.timeTo &&
+                                          audit.timeFrom > audit.timeTo),
+                                    );
+                                    const shiftLabel = isNight
+                                      ? "Night Shift"
+                                      : "Day Shift";
+                                    const unitFee = isNight
+                                      ? (v.nightFee ?? v.dayFee ?? v.fee)
+                                      : (v.dayFee ?? v.fee);
+                                    const agentCount = vendorAgentsList.filter(
+                                      (av: any) =>
+                                        av.variable?.vendor?.id === v.id,
+                                    ).length;
+                                    const totalFee =
+                                      unitFee != null
+                                        ? Number(unitFee) *
+                                          (agentCount > 0 ? agentCount : 1)
+                                        : null;
 
-                            {/* Vendor Agents */}
-                            <div>
-                              <span className="text-xs font-medium text-muted-foreground block mb-1">
-                                Vendor Agents ({audit.assignedVars?.length || 0}
-                                )
-                              </span>
-                              {audit.assignedVars &&
-                              audit.assignedVars.length > 0 ? (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  {audit.assignedVars.map(
-                                    (av: any, idx: number) => (
+                                    return (
                                       <div
-                                        key={av.id || av.variable?.id || idx}
-                                        className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                                        key={v.id || idx}
+                                        className="bg-muted/30 p-2.5 rounded border text-xs space-y-1.5"
                                       >
-                                        <div>
-                                          <span className="font-semibold">
-                                            {av.variable?.name ||
-                                              `Vendor Agent #${av.variable?.id}`}
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-semibold text-foreground flex items-center gap-1.5 text-xs truncate">
+                                            <Briefcase className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                                            Vendor: {v.name}
                                           </span>
+                                          {totalFee != null ? (
+                                            <Badge
+                                              variant="secondary"
+                                              className="text-[11px] font-medium gap-1 shrink-0"
+                                            >
+                                              <span>
+                                                ₹
+                                                {Number(
+                                                  totalFee,
+                                                ).toLocaleString("en-IN")}
+                                              </span>
+                                              <span className="text-[10px] text-muted-foreground font-normal">
+                                                ({shiftLabel}
+                                                {agentCount > 1
+                                                  ? ` × ${agentCount}`
+                                                  : ""}
+                                                )
+                                              </span>
+                                            </Badge>
+                                          ) : null}
                                         </div>
-                                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                          <span>
-                                            {av.variable?.email || "—"}
-                                          </span>
-                                          {av.variable?.phoneNum && (
+                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-[11px]">
+                                          {v.phoneNum && (
                                             <span className="flex items-center gap-1">
                                               <Phone className="h-3 w-3" />
-                                              {av.variable.phoneNum}
+                                              {v.phoneNum}
                                             </span>
                                           )}
+                                          {v.email && <span>{v.email}</span>}
                                         </div>
                                       </div>
-                                    ),
-                                  )}
+                                    );
+                                  })}
                                 </div>
                               ) : (
-                                <span className="text-xs text-muted-foreground italic">
-                                  No vendor agents assigned.
-                                </span>
-                              )}
-                            </div>
+                                <div className="text-xs text-muted-foreground italic">
+                                  No vendor assigned.
+                                </div>
+                              );
+                            })()}
+
+                            {/* Vendor Agents */}
+                            {(() => {
+                              const vendorAgentsList =
+                                audit.assignedAgents ||
+                                audit.assignedVars ||
+                                [];
+                              return (
+                                <div>
+                                  <span className="text-xs font-medium text-muted-foreground block mb-1">
+                                    Vendor Agents ({vendorAgentsList.length})
+                                  </span>
+                                  {vendorAgentsList.length > 0 ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      {vendorAgentsList.map(
+                                        (av: any, idx: number) => (
+                                          <div
+                                            key={
+                                              av.id || av.variable?.id || idx
+                                            }
+                                            className="flex flex-col text-xs p-2 rounded bg-muted/40 border space-y-1"
+                                          >
+                                            <div>
+                                              <span className="font-semibold">
+                                                {av.variable?.name ||
+                                                  `Vendor Agent #${av.variable?.id}`}
+                                              </span>
+                                            </div>
+                                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                              <span>
+                                                {av.variable?.email || "—"}
+                                              </span>
+                                              {av.variable?.phoneNum && (
+                                                <span className="flex items-center gap-1">
+                                                  <Phone className="h-3 w-3" />
+                                                  {av.variable.phoneNum}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        ),
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground italic">
+                                      No vendor agents assigned.
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
 
                             {/* Freelance Auditors */}
                             <div>

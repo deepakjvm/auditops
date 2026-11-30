@@ -122,7 +122,11 @@ const ClientGrid = ({
         headerName: "Created By",
         minWidth: 130,
         valueGetter: (params) =>
-          params.data?.createdByName || params.data?.createdByEmail || "—",
+          params.data?.createdByPm?.name ||
+          params.data?.createdByPm?.email ||
+          params.data?.createdByBh?.name ||
+          params.data?.createdByBh?.email ||
+          "—",
         cellRenderer: (params: any) => (
           <span className="text-xs text-muted-foreground">{params.value}</span>
         ),

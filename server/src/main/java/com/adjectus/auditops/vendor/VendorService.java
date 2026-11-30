@@ -1,27 +1,36 @@
 package com.adjectus.auditops.vendor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import com.adjectus.auditops.audit.AssignedVarRepository;
+import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.vendor.dto.VendorResponse;
+import com.adjectus.auditops.audit.AssignedAgentRepository;
 import com.adjectus.auditops.vendor.dto.VendorWorkload;
 
 @Service
 public class VendorService {
   private final VendorRepository repo;
-  private final AssignedVarRepository assignedVarRepo;
+  private final AssignedAgentRepository assignedAgentRepo;
+
+  @Autowired(required = false)
+  private AuditRepository auditRepo;
 
   public VendorService(
-      VendorRepository vendorRepository, AssignedVarRepository assignedVarRepository) {
+      VendorRepository vendorRepository, AssignedAgentRepository assignedAgentRepository) {
     this.repo = vendorRepository;
-    this.assignedVarRepo = assignedVarRepository;
+    this.assignedAgentRepo = assignedAgentRepository;
   }
 
   public Page<Vendor> getAll(Pageable pageable) {
@@ -169,9 +178,9 @@ public class VendorService {
     List<VendorWorkload> workloads =
         new ArrayList<>(
             dateRange != null && dateRange.from() != null && dateRange.to() != null
-                ? assignedVarRepo.getVendorWorkload(
+                ? assignedAgentRepo.getVendorWorkload(
                     dateRange.from(), dateRange.to(), pmEmail, pageable)
-                : assignedVarRepo.getVendorWorkload(pmEmail, pageable));
+                : assignedAgentRepo.getVendorWorkload(pmEmail, pageable));
 
     if (sort != null && sort.isSorted()) {
       for (Sort.Order order : sort) {
@@ -210,5 +219,38 @@ public class VendorService {
 
   public List<VendorWorkload> getVendorWorkload() {
     return getVendorWorkload(null, null);
+  }
+
+  public boolean hasOngoingAudits(Long id) {
+    if (id == null || auditRepo == null) {
+      return false;
+    }
+    return auditRepo.hasOngoingAuditsForVendor(id);
+  }
+
+  public Set<Long> getVendorIdsWithOngoingAudits() {
+    if (auditRepo == null) {
+      return Collections.emptySet();
+    }
+    List<Long> ids = auditRepo.findVendorIdsWithOngoingAudits();
+    return ids != null ? new HashSet<>(ids) : Collections.emptySet();
+  }
+
+  public VendorResponse toResponse(Vendor vendor) {
+    if (vendor == null) return null;
+    return VendorResponse.from(vendor, hasOngoingAudits(vendor.getId()));
+  }
+
+  public VendorResponse toResponse(Vendor vendor, boolean hasOngoingAudits) {
+    if (vendor == null) return null;
+    return VendorResponse.from(vendor, hasOngoingAudits);
+  }
+
+  public List<VendorResponse> toResponses(List<Vendor> vendors) {
+    if (vendors == null) return Collections.emptyList();
+    Set<Long> ongoingIds = getVendorIdsWithOngoingAudits();
+    return vendors.stream()
+        .map(v -> VendorResponse.from(v, ongoingIds.contains(v.getId())))
+        .toList();
   }
 }

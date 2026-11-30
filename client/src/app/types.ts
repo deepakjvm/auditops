@@ -12,11 +12,28 @@ export interface City extends RaRecord {
   state: string;
 }
 
+export interface Commercial {
+  id?: number;
+  commercialNo?: string;
+  commercialAgreementUrl?: string;
+  commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
+  fixedPrice?: number;
+  perPieceMetro?: number;
+  perPieceNonMetro?: number;
+  stockThreshold?: number;
+  perAuditorPrice?: number;
+  commercialSlabs?: string;
+  commercialCreatedAt?: string;
+  commercialCreatedByName?: string;
+  commercialCreatedByEmail?: string;
+}
+
 export interface Brand extends RaRecord {
   id: number;
   name: string;
   client?: Client;
   clientName?: string;
+  currentCommercial?: Commercial;
   commercialAgreementUrl?: string;
   commercialNo?: string;
   commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
@@ -38,8 +55,8 @@ export interface Client extends RaRecord {
   brands?: Brand[];
   auditsCnt?: number;
   latestScheduledAt?: string;
-  createdByName?: string;
-  createdByEmail?: string;
+  createdByPm?: { id: number; name?: string; email?: string };
+  createdByBh?: { id: number; name?: string; email?: string };
 }
 
 export interface StoreType extends RaRecord {
@@ -167,8 +184,8 @@ export interface Vendor extends RaRecord {
   hasCompletedAudits?: boolean;
   lastUsedForAuditingDate?: string;
   createdAt?: string;
-  createdByName?: string;
-  createdByEmail?: string;
+  createdByPm?: { id: number; name?: string; email?: string };
+  createdByBh?: { id: number; name?: string; email?: string };
 }
 
 export interface Freelancer extends RaRecord {
@@ -185,8 +202,8 @@ export interface Freelancer extends RaRecord {
   avatar?: string;
   auditingThatDay?: boolean;
   createdAt?: string;
-  createdByName?: string;
-  createdByEmail?: string;
+  createdByPm?: { id: number; name?: string; email?: string };
+  createdByBh?: { id: number; name?: string; email?: string };
 }
 
 export interface AssignedEmployee {
@@ -218,7 +235,7 @@ export interface AssignedVendor {
   nightFee?: number;
 }
 
-export interface AssignedVariable {
+export interface AssignedAgent {
   id: number;
   variable: Variable;
   assignedAt?: string;
@@ -228,7 +245,8 @@ export interface AssignedVariable {
   leavingAt?: string;
 }
 
-export type AssignedVendorAgent = AssignedVariable;
+export type AssignedVariable = AssignedAgent;
+export type AssignedVendorAgent = AssignedAgent;
 
 export interface CompletedAudit {
   id: number;
@@ -308,8 +326,10 @@ export interface Audit extends RaRecord {
   mandays?: number;
   status?: AuditStatus;
   vendor?: Vendor | null;
+  vendors?: Vendor[];
   assignedEmps?: AssignedEmployee[];
-  assignedVars?: AssignedVariable[];
+  assignedAgents?: AssignedAgent[];
+  assignedVars?: AssignedAgent[];
   assignedFreelancers?: AssignedFreelancer[];
   assignedVendors?: AssignedVendor[];
   internalEmployees?: string[];
@@ -338,7 +358,6 @@ export interface AuditDetailResponse {
   store: Store;
   proforma?: ProformaInvoice;
   scheduledDate?: string;
-  scheduledAt?: string;
   timeFrom?: string;
   timeTo?: string;
   assignedAt?: string;
@@ -347,8 +366,10 @@ export interface AuditDetailResponse {
   commercial?: string;
   mandays?: number;
   vendor?: Vendor | null;
+  vendors?: Vendor[];
   assignedEmps?: AssignedEmployee[];
-  assignedVars?: AssignedVariable[];
+  assignedAgents?: AssignedAgent[];
+  assignedVars?: AssignedAgent[];
   assignedFreelancers?: AssignedFreelancer[];
   assignedVendors?: AssignedVendor[];
   internalEmployees?: string[];

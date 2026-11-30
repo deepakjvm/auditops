@@ -46,6 +46,7 @@ import {
   User,
 } from "lucide-react";
 import { apiUrl, httpClient } from "../dataProvider";
+import type { Commercial } from "../types";
 
 export interface CommercialSlabItem {
   minQty: number | string;
@@ -60,6 +61,7 @@ export interface BrandItem {
   id: number;
   name: string;
   clientId?: number;
+  currentCommercial?: Commercial;
   commercialAgreementUrl?: string;
   commercialNo?: string;
   commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
@@ -88,9 +90,6 @@ export interface BrandCommercialHistoryItem {
   commercialCreatedByName?: string;
   commercialCreatedByEmail?: string;
   commercialCreatedAt?: string;
-  archivedAt: string;
-  archivedByName?: string;
-  archivedByEmail?: string;
 }
 
 interface BrandManagerProps {
@@ -186,28 +185,30 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
 
   const handleOpenEdit = (brand: BrandItem) => {
     setEditingBrand(brand);
+    const comm = brand.currentCommercial || brand;
     setFormData({
       name: brand.name || "",
-      commercialNo: brand.commercialNo || "",
-      commercialType: (brand.commercialType as BrandFormData["commercialType"]) || "fixed",
-      commercialAgreementUrl: brand.commercialAgreementUrl || "",
-      agreementFileName: brand.commercialAgreementUrl ? "Current Agreement on file" : "",
-      fixedPrice: brand.fixedPrice != null ? String(brand.fixedPrice) : "",
-      perPieceMetro: brand.perPieceMetro != null ? String(brand.perPieceMetro) : "",
-      perPieceNonMetro: brand.perPieceNonMetro != null ? String(brand.perPieceNonMetro) : "",
-      stockThreshold: brand.stockThreshold != null ? String(brand.stockThreshold) : "",
-      perAuditorPrice: brand.perAuditorPrice != null ? String(brand.perAuditorPrice) : "",
-      commercialSlabs: parseBrandSlabs(brand.commercialSlabs),
+      commercialNo: comm.commercialNo || "",
+      commercialType: (comm.commercialType as BrandFormData["commercialType"]) || "fixed",
+      commercialAgreementUrl: comm.commercialAgreementUrl || "",
+      agreementFileName: comm.commercialAgreementUrl ? "Current Agreement on file" : "",
+      fixedPrice: comm.fixedPrice != null ? String(comm.fixedPrice) : "",
+      perPieceMetro: comm.perPieceMetro != null ? String(comm.perPieceMetro) : "",
+      perPieceNonMetro: comm.perPieceNonMetro != null ? String(comm.perPieceNonMetro) : "",
+      stockThreshold: comm.stockThreshold != null ? String(comm.stockThreshold) : "",
+      perAuditorPrice: comm.perAuditorPrice != null ? String(comm.perAuditorPrice) : "",
+      commercialSlabs: parseBrandSlabs(comm.commercialSlabs),
     });
   };
 
   const handleOpenRenew = (brand: BrandItem) => {
     setRenewingBrand(brand);
+    const comm = brand.currentCommercial || brand;
     // For renewal, brand name stays fixed, commercial fields start clean for new terms
     setFormData({
       name: brand.name || "",
       commercialNo: "",
-      commercialType: (brand.commercialType as BrandFormData["commercialType"]) || "fixed",
+      commercialType: (comm.commercialType as BrandFormData["commercialType"]) || "fixed",
       commercialAgreementUrl: "",
       agreementFileName: "",
       fixedPrice: "",
@@ -215,7 +216,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro: "",
       stockThreshold: "",
       perAuditorPrice: "",
-      commercialSlabs: parseBrandSlabs(brand.commercialSlabs),
+      commercialSlabs: parseBrandSlabs(comm.commercialSlabs),
     });
   };
 
@@ -608,7 +609,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
   };
 
-  const formatCommercialPricing = (brand: BrandItem | BrandCommercialHistoryItem) => {
+  const formatCommercialPricing = (target: BrandItem | BrandCommercialHistoryItem) => {
+    const brand = ("currentCommercial" in target && target.currentCommercial) ? target.currentCommercial : target;
     const type = brand.commercialType?.toLowerCase();
     if (type === "fixed") {
       return brand.fixedPrice != null
@@ -876,44 +878,46 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   </TableCell>
                 </TableRow>
               ) : (
-                brands.map((brand) => (
-                  <TableRow key={brand.id}>
-                    <TableCell className="text-muted-foreground font-mono text-xs">
-                      #{brand.id}
-                    </TableCell>
-                    <TableCell className="font-semibold">{brand.name}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {brand.commercialNo || <span className="text-muted-foreground italic">None</span>}
-                    </TableCell>
-                    <TableCell>
-                      {brand.commercialType ? (
-                        <Badge variant="outline" className="text-xs font-normal capitalize">
-                          {brand.commercialType}
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground text-xs italic">N/A</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground font-medium">
-                      {formatCommercialPricing(brand)}
-                    </TableCell>
-                    <TableCell>
-                      {brand.commercialAgreementUrl ? (
-                        <a
-                          href={brand.commercialAgreementUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-medium"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>View Agreement</span>
-                          <ExternalLink className="w-3 h-3 text-muted-foreground" />
-                        </a>
-                      ) : (
-                        <span className="text-muted-foreground text-xs italic">No document</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
+                brands.map((brand) => {
+                  const comm = brand.currentCommercial || brand;
+                  return (
+                    <TableRow key={brand.id}>
+                      <TableCell className="text-muted-foreground font-mono text-xs">
+                        #{brand.id}
+                      </TableCell>
+                      <TableCell className="font-semibold">{brand.name}</TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {comm.commercialNo || <span className="text-muted-foreground italic">None</span>}
+                      </TableCell>
+                      <TableCell>
+                        {comm.commercialType ? (
+                          <Badge variant="outline" className="text-xs font-normal capitalize">
+                            {comm.commercialType}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground text-xs italic">N/A</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground font-medium">
+                        {formatCommercialPricing(brand)}
+                      </TableCell>
+                      <TableCell>
+                        {comm.commercialAgreementUrl ? (
+                          <a
+                            href={comm.commercialAgreementUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline font-medium"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>View Agreement</span>
+                            <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                          </a>
+                        ) : (
+                          <span className="text-muted-foreground text-xs italic">No document</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           size="sm"
@@ -955,8 +959,9 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
+                );
+              })
+            )}
             </TableBody>
           </Table>
         </div>
@@ -1482,7 +1487,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                             <span>
                               Created by:{" "}
                               <strong className="text-foreground font-semibold">
-                                {item.commercialCreatedByName || item.commercialCreatedByEmail || item.archivedByName || item.archivedByEmail || "PM"}
+                                {item.commercialCreatedByName || item.commercialCreatedByEmail || "PM"}
                               </strong>
                             </span>
                           </span>
@@ -1490,8 +1495,6 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                             <Clock className="w-3 h-3" />
                             {item.commercialCreatedAt
                               ? format(new Date(item.commercialCreatedAt), "dd MMM yyyy")
-                              : item.archivedAt
-                              ? format(new Date(item.archivedAt), "dd MMM yyyy")
                               : "-"}
                           </span>
                         </div>
@@ -1510,13 +1513,6 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                               {formatCommercialPricing(item)}
                             </span>
                           </div>
-                        </div>
-
-                        <div className="text-[11px] text-muted-foreground/80 flex items-center justify-between pt-1 border-t">
-                          <span>
-                            Archived on: {item.archivedAt ? format(new Date(item.archivedAt), "dd MMM yyyy, HH:mm") : "-"}
-                            {item.archivedByName || item.archivedByEmail ? ` by ${item.archivedByName || item.archivedByEmail}` : ""}
-                          </span>
                         </div>
 
                         {item.commercialAgreementUrl && (

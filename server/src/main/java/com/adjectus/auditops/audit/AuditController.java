@@ -40,8 +40,6 @@ import com.adjectus.auditops.audit.dto.AuditResponse;
 import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
 import com.adjectus.auditops.audit.dto.AuditReschedulingResponse;
 import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
-import com.adjectus.auditops.audit.dto.Upcoming;
-import com.adjectus.auditops.audit.dto.UpcomingFilters;
 import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
@@ -56,7 +54,6 @@ public class AuditController {
   private final AuditService svc;
   private final ProjectMgrRepository projectMgrRepo;
   private final AuditorService auditorService;
-  private final ProformaService proformaService;
   private final ScheduledService scheduledService;
   private final AuditUpdateService auditUpdateService;
   private static final ObjectMapper mapper = new ObjectMapper();
@@ -65,13 +62,11 @@ public class AuditController {
       AuditService auditService,
       ProjectMgrRepository projectMgrRepo,
       AuditorService auditorService,
-      ProformaService proformaService,
       ScheduledService scheduledService,
       AuditUpdateService auditUpdateService) {
     this.svc = auditService;
     this.projectMgrRepo = projectMgrRepo;
     this.auditorService = auditorService;
-    this.proformaService = proformaService;
     this.scheduledService = scheduledService;
     this.auditUpdateService = auditUpdateService;
   }
@@ -126,7 +121,7 @@ public class AuditController {
   @GetMapping("/api/audits")
   public ResponseEntity<List<AuditResponse>> getAllAudits(
       @RequestParam(required = false, defaultValue = "[0,49]") String range,
-      @RequestParam(required = false, defaultValue = "[\"createdAt\",\"DESC\"]") String sort,
+      @RequestParam(required = false, defaultValue = "[\"auditDate\",\"DESC\"]") String sort,
       @RequestParam(required = false, defaultValue = "{}") String filter,
       @RequestParam(required = false) Long pmId,
       @RequestParam(required = false) Boolean isOyo)
@@ -136,7 +131,7 @@ public class AuditController {
     Sort sorting =
         (sort != null && !sort.isBlank())
             ? RaQueryParser.parseSort(sort)
-            : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+            : Sort.by(Sort.Order.desc("auditDate").nullsLast(), Sort.Order.desc("id"));
     if (sorting.getOrderFor("id") == null) {
       sorting = sorting.and(Sort.by(Sort.Order.desc("id")));
     }
@@ -233,7 +228,7 @@ public class AuditController {
 
       DateRange dateRange = parseDateRangeFilter(filter);
       if (dateRange != null && !node.has("createdDateRange")) {
-        spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
+        spec = spec.and(AuditSpecifications.hasAuditDateBetween(dateRange));
       }
     }
 
@@ -245,76 +240,6 @@ public class AuditController {
     headers.add("Content-Range", "audits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
-  }
-
-  @GetMapping({"/api/audits/upcoming", "/api/audits/next7Days"})
-  public ResponseEntity<List<Upcoming>> getUpcomingAudits(
-      @RequestParam(required = false) String range,
-      @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String filter)
-      throws Exception {
-    Sort sorting = null;
-    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
-      try {
-        sorting = RaQueryParser.parseSort(sort);
-      } catch (Exception ignored) {
-      }
-    }
-    UpcomingFilters upcomingFilters = parseUpcomingFilters(filter);
-    List<Upcoming> audits = svc.getUpcomingAudits(sorting, upcomingFilters);
-    int total = audits.size();
-    int from = 0;
-    int to = total > 0 ? total - 1 : 0;
-    if (range != null && !range.isBlank()) {
-      try {
-        long[] rangeValues = RaQueryParser.parseRange(range);
-        from = (int) Math.min(rangeValues[0], total);
-        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
-        if (from <= to && from < total) {
-          audits = audits.subList(from, to + 1);
-        }
-      } catch (Exception ignored) {
-      }
-    }
-    HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "upcomingAudits " + from + "-" + to + "/" + total);
-
-    return ResponseEntity.ok().headers(headers).body(audits);
-  }
-
-  @GetMapping("/api/audits/pending-audits")
-  public ResponseEntity<List<Upcoming>> getPendingAudits(
-      @RequestParam(required = false) String range,
-      @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String filter)
-      throws Exception {
-    Sort sorting = null;
-    if (sort != null && !sort.isBlank() && !sort.equals("[]") && !sort.equals("{}")) {
-      try {
-        sorting = RaQueryParser.parseSort(sort);
-      } catch (Exception ignored) {
-      }
-    }
-    UpcomingFilters upcomingFilters = parseUpcomingFilters(filter);
-    List<Upcoming> audits = svc.getPendingAudits(sorting, upcomingFilters);
-    int total = audits.size();
-    int from = 0;
-    int to = total > 0 ? total - 1 : 0;
-    if (range != null && !range.isBlank()) {
-      try {
-        long[] rangeValues = RaQueryParser.parseRange(range);
-        from = (int) Math.min(rangeValues[0], total);
-        to = (int) Math.min(rangeValues[1], total > 0 ? total - 1 : 0);
-        if (from <= to && from < total) {
-          audits = audits.subList(from, to + 1);
-        }
-      } catch (Exception ignored) {
-      }
-    }
-    HttpHeaders headers = new HttpHeaders();
-    headers.add("Content-Range", "pendingAudits " + from + "-" + to + "/" + total);
-
-    return ResponseEntity.ok().headers(headers).body(audits);
   }
 
   @GetMapping({"/api/audits/pendingCompletionCount", "/api/audits/pending-completion/count", "/api/audits/pendingCount"})
@@ -357,48 +282,6 @@ public class AuditController {
     Long targetPmId = parsePmIdFilter(filter, pmId);
     Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
     return svc.getTomorrowCount(targetPmId, targetIsOyo);
-  }
-
-
-  private UpcomingFilters parseUpcomingFilters(String filter) {
-    if (filter == null || filter.isBlank() || filter.equals("{}")) {
-      return null;
-    }
-    try {
-      JsonNode node = mapper.readTree(filter);
-      DateRange dateRange = parseDateRangeFilter(filter);
-      Long clientId =
-          node.has("clientId") && !node.get("clientId").isNull()
-              ? node.get("clientId").asLong()
-              : null;
-      Long cityId =
-          node.has("cityId") && !node.get("cityId").isNull() ? node.get("cityId").asLong() : null;
-      Long vendorId =
-          node.has("vendorId") && !node.get("vendorId").isNull()
-              ? node.get("vendorId").asLong()
-              : null;
-      Long employeeId =
-          node.has("employeeId") && !node.get("employeeId").isNull()
-              ? node.get("employeeId").asLong()
-              : null;
-      String q =
-          node.has("q") && !node.get("q").isNull() && !node.get("q").asText().isBlank()
-              ? node.get("q").asText().trim()
-              : null;
-      String status =
-          node.has("status") && !node.get("status").isNull() && !node.get("status").asText().isBlank()
-              ? node.get("status").asText().trim()
-              : null;
-      Long pmId =
-          node.has("pmId") && !node.get("pmId").isNull()
-              ? node.get("pmId").asLong()
-              : null;
-
-      return new UpcomingFilters(
-          clientId, q, cityId, vendorId, employeeId, status, dateRange, dateRange, pmId);
-    } catch (Exception ignored) {
-    }
-    return null;
   }
 
   private DateRange parseDateRangeFilter(String filter) {
@@ -620,13 +503,13 @@ public class AuditController {
       return ResponseEntity.ok(svc.toAuditResponse(unassigned));
     }
 
-    if (reqBody.containsKey("scheduledDate")
+    if ((reqBody.containsKey("scheduledDate") || reqBody.containsKey("auditDate"))
         && !reqBody.containsKey("employeeIds")
         && !reqBody.containsKey("vendorId")
         && !reqBody.containsKey("vendorIds")
         && !reqBody.containsKey("variableIds")
         && !reqBody.containsKey("freelancerIds")) {
-      Object dateVal = reqBody.get("scheduledDate");
+      Object dateVal = reqBody.containsKey("auditDate") ? reqBody.get("auditDate") : reqBody.get("scheduledDate");
       LocalDate date =
           (dateVal != null && !dateVal.toString().isBlank())
               ? LocalDate.parse(dateVal.toString())
@@ -827,8 +710,8 @@ public class AuditController {
   @GetMapping("/api/audits/audits-template")
   public ResponseEntity<byte[]> getAuditsTemplate(
       @RequestParam(value = "isOyo", required = false) Boolean isOyo) throws IOException {
-    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && proformaService.isCurrentUserOyoPm());
-    byte[] templateBytes = oyo ? proformaService.generateOyoAuditsTemplate() : proformaService.generateAuditsTemplate();
+    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && SecurityUtils.isCurrentUserOyoPm());
+    byte[] templateBytes = svc.getAuditsTemplate(oyo);
     String filename = oyo ? "oyo_audits_template.xlsx" : "audits_template.xlsx";
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
@@ -847,7 +730,7 @@ public class AuditController {
     MultipartFile file = auditsFile != null ? auditsFile : fileFallback;
     Map<Integer, String> cityOverrides = parseOverrides(cityOverridesJson);
     Map<Integer, String> auditorOverrides = parseOverrides(auditorOverridesJson);
-    return proformaService.validateAuditsFile(file, null, null, null, null, cityOverrides, auditorOverrides);
+    return svc.validateAuditsFile(file, null, null, null, null, cityOverrides, auditorOverrides);
   }
 
   @PostMapping(value = "/api/audits/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -875,7 +758,7 @@ public class AuditController {
         }
       }
     }
-    Map<String, Object> result = proformaService.importAudits(file, piDocFiles, cityOverrides, auditorOverrides, commonDoc);
+    Map<String, Object> result = svc.importAudits(file, piDocFiles, cityOverrides, auditorOverrides, commonDoc);
     return ResponseEntity.ok(result);
   }
 
@@ -904,7 +787,7 @@ public class AuditController {
   public ResponseEntity<byte[]> exportUpdateTemplate(
       @RequestParam(value = "ids", required = false) List<Long> ids,
       @RequestParam(value = "isOyo", required = false) Boolean isOyo) throws IOException {
-    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && proformaService.isCurrentUserOyoPm());
+    boolean oyo = Boolean.TRUE.equals(isOyo) || (isOyo == null && SecurityUtils.isCurrentUserOyoPm());
     byte[] bytes = auditUpdateService.generateAuditsUpdateTemplate(ids, oyo);
     String filename = oyo ? "oyo_audits_update_template.xlsx" : "audits_update_template.xlsx";
     return ResponseEntity.ok()

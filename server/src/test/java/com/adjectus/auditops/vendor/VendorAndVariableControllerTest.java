@@ -31,7 +31,7 @@ public class VendorAndVariableControllerTest {
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private VendorRepository vendorRepo;
   @Autowired private VariableRepository variableRepo;
-  @Autowired private com.adjectus.auditops.audit.AssignedVarRepository assignedVarRepo;
+  @Autowired private com.adjectus.auditops.audit.AssignedAgentRepository assignedAgentRepo;
   @Autowired private com.adjectus.auditops.audit.AuditRepository auditRepo;
   @Autowired private com.adjectus.auditops.freelancer.FreelancerRepository freelancerRepo;
   @Autowired private com.adjectus.auditops.audit.AssignedFreelancerRepository assignedFreelancerRepo;

@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import com.adjectus.auditops.vendor.Vendor;
 import com.adjectus.auditops.audit.dto.AuditQcMediaDto;
 import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
 import com.adjectus.auditops.audit.dto.AuditSelfieDto;
@@ -62,7 +64,7 @@ public class AuditorService {
   private final InternalAuditorRepository employeeRepository;
   private final VariableRepository variableRepository;
   private final AssignedEmpRepository assignedEmpRepository;
-  private final AssignedVarRepository assignedVarRepository;
+  private final AssignedAgentRepository assignedAgentRepository;
   private final AuditSelfieRepository auditSelfieRepository;
   private final AuditQcMediaRepository auditQcMediaRepository;
   private final CompletedRepository completedRepository;
@@ -143,9 +145,9 @@ public class AuditorService {
         assignedSpec.and(
             (root, query, cb) ->
                 cb.or(
-                    cb.equal(root.get("scheduledDate"), today),
+                    cb.equal(root.get("auditDate"), today),
                     cb.and(
-                        cb.equal(root.get("scheduledDate"), yesterday),
+                        cb.equal(root.get("auditDate"), yesterday),
                         cb.or(
                             cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
                             cb.and(
@@ -155,15 +157,15 @@ public class AuditorService {
 
     Specification<Audit> next7DaysSpec =
         assignedSpec.and(
-            (root, query, cb) -> cb.between(root.get("scheduledDate"), today, next7Days));
+            (root, query, cb) -> cb.between(root.get("auditDate"), today, next7Days));
 
     Specification<Audit> completedSpec =
         baseAuditorSpec.and(AuditSpecifications.isCompleted());
 
     Specification<Audit> dueSpec =
         assignedSpec
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
-            .and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("scheduledDate"), today));
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
+            .and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("auditDate"), today));
 
     long assignedCount = auditRepository.count(assignedSpec);
     long todayCount = auditRepository.count(todaySpec);
@@ -233,7 +235,7 @@ public class AuditorService {
 
     Specification<Audit> next7DaysSpec =
         assignedSpec.and(
-            (root, query, cb) -> cb.between(root.get("scheduledDate"), today, next7Days));
+            (root, query, cb) -> cb.between(root.get("auditDate"), today, next7Days));
 
     return auditRepository.count(next7DaysSpec);
   }
@@ -263,9 +265,9 @@ public class AuditorService {
                   .and(
                       (root, query, cb) ->
                           cb.or(
-                              cb.equal(root.get("scheduledDate"), today),
+                              cb.equal(root.get("auditDate"), today),
                               cb.and(
-                                  cb.equal(root.get("scheduledDate"), yesterday),
+                                  cb.equal(root.get("auditDate"), yesterday),
                                   cb.or(
                                       cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
                                       cb.and(
@@ -279,15 +281,15 @@ public class AuditorService {
                     .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
                     .and(
                         (root, query, cb) ->
-                            cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+                            cb.greaterThan(root.get("auditDate"), LocalDate.now()));
         case "due" ->
             spec =
                 spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
                     .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-                    .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+                    .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
                     .and(
                         (root, query, cb) ->
-                            cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+                            cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
         case "completed" -> spec = spec.and(AuditSpecifications.isCompleted());
         case "cancelled" ->
             spec = spec.and((root, query, cb) -> cb.isNotNull(root.get("cancelled")));
@@ -333,8 +335,8 @@ public class AuditorService {
     spec =
         spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
-            .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
+            .and((root, query, cb) -> cb.greaterThan(root.get("auditDate"), LocalDate.now()));
 
     if (clientId != null) {
       spec = spec.and(AuditSpecifications.hasClientId(clientId));
@@ -355,7 +357,7 @@ public class AuditorService {
         spec =
             spec.and(
                 (root, query, cb) ->
-                    cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+                    cb.greaterThan(root.get("auditDate"), LocalDate.now()));
       }
     }
 
@@ -390,8 +392,8 @@ public class AuditorService {
     spec =
         spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
-            .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
+            .and((root, query, cb) -> cb.greaterThan(root.get("auditDate"), LocalDate.now()));
 
     if (clientId != null) {
       spec = spec.and(AuditSpecifications.hasClientId(clientId));
@@ -455,8 +457,8 @@ public class AuditorService {
     spec =
         spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
-            .and((root, query, cb) -> cb.greaterThan(root.get("scheduledDate"), LocalDate.now()));
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
+            .and((root, query, cb) -> cb.greaterThan(root.get("auditDate"), LocalDate.now()));
 
     List<Audit> matchingAudits = auditRepository.findAll(spec);
     return groupAuditsByClient(matchingAudits, q, pageable);
@@ -484,10 +486,10 @@ public class AuditorService {
     spec =
         spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
             .and(
                 (root, query, cb) ->
-                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+                    cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
 
     if (clientId != null) {
       spec = spec.and(AuditSpecifications.hasClientId(clientId));
@@ -503,16 +505,16 @@ public class AuditorService {
     }
     if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
       if ("today".equalsIgnoreCase(status.trim())) {
-        spec = spec.and((root, query, cb) -> cb.equal(root.get("scheduledDate"), LocalDate.now()));
+        spec = spec.and((root, query, cb) -> cb.equal(root.get("auditDate"), LocalDate.now()));
       } else if ("overdue".equalsIgnoreCase(status.trim()) || "missed".equalsIgnoreCase(status.trim())) {
-        spec = spec.and((root, query, cb) -> cb.lessThan(root.get("scheduledDate"), LocalDate.now()));
+        spec = spec.and((root, query, cb) -> cb.lessThan(root.get("auditDate"), LocalDate.now()));
       } else if ("critical".equalsIgnoreCase(status.trim())
           || "critical_overdue".equalsIgnoreCase(status.trim())
           || "warning".equalsIgnoreCase(status.trim())) {
         spec =
             spec.and(
                 (root, query, cb) ->
-                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now().minusDays(3)));
+                    cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now().minusDays(3)));
       }
     }
 
@@ -547,10 +549,10 @@ public class AuditorService {
     spec =
         spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
             .and(
                 (root, query, cb) ->
-                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+                    cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
 
     if (clientId != null) {
       spec = spec.and(AuditSpecifications.hasClientId(clientId));
@@ -634,10 +636,10 @@ public class AuditorService {
     spec =
         spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-            .and((root, query, cb) -> cb.isNotNull(root.get("scheduledDate")))
+            .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
             .and(
                 (root, query, cb) ->
-                    cb.lessThanOrEqualTo(root.get("scheduledDate"), LocalDate.now()));
+                    cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
 
     List<Audit> matchingAudits = auditRepository.findAll(spec);
     return groupAuditsByClient(matchingAudits, q, pageable);
@@ -1017,8 +1019,8 @@ public class AuditorService {
             .filter(ae -> ae.getAudit() != null)
             .collect(Collectors.groupingBy(ae -> ae.getAudit().getId()));
 
-    Map<Long, List<AssignedVariable>> varsByAudit =
-        assignedVarRepository.findByAuditIn(audits).stream()
+    Map<Long, List<AssignedAgent>> varsByAudit =
+        assignedAgentRepository.findByAuditIn(audits).stream()
             .filter(av -> av.getAudit() != null)
             .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
 
@@ -1033,6 +1035,21 @@ public class AuditorService {
             .filter(s -> s.getAudit() != null)
             .collect(Collectors.groupingBy(s -> s.getAudit().getId()));
 
+    Map<Long, Long> qcMediaCountByAudit = new HashMap<>();
+    Map<Long, Long> qcVideoCountByAudit = new HashMap<>();
+    if (!auditIds.isEmpty()) {
+      List<Object[]> qcCounts = auditQcMediaRepository.countByAuditIdsGroupedByMediaType(auditIds);
+      for (Object[] r : qcCounts) {
+        Long auditId = (Long) r[0];
+        String mediaType = (String) r[1];
+        long count = ((Number) r[2]).longValue();
+        qcMediaCountByAudit.merge(auditId, count, Long::sum);
+        if ("VIDEO".equalsIgnoreCase(mediaType)) {
+          qcVideoCountByAudit.merge(auditId, count, Long::sum);
+        }
+      }
+    }
+
     List<AuditorAuditItem> items =
         audits.stream()
             .map(
@@ -1043,7 +1060,9 @@ public class AuditorService {
                         empsByAudit.getOrDefault(a.getId(), Collections.emptyList()),
                         varsByAudit.getOrDefault(a.getId(), Collections.emptyList()),
                         billingByAudit.get(a.getId()),
-                        selfiesByAudit.getOrDefault(a.getId(), Collections.emptyList())))
+                        selfiesByAudit.getOrDefault(a.getId(), Collections.emptyList()),
+                        qcMediaCountByAudit.getOrDefault(a.getId(), 0L),
+                        qcVideoCountByAudit.getOrDefault(a.getId(), 0L)))
             .toList();
 
     return new PageImpl<>(items, pageable, auditsPage.getTotalElements());
@@ -1060,7 +1079,7 @@ public class AuditorService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
     List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
         SecurityUtils.isCurrentUserPm()
@@ -1095,7 +1114,7 @@ public class AuditorService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
     List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
         SecurityUtils.isCurrentUserPm()
@@ -1137,7 +1156,7 @@ public class AuditorService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
     List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
         SecurityUtils.isCurrentUserPm()
@@ -1309,7 +1328,7 @@ public class AuditorService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
     List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
         SecurityUtils.isCurrentUserPm()
@@ -1528,7 +1547,7 @@ public class AuditorService {
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found"));
 
     List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
 
     boolean isAssigned =
         SecurityUtils.isCurrentUserPm()
@@ -1781,7 +1800,7 @@ public class AuditorService {
     audit = auditRepository.save(audit);
 
     List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
-    List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
     return toAuditorAuditItem(
         audit,
         identity,
@@ -1795,7 +1814,7 @@ public class AuditorService {
       Audit audit,
       AuditorIdentity currentIdentity,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedVars,
       BillingRequest billingRequest) {
     return toAuditorAuditItem(audit, currentIdentity, assignedEmps, assignedVars, billingRequest, null);
   }
@@ -1804,9 +1823,31 @@ public class AuditorService {
       Audit audit,
       AuditorIdentity currentIdentity,
       List<AssignedEmployee> assignedEmps,
-      List<AssignedVariable> assignedVars,
+      List<AssignedAgent> assignedVars,
       BillingRequest billingRequest,
       List<AuditSelfie> selfies) {
+    long qcMediaCount = auditQcMediaRepository.countByAuditId(audit.getId());
+    long qcVideoCount = auditQcMediaRepository.countByAuditIdAndMediaType(audit.getId(), "VIDEO");
+    return toAuditorAuditItem(
+        audit,
+        currentIdentity,
+        assignedEmps,
+        assignedVars,
+        billingRequest,
+        selfies,
+        qcMediaCount,
+        qcVideoCount);
+  }
+
+  private AuditorAuditItem toAuditorAuditItem(
+      Audit audit,
+      AuditorIdentity currentIdentity,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedAgent> assignedVars,
+      BillingRequest billingRequest,
+      List<AuditSelfie> selfies,
+      long qcMediaCount,
+      long qcVideoCount) {
 
     String status = null;
     if (audit.getCompleted() != null) {
@@ -1881,7 +1922,7 @@ public class AuditorService {
       }
     }
 
-    for (AssignedVariable av : assignedVars) {
+    for (AssignedAgent av : assignedVars) {
       if (av.getVariable() != null) {
         boolean isCurrent =
             "VARIABLE".equals(currentIdentity.type())
@@ -1983,9 +2024,15 @@ public class AuditorService {
               leavingAt));
     }
 
-    long qcMediaCount = auditQcMediaRepository.countByAuditId(audit.getId());
-    long qcVideoCount = auditQcMediaRepository.countByAuditIdAndMediaType(audit.getId(), "VIDEO");
     boolean hasQcMedia = qcMediaCount > 0;
+
+    Vendor primaryVendor = assignedVars.stream()
+        .map(AssignedAgent::getVariable)
+        .filter(java.util.Objects::nonNull)
+        .map(com.adjectus.auditops.vendor.Variable::getVendor)
+        .filter(java.util.Objects::nonNull)
+        .findFirst()
+        .orElse(null);
 
     return new AuditorAuditItem(
         audit.getId(),
@@ -1995,10 +2042,9 @@ public class AuditorService {
         audit.getScheduledDate(),
         audit.getTimeFrom(),
         audit.getTimeTo(),
-        audit.getScheduledAt(),
         audit.getAssignedAt(),
         audit.getStore(),
-        audit.getVendor(),
+        primaryVendor,
         pmSummary,
         proformaNumber,
         sanitizedCoAuditors,
@@ -2231,8 +2277,8 @@ public class AuditorService {
         leavingAt = target.getLeavingAt();
       }
     } else if ("VARIABLE".equals(identity.type())) {
-      List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
-      AssignedVariable target =
+      List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
+      AssignedAgent target =
           vars.stream()
               .filter(av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()))
               .findFirst()
@@ -2245,7 +2291,7 @@ public class AuditorService {
           target.setLeavingSelfieUrl(selfieUrl);
           target.setLeavingAt(now);
         }
-        assignedVarRepository.save(target);
+        assignedAgentRepository.save(target);
         reachedUrl = target.getReachedSelfieUrl();
         reachedAt = target.getReachedAt();
         leavingUrl = target.getLeavingSelfieUrl();
@@ -2358,8 +2404,8 @@ public class AuditorService {
         }
       }
     } else if ("VARIABLE".equalsIgnoreCase(uploaderType)) {
-      List<AssignedVariable> vars = assignedVarRepository.findByAuditIn(List.of(audit));
-      for (AssignedVariable av : vars) {
+      List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
+      for (AssignedAgent av : vars) {
         boolean isUploader =
             av.getVariable() != null && av.getVariable().getId().equals(uploaderId);
         boolean changed = false;
@@ -2386,7 +2432,7 @@ public class AuditorService {
           }
         }
         if (changed) {
-          assignedVarRepository.save(av);
+          assignedAgentRepository.save(av);
         }
       }
     }
@@ -2751,7 +2797,7 @@ public class AuditorService {
                   ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()));
     } else {
       isAssigned =
-          assignedVarRepository.findByAuditIn(List.of(audit)).stream()
+          assignedAgentRepository.findByAuditIn(List.of(audit)).stream()
               .anyMatch(
                   av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
     }

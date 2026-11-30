@@ -93,11 +93,11 @@ const isAuditUnassigned = (a: Audit): boolean => {
   ) {
     return false;
   }
-  if (a.vendor) return false;
   if (a.assignedEmps && a.assignedEmps.length > 0) return false;
-  if (a.assignedVars && a.assignedVars.length > 0) return false;
+  if ((a.assignedAgents || a.assignedVars) && (a.assignedAgents || a.assignedVars)!.length > 0) return false;
   if (a.assignedFreelancers && a.assignedFreelancers.length > 0) return false;
-  if (a.assignedVendors && a.assignedVendors.length > 0) return false;
+  if (a.vendors && a.vendors.length > 0) return false;
+  if (a.vendor) return false;
   return true;
 };
 

@@ -1,21 +1,20 @@
 package com.adjectus.auditops.client;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.util.ArrayList;
-import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.auth.BusinessHead;
+import com.adjectus.auditops.auth.ProjectManager;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -28,33 +27,19 @@ public class Client {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
+  @Column(nullable = false)
   private String name;
   private String regionalBizMgr;
   private String rbmNum;
 
-  private String createdByName;
-  private String createdByEmail;
+  @ManyToOne(fetch = FetchType.EAGER)
+  @JoinColumn(name = "created_by_pm_id")
+  private ProjectManager createdByPm;
 
-  @jakarta.persistence.Column(name = "active", nullable = false)
+  @ManyToOne(fetch = FetchType.EAGER)
+  @JoinColumn(name = "created_by_bh_id")
+  private BusinessHead createdByBh;
+
+  @Column(nullable = false)
   private Boolean active = true;
-
-  @jakarta.persistence.Transient
-  @com.fasterxml.jackson.annotation.JsonProperty("hasOngoingAudits")
-  private Boolean hasOngoingAudits = false;
-
-  @OneToMany(
-      mappedBy = "client",
-      cascade = CascadeType.ALL,
-      orphanRemoval = true,
-      fetch = FetchType.EAGER)
-  @JsonIgnoreProperties("client")
-  private List<Brand> brands = new ArrayList<>();
-
-  public Client(Long id, String name, String regionalBizMgr, String rbmNum) {
-    this.id = id;
-    this.name = name;
-    this.regionalBizMgr = regionalBizMgr;
-    this.rbmNum = rbmNum;
-    this.brands = new ArrayList<>();
-  }
 }

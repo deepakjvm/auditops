@@ -27,7 +27,6 @@ import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.Store;
-import com.adjectus.auditops.vendor.Vendor;
 
 @NoArgsConstructor
 @AllArgsConstructor
@@ -40,48 +39,20 @@ public class Audit {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  private Integer stockQty;
-  private Integer stockValue;
-
-  @Column(name = "physical_stock_qty")
-  private Integer physicalStockQty;
-
-  @Column(name = "physical_stock_value")
-  private Double physicalStockValue;
-
-  private LocalDate scheduledDate;
-  private LocalTime timeFrom;
-  private LocalTime timeTo;
-  private LocalDateTime scheduledAt;
-  private LocalDateTime assignedAt;
-
-  @Column(name = "commercial")
-  private String commercial;
-
-  @Column(name = "note", columnDefinition = "TEXT")
-  private String note;
-
-  @Column(name = "created_at")
   private LocalDate createdAt;
 
-  @Column(name = "external_access_token")
+  private LocalDate auditDate;
+  private LocalTime timeFrom;
+  private LocalTime timeTo;
+  private Integer stockQty;
+  private Integer stockValue;
+  private Integer physicalStockQty;
+  private Double physicalStockValue;
+  private String note;
+  private LocalDateTime assignedAt;
   private String externalAccessToken;
 
-  public String getExternalAccessToken() {
-    if (this.externalAccessToken == null || this.externalAccessToken.isBlank()) {
-      this.externalAccessToken = java.util.UUID.randomUUID().toString().replace("-", "");
-    }
-    return this.externalAccessToken;
-  }
-
-  public void setExternalAccessToken(String externalAccessToken) {
-    this.externalAccessToken = externalAccessToken;
-  }
-
-  public String regenerateExternalAccessToken() {
-    this.externalAccessToken = java.util.UUID.randomUUID().toString().replace("-", "");
-    return this.externalAccessToken;
-  }
+  private String commercial;
 
   @PrePersist
   public void ensureDefaults() {
@@ -98,10 +69,6 @@ public class Audit {
   private Store store;
 
   @ManyToOne
-  @JoinColumn(name = "vendor_id")
-  private Vendor vendor;
-
-  @ManyToOne
   @JoinColumn(name = "proforma_id")
   private ProformaInvoice proforma;
 
@@ -114,8 +81,7 @@ public class Audit {
   private Cancelled cancelled;
 
   @OneToOne(mappedBy = "audit", fetch = jakarta.persistence.FetchType.LAZY)
-  @JsonIgnoreProperties({"audit", "hibernateLazyInitializer", "handler"})
-  private BillingRequest billingRequest;
+  @JsonIgnoreProperties({"audit", "hibernateLazyInitializer", "handler"}) private BillingRequest billingRequest;
 
   @OneToMany(
       mappedBy = "audit",
@@ -131,14 +97,13 @@ public class Audit {
   @org.hibernate.annotations.Formula(
       "((SELECT COUNT(*) FROM assigned_employees ae WHERE ae.audit_id = id) + "
           + "(SELECT COUNT(*) FROM assigned_freelancers af WHERE af.audit_id = id) + "
-          + "(SELECT COUNT(*) FROM assigned_variables av WHERE av.audit_id = id) + "
-          + "(SELECT COUNT(*) FROM assigned_vendors avend WHERE avend.audit_id = id))")
+          + "(SELECT COUNT(*) FROM assigned_agents aa WHERE aa.audit_id = id))")
   private Integer assignedCount;
 
   @org.hibernate.annotations.Formula(
       "((SELECT COUNT(*) FROM assigned_employees ae WHERE ae.audit_id = id) + "
           + "(SELECT COUNT(*) FROM assigned_freelancers af WHERE af.audit_id = id) + "
-          + "(SELECT COUNT(*) FROM assigned_variables av WHERE av.audit_id = id))")
+          + "(SELECT COUNT(*) FROM assigned_agents aa WHERE aa.audit_id = id))")
   private Integer mandaysFormula;
 
   @com.fasterxml.jackson.annotation.JsonProperty("projectManagerName")
@@ -180,11 +145,10 @@ public class Audit {
     }
 
     boolean isAssigned =
-        this.vendor != null
-            || this.assignedAt != null
+        this.assignedAt != null
             || (this.assignedCount != null && this.assignedCount > 0);
 
-    if (this.scheduledDate != null) {
+    if (this.auditDate != null) {
       LocalDate today = LocalDate.now();
       LocalTime now = LocalTime.now();
       boolean isNightShift =
@@ -193,7 +157,7 @@ public class Audit {
               : (this.store != null && this.store.getShift() == Shift.NIGHT_SHIFT);
 
       boolean isCurrentlyRunning = false;
-      if (this.scheduledDate.isEqual(today)) {
+      if (this.auditDate.isEqual(today)) {
         if (this.timeFrom != null && this.timeTo != null) {
           isCurrentlyRunning =
               isNightShift
@@ -206,7 +170,7 @@ public class Audit {
         } else {
           isCurrentlyRunning = true;
         }
-      } else if (isNightShift && this.scheduledDate.isEqual(today.minusDays(1))) {
+      } else if (isNightShift && this.auditDate.isEqual(today.minusDays(1))) {
         if (this.timeTo != null) {
           isCurrentlyRunning = now.isBefore(this.timeTo);
         }
@@ -223,15 +187,15 @@ public class Audit {
         return "unassigned";
       }
 
-      if (this.scheduledDate.isBefore(today)) {
-        if (isNightShift && this.scheduledDate.isEqual(today.minusDays(1))) {
+      if (this.auditDate.isBefore(today)) {
+        if (isNightShift && this.auditDate.isEqual(today.minusDays(1))) {
           if (this.timeTo != null && !now.isBefore(this.timeTo)) {
             return "missed";
           }
         } else {
           return "missed";
         }
-      } else if (this.scheduledDate.isEqual(today)) {
+      } else if (this.auditDate.isEqual(today)) {
         if (this.timeTo != null) {
           if (!isNightShift && !now.isBefore(this.timeTo)) {
             return "missed";
@@ -245,5 +209,13 @@ public class Audit {
       return "assigned";
     }
     return "unscheduled";
+  }
+
+  public LocalDate getScheduledDate() {
+    return this.auditDate;
+  }
+
+  public void setScheduledDate(LocalDate scheduledDate) {
+    this.auditDate = scheduledDate;
   }
 }

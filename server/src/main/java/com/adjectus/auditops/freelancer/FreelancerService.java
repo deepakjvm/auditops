@@ -1,16 +1,22 @@
 package com.adjectus.auditops.freelancer;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
+import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.freelancer.dto.FreelancerResponse;
 import com.adjectus.auditops.freelancer.dto.FreelancerWorkload;
 import com.adjectus.auditops.security.SecurityUtils;
 
@@ -19,6 +25,9 @@ import com.adjectus.auditops.security.SecurityUtils;
 public class FreelancerService {
   private final FreelancerRepository repo;
   private final AssignedFreelancerRepository assignedFreelancerRepo;
+
+  @Autowired(required = false)
+  private AuditRepository auditRepo;
 
   public Page<Freelancer> getAll(Pageable pageable) {
     return getAll(null, pageable);
@@ -207,5 +216,38 @@ public class FreelancerService {
 
   public List<FreelancerWorkload> getWorkload() {
     return getWorkload(null, null);
+  }
+
+  public boolean hasOngoingAudits(Long id) {
+    if (id == null || auditRepo == null) {
+      return false;
+    }
+    return auditRepo.hasOngoingAuditsForFreelancer(id);
+  }
+
+  public Set<Long> getFreelancerIdsWithOngoingAudits() {
+    if (auditRepo == null) {
+      return Collections.emptySet();
+    }
+    List<Long> ids = auditRepo.findFreelancerIdsWithOngoingAudits();
+    return ids != null ? new HashSet<>(ids) : Collections.emptySet();
+  }
+
+  public FreelancerResponse toResponse(Freelancer fl) {
+    if (fl == null) return null;
+    return FreelancerResponse.from(fl, hasOngoingAudits(fl.getId()));
+  }
+
+  public FreelancerResponse toResponse(Freelancer fl, boolean hasOngoingAudits) {
+    if (fl == null) return null;
+    return FreelancerResponse.from(fl, hasOngoingAudits);
+  }
+
+  public List<FreelancerResponse> toResponses(List<Freelancer> freelancers) {
+    if (freelancers == null) return Collections.emptyList();
+    Set<Long> ongoingIds = getFreelancerIdsWithOngoingAudits();
+    return freelancers.stream()
+        .map(fl -> FreelancerResponse.from(fl, ongoingIds.contains(fl.getId())))
+        .toList();
   }
 }
