@@ -41,6 +41,20 @@ public class AuditorControllerTest {
   @Autowired private AuditSelfieRepository auditSelfieRepository;
   @Autowired private AuditQcMediaRepository auditQcMediaRepository;
   @Autowired private com.adjectus.auditops.proforma.ProformaRepository proformaRepository;
+  @Autowired private com.adjectus.auditops.store.StoreRepository storeRepository;
+
+  private com.adjectus.auditops.store.Store createTestStore(Audit sample) {
+    com.adjectus.auditops.store.Store template = sample.getStore();
+    com.adjectus.auditops.store.Store newStore = new com.adjectus.auditops.store.Store();
+    newStore.setName("Auditor Test Store");
+    newStore.setCode("AUDITOR-" + System.nanoTime());
+    if (template != null) {
+      newStore.setBrand(template.getBrand());
+      newStore.setCity(template.getCity());
+      newStore.setStoreType(template.getStoreType());
+    }
+    return storeRepository.saveAndFlush(newStore);
+  }
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -169,7 +183,7 @@ public class AuditorControllerTest {
 
     Audit sample = auditRepository.findAll().get(0);
     Audit audit = new Audit();
-    audit.setStore(sample.getStore());
+    audit.setStore(createTestStore(sample));
     audit.setScheduledDate(LocalDate.now());
     audit.setStockQty(100);
     audit.setStockValue(50000);
@@ -251,7 +265,7 @@ public class AuditorControllerTest {
             .orElseThrow();
     Audit sample = auditRepository.findAll().get(0);
     Audit audit = new Audit();
-    audit.setStore(sample.getStore());
+    audit.setStore(createTestStore(sample));
     audit.setProforma(pmProforma);
     audit.setScheduledDate(LocalDate.now());
     audit.setStockQty(100);

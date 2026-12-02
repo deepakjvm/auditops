@@ -1,10 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ExportButton,
-  List,
-  CreateButton,
-} from "@/components/admin";
+import { DirectoryHeader } from "@/components/DirectoryHeader";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
@@ -22,24 +18,27 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import { Trash2, Ban, UserCheck, UserX, Pencil } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, usePermissions, useListContext } from "ra-core";
+import { useDataProvider, useGetList, useNotify, usePermissions } from "ra-core";
 import { freelancersExporter } from "@/lib/exportUtils";
 import { Freelancer } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface FreelancerGridProps {
+  data: Freelancer[];
+  isPending: boolean;
   isBusinessHead: boolean;
   onOpenToggleActive: (fl: Freelancer, status: boolean) => void;
   onOpenDelete: (fl: Freelancer) => void;
 }
 
 const FreelancerGrid = ({
+  data,
+  isPending,
   isBusinessHead,
   onOpenToggleActive,
   onOpenDelete,
 }: FreelancerGridProps) => {
-  const { data = [], isPending } = useListContext<Freelancer>();
   const navigate = useNavigate();
   const { theme } = useTheme();
 
@@ -340,9 +339,13 @@ const FreelancerGrid = ({
 export const FreelancerList = () => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
-  const refresh = useRefresh();
   const { permissions } = usePermissions();
   const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
+
+  const { data = [], isPending, refetch } = useGetList<Freelancer>("freelancers", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
 
   const [activeConfirmOpen, setActiveConfirmOpen] = useState(false);
   const [freelancerToToggle, setFreelancerToToggle] = useState<Freelancer | null>(null);
@@ -381,7 +384,7 @@ export const FreelancerList = () => {
       );
       setActiveConfirmOpen(false);
       setFreelancerToToggle(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -414,7 +417,7 @@ export const FreelancerList = () => {
       notify("Freelancer deleted successfully", { type: "info" });
       setDeleteConfirmOpen(false);
       setFreelancerToDelete(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -426,19 +429,20 @@ export const FreelancerList = () => {
   };
 
   return (
-    <List
-      perPage={25}
-      sort={{ field: "name", order: "ASC" }}
-      pagination={false}
-      exporter={freelancersExporter}
-      actions={
-        <div className="flex items-center gap-2">
-          <CreateButton />
-          <ExportButton exporter={freelancersExporter} label="Export" />
-        </div>
-      }
-    >
+    <div>
+      <DirectoryHeader
+        title="Freelancers"
+        resource="freelancers"
+        createTo="/freelancers/create"
+        sort={{ field: "name", order: "ASC" }}
+        exporter={freelancersExporter}
+        isPending={isPending}
+        onRefresh={refetch}
+      />
+
       <FreelancerGrid
+        data={data}
+        isPending={isPending}
         isBusinessHead={isBusinessHead}
         onOpenToggleActive={handleOpenToggleActive}
         onOpenDelete={handleOpenDelete}
@@ -465,6 +469,6 @@ export const FreelancerList = () => {
         onConfirm={handleConfirmDelete}
         onClose={() => setDeleteConfirmOpen(false)}
       />
-    </List>
+    </div>
   );
 };

@@ -1,12 +1,5 @@
-import { useMemo } from "react";
-import {
-  AutocompleteInput,
-  List,
-  RecordField,
-  ReferenceInput,
-  SearchInput,
-  Show,
-} from "@/components/admin";
+import { useMemo, useState } from "react";
+import { RecordField, Show } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +13,7 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useNavigate, useParams } from "react-router";
-import { useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
@@ -28,37 +21,18 @@ import {
   ICellRendererParams,
   ModuleRegistry,
 } from "ag-grid-community";
+import { agDateFilterParams } from "@/lib/agGridDateFilter";
+import {
+  getAuditBrandName,
+  getAuditCityName,
+  getAuditLocationCode,
+  getAuditLocationName,
+} from "@/lib/auditLocation";
 
+import { AuditorFilterBar } from "../AuditorFilterBar";
 import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
-import { DateRangeInput } from "@/components/admin";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const filters = [
-  <SearchInput source="q" placeholder="Search store, code..." alwaysOn />,
-  <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
-  </ReferenceInput>,
-  <DateRangeInput
-    source="scheduledDateRange"
-    format={(v: any) => {
-      if (v) {
-        return {
-          from: v.from ? new Date(v.from) : undefined,
-          to: v.to ? new Date(v.to) : undefined,
-        };
-      }
-    }}
-    parse={(v: any) => {
-      if (!v || (!v.from && !v.to)) return undefined;
-      return {
-        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
-        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
-      };
-    }}
-    alwaysOn
-  />,
-];
 
 const formatCurrency = (val: number | null | undefined) => {
   if (val === null || val === undefined) return "—";
@@ -78,8 +52,13 @@ const formatDateDisplay = (val: string | undefined | null) => {
   }
 };
 
-const AuditorBillingClientGrid = () => {
-  const { data = [], isPending } = useListContext<any>();
+const AuditorBillingClientGrid = ({
+  data,
+  isPending,
+}: {
+  data: any[];
+  isPending: boolean;
+}) => {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const isDark =
@@ -177,6 +156,7 @@ const AuditorBillingClientGrid = () => {
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueGetter: (params) => params.data?.completed?.date || null,
         valueFormatter: (params) => formatDateDisplay(params.value),
       },
@@ -186,7 +166,7 @@ const AuditorBillingClientGrid = () => {
         minWidth: 160,
         flex: 1.2,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.name || "-",
+        valueGetter: (params) => getAuditLocationName(params.data) || "-",
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-medium text-foreground truncate">{params.value}</span>
         ),
@@ -197,7 +177,7 @@ const AuditorBillingClientGrid = () => {
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.code || "-",
+        valueGetter: (params) => getAuditLocationCode(params.data) || "-",
       },
       {
         headerName: "Brand",
@@ -205,7 +185,7 @@ const AuditorBillingClientGrid = () => {
         minWidth: 120,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.name || "-",
+        valueGetter: (params) => getAuditBrandName(params.data) || "-",
       },
       {
         headerName: "City",
@@ -213,7 +193,7 @@ const AuditorBillingClientGrid = () => {
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.city?.name || "-",
+        valueGetter: (params) => getAuditCityName(params.data) || "-",
       },
       {
         headerName: "Project Manager",
@@ -301,6 +281,16 @@ const AuditorBillingClientGrid = () => {
 
 export const AuditorBillingShow = () => {
   const { clientId } = useParams<{ clientId: string }>();
+  const [filterValues, setFilterValues] = useState<Record<string, any>>({});
+
+  const { data = [], isPending } = useGetList<any>(
+    `auditor/billing/forClient/${clientId}`,
+    {
+      pagination: { page: 1, perPage: 500 },
+      sort: { field: "scheduledDate", order: "DESC" },
+      filter: filterValues,
+    }
+  );
 
   return (
     <div className="space-y-4">
@@ -320,18 +310,13 @@ export const AuditorBillingShow = () => {
         </div>
       </Show>
 
-      <List
-        disableBreadcrumb
-        disableSyncWithLocation
-        filters={filters}
-        pagination={false}
-        perPage={25}
-        resource={`auditor/billing/forClient/${clientId}`}
-        sort={{ field: "scheduledDate", order: "DESC" }}
-        title="Billing audits for client"
-      >
-        <AuditorBillingClientGrid />
-      </List>
+      <div className="space-y-4">
+        <h2 className="text-2xl font-bold tracking-tight my-2">
+          Billing audits for client
+        </h2>
+        <AuditorFilterBar filterValues={filterValues} onChange={setFilterValues} />
+        <AuditorBillingClientGrid data={data} isPending={isPending} />
+      </div>
     </div>
   );
 };

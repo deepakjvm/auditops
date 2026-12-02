@@ -419,10 +419,11 @@ export const AuditExecutionModal = ({
           <div className="flex items-center justify-between">
             <span className="font-semibold text-sm flex items-center gap-1.5">
               <StoreIcon className="h-4 w-4 text-primary" />
-              {audit.store?.name} ({audit.store?.code})
+              {audit.hotel?.oyoName || audit.hotel?.name || audit.store?.name} (
+              {audit.hotel?.code || audit.store?.code})
             </span>
             <Badge variant="outline" className="text-xs">
-              {audit.store?.city?.name || "Store"}
+              {audit.hotel?.address?.city?.name || audit.store?.city?.name || "Store"}
             </Badge>
           </div>
 
@@ -430,13 +431,13 @@ export const AuditExecutionModal = ({
             <div>
               <span>Client: </span>
               <span className="font-medium text-foreground">
-                {audit.store?.brand?.client?.name || "Client"}
+                {audit.hotel ? "Oyo" : (audit.store?.brand?.client?.name || "Client")}
               </span>
             </div>
             <div>
               <span>Brand: </span>
               <span className="font-medium text-foreground">
-                {audit.store?.brand?.name || "Brand"}
+                {audit.hotel ? "Oyo" : (audit.store?.brand?.name || "Brand")}
               </span>
             </div>
             {audit.scheduledDate && (

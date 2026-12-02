@@ -28,7 +28,6 @@ public class Freelancer {
   private String name;
   private String phoneNum;
   private String email;
-  private String role;
   private String avatar;
   private String location;
   private Integer fee;
@@ -64,7 +63,6 @@ public class Freelancer {
     this.phoneNum = phoneNum;
     this.fee = fee;
     this.location = location;
-    this.role = "ROLE_AUDITOR";
     this.createdAt = LocalDateTime.now();
   }
 }

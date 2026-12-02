@@ -75,7 +75,6 @@ public class InternalAuditorSeeder {
     auditor.setPhoneNum(phoneNum);
     auditor.setEmail(email);
     auditor.setPassword(password);
-    auditor.setRole("ROLE_AUDITOR");
     auditor.setLocation(location);
     auditor.setIsOyo(isOyo);
     return auditor;

@@ -8,6 +8,8 @@ import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
+import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.vendor.Vendor;
@@ -49,11 +51,77 @@ public record AuditResponse(
     List<String> internalEmployees,
     Integer physicalStockQty,
     Double physicalStockValue,
-    Double clientBillingAmount
+    Double clientBillingAmount,
+    Hotel hotel
 ) {
   @JsonProperty("assignedVars")
   public List<AssignedAgent> assignedVars() {
     return assignedAgents;
+  }
+
+  public AuditResponse(
+      Long id,
+      LocalDate createdAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      Integer stockQty,
+      Integer stockValue,
+      String commercial,
+      String note,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime assignedAt,
+      String externalAccessToken,
+      String projectManagerName,
+      Integer mandays,
+      String status,
+      boolean isRescheduled,
+      Integer rescheduledCount,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedAgent> assignedAgents,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<Vendor> vendors,
+      List<String> internalEmployees,
+      Integer physicalStockQty,
+      Double physicalStockValue,
+      Double clientBillingAmount
+  ) {
+    this(
+        id,
+        createdAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        stockQty,
+        stockValue,
+        commercial,
+        note,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        assignedAt,
+        externalAccessToken,
+        projectManagerName,
+        mandays,
+        status,
+        isRescheduled,
+        rescheduledCount,
+        assignedEmps,
+        assignedAgents,
+        assignedFreelancers,
+        vendors,
+        internalEmployees,
+        physicalStockQty,
+        physicalStockValue,
+        clientBillingAmount,
+        null
+    );
   }
 
   public AuditResponse(
@@ -155,6 +223,13 @@ public record AuditResponse(
 
     int mandays = safeEmps.size() + safeAgents.size() + safeFreelancers.size();
 
+    Store store = audit.getStore();
+    Brand brand = store != null ? store.getBrand() : null;
+    String commercial =
+        (brand != null && brand.getCurrentCommercial() != null)
+            ? brand.getCurrentCommercial().getCommercialType()
+            : null;
+
     return new AuditResponse(
         audit.getId(),
         audit.getCreatedAt(),
@@ -165,7 +240,7 @@ public record AuditResponse(
         audit.getCancelled(),
         audit.getStockQty(),
         audit.getStockValue(),
-        audit.getCommercial(),
+        commercial,
         audit.getNote(),
         audit.getScheduledDate(),
         audit.getTimeFrom(),
@@ -184,7 +259,8 @@ public record AuditResponse(
         internalEmployees,
         audit.getPhysicalStockQty(),
         audit.getPhysicalStockValue(),
-        null
+        null,
+        audit.getHotel()
     );
   }
 

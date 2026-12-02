@@ -481,12 +481,12 @@ export const PmBillingReviewPage: React.FC = () => {
             <div className="space-y-1">
               <span className="text-muted-foreground block">Store & Client</span>
               <p className="font-semibold text-sm text-foreground">
-                {audit?.store?.name || billing?.storeName || "—"}
+                {audit?.hotel?.oyoName || audit?.hotel?.name || audit?.store?.name || billing?.storeName || "—"}
               </p>
-              <p className="text-muted-foreground">Party Code: {audit?.store?.code || billing?.storeCode || "—"}</p>
+              <p className="text-muted-foreground">Party Code: {audit?.hotel?.code || audit?.store?.code || billing?.storeCode || "—"}</p>
               <p className="text-primary font-medium">
-                {audit?.store?.brand?.client?.name || billing?.clientName} (
-                {audit?.store?.brand?.name || billing?.brandName})
+                {audit?.hotel ? "Oyo" : (audit?.store?.brand?.client?.name || billing?.clientName)} (
+                {audit?.hotel ? "Oyo" : (audit?.store?.brand?.name || billing?.brandName)})
               </p>
             </div>
 
@@ -494,10 +494,10 @@ export const PmBillingReviewPage: React.FC = () => {
               <span className="text-muted-foreground block">Location</span>
               <p className="font-medium flex items-center gap-1 text-foreground">
                 <MapPin className="size-3 text-muted-foreground" />
-                {audit?.store?.city?.name || billing?.cityName},{" "}
-                {audit?.store?.city?.state || ""}
+                {audit?.hotel?.address?.city?.name || audit?.store?.city?.name || billing?.cityName},{" "}
+                {audit?.hotel?.address?.city?.state || audit?.store?.city?.state || ""}
               </p>
-              <p className="text-muted-foreground">Zone: {audit?.store?.city?.zone || "—"}</p>
+              <p className="text-muted-foreground">Zone: {audit?.hotel?.address?.city?.zone || audit?.store?.city?.zone || "—"}</p>
             </div>
 
             <div className="space-y-1">

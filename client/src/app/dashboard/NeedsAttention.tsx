@@ -40,7 +40,7 @@ const NeedsAttention = ({
     enabled: isAllowed && initialScheduled2 === undefined,
     queryFn: async (): Promise<number> => {
       const { json } = await httpClient(
-        `${apiUrl}/audits/unassigned/within2Days${pmParam}`,
+        `${apiUrl}/audits/unassignedWithin2Days${pmParam}`,
       );
       return json;
     },

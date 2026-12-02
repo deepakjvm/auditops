@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useGetList } from "ra-core";
+import { useGetList, useDataProvider } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { format } from "date-fns";
-import { exportProformasCsv } from "@/lib/exportUtils";
+import { exportProformasCsv, fetchAllListRecords } from "@/lib/exportUtils";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -88,6 +88,8 @@ export const ProformaList2 = () => {
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
+  const dataProvider = useDataProvider();
+
   const { data, total, isPending, refetch } = useGetList<ProformaItem>("proformas", {
     pagination: { page: 1, perPage: 20 },
     sort: { field: "id", order: "DESC" },
@@ -136,20 +138,27 @@ export const ProformaList2 = () => {
 
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
+  const applyQuickFilter = useCallback(
+    (items: ProformaItem[]) => {
+      if (quickFilter === "completed") {
+        return items.filter(
+          (p) =>
+            p.allAuditsCompleted ||
+            (p.auditsCnt != null && p.auditsCnt > 0 && p.completedAuditsCnt === p.auditsCnt)
+        );
+      }
+      if (quickFilter === "today") {
+        return items.filter((p) => p.creationDate === todayStr);
+      }
+      return items;
+    },
+    [quickFilter, todayStr]
+  );
+
   const filteredData = useMemo(() => {
     if (!data) return [];
-    if (quickFilter === "completed") {
-      return data.filter(
-        (p) =>
-          p.allAuditsCompleted ||
-          (p.auditsCnt != null && p.auditsCnt > 0 && p.completedAuditsCnt === p.auditsCnt)
-      );
-    }
-    if (quickFilter === "today") {
-      return data.filter((p) => p.creationDate === todayStr);
-    }
-    return data;
-  }, [data, quickFilter, todayStr]);
+    return applyQuickFilter(data);
+  }, [data, applyQuickFilter]);
 
   const handleFilterChanged = useCallback((event: { api: GridApi<ProformaItem> }) => {
     if (!event.api.isAnyFilterPresent()) {
@@ -210,21 +219,24 @@ export const ProformaList2 = () => {
     setSelectedProformas([]);
   }, [gridApi]);
 
-  const exportCsv = useCallback(() => {
+  const exportCsv = useCallback(async () => {
     const rowsToExport: ProformaItem[] = [];
     if (selectedProformas.length > 0) {
       rowsToExport.push(...selectedProformas);
-    } else if (gridApi) {
+    } else if (total != null && (data?.length ?? 0) >= total && gridApi) {
       gridApi.forEachNodeAfterFilterAndSort((node) => {
         if (node.data) {
           rowsToExport.push(node.data);
         }
       });
     } else {
-      rowsToExport.push(...activeRows);
+      const allProformas = await fetchAllListRecords<ProformaItem>(dataProvider, "proformas", {
+        sort: { field: "id", order: "DESC" },
+      });
+      rowsToExport.push(...applyQuickFilter(allProformas));
     }
     exportProformasCsv(rowsToExport);
-  }, [gridApi, selectedProformas, activeRows]);
+  }, [gridApi, selectedProformas, total, data?.length, dataProvider, applyQuickFilter]);
 
   const onRowDoubleClicked = useCallback(
     (event: RowDoubleClickedEvent<ProformaItem>) => {

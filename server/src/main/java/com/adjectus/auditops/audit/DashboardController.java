@@ -15,19 +15,13 @@ import com.adjectus.auditops.common.dto.DateRange;
 @RestController
 public class DashboardController {
   private final AuditService auditService;
-  private final ScheduledService scheduledService;
-  private final PendingService pendingService;
   private final CompletedService completedService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
   public DashboardController(
       AuditService auditService,
-      ScheduledService scheduledService,
-      PendingService pendingService,
       CompletedService completedService) {
     this.auditService = auditService;
-    this.scheduledService = scheduledService;
-    this.pendingService = pendingService;
     this.completedService = completedService;
   }
 
@@ -42,7 +36,7 @@ public class DashboardController {
     DateRange dateRange = parseDateRangeFilter(filter);
 
     long pendingCount = auditService.getPendingCompletionCount(targetPmId, dateRange, targetIsOyo);
-    long unscheduledCount = pendingService.getPendingCount(targetPmId, targetIsOyo);
+    long unscheduledCount = auditService.getUnscheduledCount(targetPmId, targetIsOyo);
 
     long unassignedCount;
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
@@ -64,12 +58,12 @@ public class DashboardController {
                   targetPmId != null ? targetPmId : filters.pmId(),
                   targetIsOyo);
         }
-        unassignedCount = scheduledService.getUnassignedCount(filters);
+        unassignedCount = auditService.getUnassignedCount(filters);
       } catch (Exception e) {
-        unassignedCount = scheduledService.getScheduledCount(targetPmId, targetIsOyo);
+        unassignedCount = auditService.getUnassignedCount(targetPmId, targetIsOyo);
       }
     } else {
-      unassignedCount = scheduledService.getScheduledCount(targetPmId, targetIsOyo);
+      unassignedCount = auditService.getUnassignedCount(targetPmId, targetIsOyo);
     }
 
     long todayCount = auditService.getTodayCount(targetPmId, targetIsOyo);
@@ -106,9 +100,9 @@ public class DashboardController {
       completedCount = completedService.getCompletedCount(targetPmId, targetIsOyo);
     }
 
-    long rescheduledCount = scheduledService.getRescheduledAuditsCount(targetPmId, dateRange, targetIsOyo);
-    long unassignedWithin2Days = scheduledService.getScheduledWithin2Days(targetPmId, targetIsOyo);
-    long unscheduledFor7Days = pendingService.getPendingFor7Days(targetPmId, targetIsOyo);
+    long rescheduledCount = auditService.getRescheduledAuditsCount(targetPmId, dateRange, targetIsOyo);
+    long unassignedWithin2Days = auditService.getUnassignedWithin2Days(targetPmId, targetIsOyo);
+    long unscheduledFor7Days = auditService.getUnscheduledFor7Days(targetPmId, targetIsOyo);
 
     DashboardStatsResponse resp =
         new DashboardStatsResponse(

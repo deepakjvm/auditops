@@ -7,6 +7,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiUrl } from "../dataProvider";
 import type { Audit } from "../types";
+import { agDateFilterParams } from "@/lib/agGridDateFilter";
+import {
+  getAuditBrandName,
+  getAuditCityName,
+  getAuditClientName,
+  getAuditLocationCode,
+  getAuditLocationName,
+} from "@/lib/auditLocation";
 
 export const downloadUpdateTemplate = async (auditIds: number | number[], isOyo?: boolean) => {
   const idsParam = Array.isArray(auditIds) ? auditIds.join(",") : auditIds;
@@ -37,18 +45,6 @@ export const downloadUpdateTemplate = async (auditIds: number | number[], isOyo?
   } catch (err) {
     console.error("Failed to download update template:", err);
   }
-};
-
-const dateFilterComparator = (filterLocalDateAtMidnight: Date, cellValue: string) => {
-  if (!cellValue) return -1;
-  const dateStr = cellValue.split("T")[0];
-  const [year, month, day] = dateStr.split("-").map(Number);
-  if (!year || !month || !day) return -1;
-  const cellDate = new Date(year, month - 1, day);
-  if (cellDate.getTime() === filterLocalDateAtMidnight.getTime()) {
-    return 0;
-  }
-  return cellDate < filterLocalDateAtMidnight ? -1 : 1;
 };
 
 export const formatCurrency = (val: number | null | undefined) => {
@@ -253,7 +249,7 @@ export const useAuditColumnDefs = ({
           minWidth: 125,
           width: 130,
           filter: "agDateColumnFilter",
-          filterParams: { comparator: dateFilterComparator },
+          filterParams: agDateFilterParams,
           comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
             const strA = valueA || "";
             const strB = valueB || "";
@@ -311,32 +307,34 @@ export const useAuditColumnDefs = ({
         },
         {
           headerName: "Code",
-          field: "store.code",
+          field: "hotel.code",
           minWidth: 110,
           width: 125,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.code || "-",
+          valueGetter: (params) => getAuditLocationCode(params.data) || "-",
           cellRenderer: (params: ICellRendererParams<Audit>) => {
-            const code = params.data?.store?.code;
+            const code = getAuditLocationCode(params.data);
             if (!code) return <span className="text-muted-foreground">-</span>;
             return <span className="font-mono text-xs text-foreground">{code}</span>;
           },
         },
         {
           headerName: "Oyo Name",
-          field: "store.name",
+          field: "hotel.oyoName",
           minWidth: 170,
           flex: 1.2,
           filter: "agTextColumnFilter",
+          valueGetter: (params) => getAuditLocationName(params.data) || "-",
           cellRenderer: (params: ICellRendererParams<Audit>) => {
-            if (!params.data?.store) return <span className="text-muted-foreground">-</span>;
-            const store = params.data.store;
+            const name = getAuditLocationName(params.data);
+            const code = getAuditLocationCode(params.data);
+            if (!name && !code) return <span className="text-muted-foreground">-</span>;
             return (
               <div className="flex items-center gap-1.5 truncate h-full">
-                <span className="text-foreground truncate">{store.name}</span>
-                {store.code && (
+                <span className="text-foreground truncate">{name || "-"}</span>
+                {code && (
                   <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
-                    ({store.code})
+                    ({code})
                   </span>
                 )}
               </div>
@@ -345,23 +343,23 @@ export const useAuditColumnDefs = ({
         },
         {
           headerName: "Hotel Name",
-          field: "store.hotelName",
+          field: "hotel.name",
           minWidth: 150,
           flex: 1.1,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.hotelName || "-",
+          valueGetter: (params) => params.data?.hotel?.name || "-",
         },
         {
           headerName: "Operator",
-          field: "store.operator",
+          field: "hotel.operator",
           minWidth: 120,
           flex: 0.9,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.operator || "-",
+          valueGetter: (params) => params.data?.hotel?.operator || "-",
         },
         {
           headerName: "Total Rooms",
-          field: "store.totalRooms",
+          field: "hotel.roomCnt",
           minWidth: 105,
           flex: 0.7,
           type: "numericColumn",
@@ -370,45 +368,45 @@ export const useAuditColumnDefs = ({
         },
         {
           headerName: "City",
-          field: "store.city.name",
+          field: "hotel.address.city.name",
           minWidth: 120,
           flex: 0.9,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.city?.name || "-",
+          valueGetter: (params) => getAuditCityName(params.data) || "-",
         },
         {
           headerName: "Cluster",
-          field: "store.cluster",
+          field: "hotel.address.cluster",
           minWidth: 110,
           flex: 0.8,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.cluster || "-",
+          valueGetter: (params) => params.data?.hotel?.address?.cluster || "-",
         },
         {
           headerName: "Hub",
-          field: "store.hub",
+          field: "hotel.address.hub",
           minWidth: 110,
           flex: 0.8,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.hub || "-",
+          valueGetter: (params) => params.data?.hotel?.address?.hub || "-",
         },
         {
           headerName: "Landmark",
-          field: "store.landmark",
+          field: "hotel.address.landmark",
           minWidth: 130,
           flex: 0.9,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.landmark || "-",
+          valueGetter: (params) => params.data?.hotel?.address?.landmark || "-",
         },
         {
           headerName: "Address",
-          field: "store.address",
+          field: "hotel.address.fullAddress",
           minWidth: 180,
           flex: 1.2,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.address || "-",
+          valueGetter: (params) => params.data?.hotel?.address?.fullAddress || "-",
           cellRenderer: (params: ICellRendererParams<Audit>) => {
-            const addr = params.data?.store?.address;
+            const addr = params.data?.hotel?.address?.fullAddress;
             if (!addr) return <span className="text-muted-foreground">-</span>;
             return (
               <span className="truncate block" title={addr}>
@@ -419,21 +417,21 @@ export const useAuditColumnDefs = ({
         },
         {
           headerName: "PIN",
-          field: "store.pin",
+          field: "hotel.address.pin",
           minWidth: 95,
           flex: 0.6,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.pin || "-",
+          valueGetter: (params) => params.data?.hotel?.address?.pin || "-",
         },
         {
           headerName: "Map Link",
-          field: "store.mapLink",
+          field: "hotel.address.mapLink",
           minWidth: 110,
           flex: 0.8,
           filter: false,
           sortable: false,
           cellRenderer: (params: ICellRendererParams<Audit>) => {
-            const link = params.data?.store?.mapLink;
+            const link = params.data?.hotel?.address?.mapLink;
             if (!link) return <span className="text-muted-foreground">-</span>;
             const href = link.startsWith("http") ? link : `https://${link}`;
             return (
@@ -452,11 +450,11 @@ export const useAuditColumnDefs = ({
         },
         {
           headerName: "Phone",
-          field: "store.phoneNum",
+          field: "hotel.phone",
           minWidth: 120,
           flex: 0.8,
           filter: "agTextColumnFilter",
-          valueGetter: (params) => params.data?.store?.phoneNum || "-",
+          valueGetter: (params) => params.data?.hotel?.phone || params.data?.store?.phoneNum || "-",
         },
         ...(isBusinessHead
           ? [
@@ -523,7 +521,7 @@ export const useAuditColumnDefs = ({
           minWidth: 140,
           flex: 1.0,
           filter: "agDateColumnFilter",
-          filterParams: { comparator: dateFilterComparator },
+          filterParams: agDateFilterParams,
           sort: "desc",
           comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
             const strA = valueA || "";
@@ -787,7 +785,7 @@ export const useAuditColumnDefs = ({
         minWidth: 125,
         width: 130,
         filter: "agDateColumnFilter",
-        filterParams: { comparator: dateFilterComparator },
+        filterParams: agDateFilterParams,
         comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
           const strA = valueA || "";
           const strB = valueB || "";
@@ -818,9 +816,9 @@ export const useAuditColumnDefs = ({
         minWidth: 120,
         width: 130,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.code || "-",
+        valueGetter: (params) => getAuditLocationCode(params.data) || "-",
         cellRenderer: (params: ICellRendererParams<Audit>) => {
-          const code = params.data?.store?.code;
+          const code = getAuditLocationCode(params.data);
           if (!code) return <span className="text-muted-foreground">-</span>;
           return <span className="font-mono text-xs text-foreground">{code}</span>;
         },
@@ -831,12 +829,13 @@ export const useAuditColumnDefs = ({
         minWidth: 180,
         flex: 1.3,
         filter: "agTextColumnFilter",
+        valueGetter: (params) => getAuditLocationName(params.data) || "-",
         cellRenderer: (params: ICellRendererParams<Audit>) => {
-          if (!params.data?.store) return <span className="text-muted-foreground">-</span>;
-          const store = params.data.store;
+          const name = getAuditLocationName(params.data);
+          if (!name) return <span className="text-muted-foreground">-</span>;
           return (
             <div className="flex items-center truncate h-full">
-              <span className="text-foreground truncate">{store.name}</span>
+              <span className="text-foreground truncate">{name}</span>
             </div>
           );
         },
@@ -847,7 +846,7 @@ export const useAuditColumnDefs = ({
         minWidth: 150,
         flex: 1.1,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.client?.name || "-",
+        valueGetter: (params) => getAuditClientName(params.data) || "-",
       },
       {
         headerName: "Brand",
@@ -855,7 +854,7 @@ export const useAuditColumnDefs = ({
         minWidth: 130,
         flex: 0.9,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.name || "-",
+        valueGetter: (params) => getAuditBrandName(params.data) || "-",
       },
       {
         headerName: "City",
@@ -863,7 +862,7 @@ export const useAuditColumnDefs = ({
         minWidth: 120,
         flex: 0.9,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.city?.name || "-",
+        valueGetter: (params) => getAuditCityName(params.data) || "-",
       },
       ...(isBusinessHead
         ? [
@@ -930,7 +929,7 @@ export const useAuditColumnDefs = ({
         minWidth: 140,
         flex: 1.0,
         filter: "agDateColumnFilter",
-        filterParams: { comparator: dateFilterComparator },
+        filterParams: agDateFilterParams,
         sort: "desc",
         comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
           const strA = valueA || "";

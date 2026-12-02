@@ -183,23 +183,6 @@ export function AppSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
-                      isActive={isDueActive}
-                      tooltip="Running Audits"
-                    >
-                      <Link
-                        to="/auditor/due"
-                        state={{ _scrollToTop: true }}
-                        onClick={handleClick}
-                      >
-                        <Clock />
-                        <span>Running Audits</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      asChild
                       isActive={isUpcomingActive}
                       tooltip="Upcoming Audits"
                     >
@@ -210,6 +193,23 @@ export function AppSidebar() {
                       >
                         <CalendarClock />
                         <span>Upcoming Audits</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isDueActive}
+                      tooltip="Running Audits"
+                    >
+                      <Link
+                        to="/auditor/due"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <Clock />
+                        <span>Running Audits</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

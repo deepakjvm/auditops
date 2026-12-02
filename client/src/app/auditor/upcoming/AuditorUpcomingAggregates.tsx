@@ -1,13 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { useListContext } from "ra-core";
 import { BriefcaseBusiness, CalendarClock, Store } from "lucide-react";
 
 import CardWithIcon from "../../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../../dataProvider";
 
-export const AuditorUpcomingAggregates = () => {
-  const listContext = useListContext();
-  const filterValues = listContext?.filterValues;
+interface AuditorUpcomingAggregatesProps {
+  filterValues?: Record<string, any>;
+  onFilterChange?: (next: Record<string, any>) => void;
+}
+
+export const AuditorUpcomingAggregates = ({
+  filterValues,
+  onFilterChange,
+}: AuditorUpcomingAggregatesProps) => {
 
   // Exclude scheduledDateRange from aggregates calculation so filtering by "Due today"
   // or a date range does not nullify the total upcoming audits and clients count
@@ -42,7 +47,7 @@ export const AuditorUpcomingAggregates = () => {
           onClick={() => {
             if (filterValues?.scheduledDateRange) {
               const { scheduledDateRange: _range, ...rest } = filterValues;
-              listContext?.setFilters?.(rest);
+              onFilterChange?.(rest);
             }
           }}
           icon={CalendarClock}

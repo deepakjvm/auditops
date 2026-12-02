@@ -84,7 +84,6 @@ public class InvitationFlowIntegrationTest {
     auditor.setEmployeeCode("FLOW001");
     auditor.setPhoneNum("9876543210");
     auditor.setLocation("Delhi NCR");
-    auditor.setRole("ROLE_AUDITOR");
     auditor.setPassword(null);
     internalAuditorRepo.save(auditor);
 
@@ -180,7 +179,6 @@ public class InvitationFlowIntegrationTest {
     auditor.setEmployeeCode("RESET001");
     auditor.setPhoneNum("9876543210");
     auditor.setLocation("Delhi NCR");
-    auditor.setRole("ROLE_AUDITOR");
     auditor.setPassword("InitialPassword123");
     internalAuditorRepo.save(auditor);
 
@@ -241,7 +239,6 @@ public class InvitationFlowIntegrationTest {
     auditor.setEmployeeCode("INACT001");
     auditor.setPhoneNum("9876543299");
     auditor.setLocation("Delhi NCR");
-    auditor.setRole("ROLE_AUDITOR");
     auditor.setPassword(passwordEncoder.encode(password));
     auditor.setActive(false);
     internalAuditorRepo.save(auditor);

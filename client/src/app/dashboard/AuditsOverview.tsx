@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ListBase, useGetIdentity, useListContext, usePermissions } from "ra-core";
+import { useGetIdentity, useGetList, usePermissions } from "ra-core";
 import { useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -33,8 +33,15 @@ interface AuditsOverviewProps {
   isOyo?: boolean;
 }
 
-const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
-  const { total, isPending } = useListContext<Audit>();
+const AuditsHeader = ({
+  dateRange,
+  total,
+  isPending,
+}: {
+  dateRange?: DateRange;
+  total?: number;
+  isPending: boolean;
+}) => {
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -67,13 +74,18 @@ const AuditsHeader = ({ dateRange }: { dateRange?: DateRange }) => {
 };
 
 const AuditsOverviewGrid = ({
+  data,
+  isPending,
+  refetch,
   onSelectAudit,
   isOyo: isOyoProp,
 }: {
+  data: Audit[];
+  isPending: boolean;
+  refetch?: () => void;
   onSelectAudit: (id: number | string) => void;
   isOyo?: boolean;
 }) => {
-  const { data, isPending, refetch } = useListContext<Audit>();
   const queryClient = useQueryClient();
   const { data: identity } = useGetIdentity();
   const { permissions } = usePermissions();
@@ -386,21 +398,23 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
     return filterObj;
   }, [dateRange, pmId, isOyoProp]);
 
+  const { data = [], total, isPending, refetch } = useGetList<Audit>("audits", {
+    pagination: { page: 1, perPage: 50 },
+    sort: { field: "scheduledDate", order: "DESC" },
+    filter,
+  });
+
   return (
     <Card>
       <CardContent>
-        <ListBase
-          key={filter ? JSON.stringify(filter) : "pending-audits"}
-          resource="audits"
-          filter={filter}
-          disableSyncWithLocation
-          storeKey={false}
-          perPage={50}
-          sort={{ field: "scheduledDate", order: "DESC" }}
-        >
-          <AuditsHeader dateRange={dateRange} />
-          <AuditsOverviewGrid onSelectAudit={openAuditDetails} isOyo={isOyoProp} />
-        </ListBase>
+        <AuditsHeader dateRange={dateRange} total={total} isPending={isPending} />
+        <AuditsOverviewGrid
+          data={data}
+          isPending={isPending}
+          refetch={refetch}
+          onSelectAudit={openAuditDetails}
+          isOyo={isOyoProp}
+        />
       </CardContent>
       <AuditDetailsSheet
         auditId={selectedAuditId}

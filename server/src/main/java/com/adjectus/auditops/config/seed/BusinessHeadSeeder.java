@@ -34,7 +34,6 @@ public class BusinessHeadSeeder {
                               existing.setName(bh.getName());
                               existing.setEmployeeCode(bh.getEmployeeCode());
                               existing.setPhoneNum(bh.getPhoneNum());
-                              existing.setRole("ROLE_BUSINESS_HEAD");
                               return existing;
                             })
                         .orElse(bh))
@@ -51,7 +50,6 @@ public class BusinessHeadSeeder {
     businessHead.setPhoneNum(phoneNum);
     businessHead.setEmail(email);
     businessHead.setPassword(null);
-    businessHead.setRole("ROLE_BUSINESS_HEAD");
     return businessHead;
   }
 }

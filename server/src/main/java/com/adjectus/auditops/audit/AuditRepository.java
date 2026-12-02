@@ -15,9 +15,11 @@ import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.client.dto.ClientListItem;
+import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.proforma.dto.PiAuditLi;
 import com.adjectus.auditops.proforma.dto.ProformaClientLi;
+import com.adjectus.auditops.store.Store;
 
 public interface AuditRepository
     extends JpaRepository<Audit, Long>, JpaSpecificationExecutor<Audit> {
@@ -73,8 +75,11 @@ public interface AuditRepository
     Select Count(Distinct a.proforma.id)
     From Audit a
     Left Join a.proforma.projectManager pm
+    Left Join a.store s
+    Left Join s.brand b
+    Left Join b.client c
     Where a.proforma Is Not Null
-      And (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
+      And (:clientQry = '' Or Lower(c.name) Like Lower(Concat('%', :clientQry, '%')))
       And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
   """)
   Long countProformas(@Param("clientQry") String clientQry, @Param("pmEmail") String pmEmail);
@@ -88,8 +93,11 @@ public interface AuditRepository
     Select Count(a)
     From Audit a
     Left Join a.proforma.projectManager pm
+    Left Join a.store s
+    Left Join s.brand b
+    Left Join b.client c
     Where a.proforma Is Not Null
-      And (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
+      And (:clientQry = '' Or Lower(c.name) Like Lower(Concat('%', :clientQry, '%')))
       And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
   """)
   Long countProformaAudits(@Param("clientQry") String clientQry, @Param("pmEmail") String pmEmail);
@@ -103,55 +111,17 @@ public interface AuditRepository
     Select Coalesce(Sum(a.proforma.amount), 0)
     From Audit a
     Left Join a.proforma.projectManager pm
+    Left Join a.store s
+    Left Join s.brand b
+    Left Join b.client c
     Where a.proforma Is Not Null
-      And (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
+      And (:clientQry = '' Or Lower(c.name) Like Lower(Concat('%', :clientQry, '%')))
       And (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
   """)
   Long sumProformaAmount(@Param("clientQry") String clientQry, @Param("pmEmail") String pmEmail);
 
   default Long sumProformaAmount(String clientQry) {
     return sumProformaAmount(clientQry, null);
-  }
-
-  @Query(
-      value =
-          """
-      Select new com.adjectus.auditops.client.dto.ClientListItem(
-        a.store.brand.client.id,
-        a.store.brand.client.name,
-        a.store.brand.client.regionalBizMgr,
-        a.store.brand.client.rbmNum,
-        Count(*)
-      )
-      From Audit a
-      Left Join a.proforma.projectManager pm
-      Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        AND a.auditDate IS NULL
-        AND a.cancelled IS NULL
-        AND (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
-      Group By
-        a.store.brand.client.id,
-        a.store.brand.client.name,
-        a.store.brand.client.regionalBizMgr,
-        a.store.brand.client.rbmNum
-      """,
-      countQuery =
-          """
-      Select Count(Distinct a.store.brand.client.id)
-      From Audit a
-      Left Join a.proforma.projectManager pm
-      Where (:clientQry = '' Or Lower(a.store.brand.client.name) Like Lower(Concat('%', :clientQry, '%')))
-        AND a.auditDate IS NULL
-        AND a.cancelled IS NULL
-        AND (:pmEmail Is Null Or Lower(pm.email) = Lower(:pmEmail))
-      """)
-  Page<ClientListItem> getPendingClientLi(
-      @Param("clientQry") String clientQry,
-      @Param("pmEmail") String pmEmail,
-      Pageable pageable);
-
-  default Page<ClientListItem> getPendingClientLi(String clientQry, Pageable pageable) {
-    return getPendingClientLi(clientQry, null, pageable);
   }
 
   @Query(
@@ -425,8 +395,14 @@ public interface AuditRepository
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From cities ci
-      Left Join stores s On s.city_id = ci.id
-      Left Join audits a On a.store_id = s.id
+      Left Join audits a On (
+        Exists (Select 1 From stores s Where s.id = a.store_id And s.city_id = ci.id)
+        Or Exists (
+          Select 1 From hotels h
+          Join addresses addr On h.address_id = addr.id
+          Where h.id = a.hotel_id And addr.city_id = ci.id
+        )
+      )
         And (CAST(:pmEmail AS text) Is Null Or Exists (
           Select 1 From proforma_invoices pi
           Join project_managers pm On pi.project_manager_id = pm.id
@@ -467,8 +443,14 @@ public interface AuditRepository
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As total
       From cities ci
-      Left Join stores s On s.city_id = ci.id
-      Left Join audits a On a.store_id = s.id
+      Left Join audits a On (
+        Exists (Select 1 From stores s Where s.id = a.store_id And s.city_id = ci.id)
+        Or Exists (
+          Select 1 From hotels h
+          Join addresses addr On h.address_id = addr.id
+          Where h.id = a.hotel_id And addr.city_id = ci.id
+        )
+      )
         And (CAST(:pmEmail AS text) Is Null Or Exists (
           Select 1 From proforma_invoices pi
           Join project_managers pm On pi.project_manager_id = pm.id
@@ -585,7 +567,13 @@ public interface AuditRepository
 
   long countByProforma(ProformaInvoice proforma);
 
-  @Query("SELECT DISTINCT a.store.brand.client FROM Audit a WHERE a.proforma = :proforma")
+  long countByStore(Store store);
+
+  long countByHotel(Hotel hotel);
+
+  boolean existsByProformaAndHotelIsNotNull(ProformaInvoice proforma);
+
+  @Query("SELECT DISTINCT c FROM Audit a JOIN a.store s JOIN s.brand b JOIN b.client c WHERE a.proforma = :proforma")
   List<Client> findClientsByProforma(@Param("proforma") ProformaInvoice proforma);
 
   @Query(

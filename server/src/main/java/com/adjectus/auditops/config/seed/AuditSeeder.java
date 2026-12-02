@@ -107,8 +107,16 @@ public class AuditSeeder {
     audits.get(audits.size() - 2).setCancelled(cancelleds.get(7));
     audits.get(audits.size() - 3).setCancelled(cancelleds.get(8));
 
+    List<Store> assignedStores = new ArrayList<>(stores);
+    if (audits.size() > 2003 && assignedStores.size() > 2003) {
+      java.util.Collections.swap(assignedStores, 0, 2000);
+      java.util.Collections.swap(assignedStores, 1, 2001);
+      java.util.Collections.swap(assignedStores, 2, 2002);
+      java.util.Collections.swap(assignedStores, 3, 2003);
+    }
+
     for (int i = 0; i < audits.size(); i++) {
-      audits.get(i).setStore(faker.options().nextElement(stores));
+      audits.get(i).setStore(assignedStores.get(i));
       ProformaInvoice pi = proformas.get((i / 14) % proformas.size());
       audits.get(i).setProforma(pi);
       if (audits.get(i).getCreatedAt() == null) {
@@ -126,20 +134,16 @@ public class AuditSeeder {
               .findFirst()
               .orElse(proformas.get(0));
 
-      audits.get(2000).setStore(stores.get(0));
       audits.get(2000).setProforma(janeDoeProforma);
       audits.get(2000).setScheduledDate(LocalDate.now());
 
-      audits.get(2001).setStore(stores.get(1));
       audits.get(2001).setProforma(janeDoeProforma);
       audits.get(2001).setScheduledDate(LocalDate.now().minusDays(2));
 
-      audits.get(2002).setStore(stores.get(2));
       audits.get(2002).setProforma(janeDoeProforma);
       audits.get(2002).setScheduledDate(LocalDate.now().minusDays(5));
 
       if (audits.size() > 2003) {
-        audits.get(2003).setStore(stores.size() > 3 ? stores.get(3) : stores.get(0));
         audits.get(2003).setProforma(janeDoeProforma);
         audits.get(2003).setScheduledDate(LocalDate.now());
       }

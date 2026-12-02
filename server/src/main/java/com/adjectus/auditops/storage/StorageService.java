@@ -15,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -204,6 +206,7 @@ public class StorageService {
     if (inMemory) {
       inMemoryStorage.put(key, file.getBytes());
       String url = getUrl(key);
+      registerRollbackDelete(url);
       log.info("[In-Memory] Uploaded file '{}' ({} bytes) to '{}'", safeFilename, file.getSize(), url);
       return url;
     }
@@ -218,6 +221,7 @@ public class StorageService {
     s3Client.putObject(
         putObjectRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
     String url = getUrl(key);
+    registerRollbackDelete(url);
     log.info("Uploaded file '{}' ({} bytes, content-type: {}) to '{}'", safeFilename, file.getSize(), file.getContentType(), url);
     return url;
   }
@@ -332,6 +336,80 @@ public class StorageService {
     } catch (Exception e) {
       log.warn("Failed to delete object from storage: {}", keyOrUrl, e);
     }
+  }
+
+  /**
+   * Registers a transaction synchronization so an uploaded file is deleted from storage if the
+   * enclosing database transaction rolls back.
+   */
+  public void registerRollbackDelete(String keyOrUrl) {
+    if (keyOrUrl == null || keyOrUrl.isBlank()) {
+      return;
+    }
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+              if (status != STATUS_COMMITTED) {
+                delete(keyOrUrl);
+              }
+            }
+          });
+    }
+  }
+
+  /**
+   * Deletes an object from storage after the active transaction commits (or immediately if no
+   * transaction is active). Avoids removing a referenced file if the transaction later rolls back.
+   */
+  public void deleteAfterCommit(String keyOrUrl) {
+    if (keyOrUrl == null || keyOrUrl.isBlank()) {
+      return;
+    }
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              delete(keyOrUrl);
+            }
+          });
+    } else {
+      delete(keyOrUrl);
+    }
+  }
+
+  /** Schedules deletion of {@code oldUrl} after commit when replaced by a different {@code newUrl}. */
+  public void deleteIfReplaced(String oldUrl, String newUrl) {
+    if (oldUrl != null && !oldUrl.isBlank() && !isSameObject(oldUrl, newUrl)) {
+      deleteAfterCommit(oldUrl);
+    }
+  }
+
+  /** Returns true when both strings refer to the same stored object key. */
+  public boolean isSameObject(String urlA, String urlB) {
+    if (urlA == null || urlB == null) {
+      return java.util.Objects.equals(urlA, urlB);
+    }
+    if (urlA.equals(urlB)) {
+      return true;
+    }
+    String keyA = extractKey(urlA);
+    String keyB = extractKey(urlB);
+    return keyA != null && keyA.equals(keyB);
+  }
+
+  /** Strips presigned query parameters (e.g. X-Amz-Signature) back to the canonical URL. */
+  public String stripPresignedQuery(String keyOrUrl) {
+    if (keyOrUrl == null || keyOrUrl.isBlank()) {
+      return null;
+    }
+    if (keyOrUrl.contains("X-Amz-")) {
+      String key = extractKey(keyOrUrl);
+      return key != null ? getUrl(key) : keyOrUrl;
+    }
+    return keyOrUrl;
   }
 
   public String getUrl(String key) {

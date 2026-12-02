@@ -8,6 +8,6 @@ public record ProformaFilters(
     String q,
     NumberRange piAmtRange,
     Long brandId,
-    Long storeTypeId,
+    String storeType,
     Long cityId,
     DateRange creationRange) {}

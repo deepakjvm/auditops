@@ -1,5 +1,6 @@
 package com.adjectus.auditops.proforma;
 
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
@@ -7,6 +8,8 @@ import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.common.dto.NumberRange;
 import com.adjectus.auditops.security.SecurityUtils;
+import com.adjectus.auditops.store.StoreService;
+import com.adjectus.auditops.store.StoreType;
 
 public class ProformaSpecifications {
   public static Specification<ProformaInvoice> forProjectManager(String pmEmail) {
@@ -29,7 +32,7 @@ public class ProformaSpecifications {
             .select(audit)
             .where(
                 cb.equal(audit.get("proforma"), root),
-                cb.equal(cb.lower(audit.get("store").get("brand").get("client").get("name")), "oyo"));
+                cb.isNotNull(audit.get("hotel")));
         return cb.or(
             cb.isTrue(root.get("projectManager").get("isOyo")),
             cb.exists(subquery));
@@ -102,10 +105,14 @@ public class ProformaSpecifications {
     };
   }
 
-  public static Specification<ProformaInvoice> hasStoreType(Long storeTypeId) {
+  public static Specification<ProformaInvoice> hasStoreType(String storeType) {
     return (root, query, cb) -> {
-      if (storeTypeId == null) {
+      if (storeType == null || storeType.isBlank()) {
         return null;
+      }
+      StoreType parsed = StoreService.parseStoreType(storeType);
+      if (parsed == null) {
+        return cb.disjunction();
       }
       Subquery<Audit> subquery = query.subquery(Audit.class);
       Root<Audit> audit = subquery.from(Audit.class);
@@ -113,7 +120,7 @@ public class ProformaSpecifications {
           .select(audit)
           .where(
               cb.equal(audit.get("proforma"), root),
-              cb.equal(audit.get("store").get("type").get("id"), storeTypeId));
+              cb.equal(audit.get("store").get("storeType"), parsed));
       return cb.exists(subquery);
     };
   }
@@ -125,11 +132,15 @@ public class ProformaSpecifications {
       }
       Subquery<Audit> subquery = query.subquery(Audit.class);
       Root<Audit> audit = subquery.from(Audit.class);
+      var storeCity = audit.join("store", JoinType.LEFT).join("city", JoinType.LEFT);
+      var hotelCity = audit.join("hotel", JoinType.LEFT)
+          .join("address", JoinType.LEFT)
+          .join("city", JoinType.LEFT);
       subquery
           .select(audit)
           .where(
               cb.equal(audit.get("proforma"), root),
-              cb.equal(audit.get("store").get("city").get("id"), cityId));
+              cb.or(cb.equal(storeCity.get("id"), cityId), cb.equal(hotelCity.get("id"), cityId)));
       return cb.exists(subquery);
     };
   }

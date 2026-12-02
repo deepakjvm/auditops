@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ListBase, useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
@@ -23,8 +23,7 @@ interface AuditsByClientProps {
   pmId?: number;
 }
 
-const AuditsByClientGrid = () => {
-  const { data, isPending } = useListContext<ClientRow>();
+const AuditsByClientGrid = ({ data, isPending }: { data: ClientRow[]; isPending: boolean }) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -110,26 +109,22 @@ export const AuditsByClient = ({ dateRange, pmId }: AuditsByClientProps) => {
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId]);
 
+  const { data = [], isPending } = useGetList<ClientRow>("audits/byClient", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "pending", order: "DESC" },
+    filter,
+  });
+
   return (
     <Card>
       <CardContent>
-        <ListBase
-          key={filter ? JSON.stringify(filter) : "all"}
-          resource="audits/byClient"
-          filter={filter}
-          disableSyncWithLocation
-          storeKey={false}
-          perPage={1000}
-          sort={{ field: "pending", order: "DESC" }}
-        >
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-              <Building2 className="size-5" />
-            </div>
-            <h2 className="text-xl font-semibold">Audits by Client</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+            <Building2 className="size-5" />
           </div>
-          <AuditsByClientGrid />
-        </ListBase>
+          <h2 className="text-xl font-semibold">Audits by Client</h2>
+        </div>
+        <AuditsByClientGrid data={data} isPending={isPending} />
       </CardContent>
     </Card>
   );

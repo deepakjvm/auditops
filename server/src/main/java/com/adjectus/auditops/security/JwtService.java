@@ -45,10 +45,6 @@ public class JwtService {
         .compact();
   }
 
-  public String generateToken(UserDetails userDetails) {
-    return generateToken(userDetails, Map.of());
-  }
-
   public boolean isTokenValid(String token, UserDetails userDetails) {
     final String username = extractUsername(token);
     return (username.equalsIgnoreCase(userDetails.getUsername())) && !isTokenExpired(token);

@@ -166,4 +166,21 @@ public class ProjectManagerControllerTest {
 
     assertTrue(projectMgrRepo.findById(createdId).isEmpty());
   }
+
+  @Test
+  void testListProjectManagersWithRangeAndSortIncludesIsOyo() throws Exception {
+    String token = getBusinessHeadToken();
+
+    mockMvc
+        .perform(
+            get("/api/project-managers")
+                .header("Authorization", "Bearer " + token)
+                .param("range", "[0,99]")
+                .param("sort", "[\"name\",\"ASC\"]"))
+        .andExpect(status().isOk())
+        .andExpect(header().exists("Content-Range"))
+        .andExpect(jsonPath("$[0].id").exists())
+        .andExpect(jsonPath("$[0].name").exists())
+        .andExpect(jsonPath("$[0].isOyo").exists());
+  }
 }

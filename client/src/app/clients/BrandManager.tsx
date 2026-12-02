@@ -71,8 +71,8 @@ export interface BrandItem {
   stockThreshold?: number;
   perAuditorPrice?: number;
   commercialSlabs?: string;
-  commercialCreatedByName?: string;
-  commercialCreatedByEmail?: string;
+  createdByPm?: { id: number; name?: string; email?: string };
+  createdByBh?: { id: number; name?: string; email?: string };
   commercialCreatedAt?: string;
 }
 
@@ -87,8 +87,8 @@ export interface BrandCommercialHistoryItem {
   stockThreshold?: number;
   perAuditorPrice?: number;
   commercialSlabs?: string;
-  commercialCreatedByName?: string;
-  commercialCreatedByEmail?: string;
+  createdByPm?: { id: number; name?: string; email?: string };
+  createdByBh?: { id: number; name?: string; email?: string };
   commercialCreatedAt?: string;
 }
 
@@ -101,7 +101,8 @@ interface BrandFormData {
   name: string;
   commercialNo: string;
   commercialType: "fixed" | "per-piece" | "slab" | "mandays";
-  commercialAgreementUrl: string;
+  agreementFile: File | null;
+  hasExistingAgreement: boolean;
   agreementFileName: string;
   fixedPrice: string;
   perPieceMetro: string;
@@ -115,7 +116,8 @@ const initialFormData: BrandFormData = {
   name: "",
   commercialNo: "",
   commercialType: "fixed",
-  commercialAgreementUrl: "",
+  agreementFile: null,
+  hasExistingAgreement: false,
   agreementFileName: "",
   fixedPrice: "",
   perPieceMetro: "",
@@ -174,23 +176,25 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   const [formData, setFormData] = useState<BrandFormData>(initialFormData);
-  const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleOpenAdd = () => {
     setFormData(initialFormData);
+    if (fileInputRef.current) fileInputRef.current.value = "";
     setIsAddOpen(true);
   };
 
   const handleOpenEdit = (brand: BrandItem) => {
     setEditingBrand(brand);
+    if (fileInputRef.current) fileInputRef.current.value = "";
     const comm = brand.currentCommercial || brand;
     setFormData({
       name: brand.name || "",
       commercialNo: comm.commercialNo || "",
       commercialType: (comm.commercialType as BrandFormData["commercialType"]) || "fixed",
-      commercialAgreementUrl: comm.commercialAgreementUrl || "",
+      agreementFile: null,
+      hasExistingAgreement: Boolean(comm.commercialAgreementUrl),
       agreementFileName: comm.commercialAgreementUrl ? "Current Agreement on file" : "",
       fixedPrice: comm.fixedPrice != null ? String(comm.fixedPrice) : "",
       perPieceMetro: comm.perPieceMetro != null ? String(comm.perPieceMetro) : "",
@@ -203,13 +207,15 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
 
   const handleOpenRenew = (brand: BrandItem) => {
     setRenewingBrand(brand);
+    if (fileInputRef.current) fileInputRef.current.value = "";
     const comm = brand.currentCommercial || brand;
     // For renewal, brand name stays fixed, commercial fields start clean for new terms
     setFormData({
       name: brand.name || "",
       commercialNo: "",
       commercialType: (comm.commercialType as BrandFormData["commercialType"]) || "fixed",
-      commercialAgreementUrl: "",
+      agreementFile: null,
+      hasExistingAgreement: false,
       agreementFileName: "",
       fixedPrice: "",
       perPieceMetro: "",
@@ -277,7 +283,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -293,29 +299,20 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       return;
     }
 
-    setIsUploading(true);
-    try {
-      const uploadData = new FormData();
-      uploadData.append("file", file);
+    setFormData((prev) => ({
+      ...prev,
+      agreementFile: file,
+      agreementFileName: file.name,
+    }));
+  };
 
-      const response = await httpClient(`${apiUrl}/brands/upload`, {
-        method: "POST",
-        body: uploadData,
-      });
-
-      const { url, presignedUrl, fileName } = response.json;
-      setFormData((prev) => ({
-        ...prev,
-        commercialAgreementUrl: presignedUrl || url,
-        agreementFileName: fileName || file.name,
-      }));
-      notify("Commercial document uploaded successfully", { type: "info" });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to upload document";
-      notify(msg, { type: "warning" });
-    } finally {
-      setIsUploading(false);
+  const buildBrandFormData = (payload: Record<string, unknown>, agreementFile: File | null) => {
+    const body = new FormData();
+    body.append("data", JSON.stringify(payload));
+    if (agreementFile) {
+      body.append("agreementFile", agreementFile);
     }
+    return body;
   };
 
   const validatePricing = (type: BrandFormData["commercialType"]) => {
@@ -480,8 +477,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       return;
     }
 
-    if (!formData.commercialAgreementUrl) {
-      notify("Commercial document is mandatory. Please upload the document.", {
+    if (!formData.agreementFile && !formData.hasExistingAgreement) {
+      notify("Commercial document is mandatory. Please select the document.", {
         type: "warning",
       });
       return;
@@ -502,7 +499,6 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       const payload = {
         name: trimmedName,
         clientId: numericClientId,
-        commercialAgreementUrl: formData.commercialAgreementUrl,
         commercialNo: trimmedCommercialNo,
         commercialType: type,
         fixedPrice: pricing.fixedPrice,
@@ -513,17 +509,19 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         commercialSlabs: pricing.commercialSlabs,
       };
 
+      const body = buildBrandFormData(payload, formData.agreementFile);
+
       if (editingBrand) {
-        await dataProvider.update("brands", {
-          id: editingBrand.id,
-          data: payload,
-          previousData: editingBrand,
+        await httpClient(`${apiUrl}/brands/${editingBrand.id}`, {
+          method: "PUT",
+          body,
         });
         notify(`Brand "${trimmedName}" updated successfully`, { type: "info" });
         setEditingBrand(null);
       } else {
-        await dataProvider.create("brands", {
-          data: payload,
+        await httpClient(`${apiUrl}/brands`, {
+          method: "POST",
+          body,
         });
         notify(`Brand "${trimmedName}" created successfully`, { type: "info" });
         setIsAddOpen(false);
@@ -541,8 +539,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     e.preventDefault();
     if (!renewingBrand) return;
 
-    if (!formData.commercialAgreementUrl) {
-      notify("New commercial document is mandatory. Please upload the document.", {
+    if (!formData.agreementFile) {
+      notify("New commercial document is mandatory. Please select the document.", {
         type: "warning",
       });
       return;
@@ -561,7 +559,6 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     setIsSubmitting(true);
     try {
       const payload = {
-        commercialAgreementUrl: formData.commercialAgreementUrl,
         commercialNo: trimmedCommercialNo,
         commercialType: type,
         fixedPrice: pricing.fixedPrice,
@@ -574,7 +571,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
 
       await httpClient(`${apiUrl}/brands/${renewingBrand.id}/renew-commercial`, {
         method: "POST",
-        body: JSON.stringify(payload),
+        body: buildBrandFormData(payload, formData.agreementFile),
       });
 
       notify(
@@ -1017,30 +1014,21 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                     id="commercial-agreement"
                     type="file"
                     accept=".pdf,application/pdf"
-                    onChange={handleFileUpload}
+                    onChange={handleFileSelect}
                     className="hidden"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={isUploading}
+                    disabled={isSubmitting}
                     onClick={() => fileInputRef.current?.click()}
                     className="h-8 text-xs"
                   >
-                    {isUploading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                        Uploading...
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-3.5 h-3.5 mr-1.5" />
-                        {formData.commercialAgreementUrl ? "Replace Document" : "Upload Agreement"}
-                      </>
-                    )}
+                    <Upload className="w-3.5 h-3.5 mr-1.5" />
+                    {formData.agreementFile || formData.hasExistingAgreement ? "Replace Document" : "Select Agreement"}
                   </Button>
-                  {formData.commercialAgreementUrl && (
+                  {(formData.agreementFile || formData.hasExistingAgreement) && (
                     <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium truncate max-w-[260px]">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       {formData.agreementFileName || "Document attached"}
@@ -1186,7 +1174,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" disabled={isSubmitting || isUploading}>
+                <Button type="submit" size="sm" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
@@ -1253,30 +1241,21 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                     id="renew-commercial-agreement"
                     type="file"
                     accept=".pdf,application/pdf"
-                    onChange={handleFileUpload}
+                    onChange={handleFileSelect}
                     className="hidden"
                   />
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={isUploading}
+                    disabled={isSubmitting}
                     onClick={() => fileInputRef.current?.click()}
                     className="h-8 text-xs"
                   >
-                    {isUploading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                        Uploading...
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-3.5 h-3.5 mr-1.5" />
-                        {formData.commercialAgreementUrl ? "Replace Document" : "Upload New Agreement"}
-                      </>
-                    )}
+                    <Upload className="w-3.5 h-3.5 mr-1.5" />
+                    {formData.agreementFile ? "Replace Document" : "Select New Agreement"}
                   </Button>
-                  {formData.commercialAgreementUrl && (
+                  {formData.agreementFile && (
                     <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium truncate max-w-[260px]">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       {formData.agreementFileName || "Document attached"}
@@ -1419,7 +1398,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" size="sm" disabled={isSubmitting || isUploading}>
+                <Button type="submit" size="sm" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
@@ -1487,7 +1466,11 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                             <span>
                               Created by:{" "}
                               <strong className="text-foreground font-semibold">
-                                {item.commercialCreatedByName || item.commercialCreatedByEmail || "PM"}
+                                {item.createdByPm?.name ||
+                                  item.createdByPm?.email ||
+                                  item.createdByBh?.name ||
+                                  item.createdByBh?.email ||
+                                  "PM"}
                               </strong>
                             </span>
                           </span>

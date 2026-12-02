@@ -16,6 +16,9 @@ public class AuditReschedulingSpecifications {
       var brand = store.join("brand", JoinType.LEFT);
       var client = brand.join("client", JoinType.LEFT);
       var city = store.join("city", JoinType.LEFT);
+      var hotel = audit.join("hotel", JoinType.LEFT);
+      var hotelAddress = hotel.join("address", JoinType.LEFT);
+      var hotelCity = hotelAddress.join("city", JoinType.LEFT);
 
       return cb.or(
           cb.like(cb.lower(root.get("reason")), pattern),
@@ -25,7 +28,11 @@ public class AuditReschedulingSpecifications {
           cb.like(cb.lower(store.get("code")), pattern),
           cb.like(cb.lower(brand.get("name")), pattern),
           cb.like(cb.lower(client.get("name")), pattern),
-          cb.like(cb.lower(city.get("name")), pattern));
+          cb.like(cb.lower(city.get("name")), pattern),
+          cb.like(cb.lower(hotel.get("oyoName")), pattern),
+          cb.like(cb.lower(hotel.get("name")), pattern),
+          cb.like(cb.lower(hotel.get("code")), pattern),
+          cb.like(cb.lower(hotelCity.get("name")), pattern));
     };
   }
 
@@ -43,8 +50,14 @@ public class AuditReschedulingSpecifications {
 
   public static Specification<AuditRescheduling> forCity(Long cityId) {
     if (cityId == null) return null;
-    return (root, cq, cb) ->
-        cb.equal(root.join("audit").join("store").join("city").get("id"), cityId);
+    return (root, cq, cb) -> {
+      var audit = root.join("audit", JoinType.LEFT);
+      var storeCity = audit.join("store", JoinType.LEFT).join("city", JoinType.LEFT);
+      var hotelCity = audit.join("hotel", JoinType.LEFT)
+          .join("address", JoinType.LEFT)
+          .join("city", JoinType.LEFT);
+      return cb.or(cb.equal(storeCity.get("id"), cityId), cb.equal(hotelCity.get("id"), cityId));
+    };
   }
 
   public static Specification<AuditRescheduling> forBrand(Long brandId) {
@@ -61,13 +74,10 @@ public class AuditReschedulingSpecifications {
   public static Specification<AuditRescheduling> forOyoAudits() {
     return (root, cq, cb) -> {
       var audit = root.join("audit", JoinType.INNER);
-      var clientJoin = audit.join("store", JoinType.LEFT)
-                            .join("brand", JoinType.LEFT)
-                            .join("client", JoinType.LEFT);
       var pmJoin = audit.join("proforma", JoinType.LEFT)
                         .join("projectManager", JoinType.LEFT);
       return cb.or(
-          cb.equal(cb.lower(clientJoin.get("name")), "oyo"),
+          cb.isNotNull(audit.get("hotel")),
           cb.isTrue(pmJoin.get("isOyo")));
     };
   }

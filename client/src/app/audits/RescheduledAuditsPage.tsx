@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useGetList, usePermissions } from "ra-core";
+import { useGetList, useDataProvider, usePermissions } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { exportRescheduledAuditsCsv } from "@/lib/exportUtils";
+import { exportRescheduledAuditsCsv, fetchAllListRecords } from "@/lib/exportUtils";
 import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
@@ -207,7 +207,9 @@ export const RescheduledAuditsPage = () => {
     }
   );
 
-  const { data = [], isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
+  const dataProvider = useDataProvider();
+
+  const { data = [], total, isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
     "audits/reschedulings",
     {
       pagination: { page: 1, perPage: 50 },
@@ -263,46 +265,61 @@ export const RescheduledAuditsPage = () => {
     [openAuditDetails]
   );
 
+  const applyClientFilters = useCallback(
+    (items: AuditRescheduling[]) => {
+      let list = items;
+      if (isPendingFilter) {
+        list = list.filter((r) => {
+          const s = r.currentStatus?.toLowerCase();
+          return s !== "completed" && s !== "cancelled";
+        });
+      }
+      if (!searchQuery.trim()) return list;
+      const q = searchQuery.trim().toLowerCase();
+      return list.filter((r) => {
+        return (
+          String(r.auditId || "").toLowerCase().includes(q) ||
+          (r.storeName && r.storeName.toLowerCase().includes(q)) ||
+          (r.storeCode && r.storeCode.toLowerCase().includes(q)) ||
+          (r.cityName && r.cityName.toLowerCase().includes(q)) ||
+          (r.clientName && r.clientName.toLowerCase().includes(q)) ||
+          (r.brandName && r.brandName.toLowerCase().includes(q)) ||
+          (r.reason && r.reason.toLowerCase().includes(q)) ||
+          (r.rescheduledByName && r.rescheduledByName.toLowerCase().includes(q)) ||
+          (r.rescheduledByEmail && r.rescheduledByEmail.toLowerCase().includes(q))
+        );
+      });
+    },
+    [isPendingFilter, searchQuery]
+  );
+
   // Client-side quick filter
   const filteredData = useMemo(() => {
     if (!data) return [];
-    let list = data;
-    if (isPendingFilter) {
-      list = list.filter((r) => {
-        const s = r.currentStatus?.toLowerCase();
-        return s !== "completed" && s !== "cancelled";
-      });
-    }
-    if (!searchQuery.trim()) return list;
-    const q = searchQuery.trim().toLowerCase();
-    return list.filter((r) => {
-      return (
-        String(r.auditId || "").toLowerCase().includes(q) ||
-        (r.storeName && r.storeName.toLowerCase().includes(q)) ||
-        (r.storeCode && r.storeCode.toLowerCase().includes(q)) ||
-        (r.cityName && r.cityName.toLowerCase().includes(q)) ||
-        (r.clientName && r.clientName.toLowerCase().includes(q)) ||
-        (r.brandName && r.brandName.toLowerCase().includes(q)) ||
-        (r.reason && r.reason.toLowerCase().includes(q)) ||
-        (r.rescheduledByName && r.rescheduledByName.toLowerCase().includes(q)) ||
-        (r.rescheduledByEmail && r.rescheduledByEmail.toLowerCase().includes(q))
-      );
-    });
-  }, [data, isPendingFilter, searchQuery]);
+    return applyClientFilters(data);
+  }, [data, applyClientFilters]);
 
-  const exportCsv = useCallback(() => {
+  const exportCsv = useCallback(async () => {
     const rowsToExport: AuditRescheduling[] = [];
-    if (gridApi) {
+    if (total != null && data.length >= total && gridApi) {
       gridApi.forEachNodeAfterFilterAndSort((node) => {
         if (node.data) {
           rowsToExport.push(node.data);
         }
       });
     } else {
-      rowsToExport.push(...filteredData);
+      const allItems = await fetchAllListRecords<AuditRescheduling>(
+        dataProvider,
+        "audits/reschedulings",
+        {
+          sort: { field: "id", order: "DESC" },
+          filter: reschedulingFilter,
+        }
+      );
+      rowsToExport.push(...applyClientFilters(allItems));
     }
     exportRescheduledAuditsCsv(rowsToExport);
-  }, [gridApi, filteredData]);
+  }, [gridApi, total, data.length, dataProvider, reschedulingFilter, applyClientFilters]);
 
   const columnDefs = useMemo<ColDef<AuditRescheduling>[]>(
     () => [

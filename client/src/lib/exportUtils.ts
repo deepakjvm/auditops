@@ -1,8 +1,45 @@
 import { format } from "date-fns";
-import type { Exporter } from "ra-core";
+import type { DataProvider, Exporter } from "ra-core";
 import { downloadCSV } from "ra-core";
 import type { Audit, City, Client, Freelancer, Vendor } from "@/app/types";
+
+/**
+ * Fetches all matching records across backend pagination pages in batches.
+ */
+export async function fetchAllListRecords<T = any>(
+  dataProvider: DataProvider,
+  resource: string,
+  params: {
+    sort?: { field: string; order: "ASC" | "DESC" };
+    filter?: Record<string, any>;
+    meta?: any;
+    batchSize?: number;
+  } = {}
+): Promise<T[]> {
+  const batchSize = params.batchSize ?? 1000;
+  const allRecords: T[] = [];
+  let page = 1;
+  while (true) {
+    const response = await dataProvider.getList<any>(resource, {
+      pagination: { page, perPage: batchSize },
+      sort: params.sort ?? { field: "id", order: "DESC" },
+      filter: params.filter ?? {},
+      meta: params.meta,
+    });
+    allRecords.push(...(response.data as T[]));
+    const expectedTotal = response.total;
+    if (
+      response.data.length < batchSize ||
+      (expectedTotal != null && allRecords.length >= expectedTotal)
+    ) {
+      break;
+    }
+    page += 1;
+  }
+  return allRecords;
+}
 import { calculateClientBilling } from "@/lib/clientBilling";
+import { formatStoreType } from "@/lib/formatters";
 
 /**
  * Escapes a cell value and wraps it in quotes if needed according to RFC 4180.
@@ -387,6 +424,8 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
     ];
 
     const rows = (audits || []).map((a) => {
+      const hotel = a.hotel;
+      const addr = hotel?.address;
       const store = a.store;
       const pi = a.proforma;
       const emps = (a.assignedEmps || [])
@@ -408,26 +447,26 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
         .join(", ");
 
       const timeStr = a.timeFrom && a.timeTo ? `${a.timeFrom} - ${a.timeTo}` : (a.timeFrom || "");
-      const billing = calculateClientBilling(store?.brand, store, a);
+      const billing = calculateClientBilling(store?.brand, store ?? undefined, a);
 
       return [
         a.id,
         safeFormatDate(a.createdAt),
         pi?.number || (pi as any)?.proformaNum || "",
         pi?.amount != null ? pi.amount : "",
-        store?.code || "",
-        store?.name || "",
-        store?.hotelName || "",
-        store?.operator || "",
-        store?.totalRooms != null ? store.totalRooms : "",
-        store?.city?.name || "",
-        store?.cluster || "",
-        store?.hub || "",
-        store?.landmark || "",
-        store?.address || "",
-        store?.pin || "",
-        store?.mapLink || "",
-        store?.phoneNum || "",
+        hotel?.code || store?.code || "",
+        hotel?.oyoName || store?.name || "",
+        hotel?.name || "",
+        hotel?.operator || "",
+        hotel?.roomCnt != null ? hotel.roomCnt : "",
+        addr?.city?.name || store?.city?.name || "",
+        addr?.cluster || "",
+        addr?.hub || "",
+        addr?.landmark || "",
+        addr?.fullAddress || store?.address || "",
+        addr?.pin || "",
+        addr?.mapLink || "",
+        hotel?.phone || store?.phoneNum || "",
         pi?.projectManager?.name || "",
         pi?.projectManager?.email || "",
         formatAuditStatus(a),
@@ -508,22 +547,22 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
         .join(", ");
 
       const timeStr = a.timeFrom && a.timeTo ? `${a.timeFrom} - ${a.timeTo}` : (a.timeFrom || "");
-      const billing = calculateClientBilling(store?.brand, store, a);
+      const billing = calculateClientBilling(store?.brand, store ?? undefined, a);
 
       return [
         a.id,
         safeFormatDate(a.createdAt),
         pi?.number || (pi as any)?.proformaNum || "",
         pi?.amount != null ? pi.amount : "",
-        store?.code || "",
-        store?.name || "",
-        store?.brand?.client?.name || "",
-        store?.brand?.name || "",
-        store?.city?.name || "",
-        store?.city?.state || "",
-        (store?.city as any)?.zone || "",
-        store?.address || "",
-        store?.storeType?.name || "",
+        store?.code || a.hotel?.code || "",
+        store?.name || a.hotel?.oyoName || a.hotel?.name || "",
+        a.hotel ? "Oyo" : (store?.brand?.client?.name || ""),
+        a.hotel ? "Oyo" : (store?.brand?.name || ""),
+        store?.city?.name || a.hotel?.address?.city?.name || "",
+        store?.city?.state || a.hotel?.address?.city?.state || "",
+        (store?.city as any)?.zone || (a.hotel?.address?.city as any)?.zone || "",
+        store?.address || a.hotel?.address?.fullAddress || "",
+        store?.storeType ? formatStoreType(store.storeType) : "",
         store?.shift || "",
         (a as any).storeContactName || store?.phoneNum || "",
         (a as any).storeContactPhone || "",
@@ -637,11 +676,11 @@ export function exportBillingCsv(items: any[]) {
     return [
       b.id,
       billing?.status || "NOT_SUBMITTED",
-      b.store?.brand?.client?.name || "",
-      b.store?.brand?.name || "",
-      b.store?.city?.name || "",
-      b.store?.name || "",
-      b.store?.code || "",
+      b.hotel ? "Oyo" : (b.store?.brand?.client?.name || ""),
+      b.hotel ? "Oyo" : (b.store?.brand?.name || ""),
+      b.hotel?.address?.city?.name || b.store?.city?.name || b.city?.name || "",
+      b.hotel?.oyoName || b.hotel?.name || b.store?.name || "",
+      b.hotel?.code || b.store?.code || "",
       safeFormatDate(b.completed?.date),
       safeFormatDate(billing?.submittedAt),
       safeFormatDate(billing?.approvedAt),

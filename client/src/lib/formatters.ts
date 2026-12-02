@@ -15,6 +15,24 @@ export function formatStockistType(type?: string | null): string {
   return STOCKIST_TYPE_LABELS[normalized] ?? STOCKIST_TYPE_LABELS[type] ?? type;
 }
 
+export type StoreType = "STORE" | "DISTRIBUTOR" | "WAREHOUSE" | (string & {});
+
+export const STORE_TYPE_LABELS: Record<string, string> = {
+  STORE: "Store",
+  DISTRIBUTOR: "Distributor",
+  WAREHOUSE: "Warehouse",
+};
+
+/**
+ * Formats a store type enum value to human-readable label.
+ * Maps STORE -> "Store", DISTRIBUTOR -> "Distributor", WAREHOUSE -> "Warehouse".
+ */
+export function formatStoreType(type?: string | null): string {
+  if (!type) return "-";
+  const normalized = type.trim().toUpperCase();
+  return STORE_TYPE_LABELS[normalized] ?? STORE_TYPE_LABELS[type] ?? type;
+}
+
 /**
  * Parses a date string or Date object.
  * Server timestamps generated in IST without an explicit timezone (e.g. "2026-11-23T14:25:22.270651")

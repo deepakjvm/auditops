@@ -20,6 +20,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
+import {
+  getAuditCityName,
+  getAuditClientName,
+  getAuditLocationCode,
+  getAuditLocationName,
+} from "@/lib/auditLocation";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -56,10 +62,10 @@ export const AuditorAssignmentRemovedPage = () => {
     const q = searchQuery.toLowerCase().trim();
     return audits.filter((a) => {
       const id = String(a.id || "");
-      const storeName = (a.store?.storeName || "").toLowerCase();
-      const storeCode = (a.store?.storeCode || "").toLowerCase();
-      const city = (a.store?.city?.name || "").toLowerCase();
-      const client = (a.store?.brand?.client?.name || "").toLowerCase();
+      const storeName = (getAuditLocationName(a) || a.store?.storeName || "").toLowerCase();
+      const storeCode = (getAuditLocationCode(a) || a.store?.storeCode || "").toLowerCase();
+      const city = (getAuditCityName(a) || "").toLowerCase();
+      const client = (getAuditClientName(a) || "").toLowerCase();
       return (
         id.includes(q) ||
         storeName.includes(q) ||
@@ -97,7 +103,7 @@ export const AuditorAssignmentRemovedPage = () => {
         flex: 1.2,
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-medium text-xs truncate">
-            {params.data?.store?.storeName || "-"}
+            {getAuditLocationName(params.data) || params.data?.store?.storeName || "-"}
           </span>
         ),
       },
@@ -107,7 +113,7 @@ export const AuditorAssignmentRemovedPage = () => {
         width: 120,
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-mono text-xs text-muted-foreground">
-            {params.data?.store?.storeCode || "-"}
+            {getAuditLocationCode(params.data) || params.data?.store?.storeCode || "-"}
           </span>
         ),
       },
@@ -117,7 +123,7 @@ export const AuditorAssignmentRemovedPage = () => {
         width: 140,
         cellRenderer: (params: ICellRendererParams) => (
           <span className="text-xs">
-            {params.data?.store?.brand?.client?.name || "-"}
+            {getAuditClientName(params.data) || "-"}
           </span>
         ),
       },
@@ -127,7 +133,7 @@ export const AuditorAssignmentRemovedPage = () => {
         width: 130,
         cellRenderer: (params: ICellRendererParams) => (
           <Badge variant="outline" className="text-[11px] font-normal">
-            {params.data?.store?.city?.name || "-"}
+            {getAuditCityName(params.data) || "-"}
           </Badge>
         ),
       },

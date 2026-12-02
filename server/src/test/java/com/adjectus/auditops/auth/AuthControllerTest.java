@@ -118,7 +118,7 @@ public class AuthControllerTest {
 
     // Auditor CANNOT access PM-only audit creation or PM endpoints
     mockMvc
-        .perform(get("/api/audits/pending/count").header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/unscheduled/count").header("Authorization", "Bearer " + token))
         .andExpect(status().isForbidden());
   }
 }

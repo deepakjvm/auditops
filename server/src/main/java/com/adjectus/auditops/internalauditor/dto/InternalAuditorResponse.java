@@ -36,7 +36,7 @@ public class InternalAuditorResponse {
         .employeeCode(ia.getEmployeeCode())
         .phoneNum(ia.getPhoneNum())
         .email(ia.getEmail())
-        .role(ia.getRole())
+        .role("ROLE_AUDITOR")
         .avatar(ia.getAvatar())
         .location(ia.getLocation())
         .vehicle(ia.getVehicle())

@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { useListContext } from "ra-core";
 import { BriefcaseBusiness, ClipboardCheck } from "lucide-react";
 
 import CardWithIcon from "../../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../../dataProvider";
 
-export const AuditorInReviewAggregates = () => {
-  const listContext = useListContext();
-  const filterValues = listContext?.filterValues;
+export const AuditorInReviewAggregates = ({
+  filterValues,
+}: {
+  filterValues?: Record<string, any>;
+}) => {
 
   const { data, isPending } = useQuery({
     queryKey: ["auditor", "in-review", "aggregates", filterValues],

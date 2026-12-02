@@ -138,9 +138,8 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 
   const isOyoAudit = Boolean(
     isOyoUser ||
+      (audit as any)?.hotel != null ||
       (audit as any)?.isOyo ||
-      audit?.store?.totalRooms != null ||
-      audit?.store?.hotelName ||
       audit?.store?.brand?.client?.name?.trim().toLowerCase() === "oyo" ||
       audit?.proforma?.client?.name?.trim().toLowerCase() === "oyo"
   );
@@ -321,13 +320,14 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       setFromTime(audit.timeFrom ? String(audit.timeFrom) : "");
       setToTime(audit.timeTo ? String(audit.timeTo) : "");
       setCommercial(audit.store?.commercial || "");
-      setPartyCode(audit.store?.code || "");
-      setPartyName(audit.store?.name || "");
-      setStoreType(audit.store?.storeType?.name || "");
+      setPartyCode(audit.hotel?.code || audit.store?.code || "");
+      setPartyName(audit.hotel?.oyoName || audit.hotel?.name || audit.store?.name || "");
+      const rawStoreType = audit.store?.storeType ? String(audit.store.storeType).trim().toUpperCase() : "";
+      setStoreType(isOyoAudit ? "" : rawStoreType);
       setStockistType(audit.store?.stockistType || "");
-      setCityName(audit.store?.city?.name || "");
-      setAddress(audit.store?.address || "");
-      setPhone(audit.store?.phoneNum || "");
+      setCityName(audit.hotel?.address?.city?.name || audit.store?.city?.name || "");
+      setAddress(audit.hotel?.address?.fullAddress || audit.store?.address || "");
+      setPhone(audit.hotel?.phone || audit.store?.phoneNum || "");
       setEmail(audit.store?.email || "");
 
       if (isOyoAudit) {
@@ -602,7 +602,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         commercial: commercial || null,
         partyCode: partyCode || null,
         partyName: partyName || null,
-        type: storeType || null,
+        type: isOyoAudit ? null : (storeType || null),
         stockistType: stockistType || null,
         city: cityName || null,
         address: address || null,
@@ -1001,17 +1001,25 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                         />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <Label htmlFor="storeType" className="text-xs font-medium">Store Type</Label>
-                        <Input
-                          id="storeType"
-                          type="text"
-                          placeholder="e.g. Supermarket, Retail, Pharmacy"
-                          value={storeType}
-                          onChange={(e) => setStoreType(e.target.value)}
-                          className="h-9 text-xs"
-                        />
-                      </div>
+                      {!isOyoAudit && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="storeType" className="text-xs font-medium">Store Type</Label>
+                          <Select
+                            value={storeType || "NONE"}
+                            onValueChange={(val) => setStoreType(val === "NONE" ? "" : val)}
+                          >
+                            <SelectTrigger id="storeType" className="h-9 text-xs">
+                              <SelectValue placeholder="Select store type" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="NONE">None</SelectItem>
+                              <SelectItem value="STORE">Store</SelectItem>
+                              <SelectItem value="DISTRIBUTOR">Distributor</SelectItem>
+                              <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
 
                       <div className="space-y-1.5">
                         <Label htmlFor="stockistType" className="text-xs font-medium">Stockist Type</Label>

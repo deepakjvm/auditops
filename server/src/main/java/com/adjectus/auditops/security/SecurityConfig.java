@@ -51,12 +51,7 @@ public class SecurityConfig {
         return User.builder()
             .username(businessHead.getEmail())
             .password(businessHead.getPassword() != null ? businessHead.getPassword() : "")
-            .authorities(
-                List.of(
-                    new SimpleGrantedAuthority(
-                        businessHead.getRole() != null && !businessHead.getRole().isBlank()
-                            ? businessHead.getRole()
-                            : "ROLE_BUSINESS_HEAD")))
+            .authorities(List.of(new SimpleGrantedAuthority("ROLE_BUSINESS_HEAD")))
             .build();
       }
       var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
@@ -64,11 +59,7 @@ public class SecurityConfig {
         var pm = pmOpt.get();
         boolean disabled = Boolean.FALSE.equals(pm.getActive());
         List<GrantedAuthority> authorities = new ArrayList<>();
-        authorities.add(
-            new SimpleGrantedAuthority(
-                pm.getRole() != null && !pm.getRole().isBlank()
-                    ? pm.getRole()
-                    : "ROLE_PROJECT_MANAGER"));
+        authorities.add(new SimpleGrantedAuthority("ROLE_PROJECT_MANAGER"));
         if (Boolean.TRUE.equals(pm.getIsOyo())) {
           authorities.add(new SimpleGrantedAuthority("ROLE_OYO_PM"));
         }
@@ -90,12 +81,7 @@ public class SecurityConfig {
             .username(emp.getEmail())
             .password(emp.getPassword() != null ? emp.getPassword() : "")
             .disabled(disabled)
-            .authorities(
-                List.of(
-                    new SimpleGrantedAuthority(
-                        emp.getRole() != null && !emp.getRole().isBlank()
-                            ? emp.getRole()
-                            : "ROLE_AUDITOR")))
+            .authorities(List.of(new SimpleGrantedAuthority("ROLE_AUDITOR")))
             .build();
       }
       var oyoEmpOpt = oyoInternalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
@@ -106,12 +92,7 @@ public class SecurityConfig {
             .username(oyoEmp.getEmail())
             .password(oyoEmp.getPassword() != null ? oyoEmp.getPassword() : "")
             .disabled(disabled)
-            .authorities(
-                List.of(
-                    new SimpleGrantedAuthority(
-                        oyoEmp.getRole() != null && !oyoEmp.getRole().isBlank()
-                            ? oyoEmp.getRole()
-                            : "ROLE_AUDITOR")))
+            .authorities(List.of(new SimpleGrantedAuthority("ROLE_AUDITOR")))
             .build();
       }
       throw new UsernameNotFoundException("User not found with email: " + username);

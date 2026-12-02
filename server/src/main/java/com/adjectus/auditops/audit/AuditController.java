@@ -36,6 +36,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
 import com.adjectus.auditops.audit.dto.AuditDetailResponse;
+import com.adjectus.auditops.audit.dto.AuditKpisResponse;
 import com.adjectus.auditops.audit.dto.AuditResponse;
 import com.adjectus.auditops.audit.dto.AuditQcMediaResponse;
 import com.adjectus.auditops.audit.dto.AuditReschedulingResponse;
@@ -54,7 +55,6 @@ public class AuditController {
   private final AuditService svc;
   private final ProjectMgrRepository projectMgrRepo;
   private final AuditorService auditorService;
-  private final ScheduledService scheduledService;
   private final AuditUpdateService auditUpdateService;
   private static final ObjectMapper mapper = new ObjectMapper();
 
@@ -62,12 +62,10 @@ public class AuditController {
       AuditService auditService,
       ProjectMgrRepository projectMgrRepo,
       AuditorService auditorService,
-      ScheduledService scheduledService,
       AuditUpdateService auditUpdateService) {
     this.svc = auditService;
     this.projectMgrRepo = projectMgrRepo;
     this.auditorService = auditorService;
-    this.scheduledService = scheduledService;
     this.auditUpdateService = auditUpdateService;
   }
 
@@ -144,6 +142,30 @@ public class AuditController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
+    Specification<Audit> spec = buildAuditSpecification(filter, pmId, isOyo, true);
+
+    Page<AuditResponse> page = svc.getAllAudits(spec, pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add("Content-Range", "audits " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping({"/api/audits/kpis", "/api/audits/stats"})
+  public ResponseEntity<AuditKpisResponse> getAuditKpis(
+      @RequestParam(required = false, defaultValue = "{}") String filter,
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) Boolean isOyo)
+      throws Exception {
+    Specification<Audit> spec = buildAuditSpecification(filter, pmId, isOyo, false);
+    return ResponseEntity.ok(svc.getAuditKpis(spec));
+  }
+
+  private Specification<Audit> buildAuditSpecification(
+      String filter, Long pmId, Boolean isOyo, boolean includeStatus) throws Exception {
     Specification<Audit> spec = Specification.where(AuditSpecifications.scopeToCurrentUser());
 
     Boolean effectiveIsOyo = parseIsOyoFilter(filter, isOyo);
@@ -166,8 +188,20 @@ public class AuditController {
         }
       }
 
-      if (node.has("status") && !node.get("status").isNull() && !node.get("status").asText().isBlank()) {
+      if (includeStatus
+          && node.has("status")
+          && !node.get("status").isNull()
+          && !node.get("status").asText().isBlank()) {
         spec = spec.and(AuditSpecifications.hasStatus(node.get("status").asText()));
+      }
+
+      if (node.has("needsAttention") && !node.get("needsAttention").isNull()) {
+        String na = node.get("needsAttention").asText().trim();
+        if ("unassigned2Days".equalsIgnoreCase(na)) {
+          spec = spec.and(AuditSpecifications.isUnassigned()).and(AuditSpecifications.isScheduledWithin2Days());
+        } else if ("unscheduled7Days".equalsIgnoreCase(na)) {
+          spec = spec.and(AuditSpecifications.isUnscheduled()).and(AuditSpecifications.wasRequested7DaysAgo());
+        }
       }
 
       if (node.has("clientId") && !node.get("clientId").isNull()) {
@@ -196,10 +230,6 @@ public class AuditController {
 
       if (node.has("storeType") && !node.get("storeType").isNull() && !node.get("storeType").asText().isBlank()) {
         spec = spec.and(AuditSpecifications.hasStoreType(node.get("storeType").asText().trim()));
-      }
-
-      if (node.has("storeTypeId") && !node.get("storeTypeId").isNull()) {
-        spec = spec.and(AuditSpecifications.hasStoreTypeId(node.get("storeTypeId").asLong()));
       }
 
       if (node.has("proformaId") && !node.get("proformaId").isNull()) {
@@ -232,14 +262,7 @@ public class AuditController {
       }
     }
 
-    Page<AuditResponse> page = svc.getAllAudits(spec, pageable);
-
-    HttpHeaders headers = new HttpHeaders();
-    long start = rangeValues[0];
-    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
-    headers.add("Content-Range", "audits " + start + "-" + end + "/" + page.getTotalElements());
-
-    return ResponseEntity.ok().headers(headers).body(page.getContent());
+    return spec;
   }
 
   @GetMapping({"/api/audits/pendingCompletionCount", "/api/audits/pending-completion/count", "/api/audits/pendingCount"})
@@ -261,7 +284,37 @@ public class AuditController {
     Long targetPmId = parsePmIdFilter(filter, pmId);
     DateRange dateRange = parseDateRangeFilter(filter);
     Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
-    return scheduledService.getRescheduledAuditsCount(targetPmId, dateRange, targetIsOyo);
+    return svc.getRescheduledAuditsCount(targetPmId, dateRange, targetIsOyo);
+  }
+
+  @GetMapping({"/api/audits/unassignedWithin2Days", "/api/audits/unassigned/within2Days"})
+  public Long getUnassignedWithin2Days(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return svc.getUnassignedWithin2Days(targetPmId, targetIsOyo);
+  }
+
+  @GetMapping("/api/audits/unscheduled/count")
+  public Long getUnscheduledCount(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return svc.getUnscheduledCount(targetPmId, targetIsOyo);
+  }
+
+  @GetMapping("/api/audits/unscheduled/for7Days")
+  public Long getUnscheduledFor7Days(
+      @RequestParam(required = false) Long pmId,
+      @RequestParam(required = false) String filter,
+      @RequestParam(required = false) Boolean isOyo) {
+    Long targetPmId = parsePmIdFilter(filter, pmId);
+    Boolean targetIsOyo = parseIsOyoFilter(filter, isOyo);
+    return svc.getUnscheduledFor7Days(targetPmId, targetIsOyo);
   }
 
   @GetMapping("/api/audits/todayCount")
@@ -499,7 +552,7 @@ public class AuditController {
   public ResponseEntity<?> assignAuditors(
       @PathVariable Long id, @RequestBody Map<String, Object> reqBody) {
     if (Boolean.TRUE.equals(reqBody.get("unassign"))) {
-      Audit unassigned = scheduledService.unassignAudit(id);
+      Audit unassigned = svc.unassignAudit(id);
       return ResponseEntity.ok(svc.toAuditResponse(unassigned));
     }
 
@@ -516,7 +569,7 @@ public class AuditController {
               : null;
       String reason =
           reqBody.get("reason") != null ? reqBody.get("reason").toString().trim() : null;
-      Audit scheduled = scheduledService.setScheduledDate(id, date, reason);
+      Audit scheduled = svc.setScheduledDate(id, date, reason);
       return ResponseEntity.ok(svc.toAuditResponse(scheduled));
     }
 
@@ -533,12 +586,12 @@ public class AuditController {
             || (freelancerIds != null && !freelancerIds.isEmpty());
 
     if (!hasAnyAssignee) {
-      Audit unassigned = scheduledService.unassignAudit(id);
+      Audit unassigned = svc.unassignAudit(id);
       return ResponseEntity.ok(svc.toAuditResponse(unassigned));
     }
 
     Audit updated =
-        scheduledService.assignAuditors(
+        svc.assignAuditors(
             id,
             empIds,
             vendorIds,
@@ -951,7 +1004,7 @@ public class AuditController {
       }
     }
 
-    Page<AuditRescheduling> page = scheduledService.getAuditReschedulings(spec, pageable);
+    Page<AuditRescheduling> page = svc.getAuditReschedulings(spec, pageable);
     List<AuditReschedulingResponse> content =
         page.getContent().stream().map(AuditReschedulingResponse::from).toList();
 
@@ -970,7 +1023,7 @@ public class AuditController {
 
   @GetMapping({"/api/audits/reschedulings/{id}", "/api/audits/rescheduled/{id}", "/api/reschedulings/{id}"})
   public ResponseEntity<AuditReschedulingResponse> getOneRescheduling(@PathVariable Long id) {
-    return scheduledService
+    return svc
         .getAuditReschedulingById(id)
         .map(AuditReschedulingResponse::from)
         .map(ResponseEntity::ok)
@@ -979,7 +1032,7 @@ public class AuditController {
 
   @GetMapping("/api/audits/{id}/reschedulings")
   public ResponseEntity<List<AuditReschedulingResponse>> getAuditReschedulings(@PathVariable Long id) {
-    List<AuditRescheduling> list = scheduledService.getAuditReschedulingsByAuditId(id);
+    List<AuditRescheduling> list = svc.getAuditReschedulingsByAuditId(id);
     List<AuditReschedulingResponse> responses =
         list.stream().map(AuditReschedulingResponse::from).toList();
     return ResponseEntity.ok(responses);

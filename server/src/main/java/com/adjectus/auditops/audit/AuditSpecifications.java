@@ -1,5 +1,6 @@
 package com.adjectus.auditops.audit;
 
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -14,6 +15,8 @@ import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.common.dto.DateRange;
 import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.store.Shift;
+import com.adjectus.auditops.store.StoreService;
+import com.adjectus.auditops.store.StoreType;
 
 public class AuditSpecifications {
   public static Specification<Audit> hasClientId(Long clientId) {
@@ -21,7 +24,8 @@ public class AuditSpecifications {
       if (clientId == null) {
         return null;
       }
-      return cb.equal(root.get("store").get("brand").get("client").get("id"), clientId);
+      var storeJoin = root.join("store", JoinType.LEFT);
+      return cb.equal(storeJoin.join("brand", JoinType.LEFT).join("client", JoinType.LEFT).get("id"), clientId);
     };
   }
 
@@ -30,7 +34,13 @@ public class AuditSpecifications {
       if (search == null) {
         return null;
       }
-      return cb.like(cb.lower(root.get("store").get("name")), "%" + search.toLowerCase() + "%");
+      String pattern = "%" + search.toLowerCase() + "%";
+      var storeJoin = root.join("store", JoinType.LEFT);
+      var hotelJoin = root.join("hotel", JoinType.LEFT);
+      return cb.or(
+          cb.like(cb.lower(storeJoin.get("name")), pattern),
+          cb.like(cb.lower(hotelJoin.get("oyoName")), pattern),
+          cb.like(cb.lower(hotelJoin.get("name")), pattern));
     };
   }
 
@@ -39,9 +49,17 @@ public class AuditSpecifications {
       if (search == null || search.isBlank()) {
         return null;
       }
-      return cb.like(
-          cb.lower(root.get("store").get("brand").get("client").get("name")),
-          "%" + search.toLowerCase().trim() + "%");
+      String qLower = search.toLowerCase().trim();
+      String pattern = "%" + qLower + "%";
+      var clientJoin = root.join("store", JoinType.LEFT)
+          .join("brand", JoinType.LEFT)
+          .join("client", JoinType.LEFT);
+      if ("oyo".contains(qLower)) {
+        return cb.or(
+            cb.like(cb.lower(clientJoin.get("name")), pattern),
+            cb.isNotNull(root.get("hotel")));
+      }
+      return cb.like(cb.lower(clientJoin.get("name")), pattern);
     };
   }
 
@@ -50,7 +68,11 @@ public class AuditSpecifications {
       if (cityId == null) {
         return null;
       }
-      return cb.equal(root.get("store").get("city").get("id"), cityId);
+      var storeCity = root.join("store", JoinType.LEFT).join("city", JoinType.LEFT);
+      var hotelCity = root.join("hotel", JoinType.LEFT)
+          .join("address", JoinType.LEFT)
+          .join("city", JoinType.LEFT);
+      return cb.or(cb.equal(storeCity.get("id"), cityId), cb.equal(hotelCity.get("id"), cityId));
     };
   }
 
@@ -59,7 +81,8 @@ public class AuditSpecifications {
       if (brandId == null) {
         return null;
       }
-      return cb.equal(root.get("store").get("brand").get("id"), brandId);
+      var storeJoin = root.join("store", JoinType.LEFT);
+      return cb.equal(storeJoin.join("brand", JoinType.LEFT).get("id"), brandId);
     };
   }
 
@@ -115,7 +138,14 @@ public class AuditSpecifications {
       if (zone == null || zone.isBlank()) {
         return null;
       }
-      return cb.equal(cb.lower(root.get("store").get("city").get("zone")), zone.toLowerCase().trim());
+      String normZone = zone.toLowerCase().trim();
+      var storeCity = root.join("store", JoinType.LEFT).join("city", JoinType.LEFT);
+      var hotelCity = root.join("hotel", JoinType.LEFT)
+          .join("address", JoinType.LEFT)
+          .join("city", JoinType.LEFT);
+      return cb.or(
+          cb.equal(cb.lower(storeCity.get("zone")), normZone),
+          cb.equal(cb.lower(hotelCity.get("zone")), normZone));
     };
   }
 
@@ -124,16 +154,11 @@ public class AuditSpecifications {
       if (storeType == null || storeType.isBlank()) {
         return null;
       }
-      return cb.equal(cb.lower(root.get("store").get("storeType").get("name")), storeType.toLowerCase().trim());
-    };
-  }
-
-  public static Specification<Audit> hasStoreTypeId(Long storeTypeId) {
-    return (root, query, cb) -> {
-      if (storeTypeId == null) {
-        return null;
+      StoreType parsed = StoreService.parseStoreType(storeType);
+      if (parsed == null) {
+        return cb.disjunction();
       }
-      return cb.equal(root.get("store").get("storeType").get("id"), storeTypeId);
+      return cb.equal(root.join("store", JoinType.LEFT).get("storeType"), parsed);
     };
   }
 
@@ -202,6 +227,7 @@ public class AuditSpecifications {
       case "missed" -> isScheduledMissed();
       case "assigned" -> isAllocated();
       case "due" -> isAllocated().and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
+      case "upcoming" -> isAllocated().and((root, query, cb) -> cb.greaterThan(root.get("auditDate"), LocalDate.now()));
       case "today" -> isScheduledToday();
       case "tomorrow" -> isScheduledTomorrow();
       case "in_review", "inreview", "in-review" -> isInReview();
@@ -237,13 +263,10 @@ public class AuditSpecifications {
 
   public static Specification<Audit> isOyoPool() {
     return (root, query, cb) -> {
-      var clientJoin = root.join("store", jakarta.persistence.criteria.JoinType.LEFT)
-          .join("brand", jakarta.persistence.criteria.JoinType.LEFT)
-          .join("client", jakarta.persistence.criteria.JoinType.LEFT);
-      var pmJoin = root.join("proforma", jakarta.persistence.criteria.JoinType.LEFT)
-          .join("projectManager", jakarta.persistence.criteria.JoinType.LEFT);
+      var pmJoin = root.join("proforma", JoinType.LEFT)
+          .join("projectManager", JoinType.LEFT);
       return cb.or(
-          cb.equal(cb.lower(clientJoin.get("name")), "oyo"),
+          cb.isNotNull(root.get("hotel")),
           cb.isTrue(pmJoin.get("isOyo")));
     };
   }
@@ -473,10 +496,11 @@ public class AuditSpecifications {
         (root, query, cb) -> {
           Predicate hasTimes =
               cb.and(cb.isNotNull(root.get("timeFrom")), cb.isNotNull(root.get("timeTo")));
+          var storeJoin = root.join("store", JoinType.LEFT);
           Predicate isNightShift =
               cb.or(
                   cb.and(hasTimes, cb.lessThan(root.get("timeTo"), root.get("timeFrom"))),
-                  cb.and(cb.not(hasTimes), cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT)));
+                  cb.and(cb.not(hasTimes), cb.equal(storeJoin.get("shift"), Shift.NIGHT_SHIFT)));
 
           Predicate beforeYesterday = cb.lessThan(root.get("auditDate"), yesterday);
 
@@ -597,7 +621,7 @@ public class AuditSpecifications {
                 cb.and(
                     cb.equal(root.get("auditDate"), yesterday),
                     cb.or(
-                        cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
+                        cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
                         cb.and(
                             cb.isNotNull(root.get("timeFrom")),
                             cb.isNotNull(root.get("timeTo")),

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ListBase, useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
@@ -24,8 +24,13 @@ interface EmployeeWorkloadProps {
   isOyo?: boolean;
 }
 
-const EmployeeWorkloadGrid = () => {
-  const { data, isPending } = useListContext<EmployeeWorkloadRow>();
+const EmployeeWorkloadGrid = ({
+  data,
+  isPending,
+}: {
+  data: EmployeeWorkloadRow[];
+  isPending: boolean;
+}) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -110,26 +115,22 @@ export const EmployeeWorkload = ({ dateRange, pmId, isOyo }: EmployeeWorkloadPro
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId, isOyo]);
 
+  const { data = [], isPending } = useGetList<EmployeeWorkloadRow>("internal-auditors/workload", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "pending", order: "DESC" },
+    filter,
+  });
+
   return (
     <Card>
       <CardContent>
-        <ListBase
-          key={filter ? JSON.stringify(filter) : "all"}
-          resource="internal-auditors/workload"
-          filter={filter}
-          disableSyncWithLocation
-          storeKey={false}
-          perPage={1000}
-          sort={{ field: "pending", order: "DESC" }}
-        >
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-1.5 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
-              <Users className="size-5" />
-            </div>
-            <h2 className="text-xl font-semibold">Internal assignment</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="p-1.5 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+            <Users className="size-5" />
           </div>
-          <EmployeeWorkloadGrid />
-        </ListBase>
+          <h2 className="text-xl font-semibold">Internal assignment</h2>
+        </div>
+        <EmployeeWorkloadGrid data={data} isPending={isPending} />
       </CardContent>
     </Card>
   );

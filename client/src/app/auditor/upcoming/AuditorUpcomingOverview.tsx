@@ -1,15 +1,8 @@
-import { useMemo, useState } from "react";
-import { format } from "date-fns";
-import {
-  AutocompleteInput,
-  List,
-  ReferenceInput,
-  SearchInput,
-} from "@/components/admin";
+import { useEffect, useMemo, useState } from "react";
+import { useGetList } from "ra-core";
 import { useTheme } from "@/components/admin/use-theme";
 import { Button } from "@/components/ui/button";
 import { Eye, Mail } from "lucide-react";
-import { useListContext } from "ra-core";
 import { useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -19,47 +12,24 @@ import {
   ModuleRegistry,
 } from "ag-grid-community";
 
+import { AuditorFilterBar, parseFilterParam } from "../AuditorFilterBar";
 import { AuditorUpcomingAggregates } from "./AuditorUpcomingAggregates";
-import { DateRangeInput } from "@/components/admin";
+import { agDateFilterParams } from "@/lib/agGridDateFilter";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-const filters = [
-  <SearchInput source="q" placeholder="Search store, code, client, city..." alwaysOn />,
-  <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
-  </ReferenceInput>,
-  <ReferenceInput source="clientId" reference="clients" alwaysOn>
-    <AutocompleteInput placeholder="Filter by client" label={false} optionText="name" />
-  </ReferenceInput>,
-  <DateRangeInput
-    source="scheduledDateRange"
-    format={(v: any) => {
-      if (v) {
-        return {
-          from: v.from ? new Date(v.from) : undefined,
-          to: v.to ? new Date(v.to) : undefined,
-        };
-      }
-    }}
-    parse={(v: any) => {
-      if (!v || (!v.from && !v.to)) return undefined;
-      return {
-        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
-        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
-      };
-    }}
-    alwaysOn
-  />,
-];
-
 interface AuditorUpcomingGridProps {
+  data: any[];
+  isPending: boolean;
   onSelectAudit: (id: number | string) => void;
 }
 
-const AuditorUpcomingGrid = ({ onSelectAudit }: AuditorUpcomingGridProps) => {
-  const { data = [], isPending } = useListContext<any>();
+const AuditorUpcomingGrid = ({
+  data,
+  isPending,
+  onSelectAudit,
+}: AuditorUpcomingGridProps) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -97,6 +67,7 @@ const AuditorUpcomingGrid = ({ onSelectAudit }: AuditorUpcomingGridProps) => {
         minWidth: 140,
         flex: 1.0,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         cellRenderer: (params: ICellRendererParams) => {
           const record = params.data;
           if (!record) return null;
@@ -134,7 +105,8 @@ const AuditorUpcomingGrid = ({ onSelectAudit }: AuditorUpcomingGridProps) => {
         minWidth: 160,
         flex: 1.2,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel?.oyoName || params.data?.hotel?.name || params.data?.store?.name || "-",
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-medium text-foreground truncate">{params.value}</span>
         ),
@@ -145,7 +117,7 @@ const AuditorUpcomingGrid = ({ onSelectAudit }: AuditorUpcomingGridProps) => {
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.code || "-",
+        valueGetter: (params) => params.data?.hotel?.code || params.data?.store?.code || "-",
       },
       {
         headerName: "City",
@@ -153,7 +125,8 @@ const AuditorUpcomingGrid = ({ onSelectAudit }: AuditorUpcomingGridProps) => {
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.city?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel?.address?.city?.name || params.data?.store?.city?.name || "-",
       },
       {
         headerName: "Brand",
@@ -161,7 +134,8 @@ const AuditorUpcomingGrid = ({ onSelectAudit }: AuditorUpcomingGridProps) => {
         minWidth: 120,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel ? "Oyo" : (params.data?.store?.brand?.name || "-"),
       },
       {
         headerName: "Project Manager",
@@ -251,32 +225,40 @@ export const AuditorUpcomingOverview = () => {
   const [selectedAuditId, setSelectedAuditId] = useState<number | string | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
-  const filterDefaultValues = useMemo(() => {
-    if (!filterParam) return undefined;
-    try {
-      return JSON.parse(filterParam);
-    } catch {
-      return undefined;
-    }
+  const [filterValues, setFilterValues] = useState<Record<string, any>>(() =>
+    parseFilterParam(filterParam)
+  );
+
+  useEffect(() => {
+    setFilterValues(parseFilterParam(filterParam));
   }, [filterParam]);
+
+  const { data = [], isPending } = useGetList<any>("auditor/upcoming", {
+    pagination: { page: 1, perPage: 500 },
+    sort: { field: "scheduledDate", order: "ASC" },
+    filter: filterValues,
+  });
 
   return (
     <>
-      <List
-        key={filterParam || "default"}
-        resource="auditor/upcoming"
-        disableBreadcrumb
-        perPage={25}
-        sort={{ field: "scheduledDate", order: "ASC" }}
-        pagination={false}
-        disableSyncWithLocation
-        filters={filters}
-        filterDefaultValues={filterDefaultValues}
-        title="Upcoming audits"
-      >
-        <AuditorUpcomingAggregates />
-        <AuditorUpcomingGrid onSelectAudit={setSelectedAuditId} />
-      </List>
+      <div className="space-y-4">
+        <h2 className="text-2xl font-bold tracking-tight my-2">Upcoming audits</h2>
+        <AuditorFilterBar
+          filterValues={filterValues}
+          onChange={setFilterValues}
+          showClientFilter
+          searchPlaceholder="Search store, code, client, city..."
+        />
+        <AuditorUpcomingAggregates
+          filterValues={filterValues}
+          onFilterChange={setFilterValues}
+        />
+        <AuditorUpcomingGrid
+          data={data}
+          isPending={isPending}
+          onSelectAudit={setSelectedAuditId}
+        />
+      </div>
 
       <AuditDetailsSheet
         auditId={selectedAuditId}

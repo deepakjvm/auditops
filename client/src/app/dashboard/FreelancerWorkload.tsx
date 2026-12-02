@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ListBase, useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
@@ -24,8 +24,13 @@ interface FreelancerWorkloadProps {
   isOyo?: boolean;
 }
 
-const FreelancerWorkloadGrid = () => {
-  const { data, isPending } = useListContext<FreelancerWorkloadRow>();
+const FreelancerWorkloadGrid = ({
+  data,
+  isPending,
+}: {
+  data: FreelancerWorkloadRow[];
+  isPending: boolean;
+}) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -112,26 +117,22 @@ export const FreelancerWorkload = ({ dateRange, pmId, isOyo }: FreelancerWorkloa
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId, isOyo]);
 
+  const { data = [], isPending } = useGetList<FreelancerWorkloadRow>("freelancers/workload", {
+    pagination: { page: 1, perPage: 10 },
+    sort: { field: "pending", order: "DESC" },
+    filter,
+  });
+
   return (
     <Card>
       <CardContent>
-        <ListBase
-          key={filter ? JSON.stringify(filter) : "all"}
-          resource="freelancers/workload"
-          filter={filter}
-          disableSyncWithLocation
-          storeKey={false}
-          perPage={10}
-          sort={{ field: "pending", order: "DESC" }}
-        >
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-1.5 rounded-lg bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
-              <UserCheck className="size-5" />
-            </div>
-            <h2 className="text-xl font-semibold">Freelancer assignment</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="p-1.5 rounded-lg bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+            <UserCheck className="size-5" />
           </div>
-          <FreelancerWorkloadGrid />
-        </ListBase>
+          <h2 className="text-xl font-semibold">Freelancer assignment</h2>
+        </div>
+        <FreelancerWorkloadGrid data={data} isPending={isPending} />
       </CardContent>
     </Card>
   );

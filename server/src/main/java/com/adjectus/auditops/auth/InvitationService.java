@@ -46,7 +46,7 @@ public class InvitationService {
           new UserInfo(
               b.getEmail(),
               b.getName(),
-              b.getRole() != null ? b.getRole() : "ROLE_BUSINESS_HEAD",
+              "ROLE_BUSINESS_HEAD",
               b.getPassword() != null && !b.getPassword().isBlank(),
               true));
     }
@@ -58,7 +58,7 @@ public class InvitationService {
           new UserInfo(
               p.getEmail(),
               p.getName(),
-              p.getRole() != null ? p.getRole() : "ROLE_PROJECT_MANAGER",
+              "ROLE_PROJECT_MANAGER",
               p.getPassword() != null && !p.getPassword().isBlank(),
               p.getActive() == null || p.getActive()));
     }
@@ -70,7 +70,7 @@ public class InvitationService {
           new UserInfo(
               a.getEmail(),
               a.getName(),
-              a.getRole() != null ? a.getRole() : "ROLE_AUDITOR",
+              "ROLE_AUDITOR",
               a.getPassword() != null && !a.getPassword().isBlank(),
               a.getActive() == null || a.getActive()));
     }
@@ -82,7 +82,7 @@ public class InvitationService {
           new UserInfo(
               a.getEmail(),
               a.getName(),
-              a.getRole() != null ? a.getRole() : "ROLE_AUDITOR",
+              "ROLE_AUDITOR",
               a.getPassword() != null && !a.getPassword().isBlank(),
               a.getActive() == null || a.getActive()));
     }

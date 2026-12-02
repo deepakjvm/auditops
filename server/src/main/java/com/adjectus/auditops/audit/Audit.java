@@ -24,6 +24,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.adjectus.auditops.billing.BillingRequest;
+import com.adjectus.auditops.city.City;
+import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.Store;
@@ -52,8 +54,6 @@ public class Audit {
   private LocalDateTime assignedAt;
   private String externalAccessToken;
 
-  private String commercial;
-
   @PrePersist
   public void ensureDefaults() {
     if (this.externalAccessToken == null || this.externalAccessToken.isBlank()) {
@@ -64,9 +64,13 @@ public class Audit {
     }
   }
 
-  @ManyToOne
-  @JoinColumn(name = "store_id")
+  @OneToOne
+  @JoinColumn(name = "store_id", unique = true)
   private Store store;
+
+  @OneToOne
+  @JoinColumn(name = "hotel_id", unique = true)
+  private Hotel hotel;
 
   @ManyToOne
   @JoinColumn(name = "proforma_id")
@@ -217,5 +221,87 @@ public class Audit {
 
   public void setScheduledDate(LocalDate scheduledDate) {
     this.auditDate = scheduledDate;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public City getEffectiveCity() {
+    if (this.store != null && this.store.getCity() != null) {
+      return this.store.getCity();
+    }
+    if (this.hotel != null && this.hotel.getAddress() != null) {
+      return this.hotel.getAddress().getCity();
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public String getEffectiveLocationName() {
+    if (this.store != null) {
+      return this.store.getName();
+    }
+    if (this.hotel != null) {
+      if (this.hotel.getOyoName() != null && !this.hotel.getOyoName().isBlank()) {
+        return this.hotel.getOyoName();
+      }
+      return this.hotel.getName();
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public String getEffectiveLocationCode() {
+    if (this.store != null) {
+      return this.store.getCode();
+    }
+    if (this.hotel != null) {
+      return this.hotel.getCode();
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public String getEffectiveClientName() {
+    if (this.store != null
+        && this.store.getBrand() != null
+        && this.store.getBrand().getClient() != null) {
+      return this.store.getBrand().getClient().getName();
+    }
+    if (this.hotel != null) {
+      return "Oyo";
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public String getEffectiveBrandName() {
+    if (this.store != null && this.store.getBrand() != null) {
+      return this.store.getBrand().getName();
+    }
+    if (this.hotel != null) {
+      return "Oyo";
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public String getEffectiveAddressText() {
+    if (this.store != null) {
+      return this.store.getAddress();
+    }
+    if (this.hotel != null && this.hotel.getAddress() != null) {
+      return this.hotel.getAddress().getFullAddress();
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public String getEffectivePhoneNum() {
+    if (this.store != null) {
+      return this.store.getPhoneNum();
+    }
+    if (this.hotel != null) {
+      return this.hotel.getPhone();
+    }
+    return null;
   }
 }

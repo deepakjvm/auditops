@@ -38,7 +38,6 @@ import com.adjectus.auditops.notification.Notification;
 import com.adjectus.auditops.notification.NotificationRepository;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Store;
-import com.adjectus.auditops.store.StoreType;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.vendor.Vendor;
@@ -59,7 +58,6 @@ public class DevDataSeeder implements CommandLineRunner {
   private final InternalAuditorSeeder internalAuditorSeeder;
   private final VendorSeeder vendorSeeder;
   private final VariableSeeder variableSeeder;
-  private final StoreTypeSeeder storeTypeSeeder;
   private final StoreSeeder storeSeeder;
   private final AuditSeeder auditSeeder;
   private final AssignedAgentSeeder assignedAgentSeeder;
@@ -98,7 +96,6 @@ public class DevDataSeeder implements CommandLineRunner {
     developerBusinessHead.setName("Deepak Chauhan");
     developerBusinessHead.setEmail("deepak.bh@adjectus.com");
     developerBusinessHead.setPassword(defaultPassword);
-    developerBusinessHead.setRole("ROLE_BUSINESS_HEAD");
     businessHeadRepo.save(developerBusinessHead);
 
     List<City> cities = citySeeder.seed();
@@ -112,7 +109,6 @@ public class DevDataSeeder implements CommandLineRunner {
     developerVar.setPhoneNum("9014816328");
     developerVar.setEmail("deepak.var@adjectus.com");
     developerVar.setPassword(null);
-    developerVar.setRole(null);
     developerVar.setLocation("Delhi NCR");
     if (!vendors.isEmpty()) {
       developerVar.setVendor(vendors.get(0));
@@ -133,7 +129,6 @@ public class DevDataSeeder implements CommandLineRunner {
     developerEmp.setPhoneNum("9014816328");
     developerEmp.setEmail("deepak.emp@adjectus.com");
     developerEmp.setPassword(defaultPassword);
-    developerEmp.setRole("ROLE_AUDITOR");
     developerEmp.setLocation("Delhi NCR");
     developerEmp = internalAuditorRepo.save(developerEmp);
 
@@ -147,7 +142,6 @@ public class DevDataSeeder implements CommandLineRunner {
     developerPm.setName("Deepak Chauhan");
     developerPm.setEmail("deepak.pm@adjectus.com");
     developerPm.setPassword(defaultPassword);
-    developerPm.setRole("ROLE_PROJECT_MANAGER");
     developerPm = projectMgrRepo.save(developerPm);
 
     // Oyo Project Manager record for developer testing
@@ -159,7 +153,6 @@ public class DevDataSeeder implements CommandLineRunner {
     manualTestPm.setPhoneNum("9014816328");
     manualTestPm.setEmail("deepak.chauhan@adjectus.com");
     manualTestPm.setPassword(null);
-    manualTestPm.setRole("ROLE_PROJECT_MANAGER");
     projectMgrRepo.save(manualTestPm);
 
     List<ProjectManager> fakePms = projectMgrSeeder.seedFake(3);
@@ -172,8 +165,7 @@ public class DevDataSeeder implements CommandLineRunner {
     List<ProformaInvoice> proformas = proformaSeeder.seed(pmsForProformas);
     List<Client> clients = clientSeeder.seed(25);
     List<Brand> brands = brandSeeder.seed(clients);
-    List<StoreType> storeTypes = storeTypeSeeder.seed();
-    List<Store> stores = storeSeeder.seed(500, cities, brands, storeTypes);
+    List<Store> stores = storeSeeder.seed(completeds.size() + 1540, cities, brands);
     List<Audit> audits = auditSeeder.seed(completeds, cancelleds, vendors, proformas, stores);
 
     assignedAgentSeeder.seed(audits, allVariables);
@@ -375,7 +367,6 @@ public class DevDataSeeder implements CommandLineRunner {
               pm.setEmail("deepak.oyo@adjectus.com");
               pm.setPhoneNum("9014816328");
               pm.setPassword(defaultPassword);
-              pm.setRole("ROLE_PROJECT_MANAGER");
               pm.setIsOyo(true);
               pm.setActive(true);
               projectMgrRepo.save(pm);

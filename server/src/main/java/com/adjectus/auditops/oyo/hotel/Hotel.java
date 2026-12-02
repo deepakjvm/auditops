@@ -32,12 +32,12 @@ public class Hotel {
 
   private String code;
 
-  @Column(nullable = false)
+  private String oyoName;
+
   private String name;
 
   private String operator;
 
-  @Column(name = "room_cnt")
   private Integer roomCnt;
 
   private String phone;
@@ -45,10 +45,8 @@ public class Hotel {
   @Column(columnDefinition = "TEXT")
   private String note;
 
-  @Column(name = "created_at")
   private LocalDate createdAt;
 
-  @Column(name = "external_access_token")
   private String externalAccessToken;
 
   @ManyToOne

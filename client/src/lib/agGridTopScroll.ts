@@ -48,7 +48,9 @@ export function initAgGridTopScroll() {
     const bottomContainer = wrapper.querySelector(".ag-body-horizontal-scroll-container") as HTMLElement | null;
     const bottomEndSpacer = wrapper.querySelector(".ag-body-horizontal-scroll-end-spacer") as HTMLElement | null;
     const wrapperBody = wrapper.querySelector(".ag-root-wrapper-body") as HTMLElement | null;
-    const gridViewport = wrapper.querySelector(".ag-grid-viewport, .ag-body-viewport") as HTMLElement | null;
+    const gridViewport = wrapper.querySelector(
+      ".ag-grid-viewport, .ag-center-cols-viewport, .ag-body-viewport"
+    ) as HTMLElement | null;
 
     if (!bottomScroll || !bottomViewport || !bottomContainer || !wrapperBody) return;
 
@@ -73,36 +75,63 @@ export function initAgGridTopScroll() {
     // Insert right above the grid wrapper body
     wrapper.insertBefore(topScroll, wrapperBody);
 
-    let isSyncing = false;
+    let activeLeader: "top" | "bottom" | null = null;
+    let clearLeaderTimer: number | null = null;
 
-    // Scroll top -> bottom & grid
-    const onTopScroll = () => {
-      if (isSyncing) return;
-      isSyncing = true;
-      bottomViewport.scrollLeft = topViewport.scrollLeft;
-      bottomViewport.dispatchEvent(new Event("scroll"));
-      if (gridViewport && gridViewport.scrollLeft !== topViewport.scrollLeft) {
-        gridViewport.scrollLeft = topViewport.scrollLeft;
+    const claimLeader = (side: "top" | "bottom") => {
+      activeLeader = side;
+      if (clearLeaderTimer !== null) {
+        window.clearTimeout(clearLeaderTimer);
       }
-      requestAnimationFrame(() => {
-        isSyncing = false;
-      });
+      clearLeaderTimer = window.setTimeout(() => {
+        activeLeader = null;
+        clearLeaderTimer = null;
+      }, 120);
     };
 
-    // Scroll bottom/grid -> top
-    const onBottomScroll = () => {
-      if (isSyncing) return;
-      isSyncing = true;
-      topViewport.scrollLeft = bottomViewport.scrollLeft;
-      requestAnimationFrame(() => {
-        isSyncing = false;
-      });
+    const claimTop = () => claimLeader("top");
+    const claimBottom = () => claimLeader("bottom");
+
+    // Scroll top -> bottom & grid (ignore echoes while bottom/grid is leading)
+    const onTopScroll = () => {
+      if (activeLeader === "bottom") return;
+      claimLeader("top");
+      const nextLeft = topViewport.scrollLeft;
+      if (Math.abs(bottomViewport.scrollLeft - nextLeft) >= 1) {
+        bottomViewport.scrollLeft = nextLeft;
+      }
+      if (gridViewport && Math.abs(gridViewport.scrollLeft - nextLeft) >= 1) {
+        gridViewport.scrollLeft = nextLeft;
+      }
     };
 
+    // Scroll bottom or grid -> top using the actual scrolled element's position
+    const onBottomOrGridScroll = (event: Event) => {
+      if (activeLeader === "top") return;
+      const source = event.currentTarget as HTMLElement | null;
+      if (!source) return;
+      claimLeader("bottom");
+      const nextLeft = source.scrollLeft;
+      if (Math.abs(topViewport.scrollLeft - nextLeft) >= 1) {
+        topViewport.scrollLeft = nextLeft;
+      }
+    };
+
+    topViewport.addEventListener("pointerdown", claimTop, { passive: true });
+    topViewport.addEventListener("wheel", claimTop, { passive: true });
+    topViewport.addEventListener("touchstart", claimTop, { passive: true });
     topViewport.addEventListener("scroll", onTopScroll, { passive: true });
-    bottomViewport.addEventListener("scroll", onBottomScroll, { passive: true });
+
+    bottomViewport.addEventListener("pointerdown", claimBottom, { passive: true });
+    bottomViewport.addEventListener("wheel", claimBottom, { passive: true });
+    bottomViewport.addEventListener("touchstart", claimBottom, { passive: true });
+    bottomViewport.addEventListener("scroll", onBottomOrGridScroll, { passive: true });
+
     if (gridViewport) {
-      gridViewport.addEventListener("scroll", onBottomScroll, { passive: true });
+      gridViewport.addEventListener("pointerdown", claimBottom, { passive: true });
+      gridViewport.addEventListener("wheel", claimBottom, { passive: true });
+      gridViewport.addEventListener("touchstart", claimBottom, { passive: true });
+      gridViewport.addEventListener("scroll", onBottomOrGridScroll, { passive: true });
     }
 
     // Synchronize widths, spacers, and visibility
@@ -127,7 +156,8 @@ export function initAgGridTopScroll() {
           topEndSpacer.style.display = bottomEndSpacer.style.display;
         }
 
-        if (!isSyncing && Math.abs(topViewport.scrollLeft - bottomViewport.scrollLeft) > 1) {
+        if (activeLeader === null && Math.abs(topViewport.scrollLeft - bottomViewport.scrollLeft) > 1) {
+          claimLeader("bottom");
           topViewport.scrollLeft = bottomViewport.scrollLeft;
         }
       } else {
@@ -163,10 +193,25 @@ export function initAgGridTopScroll() {
         removalObserver.disconnect();
         resizeObserver.disconnect();
         mutationObserver.disconnect();
+        if (clearLeaderTimer !== null) {
+          window.clearTimeout(clearLeaderTimer);
+          clearLeaderTimer = null;
+        }
+        topViewport.removeEventListener("pointerdown", claimTop);
+        topViewport.removeEventListener("wheel", claimTop);
+        topViewport.removeEventListener("touchstart", claimTop);
         topViewport.removeEventListener("scroll", onTopScroll);
-        bottomViewport.removeEventListener("scroll", onBottomScroll);
+
+        bottomViewport.removeEventListener("pointerdown", claimBottom);
+        bottomViewport.removeEventListener("wheel", claimBottom);
+        bottomViewport.removeEventListener("touchstart", claimBottom);
+        bottomViewport.removeEventListener("scroll", onBottomOrGridScroll);
+
         if (gridViewport) {
-          gridViewport.removeEventListener("scroll", onBottomScroll);
+          gridViewport.removeEventListener("pointerdown", claimBottom);
+          gridViewport.removeEventListener("wheel", claimBottom);
+          gridViewport.removeEventListener("touchstart", claimBottom);
+          gridViewport.removeEventListener("scroll", onBottomOrGridScroll);
         }
       }
     });

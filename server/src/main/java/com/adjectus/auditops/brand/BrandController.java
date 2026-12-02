@@ -16,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -75,19 +76,17 @@ public class BrandController {
     this(brandService, clientService, null, commercialRepo, projectMgrRepo, businessHeadRepo);
   }
 
-  private String resolveUserDisplayName(String email) {
-    if (email == null || email.isBlank()) {
-      return null;
+  private void populateCreator(Commercial commercial) {
+    String userEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+    if (userEmail == null || userEmail.isBlank()) {
+      return;
     }
-    var pmOpt = projectMgrRepo.findByEmail(email);
-    if (pmOpt.isPresent()) {
-      return pmOpt.get().getName();
+    if (projectMgrRepo != null) {
+      projectMgrRepo.findByEmailIgnoreCase(userEmail).ifPresent(commercial::setCreatedByPm);
     }
-    var bhOpt = businessHeadRepo.findByEmailIgnoreCase(email);
-    if (bhOpt.isPresent()) {
-      return bhOpt.get().getName();
+    if (commercial.getCreatedByPm() == null && businessHeadRepo != null) {
+      businessHeadRepo.findByEmailIgnoreCase(userEmail).ifPresent(commercial::setCreatedByBh);
     }
-    return email;
   }
 
   @GetMapping("/api/brands")
@@ -198,27 +197,30 @@ public class BrandController {
     return ResponseEntity.ok(brand);
   }
 
-  @PostMapping(value = "/api/brands/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  public ResponseEntity<Map<String, String>> uploadBrandDocument(
-      @RequestPart("file") MultipartFile file) throws IOException {
-    if (file == null || file.isEmpty()) {
-      return ResponseEntity.badRequest().body(Map.of("error", "No file provided"));
+  private BrandRequest parseBrandRequestJson(String dataJson) {
+    if (dataJson == null || dataJson.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Brand data is required");
     }
-    if (storageService == null) {
-      return ResponseEntity.internalServerError().body(Map.of("error", "StorageService not available"));
-    }
-    String url = storageService.upload(file, "brand-agreements");
-    String presigned = null;
     try {
-      presigned = storageService.generatePresignedUrl(url, Duration.ofHours(24));
-    } catch (Exception ignored) {
+      return mapper.readValue(dataJson, BrandRequest.class);
+    } catch (Exception e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid brand request payload");
     }
-    return ResponseEntity.ok(
-        Map.of(
-            "url", url,
-            "presignedUrl", presigned != null ? presigned : url,
-            "fileName",
-            file.getOriginalFilename() != null ? file.getOriginalFilename() : "commercial-agreement"));
+  }
+
+  private String resolveUploadedAgreementUrl(MultipartFile agreementFile, String fallbackUrl)
+      throws IOException {
+    if (agreementFile != null && !agreementFile.isEmpty()) {
+      if (storageService == null) {
+        throw new ResponseStatusException(
+            HttpStatus.INTERNAL_SERVER_ERROR, "StorageService not available");
+      }
+      return storageService.upload(agreementFile, "brand-agreements");
+    }
+    if (fallbackUrl == null || fallbackUrl.isBlank()) {
+      return null;
+    }
+    return storageService != null ? storageService.stripPresignedQuery(fallbackUrl) : fallbackUrl;
   }
 
   private String extractCommercialSlabs(JsonNode node) {
@@ -231,7 +233,7 @@ public class BrandController {
     return node.toString();
   }
 
-  private void validateBrandRequest(BrandRequest req) {
+  private void validateBrandRequest(BrandRequest req, boolean hasUploadedFile) {
     if (req.name() == null || req.name().isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Brand name is required");
     }
@@ -240,10 +242,12 @@ public class BrandController {
     }
 
     if (SecurityUtils.isCurrentUserPm()
+        || hasUploadedFile
         || req.commercialAgreementUrl() != null
         || req.commercialNo() != null
         || req.commercialType() != null) {
-      if (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank()) {
+      if (!hasUploadedFile
+          && (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank())) {
         throw new ResponseStatusException(
             HttpStatus.BAD_REQUEST, "Commercial agreement document is required");
       }
@@ -374,9 +378,26 @@ public class BrandController {
     }
   }
 
-  @PostMapping("/api/brands")
-  public ResponseEntity<Brand> create(@RequestBody BrandRequest req) throws URISyntaxException {
-    validateBrandRequest(req);
+  @PostMapping(value = "/api/brands", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Brand> create(@RequestBody BrandRequest req)
+      throws URISyntaxException, IOException {
+    return createBrandInternal(req, null);
+  }
+
+  @PostMapping(value = "/api/brands", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Brand> createMultipart(
+      @RequestPart("data") String dataJson,
+      @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFile)
+      throws URISyntaxException, IOException {
+    return createBrandInternal(parseBrandRequestJson(dataJson), agreementFile);
+  }
+
+  private ResponseEntity<Brand> createBrandInternal(
+      BrandRequest req, MultipartFile agreementFile) throws URISyntaxException, IOException {
+    boolean hasUploadedFile = agreementFile != null && !agreementFile.isEmpty();
+    validateBrandRequest(req, hasUploadedFile);
 
     Client client = null;
     if (req.clientId() != null) {
@@ -398,12 +419,16 @@ public class BrandController {
     brand.setName(req.name().trim());
     brand.setClient(client);
 
-    boolean hasCommercial = req.commercialNo() != null || req.commercialType() != null || req.commercialAgreementUrl() != null;
+    boolean hasCommercial =
+        hasUploadedFile
+            || req.commercialNo() != null
+            || req.commercialType() != null
+            || req.commercialAgreementUrl() != null;
     if (hasCommercial) {
-      String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
+      String agreementUrl = resolveUploadedAgreementUrl(agreementFile, req.commercialAgreementUrl());
       Commercial comm = Commercial.builder()
           .brand(brand)
-          .commercialAgreementUrl(req.commercialAgreementUrl())
+          .commercialAgreementUrl(agreementUrl)
           .commercialNo(req.commercialNo() != null ? req.commercialNo().trim() : null)
           .commercialType(req.commercialType() != null ? req.commercialType().trim().toLowerCase() : null)
           .fixedPrice(req.fixedPrice())
@@ -412,10 +437,9 @@ public class BrandController {
           .stockThreshold(req.stockThreshold())
           .perAuditorPrice(req.perAuditorPrice())
           .commercialSlabs(extractCommercialSlabs(req.commercialSlabs()))
-          .commercialCreatedByEmail(currentUserEmail)
-          .commercialCreatedByName(resolveUserDisplayName(currentUserEmail))
           .commercialCreatedAt(java.time.LocalDateTime.now())
           .build();
+      populateCreator(comm);
       brand.setCurrentCommercial(comm);
     }
 
@@ -423,8 +447,25 @@ public class BrandController {
     return ResponseEntity.created(new URI("/api/brands/" + created.getId())).body(created);
   }
 
-  @PutMapping("/api/brands/{id}")
-  public ResponseEntity<Brand> update(@PathVariable long id, @RequestBody BrandRequest req) {
+  @PutMapping(value = "/api/brands/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Brand> update(@PathVariable long id, @RequestBody BrandRequest req)
+      throws IOException {
+    return updateBrandInternal(id, req, null);
+  }
+
+  @PutMapping(value = "/api/brands/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Brand> updateMultipart(
+      @PathVariable long id,
+      @RequestPart("data") String dataJson,
+      @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFile)
+      throws IOException {
+    return updateBrandInternal(id, parseBrandRequestJson(dataJson), agreementFile);
+  }
+
+  private ResponseEntity<Brand> updateBrandInternal(
+      long id, BrandRequest req, MultipartFile agreementFile) throws IOException {
     Optional<Brand> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -450,24 +491,48 @@ public class BrandController {
       clientOpt.ifPresent(brand::setClient);
     }
 
+    boolean hasUploadedFile = agreementFile != null && !agreementFile.isEmpty();
     Commercial comm = brand.getCurrentCommercial();
-    boolean hasCommercialFields = req.commercialAgreementUrl() != null || req.commercialNo() != null
-        || req.commercialType() != null || req.fixedPrice() != null || req.perPieceMetro() != null
-        || req.perPieceNonMetro() != null || req.stockThreshold() != null || req.perAuditorPrice() != null
-        || req.commercialSlabs() != null;
+    boolean hasCommercialFields =
+        hasUploadedFile
+            || req.commercialAgreementUrl() != null
+            || req.commercialNo() != null
+            || req.commercialType() != null
+            || req.fixedPrice() != null
+            || req.perPieceMetro() != null
+            || req.perPieceNonMetro() != null
+            || req.stockThreshold() != null
+            || req.perAuditorPrice() != null
+            || req.commercialSlabs() != null;
 
     if (hasCommercialFields) {
       if (comm == null) {
         comm = new Commercial();
         comm.setBrand(brand);
-        String currentUserEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
-        comm.setCommercialCreatedByEmail(currentUserEmail);
-        comm.setCommercialCreatedByName(resolveUserDisplayName(currentUserEmail));
+        populateCreator(comm);
         comm.setCommercialCreatedAt(java.time.LocalDateTime.now());
         brand.setCurrentCommercial(comm);
       }
-      if (req.commercialAgreementUrl() != null) {
-        comm.setCommercialAgreementUrl(req.commercialAgreementUrl());
+      if (hasUploadedFile || req.commercialAgreementUrl() != null) {
+        String oldAgreementUrl = comm.getCommercialAgreementUrl();
+        String newAgreementUrl =
+            resolveUploadedAgreementUrl(agreementFile, req.commercialAgreementUrl());
+        boolean sameObject =
+            storageService != null && storageService.isSameObject(oldAgreementUrl, newAgreementUrl);
+        if (!sameObject) {
+          if (storageService != null
+              && oldAgreementUrl != null
+              && !oldAgreementUrl.isBlank()
+              && (comm.getId() == null
+                  || commercialRepo.countByCommercialAgreementUrlAndIdNot(
+                          oldAgreementUrl, comm.getId())
+                      == 0)) {
+            storageService.deleteAfterCommit(oldAgreementUrl);
+          }
+          comm.setCommercialAgreementUrl(newAgreementUrl);
+        } else if (oldAgreementUrl != null && oldAgreementUrl.contains("X-Amz-") && newAgreementUrl != null) {
+          comm.setCommercialAgreementUrl(newAgreementUrl);
+        }
       }
       if (req.commercialNo() != null) {
         comm.setCommercialNo(req.commercialNo().trim());
@@ -501,6 +566,7 @@ public class BrandController {
   }
 
   @DeleteMapping("/api/brands/{id}")
+  @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<Brand> delete(@PathVariable long id) {
     Optional<Brand> optional = svc.getOne(id);
     if (optional.isEmpty()) {
@@ -515,7 +581,23 @@ public class BrandController {
             HttpStatus.FORBIDDEN, "You are not authorized to delete this brand");
       }
     }
+    java.util.Set<String> agreementUrlsToDelete = new java.util.LinkedHashSet<>();
+    if (storageService != null) {
+      for (Commercial c : commercialRepo.findByBrandId(id, Sort.unsorted())) {
+        String url = c.getCommercialAgreementUrl();
+        if (url != null
+            && !url.isBlank()
+            && commercialRepo.countByCommercialAgreementUrlAndBrandIdNot(url, id) == 0) {
+          agreementUrlsToDelete.add(url);
+        }
+      }
+    }
     svc.delete(brand);
+    if (storageService != null) {
+      for (String url : agreementUrlsToDelete) {
+        storageService.deleteAfterCommit(url);
+      }
+    }
     return ResponseEntity.ok().body(brand);
   }
 
@@ -557,9 +639,25 @@ public class BrandController {
     return ResponseEntity.ok(historyList);
   }
 
-  @PostMapping("/api/brands/{id}/renew-commercial")
+  @PostMapping(value = "/api/brands/{id}/renew-commercial", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<Brand> renewCommercial(
-      @PathVariable long id, @RequestBody BrandRequest req) {
+      @PathVariable long id, @RequestBody BrandRequest req) throws IOException {
+    return renewCommercialInternal(id, req, null);
+  }
+
+  @PostMapping(value = "/api/brands/{id}/renew-commercial", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Transactional(rollbackFor = Exception.class)
+  public ResponseEntity<Brand> renewCommercialMultipart(
+      @PathVariable long id,
+      @RequestPart("data") String dataJson,
+      @RequestPart(value = "agreementFile", required = false) MultipartFile agreementFile)
+      throws IOException {
+    return renewCommercialInternal(id, parseBrandRequestJson(dataJson), agreementFile);
+  }
+
+  private ResponseEntity<Brand> renewCommercialInternal(
+      long id, BrandRequest req, MultipartFile agreementFile) throws IOException {
     Optional<Brand> optional = svc.getOne(id);
     if (optional.isEmpty()) {
       return ResponseEntity.notFound().build();
@@ -574,8 +672,10 @@ public class BrandController {
       }
     }
 
+    boolean hasUploadedFile = agreementFile != null && !agreementFile.isEmpty();
     // 1. Validate new commercial data
-    if (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank()) {
+    if (!hasUploadedFile
+        && (req.commercialAgreementUrl() == null || req.commercialAgreementUrl().isBlank())) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Commercial agreement document is required");
     }
@@ -587,11 +687,12 @@ public class BrandController {
     }
     validateCommercialTypeFields(req);
 
+    String agreementUrl = resolveUploadedAgreementUrl(agreementFile, req.commercialAgreementUrl());
+
     // 2. Create and set new active commercial
-    String actingEmail = SecurityUtils.getCurrentUserEmail().orElse(null);
     Commercial newCommercial = Commercial.builder()
         .brand(brand)
-        .commercialAgreementUrl(req.commercialAgreementUrl())
+        .commercialAgreementUrl(agreementUrl)
         .commercialNo(req.commercialNo().trim())
         .commercialType(req.commercialType().trim().toLowerCase())
         .fixedPrice(req.fixedPrice())
@@ -600,10 +701,9 @@ public class BrandController {
         .stockThreshold(req.stockThreshold())
         .perAuditorPrice(req.perAuditorPrice())
         .commercialSlabs(extractCommercialSlabs(req.commercialSlabs()))
-        .commercialCreatedByEmail(actingEmail)
-        .commercialCreatedByName(resolveUserDisplayName(actingEmail))
         .commercialCreatedAt(java.time.LocalDateTime.now())
         .build();
+    populateCreator(newCommercial);
 
     commercialRepo.save(newCommercial);
     brand.setCurrentCommercial(newCommercial);

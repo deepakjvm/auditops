@@ -1,17 +1,9 @@
 import * as React from "react";
-import { useMemo } from "react";
-import {
-  AutocompleteInput,
-  List,
-  ReferenceInput,
-  SearchInput,
-} from "@/components/admin";
+import { useEffect, useMemo, useState } from "react";
+import { useGetList } from "ra-core";
 import { useTheme } from "@/components/admin/use-theme";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CalendarCheck, Camera, Eye, Mail } from "lucide-react";
-import { format } from "date-fns";
-import { useListContext } from "ra-core";
 import { useNavigate, useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -21,62 +13,27 @@ import {
   ModuleRegistry,
 } from "ag-grid-community";
 
+import { AuditorFilterBar, parseFilterParam } from "../AuditorFilterBar";
 import { AuditorDueAggregates } from "./AuditorDueAggregates";
-import { isDueToday } from "./dueUtils";
-import { DateRangeInput } from "@/components/admin";
+import { agDateFilterParams } from "@/lib/agGridDateFilter";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-const filters = [
-  <SearchInput
-    source="q"
-    placeholder="Search store, code, client, city..."
-    alwaysOn
-  />,
-  <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput
-      placeholder="Filter by city"
-      label={false}
-      optionText="name"
-    />
-  </ReferenceInput>,
-  <ReferenceInput source="clientId" reference="clients" alwaysOn>
-    <AutocompleteInput
-      placeholder="Filter by client"
-      label={false}
-      optionText="name"
-    />
-  </ReferenceInput>,
-  <DateRangeInput
-    source="scheduledDateRange"
-    format={(v: any) => {
-      if (v) {
-        return {
-          from: v.from ? new Date(v.from) : undefined,
-          to: v.to ? new Date(v.to) : undefined,
-        };
-      }
-    }}
-    parse={(v: any) => {
-      if (!v || (!v.from && !v.to)) return undefined;
-      return {
-        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
-        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
-      };
-    }}
-    alwaysOn
-  />,
-];
-
 interface AuditorDueGridProps {
+  data: any[];
+  isPending: boolean;
   onSelectAudit: (id: number | string) => void;
   onExecuteAudit: (audit: any) => void;
 }
 
-const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) => {
-  const { data = [], isPending } = useListContext<any>();
+const AuditorDueGrid = ({
+  data,
+  isPending,
+  onSelectAudit,
+  onExecuteAudit,
+}: AuditorDueGridProps) => {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const isDark =
@@ -106,50 +63,8 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         filter: "agNumberColumnFilter",
         pinned: "left",
         cellRenderer: (params: ICellRendererParams) => (
-          <span className="font-mono text-xs">#{params.value}</span>
+          <span className="font-mono text-xs">{params.value}</span>
         ),
-      },
-      {
-        headerName: "Status",
-        field: "status",
-        minWidth: 120,
-        width: 130,
-        filter: "agTextColumnFilter",
-        valueGetter: (params) => {
-          const todayStr = format(new Date(), "yyyy-MM-dd");
-          const isToday =
-            params.data?.scheduledDate === todayStr ||
-            isDueToday(
-              params.data?.scheduledDate,
-              params.data?.status,
-              params.data?.store?.shift,
-              params.data?.timeFrom,
-              params.data?.timeTo,
-            );
-          if (isToday) return "Due Today";
-          return "Overdue";
-        },
-        cellRenderer: (params: ICellRendererParams) => {
-          const val = params.value;
-          if (val === "Due Today") {
-            return (
-              <Badge
-                variant="outline"
-                className="bg-amber-50 text-amber-700 border-amber-300 font-semibold"
-              >
-                Due Today
-              </Badge>
-            );
-          }
-          return (
-            <Badge
-              variant="outline"
-              className="bg-rose-50 text-rose-700 border-rose-300 font-semibold"
-            >
-              Overdue
-            </Badge>
-          );
-        },
       },
       {
         headerName: "Audit date",
@@ -157,6 +72,7 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         minWidth: 120,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueGetter: (params) => params.data?.scheduledDate || "-",
       },
       {
@@ -165,7 +81,8 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         minWidth: 160,
         flex: 1.2,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel?.oyoName || params.data?.hotel?.name || params.data?.store?.name || "-",
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-medium text-foreground truncate">{params.value}</span>
         ),
@@ -176,7 +93,7 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.code || "-",
+        valueGetter: (params) => params.data?.hotel?.code || params.data?.store?.code || "-",
       },
       {
         headerName: "City",
@@ -184,7 +101,8 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.city?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel?.address?.city?.name || params.data?.store?.city?.name || "-",
       },
       {
         headerName: "Client",
@@ -192,7 +110,8 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         minWidth: 130,
         flex: 0.9,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.client?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel ? "Oyo" : (params.data?.store?.brand?.client?.name || "-"),
       },
       {
         headerName: "Brand",
@@ -200,7 +119,8 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
         minWidth: 120,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.name || "-",
+        valueGetter: (params) =>
+          params.data?.hotel ? "Oyo" : (params.data?.store?.brand?.name || "-"),
       },
       {
         headerName: "Project Manager",
@@ -231,8 +151,8 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
       },
       {
         headerName: "Actions",
-        minWidth: 110,
-        width: 115,
+        minWidth: 130,
+        width: 140,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -307,41 +227,45 @@ const AuditorDueGrid = ({ onSelectAudit, onExecuteAudit }: AuditorDueGridProps) 
 };
 
 export const AuditorDueOverview = () => {
-  const [selectedAuditId, setSelectedAuditId] = React.useState<
-    number | string | null
-  >(null);
+  const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
   const [executingAudit, setExecutingAudit] = React.useState<any | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
-  const filterDefaultValues = React.useMemo(() => {
-    if (!filterParam) return undefined;
-    try {
-      return JSON.parse(filterParam);
-    } catch {
-      return undefined;
-    }
+  const [filterValues, setFilterValues] = useState<Record<string, any>>(() =>
+    parseFilterParam(filterParam)
+  );
+
+  useEffect(() => {
+    setFilterValues(parseFilterParam(filterParam));
   }, [filterParam]);
+
+  const { data = [], isPending } = useGetList<any>("auditor/due", {
+    pagination: { page: 1, perPage: 500 },
+    sort: { field: "scheduledDate", order: "ASC" },
+    filter: filterValues,
+  });
 
   return (
     <>
-      <List
-        key={filterParam || "default"}
-        resource="auditor/due"
-        disableBreadcrumb
-        perPage={25}
-        sort={{ field: "scheduledDate", order: "ASC" }}
-        pagination={false}
-        disableSyncWithLocation
-        filters={filters}
-        filterDefaultValues={filterDefaultValues}
-        title="Running audits"
-      >
-        <AuditorDueAggregates />
+      <div className="space-y-4">
+        <h2 className="text-2xl font-bold tracking-tight my-2">Running audits</h2>
+        <AuditorFilterBar
+          filterValues={filterValues}
+          onChange={setFilterValues}
+          showClientFilter
+          searchPlaceholder="Search store, code, client, city..."
+        />
+        <AuditorDueAggregates
+          filterValues={filterValues}
+          onFilterChange={setFilterValues}
+        />
         <AuditorDueGrid
+          data={data}
+          isPending={isPending}
           onSelectAudit={setSelectedAuditId}
           onExecuteAudit={setExecutingAudit}
         />
-      </List>
+      </div>
 
       <AuditExecutionModal
         audit={executingAudit}

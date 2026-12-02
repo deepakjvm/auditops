@@ -42,7 +42,25 @@ interface StoreData {
   code: string;
   name: string;
   address?: string;
-  hotelName?: string;
+  cityName?: string;
+  state?: string;
+  brandName?: string;
+  clientName?: string;
+  commercialType?: string;
+  commercialSlabs?: string;
+}
+
+interface HotelData {
+  id: number;
+  code?: string;
+  oyoName?: string;
+  name?: string;
+  operator?: string;
+  roomCnt?: number;
+  phone?: string;
+  address?: string;
+  cluster?: string;
+  hub?: string;
   landmark?: string;
   pin?: string;
   mapLink?: string;
@@ -50,8 +68,6 @@ interface StoreData {
   state?: string;
   brandName?: string;
   clientName?: string;
-  commercialType?: string;
-  commercialSlabs?: string;
 }
 
 interface SelfieData {
@@ -96,6 +112,7 @@ interface ExternalAuditResponse {
   physicalStockQty?: number;
   physicalStockValue?: number;
   store?: StoreData;
+  hotel?: HotelData;
   selfies: SelfieData[];
   checkInCount: number;
   checkOutCount: number;
@@ -457,14 +474,17 @@ export const ExternalAuditPage: React.FC = () => {
               <div>
                 <CardTitle className="text-lg flex items-center gap-2 text-slate-800">
                   <StoreIcon className="size-5 text-blue-600" />
-                  <span>{audit.store?.name || "Store"}</span>
+                  <span>
+                    {audit.hotel?.oyoName || audit.hotel?.name || audit.store?.name || "Store"}
+                  </span>
                   <span className="text-xs font-normal text-slate-500">
-                    ({audit.store?.code})
+                    ({audit.hotel?.code || audit.store?.code})
                   </span>
                 </CardTitle>
                 <CardDescription className="text-xs mt-1">
-                  {audit.store?.clientName} &bull; {audit.store?.brandName}{" "}
-                  &bull; {audit.store?.cityName}
+                  {audit.hotel?.clientName || audit.store?.clientName} &bull;{" "}
+                  {audit.hotel?.brandName || audit.store?.brandName} &bull;{" "}
+                  {audit.hotel?.cityName || audit.store?.cityName}
                 </CardDescription>
               </div>
               <div className="flex items-center gap-2 text-xs text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md">
@@ -484,17 +504,17 @@ export const ExternalAuditPage: React.FC = () => {
             </div>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-slate-600 space-y-1">
-            {audit.store?.address && (
+            {(audit.hotel?.address || audit.store?.address) && (
               <div className="flex items-start gap-1.5">
                 <MapPin className="size-3.5 text-slate-400 mt-0.5 shrink-0" />
                 <span>
-                  {audit.store.address}
-                  {audit.store.landmark ? `, ${audit.store.landmark}` : ""}
-                  {audit.store.pin ? ` - ${audit.store.pin}` : ""}
+                  {audit.hotel?.address || audit.store?.address}
+                  {audit.hotel?.landmark ? `, ${audit.hotel.landmark}` : ""}
+                  {audit.hotel?.pin ? ` - ${audit.hotel.pin}` : ""}
                 </span>
-                {audit.store.mapLink && (
+                {audit.hotel?.mapLink && (
                   <a
-                    href={audit.store.mapLink}
+                    href={audit.hotel.mapLink}
                     target="_blank"
                     rel="noreferrer"
                     className="text-blue-600 hover:underline flex items-center gap-0.5 font-medium ml-1"

@@ -10,6 +10,10 @@ import com.adjectus.auditops.common.entity.Employee;
 import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
+import com.adjectus.auditops.oyo.address.Address;
+import com.adjectus.auditops.oyo.address.AddressRepository;
+import com.adjectus.auditops.oyo.hotel.Hotel;
+import com.adjectus.auditops.oyo.hotel.HotelRepository;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.proforma.dto.AuditCellError;
 import com.adjectus.auditops.proforma.dto.AuditsValidationResponse;
@@ -18,8 +22,8 @@ import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.StockistType;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.store.StoreRepository;
+import com.adjectus.auditops.store.StoreService;
 import com.adjectus.auditops.store.StoreType;
-import com.adjectus.auditops.store.StoreTypeRepository;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.vendor.Vendor;
@@ -69,10 +73,11 @@ public class AuditUpdateService {
 
   private final AuditRepository auditRepo;
   private final StoreRepository storeRepo;
+  private final HotelRepository hotelRepo;
+  private final AddressRepository addressRepo;
   private final ClientRepository clientRepo;
   private final BrandRepository brandRepo;
   private final CityRepository cityRepo;
-  private final StoreTypeRepository storeTypeRepo;
   private final InternalAuditorRepository internalAuditorRepo;
   private final VendorRepository vendorRepo;
   private final VariableRepository variableRepo;
@@ -89,10 +94,11 @@ public class AuditUpdateService {
   public AuditUpdateService(
       AuditRepository auditRepo,
       StoreRepository storeRepo,
+      HotelRepository hotelRepo,
+      AddressRepository addressRepo,
       ClientRepository clientRepo,
       BrandRepository brandRepo,
       CityRepository cityRepo,
-      StoreTypeRepository storeTypeRepo,
       InternalAuditorRepository internalAuditorRepo,
       VendorRepository vendorRepo,
       VariableRepository variableRepo,
@@ -105,10 +111,11 @@ public class AuditUpdateService {
       AssignedFreelancerRepository assignedFreelancerRepo) {
     this.auditRepo = auditRepo;
     this.storeRepo = storeRepo;
+    this.hotelRepo = hotelRepo;
+    this.addressRepo = addressRepo;
     this.clientRepo = clientRepo;
     this.brandRepo = brandRepo;
     this.cityRepo = cityRepo;
-    this.storeTypeRepo = storeTypeRepo;
     this.internalAuditorRepo = internalAuditorRepo;
     this.vendorRepo = vendorRepo;
     this.variableRepo = variableRepo;
@@ -137,7 +144,7 @@ public class AuditUpdateService {
     "Phone",
     "Email",
     "Address",
-    "Type (Warehouse, Store, ...)*",
+    "Type (Store, Distributor, Warehouse)*",
     "SOH",
     "Stock Value",
     "Sub/Super-stockist (Distributor)",
@@ -206,19 +213,7 @@ public class AuditUpdateService {
 
     boolean oyo = Boolean.TRUE.equals(isOyo);
     if (!oyo && isOyo == null && !audits.isEmpty()) {
-      oyo =
-          audits.stream()
-              .anyMatch(
-                  a -> {
-                    Store s = a.getStore();
-                    if (s == null) return false;
-                    return s.getHub() != null
-                        || s.getHotelName() != null
-                        || s.getCluster() != null
-                        || (s.getBrand() != null
-                            && s.getBrand().getClient() != null
-                            && "oyo".equalsIgnoreCase(s.getBrand().getClient().getName()));
-                  });
+      oyo = audits.stream().anyMatch(a -> a.getHotel() != null);
     }
 
     Map<Long, List<AssignedEmployee>> empsByAuditId =
@@ -330,6 +325,8 @@ public class AuditUpdateService {
         }
 
         if (oyo) {
+          Hotel hotel = audit.getHotel();
+          Address addr = hotel != null ? hotel.getAddress() : null;
           // 0: Audit ID
           row.createCell(0).setCellValue(audit.getId());
           // 1: PI No.*
@@ -337,31 +334,31 @@ public class AuditUpdateService {
           // 2: PI Amount
           row.createCell(2).setCellValue(pi != null && pi.getAmount() != null ? String.valueOf(pi.getAmount()) : "");
           // 3: Code*
-          row.createCell(3).setCellValue(store != null && store.getCode() != null ? store.getCode() : "");
+          row.createCell(3).setCellValue(hotel != null && hotel.getCode() != null ? hotel.getCode() : "");
           // 4: Oyo Name*
-          row.createCell(4).setCellValue(store != null && store.getName() != null ? store.getName() : "");
+          row.createCell(4).setCellValue(hotel != null && hotel.getOyoName() != null ? hotel.getOyoName() : "");
           // 5: Hotel Name
-          row.createCell(5).setCellValue(store != null && store.getHotelName() != null ? store.getHotelName() : "");
+          row.createCell(5).setCellValue(hotel != null && hotel.getName() != null ? hotel.getName() : "");
           // 6: Operator
-          row.createCell(6).setCellValue(store != null && store.getOperator() != null ? store.getOperator() : "");
+          row.createCell(6).setCellValue(hotel != null && hotel.getOperator() != null ? hotel.getOperator() : "");
           // 7: Total Rooms
-          row.createCell(7).setCellValue(store != null && store.getTotalRooms() != null ? String.valueOf(store.getTotalRooms()) : "");
+          row.createCell(7).setCellValue(hotel != null && hotel.getRoomCnt() != null ? String.valueOf(hotel.getRoomCnt()) : "");
           // 8: City*
-          row.createCell(8).setCellValue(store != null && store.getCity() != null ? store.getCity().getName() : "");
+          row.createCell(8).setCellValue(addr != null && addr.getCity() != null ? addr.getCity().getName() : "");
           // 9: Cluster
-          row.createCell(9).setCellValue(store != null && store.getCluster() != null ? store.getCluster() : "");
+          row.createCell(9).setCellValue(addr != null && addr.getCluster() != null ? addr.getCluster() : "");
           // 10: Hub*
-          row.createCell(10).setCellValue(store != null && store.getHub() != null ? store.getHub() : "");
+          row.createCell(10).setCellValue(addr != null && addr.getHub() != null ? addr.getHub() : "");
           // 11: Landmark
-          row.createCell(11).setCellValue(store != null && store.getLandmark() != null ? store.getLandmark() : "");
+          row.createCell(11).setCellValue(addr != null && addr.getLandmark() != null ? addr.getLandmark() : "");
           // 12: Address*
-          row.createCell(12).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
+          row.createCell(12).setCellValue(addr != null && addr.getFullAddress() != null ? addr.getFullAddress() : "");
           // 13: PIN
-          row.createCell(13).setCellValue(store != null && store.getPin() != null ? store.getPin() : "");
+          row.createCell(13).setCellValue(addr != null && addr.getPin() != null ? addr.getPin() : "");
           // 14: Map Link
-          row.createCell(14).setCellValue(store != null && store.getMapLink() != null ? store.getMapLink() : "");
+          row.createCell(14).setCellValue(addr != null && addr.getMapLink() != null ? addr.getMapLink() : "");
           // 15: Phone
-          row.createCell(15).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
+          row.createCell(15).setCellValue(hotel != null && hotel.getPhone() != null ? hotel.getPhone() : "");
           // 16: Internal Auditor(s)
           row.createCell(16).setCellValue(internalTeam);
           // 17: Vendor(s)
@@ -445,7 +442,7 @@ public class AuditUpdateService {
           row.createCell(14).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
 
           // 15: Type
-          row.createCell(15).setCellValue(store != null && store.getStoreType() != null ? store.getStoreType().getName() : "");
+          row.createCell(15).setCellValue(store != null && store.getStoreType() != null ? StoreService.formatStoreType(store.getStoreType()) : "");
 
           // 16: SOH
           row.createCell(16).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
@@ -665,6 +662,8 @@ public class AuditUpdateService {
           case "email":
             if (m.emailCol == -1) m.emailCol = i;
             break;
+          case "typestoredistributorwarehouse":
+          case "storedistributorwarehouse":
           case "typewarehousestore":
           case "storetype":
           case "type":
@@ -966,9 +965,6 @@ public class AuditUpdateService {
     Map<String, City> citiesByName =
         cityRepo.findAll().stream()
             .collect(Collectors.toMap(c -> c.getName().trim().toLowerCase(Locale.ROOT), c -> c, (a, b) -> a));
-    Map<String, StoreType> storeTypesByName =
-        storeTypeRepo.findAll().stream()
-            .collect(Collectors.toMap(t -> t.getName().trim().toLowerCase(Locale.ROOT), t -> t, (a, b) -> a));
     Map<String, Employee> employeesByName =
         internalAuditorRepo.findAll().stream()
             .collect(Collectors.toMap(e -> e.getName().trim().toLowerCase(Locale.ROOT), e -> e, (a, b) -> a));
@@ -1399,10 +1395,25 @@ public class AuditUpdateService {
       rowMap.put("stockistType", stockistRaw);
       rowMap.put("note", noteRaw);
 
-      if (!typeRaw.isBlank() && storeTypesByName.get(typeRaw.trim().toLowerCase(Locale.ROOT)) == null) {
-        String msg = "Store type '" + typeRaw + "' not found in database";
-        rowErrors.put("type", msg);
-        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "type", "Type*", msg, typeRaw));
+      if (!typeRaw.isBlank()) {
+        StoreType parsedType = StoreService.parseStoreType(typeRaw);
+        if (parsedType == null) {
+          String msg =
+              "Store type '"
+                  + typeRaw.trim()
+                  + "' is invalid. Must be one of: Store, Distributor, or Warehouse";
+          rowErrors.put("type", msg);
+          cellErrors.add(
+              new AuditCellError(
+                  dataRowIndex,
+                  displayRowNum,
+                  "type",
+                  "Type (Store, Distributor, Warehouse)*",
+                  msg,
+                  typeRaw));
+        } else {
+          rowMap.put("type", StoreService.formatStoreType(parsedType));
+        }
       }
 
       // 11. Internal Team
@@ -1532,8 +1543,10 @@ public class AuditUpdateService {
           HttpStatus.BAD_REQUEST, "Update note required for updating completed audits");
     }
 
+    boolean isOyoAudit = audit.getHotel() != null;
+
     // Validation rules
-    if (rowMap.containsKey("brand") && rowMap.get("brand") != null && !String.valueOf(rowMap.get("brand")).isBlank()) {
+    if (!isOyoAudit && rowMap.containsKey("brand") && rowMap.get("brand") != null && !String.valueOf(rowMap.get("brand")).isBlank()) {
       String brandStr = String.valueOf(rowMap.get("brand")).trim();
       Client client = null;
       if (rowMap.containsKey("client") && rowMap.get("client") != null && !String.valueOf(rowMap.get("client")).isBlank()) {
@@ -1593,10 +1606,12 @@ public class AuditUpdateService {
     }
 
     if (rowMap.containsKey("type")) {
-      String typeStr = String.valueOf(rowMap.get("type")).trim();
-      if (!typeStr.isBlank() && storeTypeRepo.findByNameIgnoreCase(typeStr).isEmpty()) {
+      String typeStr =
+          rowMap.get("type") != null ? String.valueOf(rowMap.get("type")).trim() : "";
+      if (!typeStr.isBlank() && StoreService.parseStoreType(typeStr) == null) {
         throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "Store type '" + typeStr + "' not found in database");
+            HttpStatus.BAD_REQUEST,
+            "Store type '" + typeStr + "' is invalid. Must be Store, Distributor, or Warehouse");
       }
     }
 
@@ -1696,16 +1711,6 @@ public class AuditUpdateService {
       }
     }
 
-    if (rowMap.containsKey("commercial")) {
-      String commercialStr =
-          rowMap.get("commercial") != null
-              ? String.valueOf(rowMap.get("commercial")).trim()
-              : "";
-      if (!commercialStr.isBlank()) {
-        audit.setCommercial(commercialStr.trim());
-      }
-    }
-
     if (rowMap.containsKey("note")) {
       String noteStr =
           rowMap.get("note") != null ? String.valueOf(rowMap.get("note")).trim() : "";
@@ -1714,7 +1719,7 @@ public class AuditUpdateService {
       }
     }
 
-    // 3. Store, Client, Brand, City, Type, Shift, Stockist
+    // 3. Store / Hotel, Client, Brand, City, Type, Shift, Stockist
     Store store = audit.getStore();
     if (store != null) {
       if (rowMap.containsKey("partyCode")) {
@@ -1731,52 +1736,6 @@ public class AuditUpdateService {
                 ? String.valueOf(rowMap.get("partyName")).trim()
                 : "";
         if (!partyName.isBlank()) store.setName(partyName.trim());
-      }
-
-      if (rowMap.containsKey("hotelName")) {
-        String hn = rowMap.get("hotelName") != null ? String.valueOf(rowMap.get("hotelName")).trim() : "";
-        store.setHotelName(hn.isEmpty() ? null : hn);
-      }
-
-      if (rowMap.containsKey("operator")) {
-        String op = rowMap.get("operator") != null ? String.valueOf(rowMap.get("operator")).trim() : "";
-        store.setOperator(op.isEmpty() ? null : op);
-      }
-
-      if (rowMap.containsKey("totalRooms")) {
-        String tr = rowMap.get("totalRooms") != null ? String.valueOf(rowMap.get("totalRooms")).trim() : "";
-        if (!tr.isBlank() && !tr.equalsIgnoreCase("null") && !tr.equalsIgnoreCase("n/a") && !tr.equalsIgnoreCase("-")) {
-          try {
-            store.setTotalRooms(Integer.parseInt(tr.replaceAll("[^0-9]", "")));
-          } catch (NumberFormatException ignored) {}
-        } else {
-          store.setTotalRooms(null);
-        }
-      }
-
-      if (rowMap.containsKey("cluster")) {
-        String cl = rowMap.get("cluster") != null ? String.valueOf(rowMap.get("cluster")).trim() : "";
-        store.setCluster(cl.isEmpty() ? null : cl);
-      }
-
-      if (rowMap.containsKey("hub")) {
-        String hub = rowMap.get("hub") != null ? String.valueOf(rowMap.get("hub")).trim() : "";
-        if (!hub.isBlank()) store.setHub(hub);
-      }
-
-      if (rowMap.containsKey("landmark")) {
-        String lm = rowMap.get("landmark") != null ? String.valueOf(rowMap.get("landmark")).trim() : "";
-        store.setLandmark(lm.isEmpty() ? null : lm);
-      }
-
-      if (rowMap.containsKey("pin")) {
-        String pin = rowMap.get("pin") != null ? String.valueOf(rowMap.get("pin")).trim() : "";
-        store.setPin(pin.isEmpty() ? null : pin);
-      }
-
-      if (rowMap.containsKey("mapLink")) {
-        String ml = rowMap.get("mapLink") != null ? String.valueOf(rowMap.get("mapLink")).trim() : "";
-        store.setMapLink(ml.isEmpty() ? null : ml);
       }
 
       if (rowMap.containsKey("phone")) {
@@ -1810,7 +1769,10 @@ public class AuditUpdateService {
         String typeStr =
             rowMap.get("type") != null ? String.valueOf(rowMap.get("type")).trim() : "";
         if (!typeStr.isBlank()) {
-          storeTypeRepo.findByNameIgnoreCase(typeStr.trim()).ifPresent(store::setStoreType);
+          StoreType st = StoreService.parseStoreType(typeStr);
+          if (st != null) {
+            store.setStoreType(st);
+          }
         }
       }
 
@@ -1853,15 +1815,110 @@ public class AuditUpdateService {
                   + "' does not exist. Please create it under your client in the Client Directory first.");
         }
         store.setBrand(brand);
-        if (brand.getCurrentCommercial() != null && brand.getCurrentCommercial().getCommercialType() != null) {
-          audit.setCommercial(brand.getCurrentCommercial().getCommercialType());
-        }
       }
       storeRepo.save(store);
     }
 
+    Hotel hotel = audit.getHotel();
+    if (hotel != null) {
+      if (rowMap.containsKey("partyCode")) {
+        String partyCode =
+            rowMap.get("partyCode") != null
+                ? String.valueOf(rowMap.get("partyCode")).trim()
+                : "";
+        if (!partyCode.isBlank()) hotel.setCode(partyCode.trim());
+      }
+
+      if (rowMap.containsKey("partyName")) {
+        String partyName =
+            rowMap.get("partyName") != null
+                ? String.valueOf(rowMap.get("partyName")).trim()
+                : "";
+        if (!partyName.isBlank()) hotel.setOyoName(partyName.trim());
+      }
+
+      if (rowMap.containsKey("hotelName")) {
+        String hn = rowMap.get("hotelName") != null ? String.valueOf(rowMap.get("hotelName")).trim() : "";
+        hotel.setName(hn.isEmpty() ? null : hn);
+      }
+
+      if (rowMap.containsKey("operator")) {
+        String op = rowMap.get("operator") != null ? String.valueOf(rowMap.get("operator")).trim() : "";
+        hotel.setOperator(op.isEmpty() ? null : op);
+      }
+
+      if (rowMap.containsKey("totalRooms")) {
+        String tr = rowMap.get("totalRooms") != null ? String.valueOf(rowMap.get("totalRooms")).trim() : "";
+        if (!tr.isBlank() && !tr.equalsIgnoreCase("null") && !tr.equalsIgnoreCase("n/a") && !tr.equalsIgnoreCase("-")) {
+          try {
+            hotel.setRoomCnt(Integer.parseInt(tr.replaceAll("[^0-9]", "")));
+          } catch (NumberFormatException ignored) {}
+        } else {
+          hotel.setRoomCnt(null);
+        }
+      }
+
+      if (rowMap.containsKey("phone")) {
+        String phone =
+            rowMap.get("phone") != null ? String.valueOf(rowMap.get("phone")).trim() : "";
+        hotel.setPhone(phone.isEmpty() ? null : phone);
+      }
+
+      Address addr = hotel.getAddress();
+      if (addr == null) {
+        addr = new Address();
+        hotel.setAddress(addr);
+      }
+
+      if (rowMap.containsKey("cluster")) {
+        String cl = rowMap.get("cluster") != null ? String.valueOf(rowMap.get("cluster")).trim() : "";
+        addr.setCluster(cl.isEmpty() ? null : cl);
+      }
+
+      if (rowMap.containsKey("hub")) {
+        String hub = rowMap.get("hub") != null ? String.valueOf(rowMap.get("hub")).trim() : "";
+        if (!hub.isBlank()) addr.setHub(hub);
+      }
+
+      if (rowMap.containsKey("landmark")) {
+        String lm = rowMap.get("landmark") != null ? String.valueOf(rowMap.get("landmark")).trim() : "";
+        addr.setLandmark(lm.isEmpty() ? null : lm);
+      }
+
+      if (rowMap.containsKey("pin")) {
+        String pin = rowMap.get("pin") != null ? String.valueOf(rowMap.get("pin")).trim() : "";
+        addr.setPin(pin.isEmpty() ? null : pin);
+      }
+
+      if (rowMap.containsKey("mapLink")) {
+        String ml = rowMap.get("mapLink") != null ? String.valueOf(rowMap.get("mapLink")).trim() : "";
+        addr.setMapLink(ml.isEmpty() ? null : ml);
+      }
+
+      if (rowMap.containsKey("address")) {
+        String address =
+            rowMap.get("address") != null ? String.valueOf(rowMap.get("address")).trim() : "";
+        if (!address.isBlank()) addr.setFullAddress(address.trim());
+      }
+
+      if (rowMap.containsKey("city")) {
+        String cityStr =
+            rowMap.get("city") != null ? String.valueOf(rowMap.get("city")).trim() : "";
+        if (!cityStr.isBlank()) {
+          cityRepo.findFirstByNameIgnoreCase(cityStr.trim()).ifPresent(addr::setCity);
+        }
+      }
+
+      addressRepo.save(addr);
+      hotelRepo.save(hotel);
+    }
+
+    boolean assignmentFieldsTouched = false;
+    boolean auditorsAssigned = false;
+
     // 4. Internal Auditor Assignment Update
     if (rowMap.containsKey("internalTeam")) {
+      assignmentFieldsTouched = true;
       List<String> newAuditorNames = splitCommaSeparated(rowMap.get("internalTeam"));
       List<com.adjectus.auditops.internalauditor.InternalAuditor> allInternalAuditors =
           internalAuditorRepo.findAll();
@@ -1915,12 +1972,15 @@ public class AuditUpdateService {
           AssignedEmployee newAe = new AssignedEmployee(null, audit, emp);
           assignedEmpRepo.save(newAe);
           currentEmpIds.add(emp.getId());
+          auditorsAssigned = true;
         }
       }
+      assignedEmpRepo.flush();
     }
 
     // 5. Vendor & Vendor Agent Updates
     if (rowMap.containsKey("vendor") || rowMap.containsKey("vendorAgents") || rowMap.containsKey("vendorIds")) {
+      assignmentFieldsTouched = true;
       List<Long> vendorIds = extractLongList(rowMap.get("vendorIds"));
       List<Long> varIds = extractLongList(rowMap.get("variableIds"));
 
@@ -1928,10 +1988,12 @@ public class AuditUpdateService {
 
       if (!vendorIds.isEmpty()) {
         for (Long varId : varIds) {
-          variableRepo.findById(varId).ifPresent(matchedVar -> {
-            AssignedAgent avar = new AssignedAgent(null, audit, matchedVar);
+          Optional<Variable> matchedVarOpt = variableRepo.findById(varId);
+          if (matchedVarOpt.isPresent()) {
+            AssignedAgent avar = new AssignedAgent(null, audit, matchedVarOpt.get());
             assignedAgentRepo.save(avar);
-          });
+            auditorsAssigned = true;
+          }
         }
       } else {
         List<String> vendorNames = splitCommaSeparated(rowMap.get("vendor"));
@@ -2006,30 +2068,35 @@ public class AuditUpdateService {
                 matchedVar.setPhoneNum(
                     ap != null && !ap.isBlank() ? normalizePhone(ap) : null);
                 matchedVar.setVendor(primaryVendor);
-                matchedVar.setRole("ROLE_AUDITOR");
                 matchedVar = variableRepo.save(matchedVar);
               }
               AssignedAgent avar = new AssignedAgent(null, audit, matchedVar);
               assignedAgentRepo.save(avar);
+              auditorsAssigned = true;
             }
           }
         }
       }
+      assignedAgentRepo.flush();
     }
 
     // 6. Freelancers
     if (rowMap.containsKey("freelancers") || rowMap.containsKey("freelancerIds")) {
+      assignmentFieldsTouched = true;
       List<Long> flIds = extractLongList(rowMap.get("freelancerIds"));
 
       assignedFreelancerRepo.deleteByAudit(audit);
 
       if (!flIds.isEmpty()) {
         for (Long flId : flIds) {
-          freelancerRepo.findById(flId).ifPresent(fl -> {
+          Optional<Freelancer> matchedFlOpt = freelancerRepo.findById(flId);
+          if (matchedFlOpt.isPresent()) {
+            Freelancer fl = matchedFlOpt.get();
             AssignedFreelancer af = new AssignedFreelancer(null, audit, fl);
             af.setFee(fl.getFee() != null ? fl.getFee() : 0);
             assignedFreelancerRepo.save(af);
-          });
+            auditorsAssigned = true;
+          }
         }
       } else {
         List<String> flNames = splitCommaSeparated(rowMap.get("freelancers"));
@@ -2060,8 +2127,22 @@ public class AuditUpdateService {
             AssignedFreelancer af = new AssignedFreelancer(null, audit, matchedFl);
             af.setFee(fee != null ? fee : 0);
             assignedFreelancerRepo.save(af);
+            auditorsAssigned = true;
           }
         }
+      }
+      assignedFreelancerRepo.flush();
+    }
+
+    if (assignmentFieldsTouched) {
+      boolean hasAnyAssignedAuditor =
+          !assignedEmpRepo.findByAuditIn(List.of(audit)).isEmpty()
+              || !assignedAgentRepo.findByAuditIn(List.of(audit)).isEmpty()
+              || !assignedFreelancerRepo.findByAuditIn(List.of(audit)).isEmpty();
+      if (!hasAnyAssignedAuditor) {
+        audit.setAssignedAt(null);
+      } else if (auditorsAssigned || audit.getAssignedAt() == null) {
+        audit.setAssignedAt(LocalDateTime.now());
       }
     }
 
@@ -2130,22 +2211,28 @@ public class AuditUpdateService {
   private Map<String, Object> captureAuditSnapshot(Audit a) {
     Map<String, Object> m = new LinkedHashMap<>();
     Store s = a.getStore();
+    Hotel h = a.getHotel();
+    Address addr = h != null ? h.getAddress() : null;
     Brand b = s != null ? s.getBrand() : null;
-    Client c = b != null ? b.getClient() : null;
+    City effectiveCity = a.getEffectiveCity();
 
-    m.put("Party Code", s != null && s.getCode() != null ? s.getCode() : "-");
-    m.put("Party Name", s != null && s.getName() != null ? s.getName() : "-");
+    m.put("Party Code", a.getEffectiveLocationCode() != null ? a.getEffectiveLocationCode() : "-");
+    m.put("Party Name", a.getEffectiveLocationName() != null ? a.getEffectiveLocationName() : "-");
     m.put("Audit Date", a.getScheduledDate() != null ? a.getScheduledDate().toString() : "-");
     m.put("From Time", a.getTimeFrom() != null ? a.getTimeFrom().toString() : "-");
     m.put("To Time", a.getTimeTo() != null ? a.getTimeTo().toString() : "-");
-    m.put("Brand", b != null ? b.getName() : "-");
-    m.put("City", s != null && s.getCity() != null ? s.getCity().getName() : "-");
+    m.put("Brand", h != null ? "Oyo" : (b != null ? b.getName() : "-"));
+    m.put("City", effectiveCity != null ? effectiveCity.getName() : "-");
     m.put("Shift", s != null && s.getShift() != null ? s.getShift().name() : "-");
-    m.put("Type", s != null && s.getStoreType() != null ? s.getStoreType().getName() : "-");
-    m.put("Address", s != null && s.getAddress() != null ? s.getAddress() : "-");
-    m.put("Phone", s != null && s.getPhoneNum() != null ? s.getPhoneNum() : "-");
+    m.put("Type", s != null && s.getStoreType() != null ? StoreService.formatStoreType(s.getStoreType()) : "-");
+    m.put("Address", a.getEffectiveAddressText() != null ? a.getEffectiveAddressText() : "-");
+    m.put("Phone", a.getEffectivePhoneNum() != null ? a.getEffectivePhoneNum() : "-");
     m.put("Email", s != null && s.getEmail() != null ? s.getEmail() : "-");
-    m.put("Commercial", a.getCommercial() != null ? a.getCommercial() : "-");
+    String derivedCommercial =
+        (b != null && b.getCurrentCommercial() != null && b.getCurrentCommercial().getCommercialType() != null)
+            ? b.getCurrentCommercial().getCommercialType()
+            : "-";
+    m.put("Commercial", derivedCommercial);
     m.put("SOH", a.getStockQty() != null ? String.valueOf(a.getStockQty()) : "-");
     m.put("Stock Value", a.getStockValue() != null ? String.valueOf(a.getStockValue()) : "-");
     m.put("Sub/Super-stockist", s != null && s.getStockistType() != null ? s.getStockistType().name() : "-");
@@ -2181,15 +2268,17 @@ public class AuditUpdateService {
             .map(af -> af.getFreelancer() != null ? af.getFreelancer().getName() : "")
             .filter(str -> !str.isBlank())
             .collect(Collectors.joining(", ")));
-    if (s != null) {
-      if (s.getHotelName() != null) m.put("Hotel Name", s.getHotelName());
-      if (s.getOperator() != null) m.put("Operator", s.getOperator());
-      if (s.getTotalRooms() != null) m.put("Total Rooms", String.valueOf(s.getTotalRooms()));
-      if (s.getCluster() != null) m.put("Cluster", s.getCluster());
-      if (s.getHub() != null) m.put("Hub", s.getHub());
-      if (s.getLandmark() != null) m.put("Landmark", s.getLandmark());
-      if (s.getPin() != null) m.put("PIN", s.getPin());
-      if (s.getMapLink() != null) m.put("Map Link", s.getMapLink());
+    if (h != null) {
+      if (h.getName() != null) m.put("Hotel Name", h.getName());
+      if (h.getOperator() != null) m.put("Operator", h.getOperator());
+      if (h.getRoomCnt() != null) m.put("Total Rooms", String.valueOf(h.getRoomCnt()));
+      if (addr != null) {
+        if (addr.getCluster() != null) m.put("Cluster", addr.getCluster());
+        if (addr.getHub() != null) m.put("Hub", addr.getHub());
+        if (addr.getLandmark() != null) m.put("Landmark", addr.getLandmark());
+        if (addr.getPin() != null) m.put("PIN", addr.getPin());
+        if (addr.getMapLink() != null) m.put("Map Link", addr.getMapLink());
+      }
     }
     m.put("Note", a.getNote() != null ? a.getNote() : "-");
     return m;

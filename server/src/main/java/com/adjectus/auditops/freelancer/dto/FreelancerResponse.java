@@ -18,7 +18,6 @@ public class FreelancerResponse {
   private String name;
   private String phoneNum;
   private String email;
-  private String role;
   private String avatar;
   private String location;
   private Integer fee;
@@ -41,7 +40,6 @@ public class FreelancerResponse {
         .name(fl.getName())
         .phoneNum(fl.getPhoneNum())
         .email(fl.getEmail())
-        .role(fl.getRole())
         .avatar(fl.getAvatar())
         .location(fl.getLocation())
         .fee(fl.getFee())

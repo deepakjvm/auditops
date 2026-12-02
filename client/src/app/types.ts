@@ -24,8 +24,8 @@ export interface Commercial {
   perAuditorPrice?: number;
   commercialSlabs?: string;
   commercialCreatedAt?: string;
-  commercialCreatedByName?: string;
-  commercialCreatedByEmail?: string;
+  createdByPm?: { id: number; name?: string; email?: string };
+  createdByBh?: { id: number; name?: string; email?: string };
 }
 
 export interface Brand extends RaRecord {
@@ -59,10 +59,7 @@ export interface Client extends RaRecord {
   createdByBh?: { id: number; name?: string; email?: string };
 }
 
-export interface StoreType extends RaRecord {
-  id: number;
-  name: string;
-}
+export type StoreType = "STORE" | "DISTRIBUTOR" | "WAREHOUSE" | (string & {});
 
 export interface Store extends RaRecord {
   id: number;
@@ -70,18 +67,36 @@ export interface Store extends RaRecord {
   code?: string;
   address?: string;
   phoneNum?: string;
+  email?: string;
   city?: City;
   brand?: Brand;
-  storeType?: StoreType;
+  storeType?: StoreType | null;
+  stockistType?: string;
   shift?: string;
-  hotelName?: string | null;
-  operator?: string | null;
-  totalRooms?: number | null;
+  commercial?: string;
+}
+
+export interface Address {
+  id: number;
+  city?: City;
   cluster?: string | null;
   hub?: string | null;
   landmark?: string | null;
+  fullAddress?: string | null;
   pin?: string | null;
   mapLink?: string | null;
+}
+
+export interface Hotel extends RaRecord {
+  id: number;
+  code?: string | null;
+  oyoName?: string | null;
+  name?: string | null;
+  operator?: string | null;
+  roomCnt?: number | null;
+  phone?: string | null;
+  note?: string | null;
+  address?: Address | null;
 }
 
 export interface Employee extends RaRecord {
@@ -159,7 +174,6 @@ export interface Variable extends RaRecord {
   vendorId?: number;
   location?: string;
   hasCompletedAudits?: boolean;
-  role?: string;
   auditingThatDay?: boolean;
 }
 
@@ -198,7 +212,6 @@ export interface Freelancer extends RaRecord {
   active?: boolean;
   hasOngoingAudits?: boolean;
   hasCompletedAudits?: boolean;
-  role?: string;
   avatar?: string;
   auditingThatDay?: boolean;
   createdAt?: string;
@@ -312,7 +325,8 @@ export type AuditStatus =
 
 export interface Audit extends RaRecord {
   id: number;
-  store: Store;
+  store?: Store | null;
+  hotel?: Hotel | null;
   proforma?: ProformaInvoice;
   projectManagerName?: string;
   scheduledDate?: string;
@@ -355,7 +369,8 @@ export interface AuditDetailBilling {
 export interface AuditDetailResponse {
   id: number;
   status?: string;
-  store: Store;
+  store?: Store | null;
+  hotel?: Hotel | null;
   proforma?: ProformaInvoice;
   scheduledDate?: string;
   timeFrom?: string;

@@ -14,4 +14,8 @@ public interface ProformaRepository
   java.util.Optional<ProformaInvoice> findByNumber(String number);
 
   PiShow findProjectedById(Long id);
+
+  long countByInvoiceDocumentUrl(String invoiceDocumentUrl);
+
+  long countByPurchaseOrderDocumentUrl(String purchaseOrderDocumentUrl);
 }

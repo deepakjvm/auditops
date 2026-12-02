@@ -180,10 +180,10 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Physical street address of the audit location.",
   },
   {
-    header: "Type (Warehouse, Store, ...)*",
+    header: "Type (Store, Distributor, Warehouse)*",
     requirement: "required",
-    format: "Text",
-    description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
+    format: "Store, Distributor, or Warehouse",
+    description: "Facility type: Store, Distributor, or Warehouse (DB and WH are also accepted).",
   },
   {
     header: "SOH",
@@ -801,7 +801,7 @@ export const UpdateAuditsPage = () => {
       else if (colKey === "brand") displayName = "Brand*";
       else if (colKey === "phone") displayName = "Phone";
       else if (colKey === "email") displayName = "Email";
-      else if (colKey === "type") displayName = "Type*";
+      else if (colKey === "type") displayName = "Type (Store, Distributor, Warehouse)*";
       else if (colKey === "commercial") displayName = "Commercial*";
       else if (colKey === "soh") displayName = "SOH";
       else if (colKey === "stockValue") displayName = "Stock Value";

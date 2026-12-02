@@ -412,9 +412,15 @@ public class VendorController {
       vendor.setPhoneNum(reqBody.phoneNum());
     }
     if (reqBody.agreementUrl() != null) {
+      if (storageService != null) {
+        storageService.deleteIfReplaced(vendor.getAgreementUrl(), reqBody.agreementUrl());
+      }
       vendor.setAgreementUrl(reqBody.agreementUrl());
     }
     if (reqBody.commercialUrl() != null) {
+      if (storageService != null) {
+        storageService.deleteIfReplaced(vendor.getCommercialUrl(), reqBody.commercialUrl());
+      }
       vendor.setCommercialUrl(reqBody.commercialUrl());
     }
     if (reqBody.active() != null && !reqBody.active()) {
@@ -512,14 +518,24 @@ public class VendorController {
         commercialFile != null && !commercialFile.isEmpty() ? commercialFile : commercialFileAlias;
 
     if (effAgreement != null && !effAgreement.isEmpty() && storageService != null) {
-      vendor.setAgreementUrl(storageService.upload(effAgreement, "vendor-documents"));
+      String newAgreementUrl = storageService.upload(effAgreement, "vendor-documents");
+      storageService.deleteIfReplaced(vendor.getAgreementUrl(), newAgreementUrl);
+      vendor.setAgreementUrl(newAgreementUrl);
     } else if (agreementUrl != null) {
+      if (storageService != null) {
+        storageService.deleteIfReplaced(vendor.getAgreementUrl(), agreementUrl);
+      }
       vendor.setAgreementUrl(agreementUrl);
     }
 
     if (effCommercial != null && !effCommercial.isEmpty() && storageService != null) {
-      vendor.setCommercialUrl(storageService.upload(effCommercial, "vendor-documents"));
+      String newCommercialUrl = storageService.upload(effCommercial, "vendor-documents");
+      storageService.deleteIfReplaced(vendor.getCommercialUrl(), newCommercialUrl);
+      vendor.setCommercialUrl(newCommercialUrl);
     } else if (commercialUrl != null) {
+      if (storageService != null) {
+        storageService.deleteIfReplaced(vendor.getCommercialUrl(), commercialUrl);
+      }
       vendor.setCommercialUrl(commercialUrl);
     }
 
@@ -557,24 +573,8 @@ public class VendorController {
     return ResponseEntity.ok().body(svc.toResponse(updatedVendor));
   }
 
-  @PostMapping(value = "/api/vendors/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  public ResponseEntity<Map<String, String>> uploadVendorDocument(
-      @RequestPart("file") MultipartFile file) throws IOException {
-    if (file == null || file.isEmpty()) {
-      return ResponseEntity.badRequest().body(Map.of("error", "No file provided"));
-    }
-    if (storageService == null) {
-      return ResponseEntity.internalServerError().body(Map.of("error", "StorageService not available"));
-    }
-    String url = storageService.upload(file, "vendor-documents");
-    return ResponseEntity.ok(
-        Map.of(
-            "url", url,
-            "fileName",
-            file.getOriginalFilename() != null ? file.getOriginalFilename() : "document"));
-  }
-
   @DeleteMapping("/api/vendors/{id}")
+  @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<VendorResponse> delete(@PathVariable long id) {
     Optional<Vendor> optional = svc.getOne(id);
     if (optional.isEmpty()) {
@@ -597,7 +597,13 @@ public class VendorController {
           org.springframework.http.HttpStatus.BAD_REQUEST,
           "Cannot delete vendor whose agents have completed audits");
     }
+    String agreementUrl = optional.get().getAgreementUrl();
+    String commercialUrl = optional.get().getCommercialUrl();
     svc.delete(optional.get());
+    if (storageService != null) {
+      storageService.deleteAfterCommit(agreementUrl);
+      storageService.deleteAfterCommit(commercialUrl);
+    }
     return ResponseEntity.ok().body(svc.toResponse(optional.get()));
   }
 

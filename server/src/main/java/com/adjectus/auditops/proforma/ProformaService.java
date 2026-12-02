@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,6 +37,8 @@ import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.proforma.dto.*;
 import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.storage.StorageService;
+import com.adjectus.auditops.store.StoreService;
+import com.adjectus.auditops.store.StoreType;
 
 @Slf4j
 @Service
@@ -249,7 +252,7 @@ public class ProformaService {
                     filters != null ? filters.piAmtRange() : null))
             .and(ProformaSpecifications.hasBrandId(filters != null ? filters.brandId() : null))
             .and(
-                ProformaSpecifications.hasStoreType(filters != null ? filters.storeTypeId() : null))
+                ProformaSpecifications.hasStoreType(filters != null ? filters.storeType() : null))
             .and(ProformaSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(
                 ProformaSpecifications.hasCreationDateBetween(
@@ -264,11 +267,23 @@ public class ProformaService {
             .map(
                 pro -> {
                   List<Audit> proAudits = auditsByProformas.getOrDefault(pro.getId(), List.of());
+                  Audit firstWithClient =
+                      proAudits.stream()
+                          .filter(
+                              aud ->
+                                  aud.getStore() != null
+                                      && aud.getStore().getBrand() != null
+                                      && aud.getStore().getBrand().getClient() != null)
+                          .findFirst()
+                          .orElse(null);
                   Client client =
-                      proAudits.isEmpty()
-                          ? null
-                          : proAudits.get(0).getStore().getBrand().getClient();
-                  String clientName = client != null ? client.getName() : null;
+                      firstWithClient != null
+                          ? firstWithClient.getStore().getBrand().getClient()
+                          : null;
+                  boolean hasHotelAudit =
+                      proAudits.stream().anyMatch(aud -> aud.getHotel() != null);
+                  String clientName =
+                      client != null ? client.getName() : (hasHotelAudit ? "Oyo" : null);
                   Long proClientId = client != null ? client.getId() : null;
                   long auditsCnt = proAudits.size();
                   long completedAuditsCnt =
@@ -281,12 +296,19 @@ public class ProformaService {
                       pro.getNumber(),
                       pro.getAmount(),
                       proAudits.stream()
-                          .map(aud -> aud.getStore().getBrand().getName())
+                          .map(
+                              aud ->
+                                  aud.getStore() != null && aud.getStore().getBrand() != null
+                                      ? aud.getStore().getBrand().getName()
+                                      : (aud.getHotel() != null ? "Oyo" : null))
+                          .filter(Objects::nonNull)
                           .distinct()
                           .sorted()
                           .toList(),
                       proAudits.stream()
-                          .map(aud -> aud.getStore().getStoreType().getName())
+                          .map(aud -> aud.getStore() != null ? aud.getStore().getStoreType() : null)
+                          .filter(Objects::nonNull)
+                          .map(StoreService::formatStoreType)
                           .distinct()
                           .sorted()
                           .toList(),
@@ -334,7 +356,8 @@ public class ProformaService {
                         audit.getStore(),
                         audit.getStockQty(),
                         audit.getScheduledDate(),
-                        audit.getStatus()))
+                        audit.getStatus(),
+                        audit.getHotel()))
             .toList(),
         auditsPage.getPageable(),
         auditsPage.getTotalElements());

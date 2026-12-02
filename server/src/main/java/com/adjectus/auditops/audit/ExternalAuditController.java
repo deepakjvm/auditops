@@ -102,10 +102,6 @@ public class ExternalAuditController {
       storeData.put("code", audit.getStore().getCode());
       storeData.put("name", audit.getStore().getName());
       storeData.put("address", audit.getStore().getAddress());
-      storeData.put("hotelName", audit.getStore().getHotelName());
-      storeData.put("landmark", audit.getStore().getLandmark());
-      storeData.put("pin", audit.getStore().getPin());
-      storeData.put("mapLink", audit.getStore().getMapLink());
       if (audit.getStore().getCity() != null) {
         storeData.put("cityName", audit.getStore().getCity().getName());
         storeData.put("state", audit.getStore().getCity().getState());
@@ -120,6 +116,35 @@ public class ExternalAuditController {
         }
       }
       resp.put("store", storeData);
+    }
+
+    // Hotel details (Oyo)
+    if (audit.getHotel() != null) {
+      var h = audit.getHotel();
+      var addr = h.getAddress();
+      Map<String, Object> hotelData = new HashMap<>();
+      hotelData.put("id", h.getId());
+      hotelData.put("code", h.getCode());
+      hotelData.put("oyoName", h.getOyoName());
+      hotelData.put("name", h.getName());
+      hotelData.put("operator", h.getOperator());
+      hotelData.put("roomCnt", h.getRoomCnt());
+      hotelData.put("phone", h.getPhone());
+      if (addr != null) {
+        hotelData.put("address", addr.getFullAddress());
+        hotelData.put("cluster", addr.getCluster());
+        hotelData.put("hub", addr.getHub());
+        hotelData.put("landmark", addr.getLandmark());
+        hotelData.put("pin", addr.getPin());
+        hotelData.put("mapLink", addr.getMapLink());
+        if (addr.getCity() != null) {
+          hotelData.put("cityName", addr.getCity().getName());
+          hotelData.put("state", addr.getCity().getState());
+        }
+      }
+      hotelData.put("clientName", "Oyo");
+      hotelData.put("brandName", "Oyo");
+      resp.put("hotel", hotelData);
     }
 
     // Selfies
@@ -415,7 +440,7 @@ public class ExternalAuditController {
   }
 
   @PostMapping(value = "/{token}/complete", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-  @Transactional
+  @Transactional(rollbackFor = Exception.class)
   public ResponseEntity<Map<String, Object>> completeAudit(
       @PathVariable String token,
       @RequestParam(value = "signOffCopy", required = false) MultipartFile signOffCopy,
@@ -521,18 +546,22 @@ public class ExternalAuditController {
 
     // Sign off copy
     if (signOffCopy != null && !signOffCopy.isEmpty()) {
+      String oldSignOffUrl = completed.getSignOffCopyUrl();
       String signOffUrl = storageService.upload(signOffCopy, "sign-off-copies");
       completed.setSignOffCopyUrl(signOffUrl);
       completed.setSignOffCopyUploadedAt(LocalDateTime.now());
       completed.setSignOffCopyUploadedByAuditor(true);
+      storageService.deleteIfReplaced(oldSignOffUrl, signOffUrl);
     }
 
     // Variance report (optional)
     if (varianceReport != null && !varianceReport.isEmpty()) {
+      String oldVarUrl = completed.getVarianceReportUrl();
       String varUrl = storageService.upload(varianceReport, "variance-reports");
       completed.setVarianceReportUrl(varUrl);
       completed.setVarianceReportUploadedAt(LocalDateTime.now());
       completed.setVarianceReportUploadedByAuditor(true);
+      storageService.deleteIfReplaced(oldVarUrl, varUrl);
     }
 
     completed.setStatus("IN_REVIEW");

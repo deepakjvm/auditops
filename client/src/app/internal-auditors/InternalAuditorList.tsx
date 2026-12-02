@@ -1,10 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ExportButton,
-  List,
-  CreateButton,
-} from "@/components/admin";
+import { DirectoryHeader } from "@/components/DirectoryHeader";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
@@ -22,20 +18,23 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import { UserCheck, UserX, Pencil } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, useListContext, usePermissions } from "ra-core";
+import { useDataProvider, useGetList, useNotify, usePermissions } from "ra-core";
 import { internalAuditorsExporter } from "@/lib/exportUtils";
 import { InternalAuditor } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 const InternalAuditorGrid = ({
+  data,
+  isPending,
   onOpenToggle,
   isReadOnly,
 }: {
+  data: InternalAuditor[];
+  isPending: boolean;
   onOpenToggle: (auditor: InternalAuditor, newStatus: boolean) => void;
   isReadOnly?: boolean;
 }) => {
-  const { data = [], isPending } = useListContext<InternalAuditor>();
   const navigate = useNavigate();
   const { theme } = useTheme();
 
@@ -299,7 +298,11 @@ export const InternalAuditorList = () => {
   const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
   const dataProvider = useDataProvider();
   const notify = useNotify();
-  const refresh = useRefresh();
+
+  const { data = [], isPending, refetch } = useGetList<InternalAuditor>("internal-auditors", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [targetAuditor, setTargetAuditor] = useState<InternalAuditor | null>(null);
@@ -335,7 +338,7 @@ export const InternalAuditorList = () => {
       );
       setConfirmOpen(false);
       setTargetAuditor(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -349,19 +352,23 @@ export const InternalAuditorList = () => {
   };
 
   return (
-    <List
-      perPage={25}
-      sort={{ field: "name", order: "ASC" }}
-      pagination={false}
-      exporter={internalAuditorsExporter}
-      actions={
-        <div className="flex items-center gap-2">
-          {isBusinessHead && <CreateButton />}
-          <ExportButton exporter={internalAuditorsExporter} label="Export" />
-        </div>
-      }
-    >
-      <InternalAuditorGrid onOpenToggle={handleOpenToggle} isReadOnly={!isBusinessHead} />
+    <div>
+      <DirectoryHeader
+        title="Internal Auditors"
+        resource="internal-auditors"
+        createTo={isBusinessHead ? "/internal-auditors/create" : undefined}
+        sort={{ field: "name", order: "ASC" }}
+        exporter={internalAuditorsExporter}
+        isPending={isPending}
+        onRefresh={refetch}
+      />
+
+      <InternalAuditorGrid
+        data={data}
+        isPending={isPending}
+        onOpenToggle={handleOpenToggle}
+        isReadOnly={!isBusinessHead}
+      />
 
       <Confirm
         isOpen={confirmOpen}
@@ -375,6 +382,6 @@ export const InternalAuditorList = () => {
         onConfirm={handleConfirmToggle}
         onClose={() => setConfirmOpen(false)}
       />
-    </List>
+    </div>
   );
 };

@@ -1,10 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ExportButton,
-  List,
-  CreateButton,
-} from "@/components/admin";
+import { DirectoryHeader } from "@/components/DirectoryHeader";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
@@ -22,20 +18,23 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import { UserCheck, UserX, Trash2, Pencil } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, useListContext } from "ra-core";
+import { useDataProvider, useGetList, useNotify } from "ra-core";
 import { projectManagersExporter } from "@/lib/exportUtils";
 import { ProjectManager } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 const ProjectManagerGrid = ({
+  data,
+  isPending,
   onOpenToggle,
   onOpenDelete,
 }: {
+  data: ProjectManager[];
+  isPending: boolean;
   onOpenToggle: (pm: ProjectManager, newStatus: boolean) => void;
   onOpenDelete: (pm: ProjectManager) => void;
 }) => {
-  const { data = [], isPending } = useListContext<ProjectManager>();
   const navigate = useNavigate();
   const { theme } = useTheme();
 
@@ -283,7 +282,11 @@ const ProjectManagerGrid = ({
 export const ProjectManagerList = () => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
-  const refresh = useRefresh();
+
+  const { data = [], isPending, refetch } = useGetList<ProjectManager>("project-managers", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
 
   const [activeConfirmOpen, setActiveConfirmOpen] = useState(false);
   const [targetPm, setTargetPm] = useState<ProjectManager | null>(null);
@@ -322,7 +325,7 @@ export const ProjectManagerList = () => {
       );
       setActiveConfirmOpen(false);
       setTargetPm(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -351,7 +354,7 @@ export const ProjectManagerList = () => {
       notify("Project Manager deleted successfully", { type: "info" });
       setDeleteConfirmOpen(false);
       setPmToDelete(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -365,19 +368,20 @@ export const ProjectManagerList = () => {
   };
 
   return (
-    <List
-      perPage={25}
-      sort={{ field: "name", order: "ASC" }}
-      pagination={false}
-      exporter={projectManagersExporter}
-      actions={
-        <div className="flex items-center gap-2">
-          <CreateButton />
-          <ExportButton exporter={projectManagersExporter} label="Export" />
-        </div>
-      }
-    >
+    <div>
+      <DirectoryHeader
+        title="Project Managers"
+        resource="project-managers"
+        createTo="/project-managers/create"
+        sort={{ field: "name", order: "ASC" }}
+        exporter={projectManagersExporter}
+        isPending={isPending}
+        onRefresh={refetch}
+      />
+
       <ProjectManagerGrid
+        data={data}
+        isPending={isPending}
         onOpenToggle={handleOpenToggle}
         onOpenDelete={handleOpenDelete}
       />
@@ -403,6 +407,6 @@ export const ProjectManagerList = () => {
         onConfirm={handleConfirmDelete}
         onClose={() => setDeleteConfirmOpen(false)}
       />
-    </List>
+    </div>
   );
 };

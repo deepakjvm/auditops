@@ -36,7 +36,6 @@ public class Variable {
   private String email;
   @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
   private String password;
-  private String role;
   private String avatar;
   private String location;
 
@@ -53,7 +52,6 @@ public class Variable {
     this.name = name;
     this.phoneNum = phoneNum;
     this.vendor = vendor;
-    this.role = "ROLE_AUDITOR";
   }
 
   @jakarta.persistence.Transient

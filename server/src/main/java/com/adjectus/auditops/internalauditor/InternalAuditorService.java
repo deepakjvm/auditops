@@ -98,7 +98,6 @@ public class InternalAuditorService {
     if (pm.getPassword() != null && !pm.getPassword().isBlank()) {
       auditor.setPassword(pm.getPassword());
     }
-    auditor.setRole("ROLE_AUDITOR");
     if (auditor.getLocation() == null || auditor.getLocation().isBlank()) {
       auditor.setLocation("Project Manager");
     }
@@ -365,18 +364,28 @@ public class InternalAuditorService {
       }
 
       var s = a.getStore();
-      String partyCode = s != null ? s.getCode() : null;
-      String partyName = s != null ? s.getName() : null;
-      String hotelName = s != null ? s.getHotelName() : null;
-      String operator = s != null ? s.getOperator() : null;
-      String brandName = s != null && s.getBrand() != null ? s.getBrand().getName() : null;
-      String clientName = s != null && s.getBrand() != null && s.getBrand().getClient() != null
-          ? s.getBrand().getClient().getName()
-          : null;
-      String cityName = s != null && s.getCity() != null ? s.getCity().getName() : null;
+      var h = a.getHotel();
+      String partyCode = h != null ? h.getCode() : (s != null ? s.getCode() : null);
+      String partyName =
+          h != null
+              ? (h.getOyoName() != null && !h.getOyoName().isBlank() ? h.getOyoName() : h.getName())
+              : (s != null ? s.getName() : null);
+      String hotelName = h != null ? h.getName() : null;
+      String operator = h != null ? h.getOperator() : null;
+      String brandName =
+          h != null ? "Oyo" : (s != null && s.getBrand() != null ? s.getBrand().getName() : null);
+      String clientName =
+          h != null
+              ? "Oyo"
+              : (s != null && s.getBrand() != null && s.getBrand().getClient() != null
+                  ? s.getBrand().getClient().getName()
+                  : null);
+      var effectiveCity = a.getEffectiveCity();
+      String cityName = effectiveCity != null ? effectiveCity.getName() : null;
 
       boolean auditIsOyo =
-          (clientName != null && "oyo".equalsIgnoreCase(clientName))
+          h != null
+              || (clientName != null && "oyo".equalsIgnoreCase(clientName))
               || (a.getProforma() != null
                   && a.getProforma().getProjectManager() != null
                   && Boolean.TRUE.equals(a.getProforma().getProjectManager().getIsOyo()));

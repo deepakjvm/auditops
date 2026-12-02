@@ -33,7 +33,6 @@ public class FreelancerSeeder {
     Freelancer primary = new Freelancer();
     primary.setName("Vikramaditya Roy");
     primary.setEmail("auditor.freelancer@adjectus.com");
-    primary.setRole("ROLE_AUDITOR");
     primary.setPhoneNum("0987 654 3210");
     primary.setLocation("Mumbai");
     primary.setFee(1500);
@@ -46,7 +45,6 @@ public class FreelancerSeeder {
       Freelancer fl = new Freelancer();
       fl.setName(faker.name().fullName());
       fl.setEmail("freelancer" + (i + 1) + "@adjectus.com");
-      fl.setRole("ROLE_AUDITOR");
       fl.setPhoneNum(faker.phoneNumber().phoneNumber());
       fl.setFee(1000 + (i % 6) * 200);
       fl.setLocation(DEFAULT_LOCATIONS.get(i % DEFAULT_LOCATIONS.size()));

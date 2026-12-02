@@ -164,13 +164,18 @@ public class InReviewService {
                       aud.getStockQty(),
                       aud.getStockValue(),
                       aud.getScheduledDate(),
+                      aud.getTimeFrom(),
+                      aud.getTimeTo(),
                       aud.getStore(),
-                      aud.getStore().getCity(),
+                      aud.getEffectiveCity(),
                       vendor,
                       aud.getCompleted(),
                       aud.getCancelled(),
                       assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
-                      audVars);
+                      audVars,
+                      List.of(),
+                      List.of(),
+                      aud.getHotel());
                 })
             .toList(),
         auditsPage.getPageable(),
@@ -302,7 +307,8 @@ public class InReviewService {
     // Notify assigned auditor(s) if notification service is available
     if (notificationService != null) {
       try {
-        String storeName = audit.getStore() != null ? audit.getStore().getName() : "#" + audit.getId();
+        String locName = audit.getEffectiveLocationName();
+        String storeName = locName != null ? locName : "#" + audit.getId();
         String title = "Audit Submission Rejected: " + storeName;
         String message = "Your submission for " + storeName + " was rejected. Reason: " + rejectionReason.trim();
         List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(List.of(audit));

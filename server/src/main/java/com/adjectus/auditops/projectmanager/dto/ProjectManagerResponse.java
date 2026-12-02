@@ -33,7 +33,7 @@ public class ProjectManagerResponse {
         .employeeCode(pm.getEmployeeCode())
         .phoneNum(pm.getPhoneNum())
         .email(pm.getEmail())
-        .role(pm.getRole())
+        .role("ROLE_PROJECT_MANAGER")
         .avatar(pm.getAvatar())
         .active(pm.getActive())
         .isOyo(pm.getIsOyo())

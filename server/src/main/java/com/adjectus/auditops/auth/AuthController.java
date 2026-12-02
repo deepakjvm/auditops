@@ -3,11 +3,13 @@ package com.adjectus.auditops.auth;
 import jakarta.validation.Valid;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -27,6 +29,7 @@ import com.adjectus.auditops.auth.dto.LoginRequest;
 import com.adjectus.auditops.auth.dto.SetupPasswordRequest;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
+import com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditorRepository;
 import com.adjectus.auditops.security.JwtService;
 
 @Slf4j
@@ -40,7 +43,7 @@ public class AuthController {
   private final BusinessHeadRepository businessHeadRepository;
   private final ProjectMgrRepository projectMgrRepository;
   private final InternalAuditorRepository internalAuditorRepository;
-  private final com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditorRepository oyoInternalAuditorRepository;
+  private final OyoInternalAuditorRepository oyoInternalAuditorRepository;
   private final UserDetailsService userDetailsService;
   private final InvitationService invitationService;
 
@@ -50,7 +53,7 @@ public class AuthController {
     try {
       authenticationManager.authenticate(
           new UsernamePasswordAuthenticationToken(cleanEmail, request.password()));
-    } catch (org.springframework.security.authentication.DisabledException e) {
+    } catch (DisabledException e) {
       log.warn("Login attempt for disabled/inactive account '{}'", cleanEmail);
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
           .body(Map.of("message", "Your account is inactive. Please contact the Business Head."));
@@ -77,10 +80,7 @@ public class AuthController {
     var businessHeadOpt = businessHeadRepository.findByEmailIgnoreCase(cleanEmail);
     if (businessHeadOpt.isPresent()) {
       BusinessHead businessHead = businessHeadOpt.get();
-      String role =
-          businessHead.getRole() != null && !businessHead.getRole().isBlank()
-              ? businessHead.getRole()
-              : "ROLE_BUSINESS_HEAD";
+      String role = "ROLE_BUSINESS_HEAD";
       String token =
           jwtService.generateToken(
               userDetails,
@@ -101,8 +101,7 @@ public class AuthController {
     var pmOpt = projectMgrRepository.findByEmailIgnoreCase(cleanEmail);
     if (pmOpt.isPresent()) {
       ProjectManager pm = pmOpt.get();
-      String role =
-          pm.getRole() != null && !pm.getRole().isBlank() ? pm.getRole() : "ROLE_PROJECT_MANAGER";
+      String role = "ROLE_PROJECT_MANAGER";
       String token =
           jwtService.generateToken(
               userDetails,
@@ -136,8 +135,7 @@ public class AuthController {
     }
     if (empOpt.isPresent()) {
       InternalAuditor emp = empOpt.get();
-      String role =
-          emp.getRole() != null && !emp.getRole().isBlank() ? emp.getRole() : "ROLE_AUDITOR";
+      String role = "ROLE_AUDITOR";
       Map<String, Object> claims = new HashMap<>();
       claims.put("id", emp.getId());
       claims.put("name", emp.getName() != null ? emp.getName() : "");
@@ -163,8 +161,7 @@ public class AuthController {
     var oyoEmpOpt = oyoInternalAuditorRepository.findByEmailIgnoreCase(cleanEmail);
     if (oyoEmpOpt.isPresent()) {
       com.adjectus.auditops.oyo.internalauditor.OyoInternalAuditor oyoEmp = oyoEmpOpt.get();
-      String role =
-          oyoEmp.getRole() != null && !oyoEmp.getRole().isBlank() ? oyoEmp.getRole() : "ROLE_AUDITOR";
+      String role = "ROLE_AUDITOR";
       Map<String, Object> claims = new HashMap<>();
       claims.put("id", oyoEmp.getId());
       claims.put("name", oyoEmp.getName() != null ? oyoEmp.getName() : "");
@@ -208,9 +205,7 @@ public class AuthController {
               businessHead.getId(),
               businessHead.getName(),
               businessHead.getEmail(),
-              businessHead.getRole() != null && !businessHead.getRole().isBlank()
-                  ? businessHead.getRole()
-                  : "ROLE_BUSINESS_HEAD",
+              "ROLE_BUSINESS_HEAD",
               businessHead.getAvatar()));
     }
 
@@ -223,9 +218,7 @@ public class AuthController {
               pm.getId(),
               pm.getName(),
               pm.getEmail(),
-              pm.getRole() != null && !pm.getRole().isBlank()
-                  ? pm.getRole()
-                  : "ROLE_PROJECT_MANAGER",
+              "ROLE_PROJECT_MANAGER",
               pm.getAvatar()));
     }
 
@@ -241,7 +234,7 @@ public class AuthController {
               emp.getId(),
               emp.getName(),
               emp.getEmail(),
-              emp.getRole() != null && !emp.getRole().isBlank() ? emp.getRole() : "ROLE_AUDITOR",
+              "ROLE_AUDITOR",
               null,
               "EMPLOYEE",
               null,
@@ -258,7 +251,7 @@ public class AuthController {
               oyoEmp.getId(),
               oyoEmp.getName(),
               oyoEmp.getEmail(),
-              oyoEmp.getRole() != null && !oyoEmp.getRole().isBlank() ? oyoEmp.getRole() : "ROLE_AUDITOR",
+              "ROLE_AUDITOR",
               null,
               "OYO_EMPLOYEE",
               null,

@@ -82,7 +82,7 @@ public class AuditReschedulingTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/" + auditId)
+            put("/api/audits/" + auditId)
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
@@ -106,7 +106,7 @@ public class AuditReschedulingTest {
 
     mockMvc
         .perform(
-            put("/api/audits/assigned/" + auditId)
+            put("/api/audits/" + auditId)
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(

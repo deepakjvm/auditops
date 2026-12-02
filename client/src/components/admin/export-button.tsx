@@ -11,6 +11,7 @@ import {
   useResourceTranslation,
 } from "ra-core";
 import { Button } from "@/components/ui/button";
+import { fetchAllListRecords } from "@/lib/exportUtils";
 
 /**
  * A button that exports list data to a file.
@@ -39,7 +40,7 @@ import { Button } from "@/components/ui/button";
  */
 export const ExportButton = (props: ExportButtonProps) => {
   const {
-    maxResults = 1000,
+    maxResults,
     onClick,
     label: labelProp,
     icon = defaultIcon,
@@ -52,6 +53,8 @@ export const ExportButton = (props: ExportButtonProps) => {
     total,
     resource,
     exporter: exporterFromContext,
+    filterValues,
+    sort,
   } = useListContext();
   const getResourceLabel = useGetResourceLabel();
   const label = useResourceTranslation({
@@ -73,7 +76,24 @@ export const ExportButton = (props: ExportButtonProps) => {
         );
       }
 
-      getData({ maxResults, meta })
+      const loadExportData = async () => {
+        if (maxResults !== undefined) {
+          return getData({ maxResults, meta });
+        }
+
+        if (resource && total != null && total > 1000) {
+          return fetchAllListRecords(dataProvider, resource, {
+            sort,
+            filter: filterValues,
+            meta,
+            batchSize: 1000,
+          });
+        }
+
+        return getData({ maxResults: Math.max(total ?? 0, 1000), meta });
+      };
+
+      loadExportData()
         .then(
           (data) =>
             exporter &&
@@ -95,12 +115,15 @@ export const ExportButton = (props: ExportButtonProps) => {
     [
       dataProvider,
       exporter,
+      filterValues,
       getData,
+      maxResults,
+      meta,
       notify,
       onClick,
       resource,
-      maxResults,
-      meta,
+      sort,
+      total,
     ],
   );
 

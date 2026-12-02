@@ -63,7 +63,6 @@ public class VariableService {
     selfAgent.setName(vendorName);
     selfAgent.setPhoneNum(!vendorPhone.isBlank() ? vendorPhone : null);
     selfAgent.setVendor(vendor);
-    selfAgent.setRole("ROLE_AUDITOR");
     selfAgent.setLocation("Vendor");
     return repo.save(selfAgent);
   }

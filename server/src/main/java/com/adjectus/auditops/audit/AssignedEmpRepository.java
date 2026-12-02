@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 import com.adjectus.auditops.internalauditor.dto.InternalAuditorWorkload;
 
 public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, Long> {
-  // ScheduledService
+  // AuditService
   List<AssignedEmployee> findByAuditCompletedIsNull();
 
   AssignedEmployee findByAuditId(Long id);

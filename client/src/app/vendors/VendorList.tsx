@@ -1,10 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ExportButton,
-  List,
-  CreateButton,
-} from "@/components/admin";
+import { DirectoryHeader } from "@/components/DirectoryHeader";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
@@ -22,24 +18,27 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import { FileText, Trash2, Ban, UserCheck, UserX, Eye, Pencil } from "lucide-react";
-import { useDataProvider, useNotify, useRefresh, usePermissions, useListContext } from "ra-core";
+import { useDataProvider, useGetList, useNotify, usePermissions } from "ra-core";
 import { vendorsExporter } from "@/lib/exportUtils";
 import { Vendor } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface VendorGridProps {
+  data: Vendor[];
+  isPending: boolean;
   isBusinessHead: boolean;
   onOpenToggleActive: (vendor: Vendor, status: boolean) => void;
   onOpenDelete: (vendor: Vendor) => void;
 }
 
 const VendorGrid = ({
+  data,
+  isPending,
   isBusinessHead,
   onOpenToggleActive,
   onOpenDelete,
 }: VendorGridProps) => {
-  const { data = [], isPending } = useListContext<Vendor>();
   const navigate = useNavigate();
   const { theme } = useTheme();
 
@@ -433,9 +432,13 @@ const VendorGrid = ({
 export const VendorList = () => {
   const dataProvider = useDataProvider();
   const notify = useNotify();
-  const refresh = useRefresh();
   const { permissions } = usePermissions();
   const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
+
+  const { data = [], isPending, refetch } = useGetList<Vendor>("vendors", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
 
   const [activeConfirmOpen, setActiveConfirmOpen] = useState(false);
   const [vendorToToggle, setVendorToToggle] = useState<Vendor | null>(null);
@@ -474,7 +477,7 @@ export const VendorList = () => {
       );
       setActiveConfirmOpen(false);
       setVendorToToggle(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -507,7 +510,7 @@ export const VendorList = () => {
       notify("Vendor deleted successfully", { type: "info" });
       setDeleteConfirmOpen(false);
       setVendorToDelete(null);
-      refresh();
+      refetch();
     } catch (err: unknown) {
       const errorObj = err as { message?: string; body?: { message?: string } };
       const msg =
@@ -519,19 +522,20 @@ export const VendorList = () => {
   };
 
   return (
-    <List
-      perPage={25}
-      sort={{ field: "name", order: "ASC" }}
-      pagination={false}
-      exporter={vendorsExporter}
-      actions={
-        <div className="flex items-center gap-2">
-          <CreateButton />
-          <ExportButton exporter={vendorsExporter} label="Export" />
-        </div>
-      }
-    >
+    <div>
+      <DirectoryHeader
+        title="Vendors"
+        resource="vendors"
+        createTo="/vendors/create"
+        sort={{ field: "name", order: "ASC" }}
+        exporter={vendorsExporter}
+        isPending={isPending}
+        onRefresh={refetch}
+      />
+
       <VendorGrid
+        data={data}
+        isPending={isPending}
         isBusinessHead={isBusinessHead}
         onOpenToggleActive={handleOpenToggleActive}
         onOpenDelete={handleOpenDelete}
@@ -558,6 +562,6 @@ export const VendorList = () => {
         onConfirm={handleConfirmDelete}
         onClose={() => setDeleteConfirmOpen(false)}
       />
-    </List>
+    </div>
   );
 };

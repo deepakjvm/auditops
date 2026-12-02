@@ -24,7 +24,7 @@ public class StoreSeeder {
   }
 
   public List<Store> seed(
-      int count, List<City> cities, List<Brand> brands, List<StoreType> storeTypes) {
+      int count, List<City> cities, List<Brand> brands) {
     List<Store> stores = new ArrayList<>();
     City delhi =
         cities.stream()
@@ -51,7 +51,7 @@ public class StoreSeeder {
             .filter(b -> "Adidas".equalsIgnoreCase(b.getName()))
             .findFirst()
             .orElse(brands.get(0));
-    StoreType physical = storeTypes.get(0);
+    StoreType defaultStoreType = StoreType.STORE;
 
     Store s1 = new Store();
     s1.setName("Puma Flagship Store - Connaught Place");
@@ -59,7 +59,7 @@ public class StoreSeeder {
     s1.setPhoneNum("+91 11 4151 7890");
     s1.setEmail("cp.store@puma.com");
     s1.setStockistType(StockistType.SUPER_STOCKIST);
-    s1.setStoreType(physical);
+    s1.setStoreType(defaultStoreType);
     s1.setAddress("F-Block, Inner Circle, Connaught Place, New Delhi");
     s1.setShift(Shift.DAY_SHIFT);
     s1.setCity(delhi);
@@ -72,7 +72,7 @@ public class StoreSeeder {
     s2.setPhoneNum("+91 11 4056 2301");
     s2.setEmail("saket.store@nike.com");
     s2.setStockistType(StockistType.SUPER_STOCKIST);
-    s2.setStoreType(physical);
+    s2.setStoreType(defaultStoreType);
     s2.setAddress("Unit G-14, Ground Floor, Select Citywalk Mall, Saket, New Delhi");
     s2.setShift(Shift.DAY_SHIFT);
     s2.setCity(delhi);
@@ -85,13 +85,14 @@ public class StoreSeeder {
     s3.setPhoneNum("+91 124 456 7812");
     s3.setEmail("cyberhub.store@adidas.com");
     s3.setStockistType(StockistType.SUPER_STOCKIST);
-    s3.setStoreType(physical);
+    s3.setStoreType(defaultStoreType);
     s3.setAddress("Shop 4B, Ground Floor, DLF CyberHub, DLF Phase 2, Gurugram");
     s3.setShift(Shift.DAY_SHIFT);
     s3.setCity(gurgaon);
     s3.setBrand(adidas);
     stores.add(s3);
 
+    StoreType[] storeTypeValues = StoreType.values();
     for (int i = 3; i < count; i++) {
       Store store = new Store();
       store.setName(faker.company().name());
@@ -99,7 +100,7 @@ public class StoreSeeder {
       store.setPhoneNum(faker.phoneNumber().phoneNumber());
       store.setEmail(faker.internet().emailAddress());
       store.setStockistType(i % 2 == 0 ? StockistType.SUB_STOCKIST : StockistType.SUPER_STOCKIST);
-      store.setStoreType(faker.options().nextElement(storeTypes));
+      store.setStoreType(storeTypeValues[i % storeTypeValues.length]);
       store.setAddress(faker.address().fullAddress());
       store.setShift(i % 2 != 0 ? Shift.DAY_SHIFT : Shift.NIGHT_SHIFT);
       store.setCity(faker.options().nextElement(cities));

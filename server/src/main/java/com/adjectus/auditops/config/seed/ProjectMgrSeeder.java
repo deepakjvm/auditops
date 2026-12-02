@@ -108,7 +108,6 @@ public class ProjectMgrSeeder {
     pm.setPhoneNum(phoneNum);
     pm.setEmail(email);
     pm.setPassword(password);
-    pm.setRole("ROLE_PROJECT_MANAGER");
     pm.setIsOyo(isOyo);
     return pm;
   }

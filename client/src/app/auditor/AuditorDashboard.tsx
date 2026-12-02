@@ -265,10 +265,12 @@ export const AuditorDashboard = () => {
                     <div className="space-y-0.5 min-w-0">
                       <CardTitle className="text-base font-semibold truncate flex items-center gap-1.5">
                         <Store className="h-4 w-4 text-primary shrink-0" />
-                        <span className="truncate">{audit.store?.name}</span>
+                        <span className="truncate">
+                          {audit.hotel?.oyoName || audit.hotel?.name || audit.store?.name}
+                        </span>
                       </CardTitle>
                       <CardDescription className="text-xs font-mono">
-                        Party Code: {audit.store?.code}
+                        Party Code: {audit.hotel?.code || audit.store?.code}
                       </CardDescription>
                     </div>
 
@@ -301,10 +303,10 @@ export const AuditorDashboard = () => {
 
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     <Badge variant="secondary" className="text-[10px]">
-                      {audit.store?.brand?.client?.name || "Client"}
+                      {audit.hotel ? "Oyo" : (audit.store?.brand?.client?.name || "Client")}
                     </Badge>
                     <Badge variant="outline" className="text-[10px]">
-                      {audit.store?.brand?.name || "Brand"}
+                      {audit.hotel ? "Oyo" : (audit.store?.brand?.name || "Brand")}
                     </Badge>
                     {audit.store?.shift && (
                       <Badge variant="outline" className="text-[10px] text-muted-foreground">
@@ -320,8 +322,8 @@ export const AuditorDashboard = () => {
                     <div className="flex items-start gap-1.5 text-muted-foreground">
                       <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary" />
                       <span className="line-clamp-2">
-                        {audit.store?.address},{" "}
-                        {audit.store?.city?.name || "City"}
+                        {audit.hotel?.address?.fullAddress || audit.store?.address},{" "}
+                        {audit.hotel?.address?.city?.name || audit.store?.city?.name || "City"}
                       </span>
                     </div>
 
@@ -352,7 +354,7 @@ export const AuditorDashboard = () => {
                         </div>
                         {audit.projectManager.email && (
                           <a
-                            href={`mailto:${audit.projectManager.email}?subject=Audit Query for Store ${audit.store?.name} (${audit.store?.code})`}
+                            href={`mailto:${audit.projectManager.email}?subject=Audit Query for Store ${audit.hotel?.oyoName || audit.hotel?.name || audit.store?.name} (${audit.hotel?.code || audit.store?.code})`}
                             className="text-primary hover:underline flex items-center gap-0.5 text-[11px]"
                             title="Contact Project Manager"
                           >

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useGetList } from "ra-core";
+import { useGetList, useDataProvider } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
@@ -22,7 +22,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { exportBillingCsv } from "@/lib/exportUtils";
+import { exportBillingCsv, fetchAllListRecords } from "@/lib/exportUtils";
+import { getAuditBrandName, getAuditCityName, getAuditClientName, getAuditLocationCode, getAuditLocationName } from "@/lib/auditLocation";
+import { agDateFilterParams } from "@/lib/agGridDateFilter";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -138,31 +140,39 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
+  const dataProvider = useDataProvider();
+
   // Fetch billing audits
   const { data, total, isPending, refetch } = useGetList<BillingAuditItem>("billing", {
     pagination: { page: 1, perPage: 20 },
     sort: { field: "id", order: "DESC" },
   });
 
+  const applyBillingFilters = useCallback(
+    (items: BillingAuditItem[]) => {
+      return items.filter((item) => {
+        if (initialClientId && String(item.store?.brand?.client?.id) !== String(initialClientId)) {
+          return false;
+        }
+        if (!normalizedTab || normalizedTab === "all") return true;
+
+        const billingStatus = item.billing?.status?.toUpperCase() || "NOT_SUBMITTED";
+        if (normalizedTab === "pending" && billingStatus !== "PENDING_APPROVAL") return false;
+        if (normalizedTab === "disputed" && billingStatus !== "DISPUTED") return false;
+        if (normalizedTab === "not-received" && billingStatus !== "NOT_SUBMITTED") return false;
+        if (normalizedTab === "approved" && billingStatus !== "APPROVED") return false;
+
+        return true;
+      });
+    },
+    [initialClientId, normalizedTab]
+  );
+
   // Filter dataset for AG Grid
   const filteredData = useMemo(() => {
     if (!data) return [];
-
-    return data.filter((item) => {
-      if (initialClientId && String(item.store?.brand?.client?.id) !== String(initialClientId)) {
-        return false;
-      }
-      if (!normalizedTab || normalizedTab === "all") return true;
-
-      const billingStatus = item.billing?.status?.toUpperCase() || "NOT_SUBMITTED";
-      if (normalizedTab === "pending" && billingStatus !== "PENDING_APPROVAL") return false;
-      if (normalizedTab === "disputed" && billingStatus !== "DISPUTED") return false;
-      if (normalizedTab === "not-received" && billingStatus !== "NOT_SUBMITTED") return false;
-      if (normalizedTab === "approved" && billingStatus !== "APPROVED") return false;
-
-      return true;
-    });
-  }, [data, initialClientId, normalizedTab]);
+    return applyBillingFilters(data);
+  }, [data, applyBillingFilters]);
 
   // Grid callbacks
   const onGridReady = useCallback((params: GridReadyEvent<BillingAuditItem>) => {
@@ -178,19 +188,22 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
     [navigate]
   );
 
-  const exportCsv = useCallback(() => {
+  const exportCsv = useCallback(async () => {
     const rowsToExport: BillingAuditItem[] = [];
-    if (gridApi) {
+    if (total != null && (data?.length ?? 0) >= total && gridApi) {
       gridApi.forEachNodeAfterFilterAndSort((node) => {
         if (node.data) {
           rowsToExport.push(node.data);
         }
       });
     } else {
-      rowsToExport.push(...filteredData);
+      const allItems = await fetchAllListRecords<BillingAuditItem>(dataProvider, "billing", {
+        sort: { field: "id", order: "DESC" },
+      });
+      rowsToExport.push(...applyBillingFilters(allItems));
     }
     exportBillingCsv(rowsToExport);
-  }, [gridApi, filteredData]);
+  }, [gridApi, total, data?.length, dataProvider, applyBillingFilters]);
 
   const defaultColDef = useMemo<ColDef>(
     () => ({
@@ -288,15 +301,17 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 200,
         flex: 1.3,
         filter: "agTextColumnFilter",
+        valueGetter: (params) => getAuditLocationName(params.data) || "",
         cellRenderer: (params: ICellRendererParams<BillingAuditItem>) => {
-          const store = params.data?.store;
-          if (!store) return <span className="text-muted-foreground">—</span>;
+          const name = getAuditLocationName(params.data);
+          const code = getAuditLocationCode(params.data);
+          if (!name) return <span className="text-muted-foreground">—</span>;
           return (
             <div className="flex items-center gap-1.5 truncate h-full">
-              <span className="font-semibold text-foreground truncate">{store.name}</span>
-              {store.code && (
+              <span className="font-semibold text-foreground truncate">{name}</span>
+              {code && (
                 <span className="text-[11px] text-muted-foreground shrink-0 font-mono">
-                  ({store.code})
+                  ({code})
                 </span>
               )}
             </div>
@@ -309,7 +324,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 150,
         flex: 1.1,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.client?.name || "—",
+        valueGetter: (params) => getAuditClientName(params.data) || "—",
       },
       {
         headerName: "Brand",
@@ -317,7 +332,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 130,
         flex: 0.9,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.name || "—",
+        valueGetter: (params) => getAuditBrandName(params.data) || "—",
       },
       {
         headerName: "City",
@@ -325,7 +340,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 120,
         flex: 0.9,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.city?.name || params.data?.city?.name || "—",
+        valueGetter: (params) => getAuditCityName(params.data) || params.data?.city?.name || "—",
       },
       {
         headerName: "Audit Date",
@@ -333,6 +348,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 125,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueFormatter: (params) => formatDate(params.value),
       },
       {
@@ -341,6 +357,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueFormatter: (params) => formatDate(params.value),
       },
       {
@@ -349,6 +366,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueFormatter: (params) => formatDate(params.value),
       },
       {
@@ -357,6 +375,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueFormatter: (params) => formatDate(params.value),
       },
       {

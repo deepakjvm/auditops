@@ -10,10 +10,11 @@ import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
+import com.adjectus.auditops.oyo.address.Address;
+import com.adjectus.auditops.oyo.hotel.Hotel;
+import com.adjectus.auditops.oyo.hotel.HotelRepository;
 import com.adjectus.auditops.proforma.dto.AuditsValidationResponse;
 import com.adjectus.auditops.proforma.ProformaService;
-import com.adjectus.auditops.store.Store;
-import com.adjectus.auditops.store.StoreRepository;
 import com.adjectus.auditops.vendor.Vendor;
 import com.adjectus.auditops.vendor.VendorRepository;
 import com.adjectus.auditops.vendor.Variable;
@@ -49,6 +50,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -67,7 +69,7 @@ public class OyoAuditsTest {
   @Autowired private VariableRepository variableRepository;
   @Autowired private FreelancerRepository freelancerRepository;
   @Autowired private AuditRepository auditRepository;
-  @Autowired private StoreRepository storeRepository;
+  @Autowired private HotelRepository hotelRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -87,7 +89,6 @@ public class OyoAuditsTest {
                   pm.setEmail("amit.p@adjectus.com");
                   pm.setEmployeeCode("ADJ9003");
                   pm.setPhoneNum("9811001103");
-                  pm.setRole("ROLE_PROJECT_MANAGER");
                   return pm;
                 });
     amit.setPassword(passwordEncoder.encode("password"));
@@ -108,7 +109,6 @@ public class OyoAuditsTest {
       auditor.setEmployeeCode("ADJ9999");
       auditor.setPhoneNum("9876543211");
       auditor.setLocation("Delhi NCR");
-      auditor.setRole("ROLE_AUDITOR");
       auditor.setActive(true);
       internalAuditorRepository.save(auditor);
     }
@@ -242,21 +242,24 @@ public class OyoAuditsTest {
     assertThat(impJson.get("importedAuditsCount").asInt()).isEqualTo(1);
 
     // Verify database entities
-    Store savedStore =
-        storeRepository.findAll().stream()
-            .filter(s -> "OYO-TEST-101".equals(s.getCode()))
+    Hotel savedHotel =
+        hotelRepository.findAll().stream()
+            .filter(h -> "OYO-TEST-101".equals(h.getCode()))
             .findFirst()
             .orElse(null);
-    assertThat(savedStore).isNotNull();
-    assertThat(savedStore.getName()).isEqualTo("Townhouse Oak 101");
-    assertThat(savedStore.getHotelName()).isEqualTo("Hotel Grand Residency");
-    assertThat(savedStore.getOperator()).isEqualTo("Prime Hospitality");
-    assertThat(savedStore.getTotalRooms()).isEqualTo(45);
-    assertThat(savedStore.getCluster()).isEqualTo("North Cluster");
-    assertThat(savedStore.getHub()).isEqualTo("Delhi Central Hub");
-    assertThat(savedStore.getLandmark()).isEqualTo("Near Metro Gate 2");
-    assertThat(savedStore.getPin()).isNull();
-    assertThat(savedStore.getMapLink()).isEqualTo("https://maps.google.com/?q=28.64,77.18");
+    assertThat(savedHotel).isNotNull();
+    assertThat(savedHotel.getOyoName()).isEqualTo("Townhouse Oak 101");
+    assertThat(savedHotel.getName()).isEqualTo("Hotel Grand Residency");
+    assertThat(savedHotel.getOperator()).isEqualTo("Prime Hospitality");
+    assertThat(savedHotel.getRoomCnt()).isEqualTo(45);
+    Address savedAddr = savedHotel.getAddress();
+    assertThat(savedAddr).isNotNull();
+    assertThat(savedAddr.getCluster()).isEqualTo("North Cluster");
+    assertThat(savedAddr.getHub()).isEqualTo("Delhi Central Hub");
+    assertThat(savedAddr.getLandmark()).isEqualTo("Near Metro Gate 2");
+    assertThat(savedAddr.getFullAddress()).isEqualTo("Plot 12, Pusa Road, Karol Bagh");
+    assertThat(savedAddr.getPin()).isNull();
+    assertThat(savedAddr.getMapLink()).isEqualTo("https://maps.google.com/?q=28.64,77.18");
 
     // Verify Vendor, Variable, Freelancer auto-created
     assertThat(vendorRepository.findAll().stream().anyMatch(v -> "Oyo Vendor Corp".equals(v.getName()))).isTrue();
@@ -267,10 +270,11 @@ public class OyoAuditsTest {
     List<Audit> audits = auditRepository.findAll();
     Audit createdAudit =
         audits.stream()
-            .filter(a -> a.getStore() != null && "OYO-TEST-101".equals(a.getStore().getCode()))
+            .filter(a -> a.getHotel() != null && "OYO-TEST-101".equals(a.getHotel().getCode()))
             .findFirst()
             .orElse(null);
     assertThat(createdAudit).isNotNull();
+    assertThat(createdAudit.getStore()).isNull();
     assertThat(createdAudit.getStatus()).isNotNull();
     assertThat(createdAudit.getProforma()).isNotNull();
     assertThat(createdAudit.getProforma().getNumber()).isEqualTo("PIOYO9001");
@@ -297,6 +301,19 @@ public class OyoAuditsTest {
       assertThat(h.getCell(13).getStringCellValue()).isEqualTo("PIN");
       assertThat(h.getCell(27).getStringCellValue()).isEqualTo("Update note*");
     }
+
+    // Verify Oyo proformas list handles null storeType cleanly
+    mockMvc
+        .perform(
+            get("/api/proformas")
+                .header("Authorization", "Bearer " + oyoToken)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"DESC\"]")
+                .param("filter", "{\"q\":\"PIOYO9001\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].proformaNum").value("PIOYO9001"))
+        .andExpect(jsonPath("$[0].auditTypes").isArray())
+        .andExpect(jsonPath("$[0].auditTypes").isEmpty());
   }
 
   @Test
@@ -310,7 +327,6 @@ public class OyoAuditsTest {
                   pm.setName("Oyo PM One");
                   pm.setEmail("oyo1@adjectus.com");
                   pm.setPhoneNum("9811001111");
-                  pm.setRole("ROLE_PROJECT_MANAGER");
                   return pm;
                 });
     oyo1.setPassword(passwordEncoder.encode("password"));
@@ -326,7 +342,6 @@ public class OyoAuditsTest {
                   pm.setName("Oyo PM Two");
                   pm.setEmail("oyo2@adjectus.com");
                   pm.setPhoneNum("9811001112");
-                  pm.setRole("ROLE_PROJECT_MANAGER");
                   return pm;
                 });
     oyo2.setPassword(passwordEncoder.encode("password"));
@@ -342,7 +357,6 @@ public class OyoAuditsTest {
                   pm.setName("Retail PM");
                   pm.setEmail("retail.pm@adjectus.com");
                   pm.setPhoneNum("9811001113");
-                  pm.setRole("ROLE_PROJECT_MANAGER");
                   return pm;
                 });
     retail.setPassword(passwordEncoder.encode("password"));

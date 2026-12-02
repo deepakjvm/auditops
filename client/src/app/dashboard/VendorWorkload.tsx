@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ListBase, useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
@@ -25,8 +25,13 @@ interface VendorWorkloadProps {
   isOyo?: boolean;
 }
 
-const VendorWorkloadGrid = () => {
-  const { data, isPending } = useListContext<VendorWorkloadRow>();
+const VendorWorkloadGrid = ({
+  data,
+  isPending,
+}: {
+  data: VendorWorkloadRow[];
+  isPending: boolean;
+}) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -122,26 +127,22 @@ export const VendorWorkload = ({ dateRange, pmId, isOyo }: VendorWorkloadProps) 
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId, isOyo]);
 
+  const { data = [], isPending } = useGetList<VendorWorkloadRow>("vendors/workload", {
+    pagination: { page: 1, perPage: 10 },
+    sort: { field: "pending", order: "DESC" },
+    filter,
+  });
+
   return (
     <Card>
       <CardContent>
-        <ListBase
-          key={filter ? JSON.stringify(filter) : "all"}
-          resource="vendors/workload"
-          filter={filter}
-          disableSyncWithLocation
-          storeKey={false}
-          perPage={10}
-          sort={{ field: "pending", order: "DESC" }}
-        >
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-              <Truck className="size-5" />
-            </div>
-            <h2 className="text-xl font-semibold">Vendor assignment</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+            <Truck className="size-5" />
           </div>
-          <VendorWorkloadGrid />
-        </ListBase>
+          <h2 className="text-xl font-semibold">Vendor assignment</h2>
+        </div>
+        <VendorWorkloadGrid data={data} isPending={isPending} />
       </CardContent>
     </Card>
   );

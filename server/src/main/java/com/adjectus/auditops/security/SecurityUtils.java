@@ -57,7 +57,7 @@ public final class SecurityUtils {
             auth ->
                 auth.getAuthorities().stream()
                     .map(GrantedAuthority::getAuthority)
-                    .anyMatch(a -> "ROLE_OYO_PM".equalsIgnoreCase(a) || "OYO_PM".equalsIgnoreCase(a)))
+                    .anyMatch("ROLE_OYO_PM"::equalsIgnoreCase))
         .orElse(false);
   }
 

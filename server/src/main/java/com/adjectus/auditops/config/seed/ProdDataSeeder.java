@@ -13,7 +13,6 @@ import com.adjectus.auditops.auth.ProjectMgrRepository;
 public class ProdDataSeeder implements CommandLineRunner {
   private final BusinessHeadSeeder businessHeadSeeder;
   private final CitySeeder citySeeder;
-  private final StoreTypeSeeder storeTypeSeeder;
   private final InternalAuditorSeeder internalAuditorSeeder;
   private final ProjectMgrSeeder projectMgrSeeder;
   private final ProjectMgrRepository projectMgrRepo;
@@ -29,7 +28,6 @@ public class ProdDataSeeder implements CommandLineRunner {
     }
 
     citySeeder.seed();
-    storeTypeSeeder.seed();
     internalAuditorSeeder.seed(15);
     projectMgrSeeder.seed();
   }

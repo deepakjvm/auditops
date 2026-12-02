@@ -31,7 +31,7 @@ public class ClientBillingService {
     }
     Store store = audit.getStore();
     Brand brand = store != null ? store.getBrand() : null;
-    City city = store != null ? store.getCity() : null;
+    City city = audit.getEffectiveCity();
     Integer physicalQty = audit.getPhysicalStockQty();
     Integer sohQty = audit.getStockQty();
     Integer mandays = audit.getMandays();

@@ -153,13 +153,18 @@ public class CompletedService {
                       aud.getStockQty(),
                       aud.getStockValue(),
                       aud.getScheduledDate(),
+                      aud.getTimeFrom(),
+                      aud.getTimeTo(),
                       aud.getStore(),
-                      aud.getStore().getCity(),
+                      aud.getEffectiveCity(),
                       vendor,
                       aud.getCompleted(),
                       aud.getCancelled(),
                       assiEmpsByAudits.getOrDefault(aud.getId(), List.of()),
-                      audVars);
+                      audVars,
+                      List.of(),
+                      List.of(),
+                      aud.getHotel());
                 })
             .toList(),
         auditsPage.getPageable(),

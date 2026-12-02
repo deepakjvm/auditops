@@ -1,5 +1,12 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  getAuditCity,
+  getAuditClientName,
+  getAuditBrandName,
+  getAuditLocationName,
+  isOyoAuditRecord,
+} from "@/lib/auditLocation";
 import { format, parseISO } from "date-fns";
 import { toast } from "sonner";
 import {
@@ -67,7 +74,7 @@ import { usePermissions } from "ra-core";
 import { apiUrl, httpClient } from "../dataProvider";
 import { ResetToPendingDialog } from "./ResetToPendingDialog";
 import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
-import { formatStockistType } from "@/lib/formatters";
+import { formatStockistType, formatStoreType } from "@/lib/formatters";
 import { isPdfFile } from "@/lib/imageCompression";
 import { AuditDetailResponse } from "../types";
 
@@ -228,16 +235,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
     }
   };
 
-  const isOyoAudit = Boolean(
-    audit?.store?.totalRooms != null ||
-    audit?.store?.hotelName ||
-    audit?.store?.cluster ||
-    audit?.store?.hub ||
-    audit?.store?.pin ||
-    audit?.store?.mapLink ||
-    audit?.store?.brand?.name === "OYO" ||
-    audit?.store?.brand?.client?.name === "OYO",
-  );
+  const isOyoAudit = isOyoAuditRecord(audit);
 
   const externalLink = audit?.externalAccessToken
     ? `${window.location.origin}/#/external/audit/${audit.externalAccessToken}`
@@ -550,8 +548,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   Total Rooms
                                 </span>
                                 <span className="text-base font-semibold">
-                                  {audit.store?.totalRooms != null
-                                    ? audit.store.totalRooms.toLocaleString()
+                                  {audit.hotel?.roomCnt != null
+                                    ? audit.hotel.roomCnt.toLocaleString()
                                     : "-"}
                                 </span>
                               </div>
@@ -560,7 +558,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   Hub
                                 </span>
                                 <span className="text-base font-semibold">
-                                  {audit.store?.hub || "-"}
+                                  {audit.hotel?.address?.hub || "-"}
                                 </span>
                               </div>
                             </>
@@ -905,7 +903,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Oyo Name
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.name || "-"}
+                                    {audit.hotel?.oyoName || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -913,7 +911,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Hotel Name
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.hotelName || "-"}
+                                    {audit.hotel?.name || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -921,7 +919,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Code
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.code || "-"}
+                                    {audit.hotel?.code || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -929,7 +927,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Operator
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.operator || "-"}
+                                    {audit.hotel?.operator || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -937,8 +935,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Total Rooms
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.totalRooms != null
-                                      ? audit.store.totalRooms
+                                    {audit.hotel?.roomCnt != null
+                                      ? audit.hotel.roomCnt
                                       : "-"}
                                   </span>
                                 </div>
@@ -948,10 +946,10 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   </span>
                                   <span className="font-medium flex items-center gap-1">
                                     <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                                    {audit.store?.city?.name || "-"} (
-                                    {audit.store?.city?.zone || "-"} Zone
-                                    {audit.store?.city?.state
-                                      ? `, ${audit.store.city.state}`
+                                    {getAuditCity(audit)?.name || "-"} (
+                                    {getAuditCity(audit)?.zone || "-"} Zone
+                                    {getAuditCity(audit)?.state
+                                      ? `, ${getAuditCity(audit)!.state}`
                                       : ""}
                                     )
                                   </span>
@@ -961,7 +959,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Cluster
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.cluster || "-"}
+                                    {audit.hotel?.address?.cluster || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -969,7 +967,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Hub
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.hub || "-"}
+                                    {audit.hotel?.address?.hub || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -977,7 +975,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Landmark
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.landmark || "-"}
+                                    {audit.hotel?.address?.landmark || "-"}
                                   </span>
                                 </div>
                                 <div>
@@ -985,19 +983,19 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     PIN
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.pin || "-"}
+                                    {audit.hotel?.address?.pin || "-"}
                                   </span>
                                 </div>
-                                {audit.store?.mapLink && (
+                                {audit.hotel?.address?.mapLink && (
                                   <div>
                                     <span className="text-xs text-muted-foreground block">
                                       Map Link
                                     </span>
                                     <a
                                       href={
-                                        audit.store.mapLink.startsWith("http")
-                                          ? audit.store.mapLink
-                                          : `https://${audit.store.mapLink}`
+                                        audit.hotel.address.mapLink.startsWith("http")
+                                          ? audit.hotel.address.mapLink
+                                          : `https://${audit.hotel.address.mapLink}`
                                       }
                                       target="_blank"
                                       rel="noopener noreferrer"
@@ -1012,22 +1010,22 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   <span className="text-xs text-muted-foreground block">
                                     Contact Phone
                                   </span>
-                                  {audit.store?.phoneNum ? (
+                                  {audit.hotel?.phone ? (
                                     <span className="flex items-center gap-1 font-medium text-xs">
                                       <Phone className="h-3 w-3 text-muted-foreground" />
-                                      {audit.store.phoneNum}
+                                      {audit.hotel.phone}
                                     </span>
                                   ) : (
                                     "-"
                                   )}
                                 </div>
-                                {audit.store?.address && (
+                                {audit.hotel?.address?.fullAddress && (
                                   <div className="sm:col-span-2">
                                     <span className="text-xs text-muted-foreground block">
                                       Full Address
                                     </span>
                                     <span className="font-medium text-xs">
-                                      {audit.store.address}
+                                      {audit.hotel.address.fullAddress}
                                     </span>
                                   </div>
                                 )}
@@ -1081,7 +1079,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     Store Type
                                   </span>
                                   <span className="font-medium">
-                                    {audit.store?.storeType?.name || "-"}
+                                    {formatStoreType(audit.store?.storeType)}
                                   </span>
                                 </div>
                                 <div>
@@ -2045,19 +2043,19 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                 <span className="text-[11px] text-muted-foreground block">
                                   Client:{" "}
                                   <strong className="text-foreground">
-                                    {audit.store?.brand?.client?.name || "—"}
+                                    {getAuditClientName(audit) || "—"}
                                   </strong>
                                 </span>
                                 <span className="text-[11px] text-muted-foreground block">
                                   Brand:{" "}
                                   <strong className="text-foreground">
-                                    {audit.store?.brand?.name || "—"}
+                                    {getAuditBrandName(audit) || "—"}
                                   </strong>
                                 </span>
                                 <span className="text-[11px] text-muted-foreground block">
                                   Location:{" "}
                                   <strong className="text-foreground">
-                                    {audit.store?.city?.name || "—"} (
+                                    {getAuditCity(audit)?.name || "—"} (
                                     {clientBilling.isMetro
                                       ? "Metro"
                                       : "Non-Metro"}
@@ -2111,7 +2109,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                     : "Non-Metro Rate"}
                                 </span>
                                 <p className="text-[10px] text-muted-foreground">
-                                  {audit.store?.city?.name ||
+                                  {getAuditCity(audit)?.name ||
                                     "Unspecified city"}
                                 </p>
                               </div>
@@ -2193,7 +2191,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               </DialogTitle>
               <DialogDescription>
                 Are you sure you want to approve Audit #{audit.id} (
-                {audit.store?.name})?
+                {getAuditLocationName(audit)})?
                 <br />
                 <br />
                 Once approved, the audit will transition to{" "}
@@ -2248,7 +2246,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
               </DialogTitle>
               <DialogDescription>
                 Provide feedback explaining why the submission for Audit #
-                {audit.id} ({audit.store?.name}) is being rejected. The auditor
+                {audit.id} ({getAuditLocationName(audit)}) is being rejected. The auditor
                 will see this note to fix what was sent.
               </DialogDescription>
             </DialogHeader>

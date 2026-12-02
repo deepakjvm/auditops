@@ -7,6 +7,7 @@ import java.util.List;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
 import com.adjectus.auditops.billing.dto.BillingSummary;
+import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.vendor.Vendor;
 
@@ -39,7 +40,71 @@ public record AuditorAuditItem(
     int qcMediaCount,
     int qcVideoCount,
     Integer physicalStockQty,
-    Double physicalStockValue) {
+    Double physicalStockValue,
+    Hotel hotel) {
+
+  public AuditorAuditItem(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime assignedAt,
+      Store store,
+      Vendor vendor,
+      PmSummary projectManager,
+      String proformaNumber,
+      List<CoAuditorSummary> coAuditors,
+      Completed completed,
+      Cancelled cancelled,
+      BillingSummary billing,
+      String reachedSelfieUrl,
+      LocalDateTime reachedAt,
+      String leavingSelfieUrl,
+      LocalDateTime leavingAt,
+      boolean hasCheckInSelfie,
+      boolean hasCheckOutSelfie,
+      int checkInCount,
+      int checkOutCount,
+      boolean hasQcMedia,
+      int qcMediaCount,
+      int qcVideoCount,
+      Integer physicalStockQty,
+      Double physicalStockValue) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        assignedAt,
+        store,
+        vendor,
+        projectManager,
+        proformaNumber,
+        coAuditors,
+        completed,
+        cancelled,
+        billing,
+        reachedSelfieUrl,
+        reachedAt,
+        leavingSelfieUrl,
+        leavingAt,
+        hasCheckInSelfie,
+        hasCheckOutSelfie,
+        checkInCount,
+        checkOutCount,
+        hasQcMedia,
+        qcMediaCount,
+        qcVideoCount,
+        physicalStockQty,
+        physicalStockValue,
+        null);
+  }
 
   public AuditorAuditItem(
       Long id,

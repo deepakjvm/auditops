@@ -200,7 +200,6 @@ public class FreelancerController {
       String location = reqBody.get("location").toString().trim();
       fl.setLocation(location.isEmpty() ? null : location);
     }
-    fl.setRole("ROLE_AUDITOR");
     if (reqBody.containsKey("active") && reqBody.get("active") != null) {
       fl.setActive(Boolean.parseBoolean(reqBody.get("active").toString()));
     } else {

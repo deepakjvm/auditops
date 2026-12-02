@@ -8,6 +8,8 @@ public interface PiAuditLi {
 
   PiAuditStore getStore();
 
+  PiAuditHotel getHotel();
+
   Integer getStockQty();
 
   LocalDate getAuditDate();
@@ -41,6 +43,20 @@ public interface PiAuditLi {
       interface PiAuditClient {
         String getName();
       }
+    }
+  }
+
+  interface PiAuditHotel {
+    String getOyoName();
+
+    String getName();
+
+    String getCode();
+
+    PiAuditAddress getAddress();
+
+    interface PiAuditAddress {
+      PiAuditStore.PiAuditCity getCity();
     }
   }
 }

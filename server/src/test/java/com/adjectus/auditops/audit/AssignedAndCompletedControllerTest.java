@@ -45,7 +45,21 @@ public class AssignedAndCompletedControllerTest {
   @Autowired private FreelancerRepository freelancerRepo;
   @Autowired private VendorRepository vendorRepo;
   @Autowired private VariableRepository variableRepo;
-  @Autowired private ScheduledService scheduledService;
+  @Autowired private AuditService auditService;
+  @Autowired private com.adjectus.auditops.store.StoreRepository storeRepo;
+
+  private com.adjectus.auditops.store.Store createTestStore(Audit sample) {
+    com.adjectus.auditops.store.Store template = sample.getStore();
+    com.adjectus.auditops.store.Store newStore = new com.adjectus.auditops.store.Store();
+    newStore.setName("Assigned Test Store");
+    newStore.setCode("ASSIGN-" + System.nanoTime());
+    if (template != null) {
+      newStore.setBrand(template.getBrand());
+      newStore.setCity(template.getCity());
+      newStore.setStoreType(template.getStoreType());
+    }
+    return storeRepo.saveAndFlush(newStore);
+  }
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -78,7 +92,6 @@ public class AssignedAndCompletedControllerTest {
     emp.setEmail("emp." + suffix + "@adjectus.com");
     emp.setPhoneNum("9999" + suffix.substring(0, 6));
     emp.setLocation("Delhi NCR");
-    emp.setRole("ROLE_AUDITOR");
     return employeeRepo.save(emp);
   }
 
@@ -89,20 +102,20 @@ public class AssignedAndCompletedControllerTest {
     // Anonymous should be unauthorized
     mockMvc
         .perform(
-            get("/api/audits/assigned")
+            get("/api/audits")
                 .param("range", "[0,24]")
                 .param("sort", "[\"id\",\"ASC\"]")
-                .param("filter", "{}"))
+                .param("filter", "{\"status\":\"assigned\"}"))
         .andExpect(status().isUnauthorized());
 
     // PM should be authorized and get Content-Range header
     mockMvc
         .perform(
-            get("/api/audits/assigned")
+            get("/api/audits")
                 .header("Authorization", "Bearer " + pmToken)
                 .param("range", "[0,24]")
                 .param("sort", "[\"id\",\"ASC\"]")
-                .param("filter", "{}"))
+                .param("filter", "{\"status\":\"assigned\"}"))
         .andExpect(status().isOk())
         .andExpect(header().exists("Content-Range"));
   }
@@ -121,12 +134,12 @@ public class AssignedAndCompletedControllerTest {
 
     Audit sampleAudit = auditRepo.findAll().get(0);
     Audit audit = new Audit();
-    audit.setStore(sampleAudit.getStore());
+    audit.setStore(createTestStore(sampleAudit));
     audit.setScheduledDate(LocalDate.now().plusDays(40));
     audit = auditRepo.save(audit);
 
     // Initial assignment: emp1 + vendor + var1
-    scheduledService.assignAuditors(
+    auditService.assignAuditors(
         audit.getId(),
         List.of(emp1.getId()),
         List.of(vendor.getId()),
@@ -135,7 +148,7 @@ public class AssignedAndCompletedControllerTest {
         null,
         null);
 
-    // Re-assign via single PUT /api/audits/assigned/{id} adding emp2, passing vendorIds and variableIds
+    // Re-assign via single PUT /api/audits/{id} adding emp2, passing vendorIds and variableIds
     Map<String, Object> reassignPayload =
         Map.of(
             "employeeIds", List.of(emp1.getId(), emp2.getId()),
@@ -147,7 +160,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/assigned/" + audit.getId())
+            put("/api/audits/" + audit.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(reassignPayload)))
@@ -175,11 +188,11 @@ public class AssignedAndCompletedControllerTest {
 
     // Audit 1 on testDate from 09:00 to 13:00 assigned to emp
     Audit audit1 = new Audit();
-    audit1.setStore(sample.getStore());
+    audit1.setStore(createTestStore(sample));
     audit1.setScheduledDate(testDate);
     audit1 = auditRepo.save(audit1);
 
-    scheduledService.assignAuditors(
+    auditService.assignAuditors(
         audit1.getId(),
         List.of(emp.getId()),
         List.of(),
@@ -190,7 +203,7 @@ public class AssignedAndCompletedControllerTest {
 
     // Audit 2 on same testDate from 12:00 to 15:00 (overlaps with 09:00-13:00)
     Audit audit2 = new Audit();
-    audit2.setStore(sample.getStore());
+    audit2.setStore(createTestStore(sample));
     audit2.setScheduledDate(testDate);
     audit2 = auditRepo.save(audit2);
 
@@ -207,7 +220,7 @@ public class AssignedAndCompletedControllerTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/" + audit2.getId())
+            put("/api/audits/" + audit2.getId())
                 .header("Authorization", "Bearer " + pmToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload)))

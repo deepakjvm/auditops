@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import jakarta.persistence.criteria.JoinType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -149,7 +150,7 @@ public class AuditorService {
                     cb.and(
                         cb.equal(root.get("auditDate"), yesterday),
                         cb.or(
-                            cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
+                            cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
                             cb.and(
                                 cb.isNotNull(root.get("timeFrom")),
                                 cb.isNotNull(root.get("timeTo")),
@@ -269,7 +270,7 @@ public class AuditorService {
                               cb.and(
                                   cb.equal(root.get("auditDate"), yesterday),
                                   cb.or(
-                                      cb.equal(root.get("store").get("shift"), Shift.NIGHT_SHIFT),
+                                      cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
                                       cb.and(
                                           cb.isNotNull(root.get("timeFrom")),
                                           cb.isNotNull(root.get("timeTo")),
@@ -298,21 +299,42 @@ public class AuditorService {
     }
 
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     return getAuditorAuditItemsPage(spec, identity, pageable);
+  }
+
+
+
+  private static Specification<Audit> matchesAuditorSearch(String q) {
+    String qLower = q.toLowerCase().trim();
+    String queryLower = "%" + qLower + "%";
+    return (root, query, cb) -> {
+      var storeJoin = root.join("store", JoinType.LEFT);
+      var storeCity = storeJoin.join("city", JoinType.LEFT);
+      var storeBrand = storeJoin.join("brand", JoinType.LEFT);
+      var storeClient = storeBrand.join("client", JoinType.LEFT);
+      var hotelJoin = root.join("hotel", JoinType.LEFT);
+      var hotelCity = hotelJoin.join("address", JoinType.LEFT).join("city", JoinType.LEFT);
+
+      var baseMatch =
+          cb.or(
+              cb.like(cb.lower(storeJoin.get("name")), queryLower),
+              cb.like(cb.lower(storeJoin.get("code")), queryLower),
+              cb.like(cb.lower(storeCity.get("name")), queryLower),
+              cb.like(cb.lower(storeBrand.get("name")), queryLower),
+              cb.like(cb.lower(storeClient.get("name")), queryLower),
+              cb.like(cb.lower(hotelJoin.get("oyoName")), queryLower),
+              cb.like(cb.lower(hotelJoin.get("name")), queryLower),
+              cb.like(cb.lower(hotelJoin.get("code")), queryLower),
+              cb.like(cb.lower(hotelCity.get("name")), queryLower));
+
+      if ("oyo".contains(qLower)) {
+        return cb.or(baseMatch, cb.isNotNull(root.get("hotel")));
+      }
+      return baseMatch;
+    };
   }
 
   @Transactional(readOnly = true)
@@ -362,22 +384,13 @@ public class AuditorService {
     }
 
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     return getAuditorAuditItemsPage(spec, identity, pageable);
   }
+
+
 
   @Transactional(readOnly = true)
   public AuditorUpcomingAggregates getUpcomingAggregates(
@@ -405,18 +418,7 @@ public class AuditorService {
       spec = spec.and(AuditSpecifications.hasBrandId(brandId));
     }
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     List<Audit> matchingAudits = auditRepository.findAll(spec);
@@ -436,7 +438,11 @@ public class AuditorService {
             .count();
     long storesCount =
         matchingAudits.stream()
-            .map(a -> a.getStore() != null ? a.getStore().getId() : null)
+            .map(
+                a ->
+                    a.getStore() != null
+                        ? "s:" + a.getStore().getId()
+                        : (a.getHotel() != null ? "h:" + a.getHotel().getId() : null))
             .filter(Objects::nonNull)
             .distinct()
             .count();
@@ -519,22 +525,13 @@ public class AuditorService {
     }
 
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     return getAuditorAuditItemsPage(spec, identity, pageable);
   }
+
+
 
   @Transactional(readOnly = true)
   public AuditorDueAggregates getDueAggregates(
@@ -567,18 +564,7 @@ public class AuditorService {
       spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
     }
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     List<Audit> matchingAudits = auditRepository.findAll(spec);
@@ -614,7 +600,11 @@ public class AuditorService {
             .count();
     long storesCount =
         matchingAudits.stream()
-            .map(a -> a.getStore() != null ? a.getStore().getId() : null)
+            .map(
+                a ->
+                    a.getStore() != null
+                        ? "s:" + a.getStore().getId()
+                        : (a.getHotel() != null ? "h:" + a.getHotel().getId() : null))
             .filter(Objects::nonNull)
             .distinct()
             .count();
@@ -681,22 +671,13 @@ public class AuditorService {
     }
 
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     return getAuditorAuditItemsPage(spec, identity, pageable);
   }
+
+
 
   @Transactional(readOnly = true)
   public Page<AuditorAuditItem> getCompletedAudits(
@@ -744,18 +725,7 @@ public class AuditorService {
       spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
     }
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     List<Audit> matchingAudits = auditRepository.findAll(spec);
@@ -858,22 +828,13 @@ public class AuditorService {
     }
 
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     return getAuditorAuditItemsPage(spec, identity, pageable);
   }
+
+
 
   @Transactional(readOnly = true)
   public AuditorCompletedAggregates getInReviewAggregates(
@@ -905,18 +866,7 @@ public class AuditorService {
       spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
     }
     if (q != null && !q.isBlank()) {
-      String queryLower = "%" + q.toLowerCase().trim() + "%";
-      Specification<Audit> qSpec =
-          (root, query, cb) ->
-              cb.or(
-                  cb.like(cb.lower(root.get("store").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("code")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("city").get("name")), queryLower),
-                  cb.like(cb.lower(root.get("store").get("brand").get("name")), queryLower),
-                  cb.like(
-                      cb.lower(root.get("store").get("brand").get("client").get("name")),
-                      queryLower));
-      spec = spec.and(qSpec);
+      spec = spec.and(matchesAuditorSearch(q));
     }
 
     List<Audit> matchingAudits = auditRepository.findAll(spec);
@@ -1428,22 +1378,11 @@ public class AuditorService {
         (audit.getProforma() != null && audit.getProforma().getProjectManager() != null)
             ? audit.getProforma().getProjectManager().getName()
             : null;
-    String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
-    String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
-    String clientName =
-        (audit.getStore() != null
-                && audit.getStore().getBrand() != null
-                && audit.getStore().getBrand().getClient() != null)
-            ? audit.getStore().getBrand().getClient().getName()
-            : null;
-    String brandName =
-        (audit.getStore() != null && audit.getStore().getBrand() != null)
-            ? audit.getStore().getBrand().getName()
-            : null;
-    String cityName =
-        (audit.getStore() != null && audit.getStore().getCity() != null)
-            ? audit.getStore().getCity().getName()
-            : null;
+    String storeName = audit.getEffectiveLocationName();
+    String storeCode = audit.getEffectiveLocationCode();
+    String clientName = audit.getEffectiveClientName();
+    String brandName = audit.getEffectiveBrandName();
+    String cityName = audit.getEffectiveCity() != null ? audit.getEffectiveCity().getName() : null;
 
     if (billing == null) {
       return new BillingRequestDto(
@@ -1707,26 +1646,32 @@ public class AuditorService {
     completed.setRejectedByName(null);
     completed.setRejectedBy(null);
 
+    String oldSignOffUrl = completed.getSignOffCopyUrl();
     if (signOffCopy != null && !signOffCopy.isEmpty()) {
       String signOffUrl = storageService.upload(signOffCopy, "sign-offs");
       completed.setSignOffCopyUrl(signOffUrl);
       completed.setSignOffCopyUploadedAt(LocalDateTime.now());
       completed.setSignOffCopyUploadedByAuditor(isAuditor);
+      storageService.deleteIfReplaced(oldSignOffUrl, signOffUrl);
     } else if (request.signOffCopyUrl() != null && !request.signOffCopyUrl().isBlank()) {
       completed.setSignOffCopyUrl(request.signOffCopyUrl());
       completed.setSignOffCopyUploadedAt(LocalDateTime.now());
       completed.setSignOffCopyUploadedByAuditor(isAuditor);
+      storageService.deleteIfReplaced(oldSignOffUrl, request.signOffCopyUrl());
     }
 
+    String oldVarianceUrl = completed.getVarianceReportUrl();
     if (varianceReport != null && !varianceReport.isEmpty()) {
       String varianceUrl = storageService.upload(varianceReport, "variance-reports");
       completed.setVarianceReportUrl(varianceUrl);
       completed.setVarianceReportUploadedAt(LocalDateTime.now());
       completed.setVarianceReportUploadedByAuditor(isAuditor);
+      storageService.deleteIfReplaced(oldVarianceUrl, varianceUrl);
     } else if (request.varianceReportUrl() != null && !request.varianceReportUrl().isBlank()) {
       completed.setVarianceReportUrl(request.varianceReportUrl());
       completed.setVarianceReportUploadedAt(LocalDateTime.now());
       completed.setVarianceReportUploadedByAuditor(isAuditor);
+      storageService.deleteIfReplaced(oldVarianceUrl, request.varianceReportUrl());
     }
 
     if (pQty != null) {
@@ -2063,7 +2008,8 @@ public class AuditorService {
         (int) qcMediaCount,
         (int) qcVideoCount,
         audit.getPhysicalStockQty(),
-        audit.getPhysicalStockValue());
+        audit.getPhysicalStockValue(),
+        audit.getHotel());
   }
 
   private boolean isManagerOrAdmin(String email) {
@@ -2150,22 +2096,11 @@ public class AuditorService {
     boolean hasCheckOut = !checkOutSelfies.isEmpty();
     boolean canComplete = hasCheckIn && hasCheckOut;
 
-    String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
-    String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
-    String cityName =
-        audit.getStore() != null && audit.getStore().getCity() != null
-            ? audit.getStore().getCity().getName()
-            : null;
-    String brandName =
-        audit.getStore() != null && audit.getStore().getBrand() != null
-            ? audit.getStore().getBrand().getName()
-            : null;
-    String clientName =
-        audit.getStore() != null
-                && audit.getStore().getBrand() != null
-                && audit.getStore().getBrand().getClient() != null
-            ? audit.getStore().getBrand().getClient().getName()
-            : null;
+    String storeName = audit.getEffectiveLocationName();
+    String storeCode = audit.getEffectiveLocationCode();
+    String cityName = audit.getEffectiveCity() != null ? audit.getEffectiveCity().getName() : null;
+    String brandName = audit.getEffectiveBrandName();
+    String clientName = audit.getEffectiveClientName();
     String shift =
         audit.getStore() != null && audit.getStore().getShift() != null
             ? audit.getStore().getShift().name()
@@ -2548,22 +2483,11 @@ public class AuditorService {
 
     boolean hasQcMedia = !images.isEmpty() || !videos.isEmpty();
 
-    String storeName = audit.getStore() != null ? audit.getStore().getName() : null;
-    String storeCode = audit.getStore() != null ? audit.getStore().getCode() : null;
-    String cityName =
-        audit.getStore() != null && audit.getStore().getCity() != null
-            ? audit.getStore().getCity().getName()
-            : null;
-    String brandName =
-        audit.getStore() != null && audit.getStore().getBrand() != null
-            ? audit.getStore().getBrand().getName()
-            : null;
-    String clientName =
-        audit.getStore() != null
-                && audit.getStore().getBrand() != null
-                && audit.getStore().getBrand().getClient() != null
-            ? audit.getStore().getBrand().getClient().getName()
-            : null;
+    String storeName = audit.getEffectiveLocationName();
+    String storeCode = audit.getEffectiveLocationCode();
+    String cityName = audit.getEffectiveCity() != null ? audit.getEffectiveCity().getName() : null;
+    String brandName = audit.getEffectiveBrandName();
+    String clientName = audit.getEffectiveClientName();
     String shift =
         audit.getStore() != null && audit.getStore().getShift() != null
             ? audit.getStore().getShift().name()
@@ -2841,13 +2765,8 @@ public class AuditorService {
           notificationService.existsNotificationForRoleAndLink("ROLE_PROJECT_MANAGER", "SUCCESS", link)
           || notificationService.existsNotificationForRoleAndLink("ROLE_PM", "SUCCESS", link);
       if (!alreadySent) {
-        String clientName = null;
-        if (!proformaAudits.isEmpty()
-            && proformaAudits.get(0).getStore() != null
-            && proformaAudits.get(0).getStore().getBrand() != null
-            && proformaAudits.get(0).getStore().getBrand().getClient() != null) {
-          clientName = proformaAudits.get(0).getStore().getBrand().getClient().getName();
-        }
+        String clientName =
+            !proformaAudits.isEmpty() ? proformaAudits.get(0).getEffectiveClientName() : null;
 
         String piNum =
             proforma.getNumber() != null ? proforma.getNumber() : String.valueOf(proforma.getId());

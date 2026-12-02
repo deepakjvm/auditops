@@ -161,7 +161,10 @@ public class NotificationControllerTest {
     MvcResult scheduledResult =
         mockMvc
             .perform(
-                get("/api/audits/scheduled?range=[0,9]&sort=[\"id\",\"ASC\"]&filter={}")
+                get("/api/audits")
+                    .param("range", "[0,49]")
+                    .param("sort", "[\"id\",\"ASC\"]")
+                    .param("filter", "{\"status\":\"unassigned\"}")
                     .header("Authorization", "Bearer " + pmToken))
             .andExpect(status().isOk())
             .andReturn();
@@ -170,7 +173,16 @@ public class NotificationControllerTest {
         objectMapper.readTree(scheduledResult.getResponse().getContentAsString());
     assertThat(root.isArray()).isTrue();
     assertThat(root.size()).isGreaterThan(0);
-    long auditId = root.get(0).get("id").asLong();
+    long auditId = -1;
+    for (com.fasterxml.jackson.databind.JsonNode item : root) {
+      if (!item.path("scheduledDate").isMissingNode()
+          && !item.path("scheduledDate").isNull()
+          && item.path("completed").isNull()) {
+        auditId = item.get("id").asLong();
+        break;
+      }
+    }
+    assertThat(auditId).isGreaterThan(0L);
     Long auditorEmpId =
         employeeRepository.findByEmailIgnoreCase("deepak.emp@adjectus.com").orElseThrow().getId();
 
@@ -179,7 +191,7 @@ public class NotificationControllerTest {
     mockMvc
         .perform(
             org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
-                    "/api/audits/scheduled/" + auditId)
+                    "/api/audits/" + auditId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignPayload))
                 .header("Authorization", "Bearer " + pmToken))

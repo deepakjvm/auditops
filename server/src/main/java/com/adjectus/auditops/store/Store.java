@@ -40,15 +40,6 @@ public class Store {
 
   private String address;
 
-  private String hotelName;
-  private String operator;
-  private Integer totalRooms;
-  private String cluster;
-  private String hub;
-  private String landmark;
-  private String pin;
-  private String mapLink;
-
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   private Shift shift;
@@ -61,7 +52,7 @@ public class Store {
   @JoinColumn(name = "city_id")
   private City city;
 
-  @ManyToOne
-  @JoinColumn(name = "type_id")
+  @Enumerated(EnumType.STRING)
+  @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   private StoreType storeType;
 }

@@ -224,7 +224,6 @@ public class BusinessHeadService {
           pm.name,
           pm.email,
           pm.avatar,
-          pm.role,
           COALESCE(pa.total_audits, 0) AS total_audits,
           COALESCE(pa.completed_audits, 0) AS completed_audits,
           COALESCE(pa.active_audits, 0) AS active_audits,
@@ -255,17 +254,17 @@ public class BusinessHeadService {
       String name = (String) row[1];
       String email = (String) row[2];
       String avatar = (String) row[3];
-      String role = (String) row[4];
-      long totalAudits = toLong(row[5]);
-      long completedAudits = toLong(row[6]);
-      long activeAudits = toLong(row[7]);
-      long scheduledAudits = toLong(row[8]);
-      long pendingAudits = toLong(row[9]);
-      long cancelledAudits = toLong(row[10]);
-      long proformaCount = toLong(row[11]);
-      long totalAmount = toLong(row[12]);
-      long totalGst = toLong(row[13]);
-      Boolean isOyo = toBoolean(row[14]);
+      String role = "ROLE_PROJECT_MANAGER";
+      long totalAudits = toLong(row[4]);
+      long completedAudits = toLong(row[5]);
+      long activeAudits = toLong(row[6]);
+      long scheduledAudits = toLong(row[7]);
+      long pendingAudits = toLong(row[8]);
+      long cancelledAudits = toLong(row[9]);
+      long proformaCount = toLong(row[10]);
+      long totalAmount = toLong(row[11]);
+      long totalGst = toLong(row[12]);
+      Boolean isOyo = toBoolean(row[13]);
 
       long effective = totalAudits - cancelledAudits;
       double rate =
@@ -365,8 +364,14 @@ public class BusinessHeadService {
           COUNT(a.id) AS total_audits,
           COUNT(a.id) FILTER (WHERE a.completed_id IS NOT NULL) AS completed_audits
         FROM cities ci
-        JOIN stores s ON s.city_id = ci.id
-        JOIN audits a ON a.store_id = s.id
+        JOIN audits a ON (
+          EXISTS (SELECT 1 FROM stores s WHERE s.id = a.store_id AND s.city_id = ci.id)
+          OR EXISTS (
+            SELECT 1 FROM hotels h
+            JOIN addresses addr ON h.address_id = addr.id
+            WHERE h.id = a.hotel_id AND addr.city_id = ci.id
+          )
+        )
         """
             + (hasDates
                 ? " LEFT JOIN proforma_invoices pi ON a.proforma_id = pi.id WHERE (a.audit_date BETWEEN :from AND :to OR (a.audit_date IS NULL AND pi.creation_date BETWEEN :from AND :to))"

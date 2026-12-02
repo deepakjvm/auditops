@@ -1,8 +1,11 @@
 package com.adjectus.auditops.brand;
 
+import com.adjectus.auditops.auth.BusinessHead;
+import com.adjectus.auditops.auth.ProjectManager;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -46,7 +49,13 @@ public class Commercial {
   @Column(name = "commercial_slabs", columnDefinition = "TEXT")
   private String commercialSlabs;
 
-  private String commercialCreatedByName;
-  private String commercialCreatedByEmail;
+  @ManyToOne(fetch = FetchType.EAGER)
+  @JoinColumn(name = "created_by_pm_id")
+  private ProjectManager createdByPm;
+
+  @ManyToOne(fetch = FetchType.EAGER)
+  @JoinColumn(name = "created_by_bh_id")
+  private BusinessHead createdByBh;
+
   private LocalDateTime commercialCreatedAt;
 }

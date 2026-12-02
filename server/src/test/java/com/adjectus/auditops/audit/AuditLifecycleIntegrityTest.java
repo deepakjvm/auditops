@@ -17,13 +17,13 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.adjectus.auditops.audit.dto.AssignAuditorsRequest;
-import com.adjectus.auditops.audit.dto.PendingRequest;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.vendor.Vendor;
@@ -38,6 +38,9 @@ public class AuditLifecycleIntegrityTest {
   @Autowired private CompletedRepository completedRepo;
   @Autowired private InternalAuditorRepository employeeRepo;
   @Autowired private VendorRepository vendorRepo;
+  @Autowired private com.adjectus.auditops.store.StoreRepository storeRepo;
+  @Autowired private AuditService auditService;
+  @Autowired private AuditUpdateService auditUpdateService;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
@@ -71,26 +74,35 @@ public class AuditLifecycleIntegrityTest {
     // 1. Invalid scheduling: past/today date or null fails with 400
     mockMvc
         .perform(
-            put("/api/audits/pending/1")
+            put("/api/audits/1")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{}"))
+                .content("{\"scheduledDate\":null}"))
         .andExpect(status().isBadRequest());
 
-    PendingRequest pastReq =
-        new PendingRequest(1L, null, null, null, LocalDate.now(), null, null, null, null, null);
     mockMvc
         .perform(
-            put("/api/audits/pending/1")
+            put("/api/audits/1")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(pastReq)))
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of("scheduledDate", LocalDate.now().toString()))))
         .andExpect(status().isBadRequest());
 
     // 2. Cannot assign to completed audit
     Audit sample = auditRepo.findAll().get(0);
+    com.adjectus.auditops.store.Store newStore = new com.adjectus.auditops.store.Store();
+    newStore.setName("Lifecycle Integrity Test Store");
+    newStore.setCode("LCI-" + System.nanoTime());
+    if (sample.getStore() != null) {
+      newStore.setBrand(sample.getStore().getBrand());
+      newStore.setCity(sample.getStore().getCity());
+      newStore.setStoreType(sample.getStore().getStoreType());
+    }
+    newStore = storeRepo.saveAndFlush(newStore);
     Audit completedAudit = new Audit();
-    completedAudit.setStore(sample.getStore());
+    completedAudit.setStore(newStore);
     completedAudit.setProforma(sample.getProforma());
     completedAudit.setScheduledDate(LocalDate.now().plusDays(5));
     Completed completed = new Completed();
@@ -104,13 +116,13 @@ public class AuditLifecycleIntegrityTest {
 
     mockMvc
         .perform(
-            put("/api/audits/scheduled/" + completedAudit.getId())
+            put("/api/audits/" + completedAudit.getId())
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(assignReq)))
         .andExpect(status().isBadRequest());
 
-    // 3. Assign without any workforce fails
+    // 3. Assigning via AuditService without any workforce fails cleanly
     Audit validScheduled =
         auditRepo.findAll().stream()
             .filter(
@@ -123,15 +135,12 @@ public class AuditLifecycleIntegrityTest {
             .orElse(null);
 
     if (validScheduled != null) {
-      AssignAuditorsRequest emptyReq =
-          new AssignAuditorsRequest(List.of(validScheduled.getId()), List.of(), null, List.of());
-      mockMvc
-          .perform(
-              put("/api/audits/scheduled/" + validScheduled.getId())
-                  .header("Authorization", "Bearer " + token)
-                  .contentType(MediaType.APPLICATION_JSON)
-                  .content(objectMapper.writeValueAsString(emptyReq)))
-          .andExpect(status().isBadRequest());
+      Long targetId = validScheduled.getId();
+      assertThatThrownBy(
+              () ->
+                  auditService.assignAuditors(
+                      targetId, List.of(), List.of(), List.of(), List.of(), null, null))
+          .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
   }
 
@@ -150,7 +159,7 @@ public class AuditLifecycleIntegrityTest {
     MvcResult dueResult =
         mockMvc
             .perform(
-                get("/api/audits/assigned")
+                get("/api/audits")
                     .header("Authorization", "Bearer " + pmToken)
                     .param("range", "[0,49]")
                     .param("sort", "[\"scheduledDate\",\"DESC\"]")
@@ -165,7 +174,7 @@ public class AuditLifecycleIntegrityTest {
     MvcResult upcomingResult =
         mockMvc
             .perform(
-                get("/api/audits/assigned")
+                get("/api/audits")
                     .header("Authorization", "Bearer " + pmToken)
                     .param("range", "[0,49]")
                     .param("sort", "[\"scheduledDate\",\"ASC\"]")
@@ -175,5 +184,39 @@ public class AuditLifecycleIntegrityTest {
 
     JsonNode upcomingNodes = objectMapper.readTree(upcomingResult.getResponse().getContentAsString());
     assertThat(upcomingNodes.isArray()).isTrue();
+  }
+
+  @Test
+  @Transactional
+  void testAuditUpdateServiceSetsAndClearsAssignedAt() {
+    Audit sample = auditRepo.findAll().get(0);
+    InternalAuditor emp = employeeRepo.findAll().get(0);
+
+    com.adjectus.auditops.store.Store store = new com.adjectus.auditops.store.Store();
+    store.setName("AssignedAt Update Test Store");
+    store.setCode("AAT-" + System.nanoTime());
+    if (sample.getStore() != null) {
+      store.setBrand(sample.getStore().getBrand());
+      store.setCity(sample.getStore().getCity());
+      store.setStoreType(sample.getStore().getStoreType());
+    }
+    store = storeRepo.saveAndFlush(store);
+
+    Audit audit = new Audit();
+    audit.setStore(store);
+    audit.setProforma(sample.getProforma());
+    audit.setScheduledDate(LocalDate.now().plusDays(3));
+    audit = auditRepo.saveAndFlush(audit);
+    assertThat(audit.getAssignedAt()).isNull();
+
+    auditUpdateService.applyAuditUpdate(
+        audit, Map.of("internalTeam", emp.getName()), "Tester", "tester@adjectus.com");
+    Audit afterAssign = auditRepo.findById(audit.getId()).orElseThrow();
+    assertThat(afterAssign.getAssignedAt()).isNotNull();
+
+    auditUpdateService.applyAuditUpdate(
+        afterAssign, Map.of("internalTeam", ""), "Tester", "tester@adjectus.com");
+    Audit afterClear = auditRepo.findById(audit.getId()).orElseThrow();
+    assertThat(afterClear.getAssignedAt()).isNull();
   }
 }

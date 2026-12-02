@@ -185,7 +185,6 @@ public class InternalAuditorController {
     auditor.setEmail(reqBody.email() != null ? reqBody.email().trim().toLowerCase() : null);
     auditor.setLocation(reqBody.location());
     auditor.setVehicle(reqBody.vehicle());
-    auditor.setRole("ROLE_AUDITOR");
     auditor.setPassword(null);
     auditor.setActive(reqBody.active() != null ? reqBody.active() : true);
     auditor.setIsOyo(reqBody.isOyo() != null ? reqBody.isOyo() : com.adjectus.auditops.security.SecurityUtils.isCurrentUserOyoPm());

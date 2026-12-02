@@ -96,7 +96,7 @@ public class ProformaAuditsControllerTest {
         "Client*", "Regional Biz Mgr", "RBM No.", "PI No.*", "PI Amount", "Party name",
         "From Date*", "To Date*", "From Time*", "To Time*", "Shift*", "Brand*",
         "City*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
-        "Type (Warehouse, Store, ...)*", "Address", "SOH", "Stock Value"
+        "Type (Store, Distributor, Warehouse)*", "Address", "SOH", "Stock Value"
       };
       for (int i = 0; i < headers.length; i++) {
         header.createCell(i).setCellValue(headers[i]);
@@ -145,7 +145,7 @@ public class ProformaAuditsControllerTest {
         row.createCell(13).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
         row.createCell(14).setCellValue("9123456780");
         row.createCell(15).setCellValue("test@store.com");
-        row.createCell(16).setCellValue("Super stockist");
+        row.createCell(16).setCellValue(String.valueOf(data.getOrDefault("stockistType", "")));
         row.createCell(17).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
         row.createCell(18).setCellValue("123 Street");
         row.createCell(19).setCellValue(10);
@@ -294,7 +294,6 @@ public class ProformaAuditsControllerTest {
                   ProjectManager pm = new ProjectManager();
                   pm.setName("Rohan Verma");
                   pm.setEmail("rohan.v@adjectus.com");
-                  pm.setRole("ROLE_PROJECT_MANAGER");
                   return pm;
                 });
     pm2.setPassword(passwordEncoder.encode("password"));
@@ -362,5 +361,147 @@ public class ProformaAuditsControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.valid").value(false))
         .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("cannot be associated with multiple clients")));
+  }
+
+  @Test
+  void testStoreTypeEnumValidationAndAliasGuessing() throws Exception {
+    String pmToken = getPmToken();
+    String basePi = "PI-STYPE-" + System.currentTimeMillis();
+    String normPi = basePi.replaceAll("[^A-Za-z0-9]", "").toUpperCase();
+
+    // 1. Accepted values: lowercase "store", "db" (-> Distributor) with stockistType, "wh" (-> Warehouse)
+    byte[] validExcel =
+        createRetailAuditExcel(
+            List.of(
+                Map.of("proformaNum", basePi, "store", "Lower Store", "storeType", "store"),
+                Map.of(
+                    "proformaNum", basePi,
+                    "store", "Alias DB",
+                    "storeType", "db",
+                    "stockistType", "Super stockist"),
+                Map.of("proformaNum", basePi, "store", "Alias WH", "storeType", "WH")));
+
+    MockMultipartFile validFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "valid_types.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            validExcel);
+    MockMultipartFile piDoc =
+        new MockMultipartFile(
+            "piDoc_" + normPi, "doc.pdf", "application/pdf", "Dummy PDF".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(validFile)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.rows[0].storeType").value("Store"))
+        .andExpect(jsonPath("$.rows[1].storeType").value("Distributor"))
+        .andExpect(jsonPath("$.rows[2].storeType").value("Warehouse"));
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(validFile)
+                .file(piDoc)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk());
+
+    // Filter by storeType=Distributor (and alias DB)
+    mockMvc
+        .perform(
+            get("/api/audits")
+                .header("Authorization", "Bearer " + pmToken)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"DESC\"]")
+                .param("filter", "{\"storeType\":\"Distributor\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[?(@.store.name == 'Alias DB')].store.storeType").value("DISTRIBUTOR"));
+
+    // 2. Rejected values: Oyo, Mart, Inventory physical
+    for (String badType : List.of("Oyo", "Mart", "Inventory physical")) {
+      byte[] invalidExcel =
+          createRetailAuditExcel(
+              List.of(
+                  Map.of(
+                      "proformaNum", basePi + "-BAD",
+                      "store", "Bad Type Store",
+                      "storeType", badType)));
+      MockMultipartFile invalidFile =
+          new MockMultipartFile(
+              "auditsFile",
+              "bad_type.xlsx",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              invalidExcel);
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/validate-import")
+                  .file(invalidFile)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.valid").value(false))
+          .andExpect(jsonPath("$.errors[0].field").value("storeType"));
+
+      MockMultipartFile badPiDoc =
+          new MockMultipartFile(
+              "piDoc_" + (basePi + "-BAD").replaceAll("[^A-Za-z0-9]", "").toUpperCase(),
+              "doc.pdf",
+              "application/pdf",
+              "Dummy PDF".getBytes());
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/import")
+                  .file(invalidFile)
+                  .file(badPiDoc)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isBadRequest());
+    }
+
+    // 3. stockistType rejected when storeType is Store or Warehouse
+    for (String nonDistributorType : List.of("Store", "Warehouse")) {
+      byte[] stockistMismatchExcel =
+          createRetailAuditExcel(
+              List.of(
+                  Map.of(
+                      "proformaNum", basePi + "-STK",
+                      "store", "Mismatch Store",
+                      "storeType", nonDistributorType,
+                      "stockistType", "Sub stockist")));
+      MockMultipartFile mismatchFile =
+          new MockMultipartFile(
+              "auditsFile",
+              "mismatch_stockist.xlsx",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              stockistMismatchExcel);
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/validate-import")
+                  .file(mismatchFile)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.valid").value(false))
+          .andExpect(jsonPath("$.errors[0].field").value("stockistType"));
+
+      MockMultipartFile stkPiDoc =
+          new MockMultipartFile(
+              "piDoc_" + (basePi + "-STK").replaceAll("[^A-Za-z0-9]", "").toUpperCase(),
+              "doc.pdf",
+              "application/pdf",
+              "Dummy PDF".getBytes());
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/import")
+                  .file(mismatchFile)
+                  .file(stkPiDoc)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isBadRequest());
+    }
   }
 }

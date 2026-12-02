@@ -112,7 +112,6 @@ public class ProjectManagerController {
     pm.setEmployeeCode(reqBody.employeeCode());
     pm.setPhoneNum(reqBody.phoneNum());
     pm.setEmail(reqBody.email() != null ? reqBody.email().trim().toLowerCase() : null);
-    pm.setRole("ROLE_PROJECT_MANAGER");
     pm.setPassword(null);
     pm.setActive(reqBody.active() != null ? reqBody.active() : true);
     pm.setIsOyo(reqBody.isOyo() != null ? reqBody.isOyo() : false);

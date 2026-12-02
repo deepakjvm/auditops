@@ -61,7 +61,14 @@ public class ExternalAuditWorkflowTest {
     audit.setTimeTo(LocalTime.of(18, 0));
     var stores = storeRepository.findAll();
     if (!stores.isEmpty()) {
-      audit.setStore(stores.get(0));
+      com.adjectus.auditops.store.Store template = stores.get(0);
+      com.adjectus.auditops.store.Store newStore = new com.adjectus.auditops.store.Store();
+      newStore.setName("External Workflow Test Store");
+      newStore.setCode("EXT-TEST-" + System.nanoTime());
+      newStore.setBrand(template.getBrand());
+      newStore.setCity(template.getCity());
+      newStore.setStoreType(template.getStoreType());
+      audit.setStore(storeRepository.saveAndFlush(newStore));
     }
     audit = auditRepository.saveAndFlush(audit);
 

@@ -37,6 +37,10 @@ import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
+import com.adjectus.auditops.oyo.address.Address;
+import com.adjectus.auditops.oyo.address.AddressRepository;
+import com.adjectus.auditops.oyo.hotel.Hotel;
+import com.adjectus.auditops.oyo.hotel.HotelRepository;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.proforma.ProformaRepository;
 import com.adjectus.auditops.proforma.dto.AuditCellError;
@@ -48,8 +52,8 @@ import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.StockistType;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.store.StoreRepository;
+import com.adjectus.auditops.store.StoreService;
 import com.adjectus.auditops.store.StoreType;
-import com.adjectus.auditops.store.StoreTypeRepository;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 import com.adjectus.auditops.vendor.Vendor;
@@ -65,8 +69,9 @@ public class AuditImportService {
   private final CityRepository cityRepo;
   private final ClientRepository clientRepo;
   private final StoreRepository storeRepo;
+  private final HotelRepository hotelRepo;
+  private final AddressRepository addressRepo;
   private final BrandRepository brandRepo;
-  private final StoreTypeRepository storeTypeRepo;
   private final StorageService storageService;
   private final ProjectMgrRepository projectMgrRepo;
   private final CityFuzzySearchService cityFuzzySearchService;
@@ -85,8 +90,9 @@ public class AuditImportService {
       CityRepository cityRepository,
       ClientRepository clientRepository,
       StoreRepository storeRepository,
+      HotelRepository hotelRepository,
+      AddressRepository addressRepository,
       BrandRepository brandRepository,
-      StoreTypeRepository storeTypeRepository,
       StorageService storageService,
       ProjectMgrRepository projectMgrRepository,
       CityFuzzySearchService cityFuzzySearchService,
@@ -103,8 +109,9 @@ public class AuditImportService {
     this.cityRepo = cityRepository;
     this.clientRepo = clientRepository;
     this.storeRepo = storeRepository;
+    this.hotelRepo = hotelRepository;
+    this.addressRepo = addressRepository;
     this.brandRepo = brandRepository;
-    this.storeTypeRepo = storeTypeRepository;
     this.storageService = storageService;
     this.projectMgrRepo = projectMgrRepository;
     this.cityFuzzySearchService = cityFuzzySearchService;
@@ -128,6 +135,9 @@ public class AuditImportService {
       return false;
     }
     if (pi.getProjectManager() != null && Boolean.TRUE.equals(pi.getProjectManager().getIsOyo())) {
+      return true;
+    }
+    if (auditRepo.existsByProformaAndHotelIsNotNull(pi)) {
       return true;
     }
     List<Client> clients = auditRepo.findClientsByProforma(pi);
@@ -310,7 +320,7 @@ public class AuditImportService {
         "Phone",
         "Email",
         "Address",
-        "Type (Warehouse, Store, ...)*",
+        "Type (Store, Distributor, Warehouse)*",
         "SOH",
         "Stock Value",
         "Sub/Super-stockist (Distributor)",
@@ -433,7 +443,7 @@ public class AuditImportService {
       } else {
         if (mapping.shiftCol == -1) missingCols.add("Shift*");
       }
-      if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
+      if (mapping.storeTypeCol == -1) missingCols.add("Type (Store, Distributor, Warehouse)*");
       if (mapping.brandCol == -1) missingCols.add("Brand*");
       if (mapping.cityCol == -1) missingCols.add("City*");
 
@@ -1393,10 +1403,58 @@ public class AuditImportService {
         rowData.put("note", noteRaw);
 
         // 1. Store Type
+        StoreType parsedStoreType = null;
         if (storeTypeStr == null || storeTypeStr.isBlank()) {
-          String msg = "Store type is required (e.g. Warehouse, Store, Retail)";
+          String msg = "Store type is required (Store, Distributor, or Warehouse)";
           rowErrors.put("storeType", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "storeType", "Type*", msg, ""));
+          cellErrors.add(
+              new AuditCellError(
+                  dataRowIndex,
+                  displayRowNum,
+                  "storeType",
+                  "Type (Store, Distributor, Warehouse)*",
+                  msg,
+                  ""));
+        } else {
+          parsedStoreType = StoreService.parseStoreType(storeTypeStr);
+          if (parsedStoreType == null) {
+            String msg =
+                "Store type '"
+                    + storeTypeStr.trim()
+                    + "' is invalid. Must be one of: Store, Distributor, or Warehouse";
+            rowErrors.put("storeType", msg);
+            cellErrors.add(
+                new AuditCellError(
+                    dataRowIndex,
+                    displayRowNum,
+                    "storeType",
+                    "Type (Store, Distributor, Warehouse)*",
+                    msg,
+                    storeTypeStr.trim()));
+          } else {
+            String formattedStoreType = StoreService.formatStoreType(parsedStoreType);
+            rowData.put("storeType", formattedStoreType);
+            if (StoreService.isStoreTypeAlias(storeTypeStr)) {
+              String trimmedType = storeTypeStr.trim();
+              String reason =
+                  "Guessed '" + trimmedType + "' as '" + formattedStoreType + "'";
+              modifications.add(
+                  new AuditModification(
+                      dataRowIndex,
+                      displayRowNum,
+                      "storeType",
+                      "Type (Store, Distributor, Warehouse)*",
+                      trimmedType,
+                      formattedStoreType,
+                      reason));
+              rowModifications.put(
+                  "storeType",
+                  Map.of(
+                      "originalValue", trimmedType,
+                      "modifiedValue", formattedStoreType,
+                      "reason", reason));
+            }
+          }
         }
 
         // 2. Brand
@@ -1549,13 +1607,33 @@ public class AuditImportService {
           }
         }
 
-        // 6. Stockist Type
+        // 6. Stockist Type (only allowed when StoreType is Distributor)
         if (stockistTypeStr != null && !stockistTypeStr.isBlank()) {
-          String norm = stockistTypeStr.trim().toUpperCase(Locale.ROOT).replace("-", "_").replace(" ", "_");
-          if (!"SUPER_STOCKIST".equals(norm) && !"SUB_STOCKIST".equals(norm)) {
-            String msg = "Stockist type should be one of 'Super stockist' or 'Sub stockist'";
+          if (parsedStoreType != StoreType.DISTRIBUTOR) {
+            String msg = "Sub/Super-stockist can only be provided when Type is Distributor";
             rowErrors.put("stockistType", msg);
-            cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "stockistType", "Super/Sub-stockist", msg, stockistTypeStr));
+            cellErrors.add(
+                new AuditCellError(
+                    dataRowIndex,
+                    displayRowNum,
+                    "stockistType",
+                    "Sub/Super-stockist (Distributor)",
+                    msg,
+                    stockistTypeStr.trim()));
+          } else {
+            String norm = stockistTypeStr.trim().toUpperCase(Locale.ROOT).replace("-", "_").replace(" ", "_");
+            if (!"SUPER_STOCKIST".equals(norm) && !"SUB_STOCKIST".equals(norm)) {
+              String msg = "Stockist type should be one of 'Super stockist' or 'Sub stockist'";
+              rowErrors.put("stockistType", msg);
+              cellErrors.add(
+                  new AuditCellError(
+                      dataRowIndex,
+                      displayRowNum,
+                      "stockistType",
+                      "Sub/Super-stockist (Distributor)",
+                      msg,
+                      stockistTypeStr));
+            }
           }
         }
 
@@ -2285,6 +2363,8 @@ public class AuditImportService {
     Map<String, Client> clientMap = new HashMap<>();
 
     List<Store> storesToSave = new ArrayList<>();
+    List<Address> addressesToSave = new ArrayList<>();
+    List<Hotel> hotelsToSave = new ArrayList<>();
     List<Audit> auditsToSave = new ArrayList<>();
     List<List<InternalAuditor>> auditorsPerRow = new ArrayList<>();
     List<List<ResolvedVendorAssignment>> vendorsPerRow = new ArrayList<>();
@@ -2292,32 +2372,6 @@ public class AuditImportService {
     List<List<ResolvedFreelancerAssignment>> freelancersPerRow = new ArrayList<>();
 
     if (mapping.isOyo) {
-      Client oyoClient =
-          clientRepo
-              .findByNameIgnoreCase("OYO")
-              .or(() -> clientRepo.findByNameIgnoreCase("Oyo"))
-              .orElseGet(
-                  () -> {
-                    Client c = new Client();
-                    c.setName("OYO");
-                    return clientRepo.save(c);
-                  });
-      Brand oyoBrand =
-          brandRepo
-              .findByNameAndClient("OYO", oyoClient)
-              .or(() -> brandRepo.findByNameAndClient("Oyo", oyoClient))
-              .orElseGet(
-                  () -> {
-                    Brand b = new Brand();
-                    b.setName("OYO");
-                    b.setClient(oyoClient);
-                    return brandRepo.save(b);
-                  });
-      StoreType oyoStoreType =
-          storeTypeRepo
-              .findByName("Oyo")
-              .orElseGet(() -> storeTypeRepo.save(new StoreType(null, "Oyo")));
-
       for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
         Row row = sheet.getRow(rowNum);
         if (row == null || isRowEmpty(row)) {
@@ -2396,9 +2450,6 @@ public class AuditImportService {
             processOyoRow(
                 row,
                 mapping,
-                oyoClient,
-                oyoBrand,
-                oyoStoreType,
                 allAuditors,
                 auditorByName,
                 auditorsByFirstName,
@@ -2408,16 +2459,20 @@ public class AuditImportService {
                 existingFreelancers,
                 cityOverrides,
                 auditorOverrides);
-        Store store = parsedRow.store();
-        storesToSave.add(store);
+        Hotel hotel = parsedRow.hotel();
+        if (hotel != null && hotel.getAddress() != null) {
+          addressesToSave.add(hotel.getAddress());
+        }
+        if (hotel != null) {
+          hotelsToSave.add(hotel);
+        }
 
         Audit audit = new Audit();
-        audit.setStore(store);
+        audit.setHotel(hotel);
         audit.setProforma(proforma);
         audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(null);
-        audit.setCommercial(parsedRow.commercial());
         audit.setNote(parsedRow.note());
         boolean hasAnyAssigned =
             (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
@@ -2622,7 +2677,6 @@ public class AuditImportService {
         audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(parsedRow.stockValue());
-        audit.setCommercial(parsedRow.commercial());
         audit.setNote(parsedRow.note());
         audit.setTimeFrom(parsedRow.timeFrom());
         audit.setTimeTo(parsedRow.timeTo());
@@ -2647,7 +2701,15 @@ public class AuditImportService {
       }
     }
 
-    storeRepo.saveAll(storesToSave);
+    if (!storesToSave.isEmpty()) {
+      storeRepo.saveAll(storesToSave);
+    }
+    if (!addressesToSave.isEmpty()) {
+      addressRepo.saveAll(addressesToSave);
+    }
+    if (!hotelsToSave.isEmpty()) {
+      hotelRepo.saveAll(hotelsToSave);
+    }
     List<Audit> savedAudits = auditRepo.saveAll(auditsToSave);
 
     List<AssignedEmployee> assignedEmployeesToSave = new ArrayList<>();
@@ -2731,7 +2793,7 @@ public class AuditImportService {
       return;
     }
     List<String> missingCols = new ArrayList<>();
-    if (mapping.storeTypeCol == -1) missingCols.add("Type (Warehouse, Store, ...)*");
+    if (mapping.storeTypeCol == -1) missingCols.add("Type (Store, Distributor, Warehouse)*");
     if (mapping.brandCol == -1) missingCols.add("Brand*");
     if (mapping.cityCol == -1) missingCols.add("City*");
     if (mapping.shiftCol == -1) missingCols.add("Shift*");
@@ -2777,10 +2839,32 @@ public class AuditImportService {
 
     String email = mapping.emailCol != -1 ? getString(row.getCell(mapping.emailCol)) : null;
 
+    String storeTypeStr = getString(row.getCell(mapping.storeTypeCol));
+    if (storeTypeStr == null || storeTypeStr.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Store type is required at row " + (rowNum + 1));
+    }
+    StoreType storeType = StoreService.parseStoreType(storeTypeStr);
+    if (storeType == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Invalid store type '"
+              + storeTypeStr.trim()
+              + "' at row "
+              + (rowNum + 1)
+              + ". Must be one of: Store, Distributor, or Warehouse.");
+    }
+
     String stockistTypeStr =
         mapping.stockistTypeCol != -1 ? getString(row.getCell(mapping.stockistTypeCol)) : null;
     StockistType stockistType = null;
     if (stockistTypeStr != null && !stockistTypeStr.isBlank()) {
+      if (storeType != StoreType.DISTRIBUTOR) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Sub/Super-stockist can only be provided when Type is Distributor at row "
+                + (rowNum + 1));
+      }
       String normalizedStockist =
           stockistTypeStr.trim().toUpperCase().replace("-", "_").replace(" ", "_");
       if ("SUPER_STOCKIST".equals(normalizedStockist)) {
@@ -2793,22 +2877,6 @@ public class AuditImportService {
             "Stockist type should be one of super stockist or sub stockist at row " + (rowNum + 1));
       }
     }
-
-    String storeTypeStr = getString(row.getCell(mapping.storeTypeCol));
-    if (storeTypeStr == null || storeTypeStr.isBlank()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Store type is required at row " + (rowNum + 1));
-    }
-    String trimmedStoreType = storeTypeStr.trim();
-    StoreType storeType =
-        storeTypeRepo
-            .findByName(trimmedStoreType)
-            .orElseGet(
-                () -> {
-                  StoreType st = new StoreType();
-                  st.setName(trimmedStoreType);
-                  return storeTypeRepo.save(st);
-                });
 
     String shiftStr = getString(row.getCell(mapping.shiftCol));
     if (shiftStr == null || shiftStr.isBlank()) {
@@ -3018,7 +3086,7 @@ public class AuditImportService {
             mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null,
             mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null,
             mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null,
-            store,
+            store.getCity(),
             existingFreelancers,
             rowNum);
 
@@ -3066,6 +3134,7 @@ public class AuditImportService {
 
     return new ParsedAuditRow(
         store,
+        null,
         soh,
         stockValue,
         scheduledDate,
@@ -3082,9 +3151,6 @@ public class AuditImportService {
   private ParsedAuditRow processOyoRow(
       Row row,
       ColumnMapping mapping,
-      Client client,
-      Brand brand,
-      StoreType storeType,
       List<InternalAuditor> allAuditors,
       Map<String, InternalAuditor> auditorByName,
       Map<String, List<InternalAuditor>> auditorsByFirstName,
@@ -3137,23 +3203,23 @@ public class AuditImportService {
                   return new ResponseStatusException(HttpStatus.BAD_REQUEST, msg + " at row " + (rowNum + 1) + ".");
                 });
 
-    Store store = new Store();
-    store.setCode(storeCode != null && !storeCode.isBlank() ? storeCode.trim() : null);
-    store.setName(oyoName != null && !oyoName.isBlank() ? oyoName.trim() : null);
-    store.setHotelName(hotelName != null && !hotelName.isBlank() ? hotelName.trim() : null);
-    store.setOperator(operator != null && !operator.isBlank() ? operator.trim() : null);
-    store.setTotalRooms(totalRooms);
-    store.setCity(city);
-    store.setCluster(cluster != null && !cluster.isBlank() ? cluster.trim() : null);
-    store.setHub(hub != null && !hub.isBlank() ? hub.trim() : null);
-    store.setLandmark(landmark != null && !landmark.isBlank() ? landmark.trim() : null);
-    store.setAddress(address != null && !address.isBlank() ? address.trim() : null);
-    store.setPin(pin != null && !pin.isBlank() ? pin.trim() : null);
-    store.setMapLink(mapLink != null && !mapLink.isBlank() ? mapLink.trim() : null);
-    store.setPhoneNum(phone != null && !phone.isBlank() ? phone.trim() : null);
-    store.setBrand(brand);
-    store.setStoreType(storeType);
-    store.setShift(Shift.DAY_SHIFT);
+    Address hotelAddress = new Address();
+    hotelAddress.setCity(city);
+    hotelAddress.setCluster(cluster != null && !cluster.isBlank() ? cluster.trim() : null);
+    hotelAddress.setHub(hub != null && !hub.isBlank() ? hub.trim() : null);
+    hotelAddress.setLandmark(landmark != null && !landmark.isBlank() ? landmark.trim() : null);
+    hotelAddress.setFullAddress(address != null && !address.isBlank() ? address.trim() : null);
+    hotelAddress.setPin(pin != null && !pin.isBlank() ? pin.trim() : null);
+    hotelAddress.setMapLink(mapLink != null && !mapLink.isBlank() ? mapLink.trim() : null);
+
+    Hotel hotel = new Hotel();
+    hotel.setCode(storeCode != null && !storeCode.isBlank() ? storeCode.trim() : null);
+    hotel.setOyoName(oyoName != null && !oyoName.isBlank() ? oyoName.trim() : null);
+    hotel.setName(hotelName != null && !hotelName.isBlank() ? hotelName.trim() : null);
+    hotel.setOperator(operator != null && !operator.isBlank() ? operator.trim() : null);
+    hotel.setRoomCnt(totalRooms);
+    hotel.setPhone(phone != null && !phone.isBlank() ? phone.trim() : null);
+    hotel.setAddress(hotelAddress);
 
     List<InternalAuditor> internalAuditors =
         resolveAuditors(
@@ -3171,7 +3237,7 @@ public class AuditImportService {
             mapping.vendorDayFeeCol != -1 ? row.getCell(mapping.vendorDayFeeCol) : null,
             mapping.vendorNightFeeCol != -1 ? row.getCell(mapping.vendorNightFeeCol) : null,
             mapping.vendorFeeCol != -1 ? row.getCell(mapping.vendorFeeCol) : null,
-            store.getShift() != null ? store.getShift() : Shift.DAY_SHIFT,
+            Shift.DAY_SHIFT,
             existingVendors,
             rowNum);
 
@@ -3188,7 +3254,7 @@ public class AuditImportService {
             mapping.freelancerCol != -1 ? row.getCell(mapping.freelancerCol) : null,
             mapping.freelancerPhoneCol != -1 ? row.getCell(mapping.freelancerPhoneCol) : null,
             mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null,
-            store,
+            city,
             existingFreelancers,
             rowNum);
 
@@ -3210,9 +3276,6 @@ public class AuditImportService {
         }
       }
     }
-    if ((commercial == null || commercial.isBlank()) && brand.getCurrentCommercial() != null && brand.getCurrentCommercial().getCommercialType() != null) {
-      commercial = brand.getCurrentCommercial().getCommercialType();
-    }
 
     String note = null;
     if (mapping.noteCol != -1) {
@@ -3223,7 +3286,8 @@ public class AuditImportService {
     }
 
     return new ParsedAuditRow(
-        store,
+        null,
+        hotel,
         totalRooms,
         null,
         null,
@@ -3465,7 +3529,6 @@ public class AuditImportService {
             }
             Vendor parentVendor = resolvedVendors.get(0).vendor();
             Variable newVar = new Variable(null, aName, normalizePhone(aPhone), parentVendor);
-            newVar.setRole("ROLE_AUDITOR");
             Variable savedVar = variableRepo.save(newVar);
             existingVariables.add(savedVar);
             resolvedVariables.add(savedVar);
@@ -3481,7 +3544,7 @@ public class AuditImportService {
       Cell flCell,
       Cell flPhoneCell,
       Cell flFeeCell,
-      Store store,
+      City city,
       List<Freelancer> existingFreelancers,
       int rowNum) {
     List<ResolvedFreelancerAssignment> resolvedFreelancers = new ArrayList<>();
@@ -3524,11 +3587,10 @@ public class AuditImportService {
             newFl.setName(fName);
             newFl.setPhoneNum(normalizePhone(fPhone));
             newFl.setFee(fFee);
-            newFl.setRole("ROLE_AUDITOR");
             newFl.setActive(true);
             newFl.setCreatedAt(LocalDateTime.now());
-            if (store != null && store.getCity() != null) {
-              newFl.setLocation(store.getCity().getName());
+            if (city != null) {
+              newFl.setLocation(city.getName());
             }
             populateFreelancerCreator(newFl);
             Freelancer savedFl = freelancerRepo.save(newFl);
@@ -4220,6 +4282,7 @@ public class AuditImportService {
 
   private record ParsedAuditRow(
       Store store,
+      Hotel hotel,
       Integer stockQty,
       Integer stockValue,
       LocalDate scheduledDate,
@@ -4554,6 +4617,8 @@ public class AuditImportService {
           case "email":
             if (mapping.emailCol == -1) mapping.emailCol = i;
             break;
+          case "typestoredistributorwarehouse":
+          case "storedistributorwarehouse":
           case "typewarehousestore":
           case "storetype":
           case "type":
@@ -4713,7 +4778,7 @@ public class AuditImportService {
             if (mapping.noteCol == -1) mapping.noteCol = i;
             break;
           default:
-            if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.contains("warehousestore"))) {
+            if (mapping.storeTypeCol == -1 && (val.startsWith("typewarehouse") || val.startsWith("typestore") || val.contains("warehousestore") || val.contains("storedistributorwarehouse"))) {
               mapping.storeTypeCol = i;
             } else if (mapping.commercialCol == -1 && val.contains("commercial")) {
               mapping.commercialCol = i;

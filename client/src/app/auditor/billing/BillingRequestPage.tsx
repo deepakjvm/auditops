@@ -718,10 +718,15 @@ export const BillingRequestPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div className="space-y-1">
               <span className="text-muted-foreground block">Store & Client</span>
-              <p className="font-semibold text-sm text-foreground">{audit?.store?.name || "—"}</p>
-              <p className="text-muted-foreground">Party Code: {audit?.store?.code || "—"}</p>
+              <p className="font-semibold text-sm text-foreground">
+                {audit?.hotel?.oyoName || audit?.hotel?.name || audit?.store?.name || "—"}
+              </p>
+              <p className="text-muted-foreground">
+                Party Code: {audit?.hotel?.code || audit?.store?.code || "—"}
+              </p>
               <p className="text-primary font-medium">
-                {audit?.store?.brand?.client?.name} ({audit?.store?.brand?.name})
+                {audit?.hotel ? "Oyo" : audit?.store?.brand?.client?.name} (
+                {audit?.hotel ? "Oyo" : audit?.store?.brand?.name})
               </p>
             </div>
 
@@ -729,10 +734,14 @@ export const BillingRequestPage: React.FC = () => {
               <span className="text-muted-foreground block">Store Location</span>
               <p className="font-medium flex items-center gap-1 text-foreground">
                 <MapPin className="size-3 text-muted-foreground" />
-                {audit?.store?.city?.name}, {audit?.store?.city?.state}
+                {audit?.hotel?.address?.city?.name || audit?.store?.city?.name},{" "}
+                {audit?.hotel?.address?.city?.state || audit?.store?.city?.state}
               </p>
-              <p className="text-muted-foreground line-clamp-2" title={audit?.store?.address}>
-                {audit?.store?.address || "—"}
+              <p
+                className="text-muted-foreground line-clamp-2"
+                title={audit?.hotel?.address?.fullAddress || audit?.store?.address}
+              >
+                {audit?.hotel?.address?.fullAddress || audit?.store?.address || "—"}
               </p>
             </div>
 

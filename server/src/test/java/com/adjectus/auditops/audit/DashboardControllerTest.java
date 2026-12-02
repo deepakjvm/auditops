@@ -86,12 +86,25 @@ public class DashboardControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.pendingCount").isNumber());
 
-    // 3. Assigned aggregates
+    // 3. Dashboard stats and KPI counts for PM
     mockMvc
-        .perform(get("/api/audits/assigned/aggregates").header("Authorization", "Bearer " + token))
+        .perform(get("/api/audits/kpis").header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.clientsCount").isNumber())
-        .andExpect(jsonPath("$.auditsCount").isNumber());
+        .andExpect(jsonPath("$.pendingCount").isNumber())
+        .andExpect(jsonPath("$.unscheduledCount").isNumber())
+        .andExpect(jsonPath("$.unassignedCount").isNumber())
+        .andExpect(jsonPath("$.todayCount").isNumber())
+        .andExpect(jsonPath("$.tomorrowCount").isNumber())
+        .andExpect(jsonPath("$.completedCount").isNumber());
+
+    mockMvc
+        .perform(
+            get("/api/audits/kpis")
+                .header("Authorization", "Bearer " + token)
+                .param("filter", "{\"dateRange\":{\"from\":\"2026-01-01\",\"to\":\"2026-12-31\"}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pendingCount").isNumber())
+        .andExpect(jsonPath("$.unassignedCount").isNumber());
   }
 
   @Test
@@ -119,7 +132,7 @@ public class DashboardControllerTest {
         .andExpect(jsonPath("$").isNumber());
 
     mockMvc
-        .perform(get("/api/audits/assigned/count").header("Authorization", "Bearer " + bhToken))
+        .perform(get("/api/audits/unassignedWithin2Days").header("Authorization", "Bearer " + bhToken))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isNumber());
 
@@ -145,5 +158,18 @@ public class DashboardControllerTest {
                 .param("filter", fullFilter))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$").isArray());
+
+    mockMvc
+        .perform(
+            get("/api/audits/kpis")
+                .header("Authorization", "Bearer " + bhToken)
+                .param("filter", fullFilter))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pendingCount").isNumber())
+        .andExpect(jsonPath("$.unscheduledCount").isNumber())
+        .andExpect(jsonPath("$.unassignedCount").isNumber())
+        .andExpect(jsonPath("$.todayCount").isNumber())
+        .andExpect(jsonPath("$.tomorrowCount").isNumber())
+        .andExpect(jsonPath("$.completedCount").isNumber());
   }
 }

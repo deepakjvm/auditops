@@ -84,7 +84,7 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
   const brands: string[] = fullDetails?.brands || proforma?.brands || [];
   const auditTypes: string[] = fullDetails?.auditTypes || proforma?.auditTypes || [];
 
-  const resolveDocHref = (rawUrl?: string, endpoint?: string) => {
+  const resolveDocHref = (rawUrl?: string) => {
     if (!rawUrl || typeof rawUrl !== "string" || !rawUrl.trim()) return undefined;
     const trimmed = rawUrl.trim();
     if (
@@ -93,21 +93,14 @@ export const PiDetailsSheet: React.FC<PiDetailsSheetProps> = ({
     ) {
       return trimmed;
     }
-    if (endpoint) {
-      const token = localStorage.getItem("token");
-      const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
-      return `${apiUrl}${endpoint}${tokenQuery}`;
-    }
-    return trimmed;
+    return undefined;
   };
 
   const invoiceDocUrl = resolveDocHref(
-    fullDetails?.invoiceDocumentUrl || (proforma as any)?.invoiceDocumentUrl,
-    proformaId ? `/proformas/${proformaId}/invoice-document` : undefined
+    fullDetails?.invoiceDocumentUrl || (proforma as any)?.invoiceDocumentUrl
   );
   const poDocUrl = resolveDocHref(
-    fullDetails?.purchaseOrderDocumentUrl || (proforma as any)?.purchaseOrderDocumentUrl,
-    proformaId ? `/proformas/${proformaId}/purchase-order-document` : undefined
+    fullDetails?.purchaseOrderDocumentUrl || (proforma as any)?.purchaseOrderDocumentUrl
   );
 
   const handleViewAudits = () => {

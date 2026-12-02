@@ -417,13 +417,14 @@ public class PmBillingService {
                       audit.getStockValue(),
                       audit.getScheduledDate(),
                       audit.getStore(),
-                      audit.getStore() != null ? audit.getStore().getCity() : null,
+                      audit.getEffectiveCity(),
                       vendor,
                       audit.getCompleted(),
                       audit.getCancelled(),
                       assiEmpsByAudits.getOrDefault(audit.getId(), List.of()),
                       audVars,
-                      billingSummary);
+                      billingSummary,
+                      audit.getHotel());
                 })
             .toList();
 

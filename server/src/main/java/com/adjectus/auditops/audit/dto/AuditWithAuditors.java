@@ -12,6 +12,7 @@ import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
 import com.adjectus.auditops.city.City;
+import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.store.Store;
 import com.adjectus.auditops.vendor.Vendor;
 
@@ -31,7 +32,43 @@ public record AuditWithAuditors(
     @JsonAlias({"assignedVars", "assignedAgents"})
     List<AssignedAgent> assignedAgents,
     List<AssignedFreelancer> assignedFreelancers,
-    List<Vendor> vendors) {
+    List<Vendor> vendors,
+    Hotel hotel) {
+
+  public AuditWithAuditors(
+      Long id,
+      Integer stockQty,
+      Integer stockVal,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      Store store,
+      City city,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedAgent> assignedAgents,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<Vendor> vendors) {
+    this(
+        id,
+        stockQty,
+        stockVal,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        store,
+        city,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedAgents,
+        assignedFreelancers,
+        vendors,
+        null);
+  }
 
   @JsonProperty("assignedVars")
   public List<AssignedAgent> assignedVars() {

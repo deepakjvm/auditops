@@ -192,10 +192,10 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Physical street address of the audit location.",
   },
   {
-    header: "Type (Warehouse, Store, ...)*",
+    header: "Type (Store, Distributor, Warehouse)*",
     requirement: "required",
-    format: "Text",
-    description: "Facility type (Store, Warehouse, Super-stockist, etc.).",
+    format: "Store, Distributor, or Warehouse",
+    description: "Facility type: Store, Distributor, or Warehouse (DB and WH are also accepted).",
   },
   {
     header: "SOH",
@@ -218,7 +218,8 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "optional",
     format: "Text",
     description:
-      "Distributor classification (Distributor, Super-stockist, Sub-stockist).",
+      "Distributor classification (Super-stockist, Sub-stockist).",
+    notes: "Only allowed when Type is Distributor.",
   },
   {
     header: "Internal Team",
@@ -1623,9 +1624,24 @@ export const ImportAuditsPage = () => {
         minWidth: 180,
       },
       {
-        headerName: "Type (Warehouse, Store, ...)*",
+        headerName: "Type (Store, Distributor, Warehouse)*",
         field: "storeType",
-        minWidth: 130,
+        minWidth: 160,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.storeType;
+          const val = params.value != null ? String(params.value) : "";
+          if (err) {
+            return (
+              <span
+                className="truncate text-destructive font-medium text-xs"
+                title={err}
+              >
+                {val || "Missing Store Type"}
+              </span>
+            );
+          }
+          return <span className="truncate">{val}</span>;
+        },
       },
       {
         headerName: "Commercial",
@@ -1661,6 +1677,21 @@ export const ImportAuditsPage = () => {
         headerName: "Sub/Super-stockist (Distributor)",
         field: "stockistType",
         minWidth: 140,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.stockistType;
+          const val = params.value != null ? String(params.value) : "";
+          if (err) {
+            return (
+              <span
+                className="truncate text-destructive font-medium text-xs"
+                title={err}
+              >
+                {val || "Invalid Stockist Type"}
+              </span>
+            );
+          }
+          return <span className="truncate">{val}</span>;
+        },
       },
       {
         headerName: "Internal Team",

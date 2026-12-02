@@ -1,10 +1,6 @@
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ExportButton,
-  List,
-  CreateButton,
-} from "@/components/admin";
+import { DirectoryHeader } from "@/components/DirectoryHeader";
 import { useTheme } from "@/components/admin/use-theme";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,14 +16,21 @@ import {
   RowDoubleClickedEvent,
 } from "ag-grid-community";
 import { Pencil } from "lucide-react";
-import { useListContext, usePermissions } from "ra-core";
+import { useGetList, usePermissions } from "ra-core";
 import { citiesExporter } from "@/lib/exportUtils";
 import { City } from "../types";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-const CityGrid = ({ isReadOnly }: { isReadOnly?: boolean }) => {
-  const { data = [], isPending } = useListContext<City>();
+const CityGrid = ({
+  data,
+  isPending,
+  isReadOnly,
+}: {
+  data: City[];
+  isPending: boolean;
+  isReadOnly?: boolean;
+}) => {
   const navigate = useNavigate();
   const { theme } = useTheme();
 
@@ -173,20 +176,23 @@ export const CityList = () => {
   const { permissions } = usePermissions();
   const isBusinessHead = permissions === "ROLE_BUSINESS_HEAD";
 
+  const { data = [], isPending, refetch } = useGetList<City>("cities", {
+    pagination: { page: 1, perPage: 1000 },
+    sort: { field: "name", order: "ASC" },
+  });
+
   return (
-    <List
-      perPage={25}
-      sort={{ field: "name", order: "ASC" }}
-      pagination={false}
-      exporter={citiesExporter}
-      actions={
-        <div className="flex items-center gap-2">
-          {isBusinessHead && <CreateButton />}
-          <ExportButton exporter={citiesExporter} label="Export" />
-        </div>
-      }
-    >
-      <CityGrid isReadOnly={!isBusinessHead} />
-    </List>
+    <div>
+      <DirectoryHeader
+        title="Cities"
+        resource="cities"
+        createTo={isBusinessHead ? "/cities/create" : undefined}
+        sort={{ field: "name", order: "ASC" }}
+        exporter={citiesExporter}
+        isPending={isPending}
+        onRefresh={refetch}
+      />
+      <CityGrid data={data} isPending={isPending} isReadOnly={!isBusinessHead} />
+    </div>
   );
 };

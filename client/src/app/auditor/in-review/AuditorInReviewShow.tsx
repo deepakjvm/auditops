@@ -1,19 +1,12 @@
 import * as React from "react";
-import { useMemo } from "react";
-import {
-  AutocompleteInput,
-  List,
-  RecordField,
-  ReferenceInput,
-  SearchInput,
-  Show,
-} from "@/components/admin";
+import { useMemo, useState } from "react";
+import { RecordField, Show } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Clock, Eye, RotateCcw, XCircle } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import { useParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -23,38 +16,19 @@ import {
   ModuleRegistry,
 } from "ag-grid-community";
 
+import { AuditorFilterBar } from "../AuditorFilterBar";
 import { ClientAuditBreadcrumb } from "../../audits/ClientAuditBreadcrumb";
-import { DateRangeInput } from "@/components/admin";
+import { agDateFilterParams } from "@/lib/agGridDateFilter";
+import {
+  getAuditBrandName,
+  getAuditCityName,
+  getAuditLocationCode,
+  getAuditLocationName,
+} from "@/lib/auditLocation";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const filters = [
-  <SearchInput source="q" placeholder="Search store, code..." alwaysOn />,
-  <ReferenceInput source="cityId" reference="cities" alwaysOn>
-    <AutocompleteInput placeholder="Filter by city" label={false} optionText="name" />
-  </ReferenceInput>,
-  <DateRangeInput
-    source="scheduledDateRange"
-    format={(v: any) => {
-      if (v) {
-        return {
-          from: v.from ? new Date(v.from) : undefined,
-          to: v.to ? new Date(v.to) : undefined,
-        };
-      }
-    }}
-    parse={(v: any) => {
-      if (!v || (!v.from && !v.to)) return undefined;
-      return {
-        from: v.from ? format(v.from, "yyyy-MM-dd") : undefined,
-        to: v.to ? format(v.to, "yyyy-MM-dd") : undefined,
-      };
-    }}
-    alwaysOn
-  />,
-];
 
 const formatDateDisplay = (val: string | undefined | null) => {
   if (!val) return "—";
@@ -66,15 +40,18 @@ const formatDateDisplay = (val: string | undefined | null) => {
 };
 
 interface AuditorInReviewClientGridProps {
+  data: any[];
+  isPending: boolean;
   onSelectAudit: (id: number | string) => void;
   onResubmitAudit: (audit: any) => void;
 }
 
 const AuditorInReviewClientGrid = ({
+  data,
+  isPending,
   onSelectAudit,
   onResubmitAudit,
 }: AuditorInReviewClientGridProps) => {
-  const { data = [], isPending } = useListContext<any>();
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -112,7 +89,7 @@ const AuditorInReviewClientGrid = ({
         minWidth: 160,
         flex: 1.2,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.name || "-",
+        valueGetter: (params) => getAuditLocationName(params.data) || "-",
         cellRenderer: (params: ICellRendererParams) => (
           <span className="font-medium text-foreground truncate">{params.value}</span>
         ),
@@ -123,7 +100,7 @@ const AuditorInReviewClientGrid = ({
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.code || "-",
+        valueGetter: (params) => getAuditLocationCode(params.data) || "-",
       },
       {
         headerName: "Brand",
@@ -131,7 +108,7 @@ const AuditorInReviewClientGrid = ({
         minWidth: 120,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.brand?.name || "-",
+        valueGetter: (params) => getAuditBrandName(params.data) || "-",
       },
       {
         headerName: "City",
@@ -139,7 +116,7 @@ const AuditorInReviewClientGrid = ({
         minWidth: 110,
         flex: 0.8,
         filter: "agTextColumnFilter",
-        valueGetter: (params) => params.data?.store?.city?.name || "-",
+        valueGetter: (params) => getAuditCityName(params.data) || "-",
       },
       {
         headerName: "Audit date",
@@ -147,6 +124,7 @@ const AuditorInReviewClientGrid = ({
         minWidth: 120,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueFormatter: (params) => formatDateDisplay(params.value),
       },
       {
@@ -154,6 +132,7 @@ const AuditorInReviewClientGrid = ({
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
+        filterParams: agDateFilterParams,
         valueGetter: (params) =>
           params.data?.completed?.date || params.data?.completed?.submittedAt || null,
         valueFormatter: (params) => formatDateDisplay(params.value),
@@ -262,6 +241,16 @@ export const AuditorInReviewShow = () => {
   const { clientId } = useParams<{ clientId: string }>();
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
   const [resubmitAudit, setResubmitAudit] = React.useState<any | null>(null);
+  const [filterValues, setFilterValues] = useState<Record<string, any>>({});
+
+  const { data = [], isPending } = useGetList<any>(
+    `auditor/in-review/forClient/${clientId}`,
+    {
+      pagination: { page: 1, perPage: 500 },
+      sort: { field: "scheduledDate", order: "DESC" },
+      filter: filterValues,
+    }
+  );
 
   return (
     <div className="space-y-4">
@@ -281,21 +270,18 @@ export const AuditorInReviewShow = () => {
         </div>
       </Show>
 
-      <List
-        disableBreadcrumb
-        disableSyncWithLocation
-        filters={filters}
-        pagination={false}
-        perPage={25}
-        resource={`auditor/in-review/forClient/${clientId}`}
-        sort={{ field: "scheduledDate", order: "DESC" }}
-        title="In-review audits for client"
-      >
+      <div className="space-y-4">
+        <h2 className="text-2xl font-bold tracking-tight my-2">
+          In-review audits for client
+        </h2>
+        <AuditorFilterBar filterValues={filterValues} onChange={setFilterValues} />
         <AuditorInReviewClientGrid
+          data={data}
+          isPending={isPending}
           onSelectAudit={setSelectedAuditId}
           onResubmitAudit={setResubmitAudit}
         />
-      </List>
+      </div>
 
       <AuditExecutionModal
         audit={resubmitAudit}

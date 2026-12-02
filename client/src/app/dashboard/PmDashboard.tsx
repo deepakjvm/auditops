@@ -71,8 +71,12 @@ export const PmDashboard = () => {
     queryKey: ["projectManagers", "dropdown"],
     enabled: isBusinessHead,
     queryFn: async (): Promise<Array<{ id: number; name: string; email: string; isOyo?: boolean }>> => {
-      const { json } = await httpClient(`${apiUrl}/project-managers?range=[0,99]&sort=["name","ASC"]`);
-      return json;
+      const params = new URLSearchParams({
+        range: JSON.stringify([0, 99]),
+        sort: JSON.stringify(["name", "ASC"]),
+      });
+      const { json } = await httpClient(`${apiUrl}/project-managers?${params.toString()}`);
+      return Array.isArray(json) ? json : [];
     },
     staleTime: 5 * 60_000,
   });

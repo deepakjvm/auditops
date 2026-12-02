@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ListBase, useListContext } from "ra-core";
+import { useGetList } from "ra-core";
 import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
@@ -24,8 +24,7 @@ interface AuditsByCityProps {
   isOyo?: boolean;
 }
 
-const AuditsByCityGrid = () => {
-  const { data, isPending } = useListContext<CityRow>();
+const AuditsByCityGrid = ({ data, isPending }: { data: CityRow[]; isPending: boolean }) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -116,26 +115,22 @@ export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId, isOyo]);
 
+  const { data = [], isPending } = useGetList<CityRow>("audits/byCity", {
+    pagination: { page: 1, perPage: 10 },
+    sort: { field: "pending", order: "DESC" },
+    filter,
+  });
+
   return (
     <Card>
       <CardContent>
-        <ListBase
-          key={filter ? JSON.stringify(filter) : "all"}
-          resource="audits/byCity"
-          filter={filter}
-          disableSyncWithLocation
-          storeKey={false}
-          perPage={10}
-          sort={{ field: "pending", order: "DESC" }}
-        >
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-1.5 rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
-              <MapPin className="size-5" />
-            </div>
-            <h2 className="text-xl font-semibold">Audits by City</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="p-1.5 rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+            <MapPin className="size-5" />
           </div>
-          <AuditsByCityGrid />
-        </ListBase>
+          <h2 className="text-xl font-semibold">Audits by City</h2>
+        </div>
+        <AuditsByCityGrid data={data} isPending={isPending} />
       </CardContent>
     </Card>
   );
