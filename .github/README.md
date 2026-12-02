@@ -34,7 +34,7 @@ The repository uses **two independent, self-gating workflows** for the frontend 
   - Executes TypeScript Type Check (`pnpm run typecheck`).
   - Builds production bundle (`pnpm run build`) and uploads the `client/dist` artifact.
 - **Job 2 (Deploy)**:
-  - **Gated**: Only runs on `main` / `ci-cd-test` (or `workflow_dispatch`) if **Job 1 succeeds**.
+  - **Gated**: Only runs on `main` (or `workflow_dispatch`) if **Job 1 succeeds**.
   - Downloads the verified `client/dist` artifact (no redundant rebuilds).
   - Authenticates to AWS via IAM OIDC or static keys.
   - Syncs static assets (`.js`, `.css`, media) with long-term immutable caching (`max-age=31536000, immutable`).
@@ -48,7 +48,7 @@ The repository uses **two independent, self-gating workflows** for the frontend 
   - Sets up JDK 21 (Temurin) with Maven caching.
   - Executes unit and integration tests (`mvn -B -f server/pom.xml test`).
 - **Job 2 (Deploy)**:
-  - **Gated**: Only runs on `main` / `ci-cd-test` (or `workflow_dispatch`) if **Job 1 succeeds**.
+  - **Gated**: Only runs on `main` (or `workflow_dispatch`) if **Job 1 succeeds**.
   - Authenticates to AWS via IAM OIDC or static keys.
   - Logs into Amazon ECR (`aws-actions/amazon-ecr-login@v2`).
   - Builds Docker container using `server/Dockerfile` with Docker Buildx and GitHub Actions layer caching.
