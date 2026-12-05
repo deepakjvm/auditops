@@ -19,7 +19,6 @@ import {
   Info,
   Loader2,
   RefreshCw,
-  Search,
   X,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
@@ -27,10 +26,10 @@ import { exportRescheduledAuditsCsv, fetchAllListRecords } from "@/lib/exportUti
 import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -151,7 +150,6 @@ export const RescheduledAuditsPage = () => {
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
   const [gridApi, setGridApi] = useState<GridApi<AuditRescheduling> | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
 
   const rawAuditId = searchParams.get("auditId");
   const urlAuditId = useMemo(() => {
@@ -182,6 +180,8 @@ export const RescheduledAuditsPage = () => {
     });
   }, [setSearchParams]);
 
+  const rawIsOyo = searchParams.get("isOyo");
+
   const reschedulingFilter = useMemo(() => {
     const f: Record<string, any> = {};
     if (isPendingFilter) {
@@ -193,8 +193,13 @@ export const RescheduledAuditsPage = () => {
     if (urlFilter?.dateRange) {
       f.dateRange = urlFilter.dateRange;
     }
+    if (rawIsOyo === "true" || rawIsOyo === "false") {
+      f.isOyo = rawIsOyo === "true";
+    } else if (urlFilter?.isOyo !== undefined) {
+      f.isOyo = Boolean(urlFilter.isOyo);
+    }
     return Object.keys(f).length > 0 ? f : undefined;
-  }, [isPendingFilter, urlFilter]);
+  }, [isPendingFilter, urlFilter, rawIsOyo]);
 
   const { data: projectManagers = [] } = useGetList(
     "project-managers",
@@ -209,10 +214,15 @@ export const RescheduledAuditsPage = () => {
 
   const dataProvider = useDataProvider();
 
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    50,
+    JSON.stringify(reschedulingFilter ?? {})
+  );
+
   const { data = [], total, isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
     "audits/reschedulings",
     {
-      pagination: { page: 1, perPage: 50 },
+      pagination: { page, perPage },
       sort: { field: "id", order: "DESC" },
       filter: reschedulingFilter,
     }
@@ -267,30 +277,13 @@ export const RescheduledAuditsPage = () => {
 
   const applyClientFilters = useCallback(
     (items: AuditRescheduling[]) => {
-      let list = items;
-      if (isPendingFilter) {
-        list = list.filter((r) => {
-          const s = r.currentStatus?.toLowerCase();
-          return s !== "completed" && s !== "cancelled";
-        });
-      }
-      if (!searchQuery.trim()) return list;
-      const q = searchQuery.trim().toLowerCase();
-      return list.filter((r) => {
-        return (
-          String(r.auditId || "").toLowerCase().includes(q) ||
-          (r.storeName && r.storeName.toLowerCase().includes(q)) ||
-          (r.storeCode && r.storeCode.toLowerCase().includes(q)) ||
-          (r.cityName && r.cityName.toLowerCase().includes(q)) ||
-          (r.clientName && r.clientName.toLowerCase().includes(q)) ||
-          (r.brandName && r.brandName.toLowerCase().includes(q)) ||
-          (r.reason && r.reason.toLowerCase().includes(q)) ||
-          (r.rescheduledByName && r.rescheduledByName.toLowerCase().includes(q)) ||
-          (r.rescheduledByEmail && r.rescheduledByEmail.toLowerCase().includes(q))
-        );
+      if (!isPendingFilter) return items;
+      return items.filter((r) => {
+        const s = r.currentStatus?.toLowerCase();
+        return s !== "completed" && s !== "cancelled";
       });
     },
-    [isPendingFilter, searchQuery]
+    [isPendingFilter]
   );
 
   // Client-side quick filter
@@ -536,18 +529,9 @@ export const RescheduledAuditsPage = () => {
         </div>
       </div>
 
-      {/* Search Bar & Summary Strip */}
+      {/* Filter & Summary Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-muted/20 p-2.5 rounded-lg border">
         <div className="flex items-center gap-2 flex-1 w-full sm:w-auto">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search party, city, client, reason, user..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 h-9 text-xs"
-            />
-          </div>
           {isBusinessHead && (
             <Select
               value={urlFilter?.pmId ? String(urlFilter.pmId) : "all"}
@@ -604,7 +588,7 @@ export const RescheduledAuditsPage = () => {
           <Info className="h-4 w-4 text-primary shrink-0" />
           <span>
             Showing <strong className="text-foreground">{filteredData.length}</strong> of{" "}
-            <strong className="text-foreground">{data.length}</strong> rescheduling event(s)
+            <strong className="text-foreground">{total ?? data.length}</strong> rescheduling event(s)
           </span>
         </div>
       </div>
@@ -626,9 +610,7 @@ export const RescheduledAuditsPage = () => {
               columnDefs={columnDefs}
               onGridReady={onGridReady}
               onRowDoubleClicked={onRowDoubleClicked}
-              pagination={true}
-              paginationPageSize={50}
-              paginationPageSizeSelector={[25, 50, 100]}
+              pagination={false}
               defaultColDef={{
                 sortable: true,
                 resizable: true,
@@ -641,6 +623,18 @@ export const RescheduledAuditsPage = () => {
             />
           )}
         </div>
+        <ServerPaginationBar
+          page={page}
+          perPage={perPage}
+          total={total}
+          itemCount={filteredData.length}
+          pageSizeOptions={[25, 50, 100]}
+          onPageChange={setPage}
+          onPerPageChange={handlePerPageChange}
+          isLoading={isPending || isFetching}
+          itemLabel="rescheduled audit(s)"
+          className="border-x-0 border-b-0 border-t rounded-none"
+        />
       </div>
 
       {/* Audit Details Sheet */}

@@ -514,17 +514,7 @@ public class AuditService {
   }
 
   public Long getTodayCount(Long pmId, Boolean isOyo) {
-    Specification<Audit> spec = AuditSpecifications.isScheduledToday();
-    if (SecurityUtils.isCurrentUserBusinessHead()) {
-      if (pmId != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
-      }
-      if (Boolean.TRUE.equals(isOyo)) {
-        spec = spec.and(AuditSpecifications.isOyoPool());
-      } else if (Boolean.FALSE.equals(isOyo)) {
-        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
-      }
-    }
+    Specification<Audit> spec = applyBhScope(AuditSpecifications.isScheduledToday(), pmId, isOyo);
     return repo.count(spec);
   }
 
@@ -537,17 +527,7 @@ public class AuditService {
   }
 
   public Long getTomorrowCount(Long pmId, Boolean isOyo) {
-    Specification<Audit> spec = AuditSpecifications.isScheduledTomorrow();
-    if (SecurityUtils.isCurrentUserBusinessHead()) {
-      if (pmId != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
-      }
-      if (Boolean.TRUE.equals(isOyo)) {
-        spec = spec.and(AuditSpecifications.isOyoPool());
-      } else if (Boolean.FALSE.equals(isOyo)) {
-        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
-      }
-    }
+    Specification<Audit> spec = applyBhScope(AuditSpecifications.isScheduledTomorrow(), pmId, isOyo);
     return repo.count(spec);
   }
 
@@ -569,14 +549,7 @@ public class AuditService {
       spec = spec.and(AuditSpecifications.hasScheduledDateBetween(dateRange));
     }
     if (SecurityUtils.isCurrentUserBusinessHead()) {
-      if (pmId != null) {
-        spec = spec.and(AuditSpecifications.forProjectManagerId(pmId));
-      }
-      if (Boolean.TRUE.equals(isOyo)) {
-        spec = spec.and(AuditSpecifications.isOyoPool());
-      } else if (Boolean.FALSE.equals(isOyo)) {
-        spec = spec.and(org.springframework.data.jpa.domain.Specification.not(AuditSpecifications.isOyoPool()));
-      }
+      spec = applyBhScope(spec, pmId, isOyo);
     } else {
       spec = spec.and(AuditSpecifications.scopeToCurrentUser());
     }
@@ -1563,7 +1536,7 @@ public class AuditService {
       if (Boolean.TRUE.equals(isOyo)) {
         spec = spec.and(AuditSpecifications.isOyoPool());
       } else if (Boolean.FALSE.equals(isOyo)) {
-        spec = spec.and(Specification.not(AuditSpecifications.isOyoPool()));
+        spec = spec.and(AuditSpecifications.isNotOyoPool());
       }
     }
     return spec;

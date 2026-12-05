@@ -4,6 +4,7 @@ import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
 import { useTheme } from "@/components/admin/use-theme";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Truck } from "lucide-react";
 import type { DateRange } from "react-day-picker";
@@ -92,16 +93,14 @@ const VendorWorkloadGrid = ({
   );
 
   return (
-    <div className={`w-full h-[305px] rounded-md border shadow-xs ${gridThemeClass}`}>
+    <div className={`w-full h-[265px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
       <AgGridReact<VendorWorkloadRow>
         rowData={data || []}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
         suppressCellFocus={true}
         loading={isPending}
-        pagination={true}
-        paginationPageSize={10}
-        paginationPageSizeSelector={[5, 10, 20]}
+        pagination={false}
         enableCellTextSelection={true}
         animateRows={true}
       />
@@ -127,8 +126,13 @@ export const VendorWorkload = ({ dateRange, pmId, isOyo }: VendorWorkloadProps) 
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId, isOyo]);
 
-  const { data = [], isPending } = useGetList<VendorWorkloadRow>("vendors/workload", {
-    pagination: { page: 1, perPage: 10 },
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    10,
+    JSON.stringify(filter ?? {})
+  );
+
+  const { data = [], total, isPending } = useGetList<VendorWorkloadRow>("vendors/workload", {
+    pagination: { page, perPage },
     sort: { field: "pending", order: "DESC" },
     filter,
   });
@@ -143,6 +147,18 @@ export const VendorWorkload = ({ dateRange, pmId, isOyo }: VendorWorkloadProps) 
           <h2 className="text-xl font-semibold">Vendor assignment</h2>
         </div>
         <VendorWorkloadGrid data={data} isPending={isPending} />
+        <ServerPaginationBar
+          compact
+          page={page}
+          perPage={perPage}
+          total={total}
+          itemCount={data.length}
+          pageSizeOptions={[5, 10, 20]}
+          onPageChange={setPage}
+          onPerPageChange={handlePerPageChange}
+          isLoading={isPending}
+          itemLabel="vendor(s)"
+        />
       </CardContent>
     </Card>
   );

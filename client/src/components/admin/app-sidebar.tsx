@@ -92,12 +92,16 @@ export function AppSidebar() {
   const isRescheduledActive =
     pathname.startsWith("/audits/rescheduled") ||
     pathname.startsWith("/audits/rescheduling");
+  const isOyoAuditsActive =
+    pathname.startsWith("/oyo-audits") ||
+    (pathname.startsWith("/audits") && new URLSearchParams(location.search).get("isOyo") === "true");
   const isAuditsActive =
     pathname.startsWith("/audits") &&
     !isImportActive &&
     !isUpdateActive &&
     !isChangesAfterCompletionActive &&
-    !isRescheduledActive;
+    !isRescheduledActive &&
+    !isOyoAuditsActive;
   const isProformasActive = pathname.startsWith("/proformas");
   const isAuditorScheduleActive = pathname.startsWith(
     "/internal-auditors-schedule"
@@ -405,7 +409,7 @@ export function AppSidebar() {
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         asChild
-                        isActive={pathname.startsWith("/oyo-audits")}
+                        isActive={isOyoAuditsActive}
                         tooltip="Oyo Audits"
                       >
                         <Link

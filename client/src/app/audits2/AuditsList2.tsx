@@ -37,6 +37,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -144,7 +145,11 @@ const isDeletableAudit = (
   return s !== "completed";
 };
 
-export const AuditsList2 = () => {
+export interface AuditsList2Props {
+  forceIsOyo?: boolean;
+}
+
+export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { data: identity } = useGetIdentity();
@@ -173,7 +178,9 @@ export const AuditsList2 = () => {
   }, [rawFilter]);
 
   const isOyo =
-    Boolean(identity?.isOyo) || rawIsOyo === "true" || Boolean(urlFilter?.isOyo);
+    forceIsOyo !== undefined
+      ? forceIsOyo
+      : Boolean(identity?.isOyo) || rawIsOyo === "true" || Boolean(urlFilter?.isOyo);
 
   const targetAuditId = useMemo(() => {
     if (rawIdParam && !isNaN(Number(rawIdParam))) {
@@ -253,10 +260,14 @@ export const AuditsList2 = () => {
     if (rawNeedsAttention) {
       f.needsAttention = rawNeedsAttention;
     }
-    if (rawIsOyo === "true" || rawIsOyo === "false") {
+    if (forceIsOyo !== undefined) {
+      f.isOyo = forceIsOyo;
+    } else if (rawIsOyo === "true" || rawIsOyo === "false") {
       f.isOyo = rawIsOyo === "true";
     } else if (urlFilter?.isOyo !== undefined) {
       f.isOyo = Boolean(urlFilter.isOyo);
+    } else if (isBusinessHead) {
+      f.isOyo = false;
     }
     if (rawProformaId) {
       f.proformaId = Number(rawProformaId);
@@ -301,6 +312,8 @@ export const AuditsList2 = () => {
     rawClientId,
     urlFilter,
     isOyo,
+    forceIsOyo,
+    isBusinessHead,
   ]);
 
   const listFilter = useMemo(() => {
@@ -313,8 +326,13 @@ export const AuditsList2 = () => {
     };
   }, [auditFilter, activeStatusKey]);
 
-  const { data, total, isPending, refetch: refetchList } = useGetList<Audit>("audits", {
-    pagination: { page: 1, perPage: 50 },
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    50,
+    JSON.stringify(listFilter)
+  );
+
+  const { data, total, isPending, isFetching, refetch: refetchList } = useGetList<Audit>("audits", {
+    pagination: { page, perPage },
     sort: { field: "scheduledDate", order: "DESC" },
     filter: listFilter,
   });
@@ -371,6 +389,13 @@ export const AuditsList2 = () => {
     },
     { enabled: isBusinessHead }
   );
+
+  const visibleProjectManagers = useMemo(() => {
+    if (!projectManagersData?.length) return [];
+    return projectManagersData.filter((pm: any) =>
+      isOyo ? Boolean(pm.isOyo) : !Boolean(pm.isOyo)
+    );
+  }, [projectManagersData, isOyo]);
 
   const { data: clientsData = [] } = useGetList(
     "clients",
@@ -1630,8 +1655,12 @@ export const AuditsList2 = () => {
     }
     setHasGridAuditorFilter(false);
     setDisplayedDynamicFilters({});
-    setSearchParams({});
-  }, [gridApi, setSearchParams]);
+    if (forceIsOyo === undefined && isBusinessHead && isOyo) {
+      setSearchParams({ isOyo: "true" });
+    } else {
+      setSearchParams({});
+    }
+  }, [gridApi, setSearchParams, forceIsOyo, isBusinessHead, isOyo]);
 
   const clearProformaFilter = useCallback(() => {
     const next = new URLSearchParams(searchParams);
@@ -1777,7 +1806,9 @@ export const AuditsList2 = () => {
           <Link to="/">Home</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
-          <Breadcrumb.PageItem>Audits</Breadcrumb.PageItem>
+          <Breadcrumb.PageItem>
+            {isBusinessHead ? (isOyo ? "Oyo Audits" : "Retail Audits") : "Audits"}
+          </Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>
 
@@ -2120,7 +2151,7 @@ export const AuditsList2 = () => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All PMs</SelectItem>
-                  {projectManagersData.map((pm: any) => (
+                  {visibleProjectManagers.map((pm: any) => (
                     <SelectItem key={pm.id} value={String(pm.id)}>
                       {pm.name || pm.email || `PM #${pm.id}`}
                     </SelectItem>
@@ -2397,39 +2428,47 @@ export const AuditsList2 = () => {
           )}
 
           {/* AG Grid */}
-          <div className={`w-full h-[620px] rounded-md border shadow-xs ${gridThemeClass}`}>
-            <AgGridReact<Audit>
-              rowData={filteredData}
-              columnDefs={columnDefs}
-              defaultColDef={defaultColDef}
-              suppressCellFocus={true}
-              rowSelection={{ mode: "multiRow", headerCheckbox: true, selectAll: "filtered" }}
-              selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
-              rowClassRules={{
-                "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10]": (params) =>
-                  isTomorrowOrDayAfter(params.data?.scheduledDate),
-                "bg-rose-500/[0.08] hover:bg-rose-500/[0.14] dark:bg-rose-500/[0.10]": (params) =>
-                  Boolean(params.data && isMissedAudit(params.data)),
-              }}
-              pagination={true}
-              paginationPageSize={50}
-              paginationPageSizeSelector={[10, 20, 50, 100]}
-              enableCellTextSelection={true}
-              animateRows={true}
-              loading={isPending}
-              onGridReady={onGridReady}
-              onFilterChanged={handleFilterChanged}
-              onSelectionChanged={onSelectionChanged}
-              onRowDoubleClicked={onRowDoubleClicked}
+          <div>
+            <div className={`w-full h-[620px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
+              <AgGridReact<Audit>
+                rowData={filteredData}
+                columnDefs={columnDefs}
+                defaultColDef={defaultColDef}
+                suppressCellFocus={true}
+                rowSelection={{ mode: "multiRow", headerCheckbox: true, selectAll: "filtered" }}
+                selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
+                rowClassRules={{
+                  "bg-amber-500/[0.08] hover:bg-amber-500/[0.14] dark:bg-amber-500/[0.10]": (params) =>
+                    isTomorrowOrDayAfter(params.data?.scheduledDate),
+                  "bg-rose-500/[0.08] hover:bg-rose-500/[0.14] dark:bg-rose-500/[0.10]": (params) =>
+                    Boolean(params.data && isMissedAudit(params.data)),
+                }}
+                pagination={false}
+                enableCellTextSelection={true}
+                animateRows={true}
+                loading={isPending || isFetching}
+                onGridReady={onGridReady}
+                onFilterChanged={handleFilterChanged}
+                onSelectionChanged={onSelectionChanged}
+                onRowDoubleClicked={onRowDoubleClicked}
+              />
+            </div>
+            <ServerPaginationBar
+              page={page}
+              perPage={perPage}
+              total={displayedRows ? displayedRows.length : total}
+              itemCount={activeRows.length}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={setPage}
+              onPerPageChange={handlePerPageChange}
+              isLoading={isPending || isFetching}
+              itemLabel="audit(s)"
             />
           </div>
 
           <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 pb-4">
             <span>
               Hold shift and use mouse scroll to scroll horizontally without using the scroll bar
-            </span>
-            <span>
-              Showing {activeRows.length} of {total ?? data?.length ?? 0} audit(s)
             </span>
           </div>
 

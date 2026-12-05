@@ -26,6 +26,7 @@ import { format } from "date-fns";
 import { exportProformasCsv, fetchAllListRecords } from "@/lib/exportUtils";
 
 import { Breadcrumb } from "@/components/admin";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,8 +91,10 @@ export const ProformaList2 = () => {
 
   const dataProvider = useDataProvider();
 
-  const { data, total, isPending, refetch } = useGetList<ProformaItem>("proformas", {
-    pagination: { page: 1, perPage: 20 },
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(20);
+
+  const { data, total, isPending, isFetching, refetch } = useGetList<ProformaItem>("proformas", {
+    pagination: { page, perPage },
     sort: { field: "id", order: "DESC" },
   });
 
@@ -559,24 +562,41 @@ export const ProformaList2 = () => {
         </div>
       )}
 
-      <div className={`w-full h-[620px] rounded-md border shadow-xs ${gridThemeClass}`}>
-        <AgGridReact<ProformaItem>
-          rowData={filteredData}
-          columnDefs={columnDefs}
-          defaultColDef={defaultColDef}
-          suppressCellFocus={true}
-          rowSelection={{ mode: "multiRow", headerCheckbox: true }}
-          selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
-          pagination={true}
-          paginationPageSize={20}
-          paginationPageSizeSelector={[10, 20, 50, 100]}
-          enableCellTextSelection={true}
-          animateRows={true}
-          loading={isPending}
-          onGridReady={onGridReady}
-          onFilterChanged={handleFilterChanged}
-          onSelectionChanged={onSelectionChanged}
-          onRowDoubleClicked={onRowDoubleClicked}
+      <div>
+        <div className={`w-full h-[620px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
+          <AgGridReact<ProformaItem>
+            rowData={filteredData}
+            columnDefs={columnDefs}
+            defaultColDef={defaultColDef}
+            suppressCellFocus={true}
+            rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+            selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
+            pagination={false}
+            enableCellTextSelection={true}
+            animateRows={true}
+            loading={isPending || isFetching}
+            onGridReady={onGridReady}
+            onFilterChanged={handleFilterChanged}
+            onSelectionChanged={onSelectionChanged}
+            onRowDoubleClicked={onRowDoubleClicked}
+          />
+        </div>
+        <ServerPaginationBar
+          page={page}
+          perPage={perPage}
+          total={
+            displayedRows
+              ? displayedRows.length
+              : quickFilter !== "all"
+                ? filteredData.length
+                : total
+          }
+          itemCount={activeRows.length}
+          pageSizeOptions={[10, 20, 50, 100]}
+          onPageChange={setPage}
+          onPerPageChange={handlePerPageChange}
+          isLoading={isPending || isFetching}
+          itemLabel="proforma invoice(s)"
         />
       </div>
 
@@ -585,7 +605,6 @@ export const ProformaList2 = () => {
           Tip: Use checkboxes to select and focus on proforma invoices. Double-click any row or click Audits to view
           PI audits.
         </span>
-        <span>Showing {activeRows.length} of {total ?? data?.length ?? 0} proforma invoice(s)</span>
       </div>
 
       {/* PI Details Sheet */}

@@ -82,6 +82,20 @@ public class AuditReschedulingSpecifications {
     };
   }
 
+  public static Specification<AuditRescheduling> forRetailAudits() {
+    return (root, cq, cb) -> {
+      var audit = root.join("audit", JoinType.INNER);
+      var pmJoin = audit.join("proforma", JoinType.LEFT)
+                        .join("projectManager", JoinType.LEFT);
+      return cb.and(
+          cb.isNull(audit.get("hotel")),
+          cb.or(
+              cb.isNull(pmJoin.get("id")),
+              cb.isNull(pmJoin.get("isOyo")),
+              cb.isFalse(pmJoin.get("isOyo"))));
+    };
+  }
+
   public static Specification<AuditRescheduling> forProjectManagerEmail(String email) {
     if (email == null || email.isBlank()) return null;
     return (root, cq, cb) ->

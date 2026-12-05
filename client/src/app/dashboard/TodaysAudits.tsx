@@ -4,14 +4,19 @@ import { CardWithIcon } from "./CardWithIcon";
 const TodaysAudits = ({
   todayCnt,
   pmId,
+  isOyo,
 }: {
   todayCnt: number;
   pmId?: number;
+  isOyo?: boolean;
 }) => {
-  let to = "/audits?status=today";
-  if (pmId) {
-    to = `/audits?status=today&filter=${encodeURIComponent(JSON.stringify({ pmId }))}`;
-  }
+  const filterObj: Record<string, unknown> = {};
+  if (pmId) filterObj.pmId = pmId;
+  if (isOyo !== undefined) filterObj.isOyo = isOyo;
+  const params = new URLSearchParams({ status: "today" });
+  if (isOyo !== undefined) params.set("isOyo", String(isOyo));
+  if (Object.keys(filterObj).length > 0) params.set("filter", JSON.stringify(filterObj));
+  const to = `/audits?${params.toString()}`;
 
   return (
     <CardWithIcon

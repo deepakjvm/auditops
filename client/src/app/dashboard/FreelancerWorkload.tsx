@@ -4,6 +4,7 @@ import type { RaRecord } from "ra-core";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ModuleRegistry } from "ag-grid-community";
 import { useTheme } from "@/components/admin/use-theme";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { Card, CardContent } from "@/components/ui/card";
 import { UserCheck } from "lucide-react";
 import type { DateRange } from "react-day-picker";
@@ -82,16 +83,14 @@ const FreelancerWorkloadGrid = ({
   );
 
   return (
-    <div className={`w-full h-[305px] rounded-md border shadow-xs ${gridThemeClass}`}>
+    <div className={`w-full h-[265px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
       <AgGridReact<FreelancerWorkloadRow>
         rowData={data || []}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
         suppressCellFocus={true}
         loading={isPending}
-        pagination={true}
-        paginationPageSize={10}
-        paginationPageSizeSelector={[5, 10, 20]}
+        pagination={false}
         enableCellTextSelection={true}
         animateRows={true}
       />
@@ -117,11 +116,19 @@ export const FreelancerWorkload = ({ dateRange, pmId, isOyo }: FreelancerWorkloa
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
   }, [dateRange, pmId, isOyo]);
 
-  const { data = [], isPending } = useGetList<FreelancerWorkloadRow>("freelancers/workload", {
-    pagination: { page: 1, perPage: 10 },
-    sort: { field: "pending", order: "DESC" },
-    filter,
-  });
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    10,
+    JSON.stringify(filter ?? {})
+  );
+
+  const { data = [], total, isPending } = useGetList<FreelancerWorkloadRow>(
+    "freelancers/workload",
+    {
+      pagination: { page, perPage },
+      sort: { field: "pending", order: "DESC" },
+      filter,
+    }
+  );
 
   return (
     <Card>
@@ -133,6 +140,18 @@ export const FreelancerWorkload = ({ dateRange, pmId, isOyo }: FreelancerWorkloa
           <h2 className="text-xl font-semibold">Freelancer assignment</h2>
         </div>
         <FreelancerWorkloadGrid data={data} isPending={isPending} />
+        <ServerPaginationBar
+          compact
+          page={page}
+          perPage={perPage}
+          total={total}
+          itemCount={data.length}
+          pageSizeOptions={[5, 10, 20]}
+          onPageChange={setPage}
+          onPerPageChange={handlePerPageChange}
+          isLoading={isPending}
+          itemLabel="freelancer(s)"
+        />
       </CardContent>
     </Card>
   );

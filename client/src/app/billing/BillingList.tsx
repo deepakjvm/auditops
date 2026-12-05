@@ -27,6 +27,7 @@ import { getAuditBrandName, getAuditCityName, getAuditClientName, getAuditLocati
 import { agDateFilterParams } from "@/lib/agGridDateFilter";
 
 import { Breadcrumb } from "@/components/admin";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -142,10 +143,30 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
 
   const dataProvider = useDataProvider();
 
+  const billingFilter = useMemo(() => {
+    const f: Record<string, any> = {};
+    if (initialClientId) {
+      f.clientId = Number(initialClientId);
+    }
+    if (normalizedTab && normalizedTab !== "all") {
+      if (normalizedTab === "pending") f.billingStatus = "PENDING_APPROVAL";
+      else if (normalizedTab === "disputed") f.billingStatus = "DISPUTED";
+      else if (normalizedTab === "not-received") f.billingStatus = "NOT_SUBMITTED";
+      else if (normalizedTab === "approved") f.billingStatus = "APPROVED";
+    }
+    return Object.keys(f).length > 0 ? f : undefined;
+  }, [initialClientId, normalizedTab]);
+
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    20,
+    JSON.stringify(billingFilter ?? {})
+  );
+
   // Fetch billing audits
-  const { data, total, isPending, refetch } = useGetList<BillingAuditItem>("billing", {
-    pagination: { page: 1, perPage: 20 },
+  const { data, total, isPending, isFetching, refetch } = useGetList<BillingAuditItem>("billing", {
+    pagination: { page, perPage },
     sort: { field: "id", order: "DESC" },
+    filter: billingFilter,
   });
 
   const applyBillingFilters = useCallback(
@@ -199,11 +220,12 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
     } else {
       const allItems = await fetchAllListRecords<BillingAuditItem>(dataProvider, "billing", {
         sort: { field: "id", order: "DESC" },
+        filter: billingFilter,
       });
       rowsToExport.push(...applyBillingFilters(allItems));
     }
     exportBillingCsv(rowsToExport);
-  }, [gridApi, total, data?.length, dataProvider, applyBillingFilters]);
+  }, [gridApi, total, data?.length, dataProvider, billingFilter, applyBillingFilters]);
 
   const defaultColDef = useMemo<ColDef>(
     () => ({
@@ -526,31 +548,39 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       </div>
 
           {/* AG Grid Table */}
-          <div className={`w-full h-[620px] rounded-md border shadow-xs ${gridThemeClass}`}>
-            <AgGridReact<BillingAuditItem>
-              rowData={filteredData}
-              columnDefs={columnDefs}
-              defaultColDef={defaultColDef}
-              suppressCellFocus={true}
-              rowSelection={{ mode: "multiRow", headerCheckbox: true }}
-              selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
-              pagination={true}
-              paginationPageSize={20}
-              paginationPageSizeSelector={[10, 20, 50, 100]}
-              enableCellTextSelection={true}
-              animateRows={true}
-              loading={isPending}
-              onGridReady={onGridReady}
-              onRowDoubleClicked={onRowDoubleClicked}
+          <div>
+            <div className={`w-full h-[620px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
+              <AgGridReact<BillingAuditItem>
+                rowData={filteredData}
+                columnDefs={columnDefs}
+                defaultColDef={defaultColDef}
+                suppressCellFocus={true}
+                rowSelection={{ mode: "multiRow", headerCheckbox: true }}
+                selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
+                pagination={false}
+                enableCellTextSelection={true}
+                animateRows={true}
+                loading={isPending || isFetching}
+                onGridReady={onGridReady}
+                onRowDoubleClicked={onRowDoubleClicked}
+              />
+            </div>
+            <ServerPaginationBar
+              page={page}
+              perPage={perPage}
+              total={total}
+              itemCount={filteredData.length}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={setPage}
+              onPerPageChange={handlePerPageChange}
+              isLoading={isPending || isFetching}
+              itemLabel="billing item(s)"
             />
           </div>
 
           <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 pb-4">
             <span>
               Tip: Double-click any row to view full billing details and audit receipts.
-            </span>
-            <span>
-              Showing {filteredData.length} of {total ?? data?.length ?? 0} billing item(s)
             </span>
           </div>
     </div>

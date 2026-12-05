@@ -8,14 +8,15 @@ interface CompletedAuditsProps {
   completedCnt: number;
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 const CompletedAudits = ({
   completedCnt,
   dateRange,
   pmId,
+  isOyo,
 }: CompletedAuditsProps) => {
-  let to = "/audits?status=completed";
   const filterObj: Record<string, any> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -28,9 +29,17 @@ const CompletedAudits = ({
   if (pmId) {
     filterObj.pmId = pmId;
   }
-  if (Object.keys(filterObj).length > 0) {
-    to = `/audits?status=completed&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+  if (isOyo !== undefined) {
+    filterObj.isOyo = isOyo;
   }
+  const params = new URLSearchParams({ status: "completed" });
+  if (isOyo !== undefined) {
+    params.set("isOyo", String(isOyo));
+  }
+  if (Object.keys(filterObj).length > 0) {
+    params.set("filter", JSON.stringify(filterObj));
+  }
+  const to = `/audits?${params.toString()}`;
 
   return (
     <CardWithIcon

@@ -8,14 +8,15 @@ interface RescheduledAuditsCardProps {
   rescheduledCnt: number;
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 export const RescheduledAuditsCard = ({
   rescheduledCnt,
   dateRange,
   pmId,
+  isOyo,
 }: RescheduledAuditsCardProps) => {
-  let to = "/audits/rescheduled?status=pending";
   const filterObj: Record<string, unknown> = { status: "pending" };
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -28,7 +29,17 @@ export const RescheduledAuditsCard = ({
   if (pmId) {
     filterObj.pmId = pmId;
   }
-  to = `/audits/rescheduled?status=pending&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+  if (isOyo !== undefined) {
+    filterObj.isOyo = isOyo;
+  }
+  const params = new URLSearchParams({
+    status: "pending",
+    filter: JSON.stringify(filterObj),
+  });
+  if (isOyo !== undefined) {
+    params.set("isOyo", String(isOyo));
+  }
+  const to = `/audits/rescheduled?${params.toString()}`;
 
   return (
     <CardWithIcon

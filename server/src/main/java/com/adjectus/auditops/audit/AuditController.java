@@ -172,7 +172,7 @@ public class AuditController {
     if (effectiveIsOyo != null && SecurityUtils.isCurrentUserBusinessHead()) {
       spec = spec.and(Boolean.TRUE.equals(effectiveIsOyo)
           ? AuditSpecifications.isOyoPool()
-          : Specification.not(AuditSpecifications.isOyoPool()));
+          : AuditSpecifications.isNotOyoPool());
     }
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
@@ -991,6 +991,15 @@ public class AuditController {
         if (targetPmEmail != null) {
           spec = spec.and(AuditReschedulingSpecifications.forProjectManagerEmail(targetPmEmail));
         }
+      }
+      if (SecurityUtils.isCurrentUserBusinessHead()
+          && node.has("isOyo")
+          && !node.get("isOyo").isNull()) {
+        spec =
+            spec.and(
+                node.get("isOyo").asBoolean()
+                    ? AuditReschedulingSpecifications.forOyoAudits()
+                    : AuditReschedulingSpecifications.forRetailAudits());
       }
       if (node.has("status") && !node.get("status").isNull()) {
         String status = node.get("status").asText().trim().toLowerCase();

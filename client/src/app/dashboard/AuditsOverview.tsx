@@ -11,6 +11,7 @@ import {
   ModuleRegistry,
 } from "ag-grid-community";
 import { useTheme } from "@/components/admin/use-theme";
+import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Calendar, FileEdit, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -296,7 +297,7 @@ const AuditsOverviewGrid = ({
         </div>
       )}
 
-      <div className={`w-full h-[400px] rounded-md border shadow-xs ${gridThemeClass}`}>
+      <div className={`w-full h-[400px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
         <AgGridReact<Audit>
           rowData={data || []}
           columnDefs={columnDefs}
@@ -306,9 +307,7 @@ const AuditsOverviewGrid = ({
           selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
           rowClassRules={rowClassRules}
           loading={isPending}
-          pagination={true}
-          paginationPageSize={50}
-          paginationPageSizeSelector={[20, 50, 100]}
+          pagination={false}
           enableCellTextSelection={true}
           animateRows={true}
           onGridReady={(params) => setGridApi(params.api)}
@@ -398,8 +397,13 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
     return filterObj;
   }, [dateRange, pmId, isOyoProp]);
 
-  const { data = [], total, isPending, refetch } = useGetList<Audit>("audits", {
-    pagination: { page: 1, perPage: 50 },
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    50,
+    JSON.stringify(filter)
+  );
+
+  const { data = [], total, isPending, isFetching, refetch } = useGetList<Audit>("audits", {
+    pagination: { page, perPage },
     sort: { field: "scheduledDate", order: "DESC" },
     filter,
   });
@@ -410,10 +414,21 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
         <AuditsHeader dateRange={dateRange} total={total} isPending={isPending} />
         <AuditsOverviewGrid
           data={data}
-          isPending={isPending}
+          isPending={isPending || isFetching}
           refetch={refetch}
           onSelectAudit={openAuditDetails}
           isOyo={isOyoProp}
+        />
+        <ServerPaginationBar
+          page={page}
+          perPage={perPage}
+          total={total}
+          itemCount={data.length}
+          pageSizeOptions={[20, 50, 100]}
+          onPageChange={setPage}
+          onPerPageChange={handlePerPageChange}
+          isLoading={isPending || isFetching}
+          itemLabel="audit(s)"
         />
       </CardContent>
       <AuditDetailsSheet

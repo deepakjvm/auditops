@@ -249,20 +249,27 @@ export const PmDashboard = () => {
           pendingCnt={stats?.pendingCount ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
+          isOyo={isBusinessHead ? effectiveIsOyo : undefined}
         />
         {!dateRange && (
           <UnscheduledAudits
             unscheduledCnt={stats?.unscheduledCount ?? 0}
             pmId={selectedPmId}
+            isOyo={isBusinessHead ? effectiveIsOyo : undefined}
           />
         )}
         <UnassignedAudits
           unassignedCnt={stats?.unassignedCount ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
+          isOyo={isBusinessHead ? effectiveIsOyo : undefined}
         />
         {!dateRange && (
-          <TodaysAudits todayCnt={stats?.todayCount ?? 0} pmId={selectedPmId} />
+          <TodaysAudits
+            todayCnt={stats?.todayCount ?? 0}
+            pmId={selectedPmId}
+            isOyo={isBusinessHead ? effectiveIsOyo : undefined}
+          />
         )}
         {!dateRange && !isBusinessHead && (
           <TomorrowsAudits
@@ -274,12 +281,14 @@ export const PmDashboard = () => {
           completedCnt={stats?.completedCount ?? 0}
           dateRange={dateRange}
           pmId={selectedPmId}
+          isOyo={isBusinessHead ? effectiveIsOyo : undefined}
         />
         {isBusinessHead && (
           <RescheduledAuditsCard
             rescheduledCnt={stats?.rescheduledCount ?? 0}
             dateRange={dateRange}
             pmId={selectedPmId}
+            isOyo={effectiveIsOyo}
           />
         )}
       </div>

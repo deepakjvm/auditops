@@ -271,6 +271,19 @@ public class AuditSpecifications {
     };
   }
 
+  public static Specification<Audit> isNotOyoPool() {
+    return (root, query, cb) -> {
+      var pmJoin = root.join("proforma", JoinType.LEFT)
+          .join("projectManager", JoinType.LEFT);
+      return cb.and(
+          cb.isNull(root.get("hotel")),
+          cb.or(
+              cb.isNull(pmJoin.get("id")),
+              cb.isNull(pmJoin.get("isOyo")),
+              cb.isFalse(pmJoin.get("isOyo"))));
+    };
+  }
+
   public static Specification<Audit> scopeToCurrentUser() {
     if (SecurityUtils.isCurrentUserOyoPm()) {
       return isOyoPool();

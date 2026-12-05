@@ -78,7 +78,7 @@ const NeedsAttention = ({
         <div className="flex flex-col gap-2.5">
           {!scheduled2Qry.isPending && scheduledCount > 0 && (
             <Link
-              to={`/audits?needsAttention=unassigned2Days${pmId ? `&pmId=${pmId}` : ""}`}
+              to={`/audits?needsAttention=unassigned2Days${pmId ? `&pmId=${pmId}` : ""}${isOyo !== undefined ? `&isOyo=${isOyo}` : ""}`}
               className="flex items-center justify-between p-3 rounded-lg border border-amber-200/80 bg-amber-50/60 hover:bg-amber-100/60 dark:border-amber-900/50 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 text-amber-950 dark:text-amber-200 transition-colors group"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -96,7 +96,7 @@ const NeedsAttention = ({
 
           {!pending7Qry.isPending && pendingCount > 0 && (
             <Link
-              to={`/audits?needsAttention=unscheduled7Days${pmId ? `&pmId=${pmId}` : ""}`}
+              to={`/audits?needsAttention=unscheduled7Days${pmId ? `&pmId=${pmId}` : ""}${isOyo !== undefined ? `&isOyo=${isOyo}` : ""}`}
               className="flex items-center justify-between p-3 rounded-lg border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/60 dark:border-rose-900/50 dark:bg-rose-950/20 dark:hover:bg-rose-950/40 text-rose-950 dark:text-rose-200 transition-colors group"
             >
               <div className="flex items-center gap-3 min-w-0">

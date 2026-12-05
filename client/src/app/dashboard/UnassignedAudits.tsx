@@ -8,14 +8,15 @@ interface UnassignedAuditsProps {
   unassignedCnt: number;
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
 const UnassignedAudits = ({
   unassignedCnt,
   dateRange,
   pmId,
+  isOyo,
 }: UnassignedAuditsProps) => {
-  let to = "/audits?status=unassigned";
   const filterObj: Record<string, unknown> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -28,9 +29,17 @@ const UnassignedAudits = ({
   if (pmId) {
     filterObj.pmId = pmId;
   }
-  if (Object.keys(filterObj).length > 0) {
-    to = `/audits?status=unassigned&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+  if (isOyo !== undefined) {
+    filterObj.isOyo = isOyo;
   }
+  const params = new URLSearchParams({ status: "unassigned" });
+  if (isOyo !== undefined) {
+    params.set("isOyo", String(isOyo));
+  }
+  if (Object.keys(filterObj).length > 0) {
+    params.set("filter", JSON.stringify(filterObj));
+  }
+  const to = `/audits?${params.toString()}`;
 
   return (
     <CardWithIcon

@@ -8,10 +8,10 @@ interface PendingAuditsProps {
   pendingCnt: number;
   dateRange?: DateRange;
   pmId?: number;
+  isOyo?: boolean;
 }
 
-export const PendingAudits = ({ pendingCnt, dateRange, pmId }: PendingAuditsProps) => {
-  let to = "/audits?status=pending";
+export const PendingAudits = ({ pendingCnt, dateRange, pmId, isOyo }: PendingAuditsProps) => {
   const filterObj: Record<string, unknown> = {};
   if (dateRange?.from) {
     const fromStr = format(dateRange.from, "yyyy-MM-dd");
@@ -24,9 +24,17 @@ export const PendingAudits = ({ pendingCnt, dateRange, pmId }: PendingAuditsProp
   if (pmId) {
     filterObj.pmId = pmId;
   }
-  if (Object.keys(filterObj).length > 0) {
-    to = `/audits?status=pending&filter=${encodeURIComponent(JSON.stringify(filterObj))}`;
+  if (isOyo !== undefined) {
+    filterObj.isOyo = isOyo;
   }
+  const params = new URLSearchParams({ status: "pending" });
+  if (isOyo !== undefined) {
+    params.set("isOyo", String(isOyo));
+  }
+  if (Object.keys(filterObj).length > 0) {
+    params.set("filter", JSON.stringify(filterObj));
+  }
+  const to = `/audits?${params.toString()}`;
 
   return (
     <CardWithIcon
