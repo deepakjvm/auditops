@@ -601,8 +601,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             <span className="text-[11px] font-medium text-muted-foreground uppercase block">
                               Commercial
                             </span>
-                            <span className="text-base font-semibold">
-                              {audit.commercial || "-"}
+                            <span className="text-base font-semibold capitalize">
+                              {audit.auditCommercial?.commercialType || audit.commercial || "-"}
                             </span>
                           </div>
                           <div>
@@ -2075,8 +2075,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                   {clientBilling.commercialType}
                                 </span>
                                 <p className="text-[10px] text-muted-foreground">
-                                  {audit.store?.brand?.commercialNo
-                                    ? `Commercial #${audit.store.brand.commercialNo}`
+                                  {(audit.auditCommercial?.commercialNo || audit.store?.brand?.commercialNo)
+                                    ? `Commercial #${audit.auditCommercial?.commercialNo || audit.store?.brand?.commercialNo}`
                                     : "Standard agreement"}
                                 </p>
                               </div>
@@ -2093,9 +2093,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                 <p className="text-[10px] text-muted-foreground">
                                   {clientBilling.quantityType === "physical"
                                     ? "From Physical Stock Count"
-                                    : clientBilling.quantityType === "soh"
-                                      ? "From System SOH (Estimated)"
-                                      : "Fixed rate per audit"}
+                                    : "No physical quantity"}
                                 </p>
                               </div>
 

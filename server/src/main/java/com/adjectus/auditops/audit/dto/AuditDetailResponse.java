@@ -12,6 +12,7 @@ import com.adjectus.auditops.audit.AssignedEmployee;
 import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
+import com.adjectus.auditops.brand.Commercial;
 import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Store;
@@ -44,7 +45,65 @@ public record AuditDetailResponse(
     Double physicalStockValue,
     Double clientBillingAmount,
     String clientBillingExplanation,
-    Hotel hotel) {
+    Hotel hotel,
+    Commercial auditCommercial) {
+
+  public AuditDetailResponse(
+      Long id,
+      String status,
+      Integer stockQty,
+      Integer stockValue,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime assignedAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedAgent> assignedAgents,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<Vendor> vendors,
+      String externalAccessToken,
+      Boolean canRejectFieldActivity,
+      String note,
+      Integer mandays,
+      Integer physicalStockQty,
+      Double physicalStockValue,
+      Double clientBillingAmount,
+      String clientBillingExplanation,
+      Hotel hotel) {
+    this(
+        id,
+        status,
+        stockQty,
+        stockValue,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        assignedAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        assignedEmps,
+        assignedAgents,
+        assignedFreelancers,
+        vendors,
+        externalAccessToken,
+        canRejectFieldActivity,
+        note,
+        mandays,
+        physicalStockQty,
+        physicalStockValue,
+        clientBillingAmount,
+        clientBillingExplanation,
+        hotel,
+        null);
+  }
 
   public AuditDetailResponse(
       Long id,

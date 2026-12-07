@@ -493,6 +493,17 @@ const sidebarMenuButtonVariants = cva(
   }
 )
 
+function hasTruncatedText(el: HTMLElement | null): boolean {
+  if (!el) return false
+  const candidates = el.querySelectorAll("span")
+  for (const node of candidates) {
+    if (node.scrollWidth > node.clientWidth + 1) {
+      return true
+    }
+  }
+  return el.scrollWidth > el.clientWidth + 1
+}
+
 function SidebarMenuButton({
   asChild = false,
   isActive = false,
@@ -500,6 +511,8 @@ function SidebarMenuButton({
   size = "default",
   tooltip,
   className,
+  onMouseEnter,
+  onFocus,
   ...props
 }: React.ComponentProps<"button"> & {
   asChild?: boolean
@@ -508,6 +521,23 @@ function SidebarMenuButton({
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot : "button"
   const { isMobile, state } = useSidebar()
+  const [isTruncated, setIsTruncated] = React.useState(false)
+
+  const handleMouseEnter = React.useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      setIsTruncated(hasTruncatedText(e.currentTarget))
+      onMouseEnter?.(e)
+    },
+    [onMouseEnter]
+  )
+
+  const handleFocus = React.useCallback(
+    (e: React.FocusEvent<HTMLButtonElement>) => {
+      setIsTruncated(hasTruncatedText(e.currentTarget))
+      onFocus?.(e)
+    },
+    [onFocus]
+  )
 
   const button = (
     <Comp
@@ -516,6 +546,8 @@ function SidebarMenuButton({
       data-size={size}
       data-active={isActive}
       className={cn(sidebarMenuButtonVariants({ variant, size }), className)}
+      onMouseEnter={handleMouseEnter}
+      onFocus={handleFocus}
       {...props}
     />
   )
@@ -536,7 +568,7 @@ function SidebarMenuButton({
       <TooltipContent
         side="right"
         align="center"
-        hidden={state !== "collapsed" || isMobile}
+        hidden={(state !== "collapsed" && !isTruncated) || isMobile}
         {...tooltip}
       />
     </Tooltip>
@@ -668,16 +700,38 @@ function SidebarMenuSubButton({
   asChild = false,
   size = "md",
   isActive = false,
+  tooltip,
   className,
+  onMouseEnter,
+  onFocus,
   ...props
 }: React.ComponentProps<"a"> & {
   asChild?: boolean
   size?: "sm" | "md"
   isActive?: boolean
+  tooltip?: string | React.ComponentProps<typeof TooltipContent>
 }) {
   const Comp = asChild ? Slot : "a"
+  const { isMobile } = useSidebar()
+  const [isTruncated, setIsTruncated] = React.useState(false)
 
-  return (
+  const handleMouseEnter = React.useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>) => {
+      setIsTruncated(hasTruncatedText(e.currentTarget))
+      onMouseEnter?.(e)
+    },
+    [onMouseEnter]
+  )
+
+  const handleFocus = React.useCallback(
+    (e: React.FocusEvent<HTMLAnchorElement>) => {
+      setIsTruncated(hasTruncatedText(e.currentTarget))
+      onFocus?.(e)
+    },
+    [onFocus]
+  )
+
+  const link = (
     <Comp
       data-slot="sidebar-menu-sub-button"
       data-sidebar="menu-sub-button"
@@ -691,8 +745,29 @@ function SidebarMenuSubButton({
         "group-data-[collapsible=icon]:hidden",
         className
       )}
+      onMouseEnter={handleMouseEnter}
+      onFocus={handleFocus}
       {...props}
     />
+  )
+
+  if (!tooltip) {
+    return link
+  }
+
+  const tooltipProps =
+    typeof tooltip === "string" ? { children: tooltip } : tooltip
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      <TooltipContent
+        side="right"
+        align="center"
+        hidden={!isTruncated || isMobile}
+        {...tooltipProps}
+      />
+    </Tooltip>
   )
 }
 

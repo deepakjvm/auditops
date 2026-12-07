@@ -400,6 +400,7 @@ export interface AuditDetailResponse {
   physicalStockValue?: number;
   clientBillingAmount?: number;
   clientBillingExplanation?: string;
+  auditCommercial?: Commercial | null;
 }
 
 export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";

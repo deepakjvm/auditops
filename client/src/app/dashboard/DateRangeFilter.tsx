@@ -7,19 +7,31 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { Calendar as CalendarIcon, X } from "lucide-react";
-import { format } from "date-fns";
+import {
+  endOfMonth,
+  format,
+  startOfMonth,
+  subDays,
+  subMonths,
+} from "date-fns";
 import type { DateRange } from "react-day-picker";
 
 interface DateRangeFilterProps {
   dateRange: DateRange | undefined;
   setDateRange: (range: DateRange | undefined) => void;
   label?: string;
+  placeholder?: string;
+  align?: "start" | "center" | "end";
+  showPresets?: boolean;
 }
 
 const DateRangeFilter = ({
   dateRange,
   setDateRange,
   label = "Audit dates:",
+  placeholder = "All audit dates",
+  align = "end",
+  showPresets = false,
 }: DateRangeFilterProps) => {
   const [isOpen, setIsOpen] = React.useState(false);
   const [selectedRange, setSelectedRange] = React.useState<DateRange | undefined>(
@@ -100,11 +112,69 @@ const DateRangeFilter = ({
               </span>
             </>
           ) : (
-            <span>All audit dates</span>
+            <span>{placeholder}</span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0" align="end">
+      <PopoverContent className="w-auto p-0" align={align}>
+        {showPresets && (
+          <div className="flex flex-wrap gap-1.5 p-2.5 border-b bg-muted/30 max-w-[300px]">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => handleClear()}
+            >
+              All time
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                const now = new Date();
+                const range = { from: startOfMonth(now), to: endOfMonth(now) };
+                setSelectedRange(range);
+                setDateRange(range);
+                setIsOpen(false);
+              }}
+            >
+              This month
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                const prev = subMonths(new Date(), 1);
+                const range = { from: startOfMonth(prev), to: endOfMonth(prev) };
+                setSelectedRange(range);
+                setDateRange(range);
+                setIsOpen(false);
+              }}
+            >
+              Last month
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                const now = new Date();
+                const range = { from: subDays(now, 29), to: now };
+                setSelectedRange(range);
+                setDateRange(range);
+                setIsOpen(false);
+              }}
+            >
+              Last 30 days
+            </Button>
+          </div>
+        )}
         <Calendar
           mode="range"
           selected={selectedRange}

@@ -8,7 +8,7 @@ import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.Audit;
 import com.adjectus.auditops.audit.Cancelled;
 import com.adjectus.auditops.audit.Completed;
-import com.adjectus.auditops.brand.Brand;
+import com.adjectus.auditops.brand.Commercial;
 import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.store.Store;
@@ -223,12 +223,9 @@ public record AuditResponse(
 
     int mandays = safeEmps.size() + safeAgents.size() + safeFreelancers.size();
 
-    Store store = audit.getStore();
-    Brand brand = store != null ? store.getBrand() : null;
+    Commercial effectiveCommercial = audit.getEffectiveCommercial();
     String commercial =
-        (brand != null && brand.getCurrentCommercial() != null)
-            ? brand.getCurrentCommercial().getCommercialType()
-            : null;
+        effectiveCommercial != null ? effectiveCommercial.getCommercialType() : null;
 
     return new AuditResponse(
         audit.getId(),

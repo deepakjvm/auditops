@@ -108,7 +108,7 @@ public class ExternalAuditController {
       }
       if (audit.getStore().getBrand() != null) {
         storeData.put("brandName", audit.getStore().getBrand().getName());
-        Commercial comm = audit.getStore().getBrand().getCurrentCommercial();
+        Commercial comm = audit.getEffectiveCommercial();
         storeData.put("commercialType", comm != null ? comm.getCommercialType() : null);
         storeData.put("commercialSlabs", comm != null ? comm.getCommercialSlabs() : null);
         if (audit.getStore().getBrand().getClient() != null) {
@@ -511,8 +511,8 @@ public class ExternalAuditController {
           HttpStatus.BAD_REQUEST, "Variance report document is required to submit audit report");
     }
 
-    com.adjectus.auditops.brand.Brand brand = audit.getStore() != null ? audit.getStore().getBrand() : null;
-    boolean isPerPieceOrSlab = ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(brand);
+    boolean isPerPieceOrSlab =
+        ClientBillingService.isCommercialPerPieceOrSlabWithPerPiece(audit.getEffectiveCommercial());
     Integer pQty = physicalStockQty != null ? physicalStockQty : audit.getPhysicalStockQty();
     Double pVal = physicalStockValue != null ? physicalStockValue : audit.getPhysicalStockValue();
 

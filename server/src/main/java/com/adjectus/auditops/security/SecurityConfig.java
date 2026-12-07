@@ -274,6 +274,8 @@ public class SecurityConfig {
                         HttpMethod.GET,
                         "/api/audits",
                         "/api/audits/**",
+                        "/api/client-billing",
+                        "/api/client-billing/**",
                         "/api/proformas",
                         "/api/proformas/**",
                         "/api/reschedulings",

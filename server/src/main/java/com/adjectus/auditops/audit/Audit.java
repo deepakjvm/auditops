@@ -24,6 +24,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.adjectus.auditops.billing.BillingRequest;
+import com.adjectus.auditops.brand.Commercial;
 import com.adjectus.auditops.city.City;
 import com.adjectus.auditops.oyo.hotel.Hotel;
 import com.adjectus.auditops.proforma.ProformaInvoice;
@@ -75,6 +76,11 @@ public class Audit {
   @ManyToOne
   @JoinColumn(name = "proforma_id")
   private ProformaInvoice proforma;
+
+  @ManyToOne(fetch = FetchType.EAGER)
+  @JoinColumn(name = "commercial_id")
+  @JsonIgnoreProperties({"brand"})
+  private Commercial commercial;
 
   @OneToOne(cascade = CascadeType.ALL)
   @JoinColumn(name = "completed_id")
@@ -290,6 +296,17 @@ public class Audit {
     }
     if (this.hotel != null && this.hotel.getAddress() != null) {
       return this.hotel.getAddress().getFullAddress();
+    }
+    return null;
+  }
+
+  @com.fasterxml.jackson.annotation.JsonIgnore
+  public Commercial getEffectiveCommercial() {
+    if (this.commercial != null) {
+      return this.commercial;
+    }
+    if (this.store != null && this.store.getBrand() != null) {
+      return this.store.getBrand().getCurrentCommercial();
     }
     return null;
   }

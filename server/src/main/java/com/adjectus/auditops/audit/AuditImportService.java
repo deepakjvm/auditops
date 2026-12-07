@@ -2673,6 +2673,10 @@ public class AuditImportService {
 
         Audit audit = new Audit();
         audit.setStore(store);
+        audit.setCommercial(
+            store != null && store.getBrand() != null
+                ? store.getBrand().getCurrentCommercial()
+                : null);
         audit.setProforma(proforma);
         audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());

@@ -23,6 +23,7 @@ import { ImportAuditsPage } from "./audits/ImportAuditsPage";
 import { UpdateAuditsPage } from "./audits/UpdateAuditsPage";
 import { ChangesAfterCompletionPage } from "./audits/ChangesAfterCompletionPage";
 import { RescheduledAuditsPage } from "./audits/RescheduledAuditsPage";
+import { ClientBillingPage } from "./audits/ClientBillingPage";
 import { InternalAuditorsSchedulePage } from "./internal-auditors/InternalAuditorsSchedulePage";
 import { AuditorAssignmentRemovedPage } from "./auditor/AuditorAssignmentRemovedPage";
 import {
@@ -73,6 +74,8 @@ function App() {
         <Route path="/internal-auditors-schedule" element={<InternalAuditorsSchedulePage />} />
         <Route path="/audits/rescheduled" element={<RescheduledAuditsPage />} />
         <Route path="/audits/rescheduling" element={<RescheduledAuditsPage />} />
+        <Route path="/client-billing" element={<ClientBillingPage />} />
+        <Route path="/audits/client-billing" element={<Navigate to="/client-billing" replace />} />
         <Route path="/auditor/assignment-removed" element={<AuditorAssignmentRemovedPage />} />
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
         <Route path="/audits/:id/qc-media" element={<AuditorQcMediaPage />} />

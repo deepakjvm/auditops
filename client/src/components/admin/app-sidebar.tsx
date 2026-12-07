@@ -92,6 +92,9 @@ export function AppSidebar() {
   const isRescheduledActive =
     pathname.startsWith("/audits/rescheduled") ||
     pathname.startsWith("/audits/rescheduling");
+  const isClientBillingActive =
+    pathname.startsWith("/client-billing") ||
+    pathname.startsWith("/audits/client-billing");
   const isOyoAuditsActive =
     pathname.startsWith("/oyo-audits") ||
     (pathname.startsWith("/audits") && new URLSearchParams(location.search).get("isOyo") === "true");
@@ -101,6 +104,7 @@ export function AppSidebar() {
     !isUpdateActive &&
     !isChangesAfterCompletionActive &&
     !isRescheduledActive &&
+    !isClientBillingActive &&
     !isOyoAuditsActive;
   const isProformasActive = pathname.startsWith("/proformas");
   const isAuditorScheduleActive = pathname.startsWith(
@@ -338,6 +342,7 @@ export function AppSidebar() {
                             <SidebarMenuSubButton
                               asChild
                               isActive={isRescheduledActive}
+                              tooltip="Rescheduled"
                             >
                               <Link
                                 to="/audits/rescheduled"
@@ -354,6 +359,7 @@ export function AppSidebar() {
                             <SidebarMenuSubButton
                               asChild
                               isActive={isChangesAfterCompletionActive}
+                              tooltip="Change after scheduled"
                             >
                               <Link
                                 to="/audits/changes-after-completion"
@@ -373,6 +379,7 @@ export function AppSidebar() {
                             <SidebarMenuSubButton
                               asChild
                               isActive={isImportActive}
+                              tooltip="Import audits"
                             >
                               <Link
                                 to="/audits/import"
@@ -389,6 +396,7 @@ export function AppSidebar() {
                             <SidebarMenuSubButton
                               asChild
                               isActive={isUpdateActive}
+                              tooltip="Bulk update"
                             >
                               <Link
                                 to="/audits/update"
@@ -440,6 +448,25 @@ export function AppSidebar() {
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+
+                  {!isOyoPM && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isClientBillingActive}
+                        tooltip="Client billing"
+                      >
+                        <Link
+                          to="/client-billing"
+                          state={{ _scrollToTop: true }}
+                          onClick={handleClick}
+                        >
+                          <ReceiptText />
+                          <span>Client billing</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
 
                   <SidebarMenuItem>
                     <SidebarMenuButton

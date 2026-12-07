@@ -1603,8 +1603,8 @@ public class AuditorService {
       }
     }
 
-    com.adjectus.auditops.brand.Brand brand = audit.getStore() != null ? audit.getStore().getBrand() : null;
-    boolean isPerPieceOrSlab = ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(brand);
+    boolean isPerPieceOrSlab =
+        ClientBillingService.isCommercialPerPieceOrSlabWithPerPiece(audit.getEffectiveCommercial());
     Integer pQty = request != null ? request.physicalStockQty() : null;
     if (pQty == null && audit.getPhysicalStockQty() != null) {
       pQty = audit.getPhysicalStockQty();

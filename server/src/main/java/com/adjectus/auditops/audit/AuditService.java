@@ -831,7 +831,8 @@ public class AuditService {
             audit.getPhysicalStockValue(),
             billingAmount,
             billingExplanation,
-            audit.getHotel()));
+            audit.getHotel(),
+            audit.getEffectiveCommercial()));
   }
 
   public List<AuditResponse> toAuditResponses(List<Audit> audits) {

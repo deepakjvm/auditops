@@ -1,0 +1,105 @@
+package com.adjectus.auditops.audit.dto;
+
+import java.time.LocalDate;
+import java.util.List;
+
+public record ClientBillingCalculationResponse(
+    Long clientId,
+    String clientName,
+    String regionalBizMgr,
+    String rbmNum,
+    LocalDate fromDate,
+    LocalDate toDate,
+    String durationLabel,
+    long totalAudits,
+    long completedAudits,
+    long ongoingAudits,
+    long unconfiguredAudits,
+    long missingPhysicalQtyAudits,
+    List<Long> missingPhysicalQtyAuditIds,
+    long zeroAuditorAudits,
+    List<Long> zeroAuditorAuditIds,
+    Double totalBillableAmount,
+    List<BrandBillingBreakdown> brands
+) {
+  public record BrandBillingBreakdown(
+      Long brandId,
+      String brandName,
+      String commercialNo,
+      String commercialType,
+      boolean commercialConfigured,
+      String commercialSummary,
+      Double fixedPrice,
+      Double perPieceMetro,
+      Double perPieceNonMetro,
+      Integer stockThreshold,
+      Double perAuditorPrice,
+      long auditCount,
+      long completedCount,
+      long ongoingCount,
+      long unconfiguredCount,
+      long missingPhysicalQtyCount,
+      long zeroAuditorCount,
+      boolean hasMultipleCommercials,
+      long metroAuditCount,
+      long nonMetroAuditCount,
+      long metroPieces,
+      long nonMetroPieces,
+      long totalPieces,
+      Double metroAmount,
+      Double nonMetroAmount,
+      long totalMandays,
+      Double totalAmount,
+      List<SlabBreakdownItem> slabs,
+      List<String> formulaSteps,
+      List<AuditBillingLineItem> audits
+  ) {}
+
+  public record SlabBreakdownItem(
+      int minQty,
+      Integer maxQty,
+      String rangeLabel,
+      String slabType,
+      Double fixedPrice,
+      Double perPieceMetro,
+      Double perPieceNonMetro,
+      long auditCount,
+      long metroAuditCount,
+      long nonMetroAuditCount,
+      long metroPieces,
+      long nonMetroPieces,
+      long totalPieces,
+      Double subtotalAmount
+  ) {}
+
+  public record AuditBillingLineItem(
+      Long auditId,
+      String proformaNumber,
+      LocalDate proformaDate,
+      String commercialNo,
+      String commercialType,
+      String storeCode,
+      String storeName,
+      String storeType,
+      String cityName,
+      String state,
+      String zone,
+      boolean isMetro,
+      LocalDate auditDate,
+      LocalDate completedDate,
+      String status,
+      String projectManagerName,
+      Integer stockQty,
+      Integer stockValue,
+      Integer physicalStockQty,
+      Double physicalStockValue,
+      Integer quantityUsed,
+      Integer mandays,
+      Double appliedRate,
+      String slabApplied,
+      Double amount,
+      String explanation,
+      boolean missingPhysicalQty,
+      boolean zeroAuditors
+  ) {}
+}

@@ -319,7 +319,13 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       );
       setFromTime(audit.timeFrom ? String(audit.timeFrom) : "");
       setToTime(audit.timeTo ? String(audit.timeTo) : "");
-      setCommercial(audit.store?.commercial || "");
+      setCommercial(
+        audit.auditCommercial?.commercialType ||
+          audit.commercial ||
+          audit.store?.brand?.currentCommercial?.commercialType ||
+          audit.store?.commercial ||
+          ""
+      );
       setPartyCode(audit.hotel?.code || audit.store?.code || "");
       setPartyName(audit.hotel?.oyoName || audit.hotel?.name || audit.store?.name || "");
       const rawStoreType = audit.store?.storeType ? String(audit.store.storeType).trim().toUpperCase() : "";
@@ -599,7 +605,6 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         shift: shift || null,
         fromTime: fromTime || null,
         toTime: toTime || null,
-        commercial: commercial || null,
         partyCode: partyCode || null,
         partyName: partyName || null,
         type: isOyoAudit ? null : (storeType || null),
@@ -869,11 +874,14 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       <Input
                         id="commercial"
                         type="text"
-                        placeholder="Fixed / Per Unit / Standard"
-                        value={commercial}
-                        onChange={(e) => setCommercial(e.target.value)}
-                        className="h-9 text-xs"
+                        value={commercial || "Derived from Brand"}
+                        disabled
+                        readOnly
+                        className="h-9 text-xs bg-muted/40 capitalize"
                       />
+                      <p className="text-[11px] text-muted-foreground">
+                        Locked to the brand commercial active at import and cannot be switched for an audit.
+                      </p>
                     </div>
                   </div>
                 </TabsContent>

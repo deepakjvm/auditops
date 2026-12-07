@@ -35,7 +35,7 @@ export function calculateClientBilling(
   audit?: Partial<AuditDetailResponse> | null,
 ): ClientBillingCalculation {
   const isMetro = Boolean(store?.city?.isMetro);
-  const comm = brand?.currentCommercial || brand;
+  const comm = audit?.auditCommercial || brand?.currentCommercial || brand;
 
   if (!comm || !comm.commercialType || !comm.commercialType.trim()) {
     return {
@@ -54,16 +54,17 @@ export function calculateClientBilling(
 
   const commType = comm.commercialType.trim().toLowerCase();
   const physicalQty =
-    audit?.physicalStockQty != null ? Number(audit.physicalStockQty) : null;
-  const sohQty = audit?.stockQty != null ? Number(audit.stockQty) : null;
+    audit?.physicalStockQty != null
+      ? Number(audit.physicalStockQty)
+      : audit?.completed?.physicalStockQty != null
+        ? Number(audit.completed.physicalStockQty)
+        : null;
 
   const hasPhysical = physicalQty != null;
-  const baseQuantity = hasPhysical ? physicalQty : sohQty != null ? sohQty : 0;
+  const baseQuantity = hasPhysical ? physicalQty : null;
   const quantityType: "physical" | "soh" | "none" = hasPhysical
     ? "physical"
-    : sohQty != null
-      ? "soh"
-      : "none";
+    : "none";
 
   switch (commType) {
     case "fixed": {
@@ -97,7 +98,22 @@ export function calculateClientBilling(
     }
 
     case "per-piece":
-    case "perpiece": {
+    case "perpiece":
+    case "fixed+per-piece": {
+      if (baseQuantity == null) {
+        return {
+          commercialType: commType,
+          isConfigured: true,
+          amount: null,
+          baseQuantity: null,
+          quantityType: "none",
+          rate: null,
+          isMetro,
+          formulaDescription: "Physical stock quantity missing",
+          explanation:
+            "Physical stock quantity is required for quantity-based commercial billing.",
+        };
+      }
       const rate = isMetro
         ? comm.perPieceMetro != null
           ? Number(comm.perPieceMetro)
@@ -108,7 +124,7 @@ export function calculateClientBilling(
 
       if (rate == null) {
         return {
-          commercialType: "per-piece",
+          commercialType: commType,
           isConfigured: false,
           amount: null,
           baseQuantity,
@@ -133,7 +149,7 @@ export function calculateClientBilling(
       ) {
         if (baseQuantity <= threshold) {
           return {
-            commercialType: "per-piece",
+            commercialType: commType,
             isConfigured: true,
             amount: baseFixed,
             baseQuantity,
@@ -141,14 +157,14 @@ export function calculateClientBilling(
             rate,
             isMetro,
             formulaDescription: `Base price ₹${baseFixed.toLocaleString("en-IN")} (Qty ≤ ${threshold.toLocaleString("en-IN")} pcs)`,
-            explanation: `Counted ${baseQuantity.toLocaleString("en-IN")} pieces (${hasPhysical ? "Physical Stock" : "System SOH"}) falls within base threshold of ${threshold.toLocaleString("en-IN")} pcs.`,
+            explanation: `Counted ${baseQuantity.toLocaleString("en-IN")} pieces (Physical Stock) falls within base threshold of ${threshold.toLocaleString("en-IN")} pcs.`,
           };
         } else {
           const excess = baseQuantity - threshold;
           const excessAmount = excess * rate;
           const total = baseFixed + excessAmount;
           return {
-            commercialType: "per-piece",
+            commercialType: commType,
             isConfigured: true,
             amount: total,
             baseQuantity,
@@ -163,7 +179,7 @@ export function calculateClientBilling(
 
       const total = baseQuantity * rate;
       return {
-        commercialType: "per-piece",
+        commercialType: commType,
         isConfigured: true,
         amount: total,
         baseQuantity,
@@ -171,11 +187,25 @@ export function calculateClientBilling(
         rate,
         isMetro,
         formulaDescription: `${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} / piece (${isMetro ? "Metro" : "Non-Metro"})`,
-        explanation: `Calculated from ${hasPhysical ? "Physical Stock Count" : "System SOH"} (${baseQuantity.toLocaleString("en-IN")} pieces) at ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate} per piece.`,
+        explanation: `Calculated from Physical Stock Count (${baseQuantity.toLocaleString("en-IN")} pieces) at ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate} per piece.`,
       };
     }
 
     case "slab": {
+      if (baseQuantity == null) {
+        return {
+          commercialType: "slab",
+          isConfigured: true,
+          amount: null,
+          baseQuantity: null,
+          quantityType: "none",
+          rate: null,
+          isMetro,
+          formulaDescription: "Physical stock quantity missing",
+          explanation:
+            "Physical stock quantity is required for slab-based commercial billing.",
+        };
+      }
       if (!comm.commercialSlabs) {
         return {
           commercialType: "slab",
@@ -231,7 +261,7 @@ export function calculateClientBilling(
               fixedPrice: price,
             },
             formulaDescription: `Slab [${minQ} to ${maxQStr}]: Flat ₹${price.toLocaleString("en-IN")}`,
-            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from ${hasPhysical ? "Physical Stock" : "System SOH"}) falls in slab ${minQ} to ${maxQStr} with flat price.`,
+            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from Physical Stock) falls in slab ${minQ} to ${maxQStr} with flat price.`,
           };
         } else {
           const rate = isMetro
@@ -256,7 +286,7 @@ export function calculateClientBilling(
               rate,
             },
             formulaDescription: `Slab [${minQ} to ${maxQStr}]: ${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} (${isMetro ? "Metro" : "Non-Metro"})`,
-            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from ${hasPhysical ? "Physical Stock" : "System SOH"}) falls in slab ${minQ} to ${maxQStr} with per-piece ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate}/piece.`,
+            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from Physical Stock) falls in slab ${minQ} to ${maxQStr} with per-piece ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate}/piece.`,
           };
         }
       } catch {
@@ -298,11 +328,22 @@ export function calculateClientBilling(
         ((audit?.assignedAgents || audit?.assignedVars)?.length || 0) +
         (audit?.assignedFreelancers?.length || 0);
       const effectiveMandays =
-        audit?.mandays && audit.mandays > 0
-          ? audit.mandays
-          : teamCount > 0
-            ? teamCount
-            : 1;
+        audit?.mandays && audit.mandays > 0 ? audit.mandays : teamCount;
+      if (effectiveMandays <= 0) {
+        return {
+          commercialType: "mandays",
+          isConfigured: true,
+          amount: null,
+          baseQuantity: 0,
+          quantityType: "none",
+          rate: pricePerAuditor,
+          isMetro,
+          mandays: 0,
+          formulaDescription: "0 auditors assigned",
+          explanation:
+            "Audit has 0 assigned auditors; mandays billing cannot be generated.",
+        };
+      }
       const total = effectiveMandays * pricePerAuditor;
 
       return {

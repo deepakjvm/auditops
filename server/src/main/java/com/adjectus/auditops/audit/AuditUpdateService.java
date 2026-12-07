@@ -2228,9 +2228,10 @@ public class AuditUpdateService {
     m.put("Address", a.getEffectiveAddressText() != null ? a.getEffectiveAddressText() : "-");
     m.put("Phone", a.getEffectivePhoneNum() != null ? a.getEffectivePhoneNum() : "-");
     m.put("Email", s != null && s.getEmail() != null ? s.getEmail() : "-");
+    com.adjectus.auditops.brand.Commercial effectiveComm = a.getEffectiveCommercial();
     String derivedCommercial =
-        (b != null && b.getCurrentCommercial() != null && b.getCurrentCommercial().getCommercialType() != null)
-            ? b.getCurrentCommercial().getCommercialType()
+        (effectiveComm != null && effectiveComm.getCommercialType() != null)
+            ? effectiveComm.getCommercialType()
             : "-";
     m.put("Commercial", derivedCommercial);
     m.put("SOH", a.getStockQty() != null ? String.valueOf(a.getStockQty()) : "-");
