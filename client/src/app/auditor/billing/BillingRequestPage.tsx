@@ -749,7 +749,9 @@ export const BillingRequestPage: React.FC = () => {
               <span className="text-muted-foreground block">Completed Date & Stock</span>
               <p className="flex items-center gap-1 font-medium">
                 <Calendar className="size-3 text-muted-foreground" />
-                {audit?.completed?.date || audit?.scheduledDate || "—"}
+                {(audit?.completed?.approvedAt || audit?.completed?.submittedAt)?.split("T")[0] ||
+                  audit?.scheduledDate ||
+                  "—"}
               </p>
             </div>
 

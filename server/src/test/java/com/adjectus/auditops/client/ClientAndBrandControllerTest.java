@@ -33,7 +33,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.adjectus.auditops.audit.AuditService;
+import com.adjectus.auditops.auth.ProjectManager;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.storage.StorageService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @SpringBootTest
 @ActiveProfiles("dev")
@@ -42,6 +45,8 @@ public class ClientAndBrandControllerTest {
   @Autowired private WebApplicationContext webApplicationContext;
   @Autowired private AuditService auditService;
   @Autowired private StorageService storageService;
+  @Autowired private ProjectMgrRepository projectMgrRepository;
+  @Autowired private PasswordEncoder passwordEncoder;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -481,5 +486,196 @@ public class ClientAndBrandControllerTest {
     mockMvc
         .perform(delete("/api/clients/" + clientId).header("Authorization", "Bearer " + bhToken))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void testPmCannotCreateDuplicateBrandNameAcrossOwnClients() throws Exception {
+    String pm1Token = getPmToken();
+    String bhToken = getBusinessHeadToken();
+
+    ProjectManager pm2 =
+        projectMgrRepository
+            .findByEmailIgnoreCase("brand.uniq.pm2@adjectus.com")
+            .orElseGet(
+                () -> {
+                  ProjectManager pm = new ProjectManager();
+                  pm.setName("Brand Uniq PM2");
+                  pm.setEmail("brand.uniq.pm2@adjectus.com");
+                  pm.setPhoneNum("9811002201");
+                  return pm;
+                });
+    pm2.setPassword(passwordEncoder.encode("password"));
+    pm2.setIsOyo(false);
+    projectMgrRepository.save(pm2);
+
+    MvcResult pm2LoginRes =
+        mockMvc
+            .perform(
+                post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of("email", "brand.uniq.pm2@adjectus.com", "password", "password"))))
+            .andExpect(status().isOk())
+            .andReturn();
+    String pm2Token =
+        objectMapper.readTree(pm2LoginRes.getResponse().getContentAsString()).get("token").asText();
+
+    long ts = System.currentTimeMillis();
+    String sharedBrandName = "UniqueBrand_" + ts;
+
+    // 1. PM1 creates Client A and Client B
+    String clientAJson =
+        mockMvc
+            .perform(
+                post("/api/clients")
+                    .header("Authorization", "Bearer " + pm1Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "PM1 Client A " + ts,
+                                "regionalBizMgr", "RBM A",
+                                "rbmNum", "9876543210"))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long clientAId = objectMapper.readTree(clientAJson).get("id").asLong();
+
+    String clientBJson =
+        mockMvc
+            .perform(
+                post("/api/clients")
+                    .header("Authorization", "Bearer " + pm1Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "PM1 Client B " + ts,
+                                "regionalBizMgr", "RBM B",
+                                "rbmNum", "9876543211"))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long clientBId = objectMapper.readTree(clientBJson).get("id").asLong();
+
+    // 2. PM1 creates sharedBrandName under Client A -> 201
+    String brandAJson =
+        mockMvc
+            .perform(
+                post("/api/brands")
+                    .header("Authorization", "Bearer " + pm1Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", sharedBrandName,
+                                "clientId", clientAId,
+                                "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/a.pdf",
+                                "commercialNo", "COMM-A",
+                                "commercialType", "fixed",
+                                "fixedPrice", 5000.0))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long brandAId = objectMapper.readTree(brandAJson).get("id").asLong();
+
+    // 3. PM1 tries to create the same brand (case-insensitive) under Client B -> 400 Bad Request
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .header("Authorization", "Bearer " + pm1Token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "name", " " + sharedBrandName.toLowerCase() + " ",
+                            "clientId", clientBId,
+                            "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/b.pdf",
+                            "commercialNo", "COMM-B",
+                            "commercialType", "fixed",
+                            "fixedPrice", 5000.0))))
+        .andExpect(status().isBadRequest());
+
+    // 4. PM1 creates a differently named brand under Client B, then tries renaming it to sharedBrandName -> 400
+    String brandBJson =
+        mockMvc
+            .perform(
+                post("/api/brands")
+                    .header("Authorization", "Bearer " + pm1Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "OtherBrand_" + ts,
+                                "clientId", clientBId,
+                                "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/b2.pdf",
+                                "commercialNo", "COMM-B2",
+                                "commercialType", "fixed",
+                                "fixedPrice", 5000.0))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long brandBId = objectMapper.readTree(brandBJson).get("id").asLong();
+
+    mockMvc
+        .perform(
+            put("/api/brands/" + brandBId)
+                .header("Authorization", "Bearer " + pm1Token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("name", sharedBrandName.toUpperCase()))))
+        .andExpect(status().isBadRequest());
+
+    // 5. PM2 creates his own Client C and CAN create a brand with sharedBrandName -> 201
+    String clientCJson =
+        mockMvc
+            .perform(
+                post("/api/clients")
+                    .header("Authorization", "Bearer " + pm2Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "PM2 Client C " + ts,
+                                "regionalBizMgr", "RBM C",
+                                "rbmNum", "9876543212"))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long clientCId = objectMapper.readTree(clientCJson).get("id").asLong();
+
+    String brandCJson =
+        mockMvc
+            .perform(
+                post("/api/brands")
+                    .header("Authorization", "Bearer " + pm2Token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", sharedBrandName,
+                                "clientId", clientCId,
+                                "commercialAgreementUrl", "https://s3.amazonaws.com/brand-agreements/c.pdf",
+                                "commercialNo", "COMM-C",
+                                "commercialType", "fixed",
+                                "fixedPrice", 5000.0))))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    Long brandCId = objectMapper.readTree(brandCJson).get("id").asLong();
+
+    // Cleanup
+    mockMvc.perform(delete("/api/brands/" + brandAId).header("Authorization", "Bearer " + bhToken)).andExpect(status().isOk());
+    mockMvc.perform(delete("/api/brands/" + brandBId).header("Authorization", "Bearer " + bhToken)).andExpect(status().isOk());
+    mockMvc.perform(delete("/api/brands/" + brandCId).header("Authorization", "Bearer " + bhToken)).andExpect(status().isOk());
+    mockMvc.perform(delete("/api/clients/" + clientAId).header("Authorization", "Bearer " + bhToken)).andExpect(status().isOk());
+    mockMvc.perform(delete("/api/clients/" + clientBId).header("Authorization", "Bearer " + bhToken)).andExpect(status().isOk());
+    mockMvc.perform(delete("/api/clients/" + clientCId).header("Authorization", "Bearer " + bhToken)).andExpect(status().isOk());
   }
 }

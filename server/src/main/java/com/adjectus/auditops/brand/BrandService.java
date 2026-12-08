@@ -59,4 +59,21 @@ public class BrandService {
   public void delete(Brand brand) {
     repo.delete(brand);
   }
+
+  public boolean existsBrandWithNameForPm(String name, String pmEmail, Long excludeBrandId) {
+    if (name == null || name.isBlank() || pmEmail == null || pmEmail.isBlank()) {
+      return false;
+    }
+    return repo.existsBrandWithNameForPm(name.trim(), pmEmail.trim(), excludeBrandId);
+  }
+
+  public boolean existsByNameAndClient(String name, Long clientId, Long excludeBrandId) {
+    if (name == null || name.isBlank() || clientId == null) {
+      return false;
+    }
+    if (excludeBrandId == null) {
+      return repo.existsByNameIgnoreCaseAndClientId(name.trim(), clientId);
+    }
+    return repo.existsByNameIgnoreCaseAndClientIdAndIdNot(name.trim(), clientId, excludeBrandId);
+  }
 }

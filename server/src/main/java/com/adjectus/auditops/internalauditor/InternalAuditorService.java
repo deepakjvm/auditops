@@ -343,9 +343,8 @@ public class InternalAuditorService {
     );
 
     // 2. Fetch assignments touching [startDate, endDate]
-    java.time.LocalDate searchStart = startDate.minusDays(14);
     List<com.adjectus.auditops.audit.AssignedEmployee> assignments =
-        assignedEmpRepo.findAssignmentsForGantt(searchStart, endDate, isOyo, pmId);
+        assignedEmpRepo.findAssignmentsForGantt(startDate, endDate, isOyo, pmId);
 
     // Group by auditor ID
     java.util.Map<Long, List<com.adjectus.auditops.internalauditor.dto.GanttAssignmentItem>> assignmentsByAuditor =
@@ -356,10 +355,14 @@ public class InternalAuditorService {
       var a = ae.getAudit();
       if (a.getScheduledDate() == null) continue;
 
-      int mandays = a.getMandays() != null && a.getMandays() > 0 ? a.getMandays() : 1;
-      java.time.LocalDate auditEnd = a.getScheduledDate().plusDays(mandays - 1);
+      int mandays = a.getMandays() != null ? a.getMandays() : 0;
+      java.time.LocalDate auditStart = a.getScheduledDate();
+      java.time.LocalDate auditEnd =
+          (a.getEndDate() != null && !a.getEndDate().isBefore(auditStart))
+              ? a.getEndDate()
+              : auditStart;
       // Check overlap with [startDate, endDate]
-      if (auditEnd.isBefore(startDate) || a.getScheduledDate().isAfter(endDate)) {
+      if (auditEnd.isBefore(startDate) || auditStart.isAfter(endDate)) {
         continue;
       }
 

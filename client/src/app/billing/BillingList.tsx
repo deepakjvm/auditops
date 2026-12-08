@@ -60,7 +60,7 @@ export interface BillingAuditItem {
   };
   city?: { id?: number; name?: string };
   vendor?: { id?: number; name?: string };
-  completed?: { id?: number; date?: string };
+  completed?: { id?: number; submittedAt?: string; approvedAt?: string };
   cancelled?: any;
   assignedEmps?: Array<{ employee?: { id?: number; name?: string; email?: string; phoneNum?: string } }>;
   assignedAgents?: Array<{ variable?: { id?: number; name?: string; phoneNum?: string } }>;
@@ -375,11 +375,13 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       },
       {
         headerName: "Completed Date",
-        field: "completed.date",
+        field: "completed.approvedAt",
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
+        valueGetter: (params) =>
+          params.data?.completed?.approvedAt || params.data?.completed?.submittedAt || null,
         valueFormatter: (params) => formatDate(params.value),
       },
       {

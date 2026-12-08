@@ -1,7 +1,7 @@
+import { Navigate } from "react-router";
 import { usePermissions } from "ra-core";
 import { Loading } from "@/components/admin/loading";
 import { ShieldAlert } from "lucide-react";
-import { AuditorDashboard } from "../auditor";
 import { PmDashboard } from "./PmDashboard";
 
 export const Dashboard = () => {
@@ -16,7 +16,7 @@ export const Dashboard = () => {
   }
 
   if (permissions === "ROLE_AUDITOR") {
-    return <AuditorDashboard />;
+    return <Navigate to="/auditor/due" replace />;
   }
 
   return (

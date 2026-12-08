@@ -67,8 +67,6 @@ export const ResetToPendingDialog: React.FC<ResetToPendingDialogProps> = ({
         queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/pending"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/pending/groupedByClient"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
         queryClient.invalidateQueries({ queryKey: ["proformas"] }),
         queryClient.invalidateQueries({ queryKey: ["audits"] }),
         queryClient.invalidateQueries({ queryKey: ["auditDetails"] }),

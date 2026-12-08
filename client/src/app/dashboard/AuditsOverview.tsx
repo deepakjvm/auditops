@@ -167,12 +167,10 @@ const AuditsOverviewGrid = ({
           queryClient.invalidateQueries({ queryKey: ["audits"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/reschedulings"] }),
           queryClient.invalidateQueries({ queryKey: ["reschedulings"] }),
           queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
-          queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
           queryClient.invalidateQueries({ queryKey: ["pendingCnt"] }),
         ]);
         refetch?.();

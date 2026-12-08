@@ -263,7 +263,6 @@ export type AssignedVendorAgent = AssignedAgent;
 
 export interface CompletedAudit {
   id: number;
-  date?: string;
   notes?: string;
   signOffCopyUrl?: string;
   varianceReportUrl?: string;
@@ -315,8 +314,6 @@ export type AuditStatus =
   | "pending"
   | "unscheduled"
   | "unassigned"
-  | "scheduled"
-  | "assigned"
   | "running"
   | "completed"
   | "cancelled"
@@ -330,6 +327,7 @@ export interface Audit extends RaRecord {
   proforma?: ProformaInvoice;
   projectManagerName?: string;
   scheduledDate?: string;
+  endDate?: string;
   timeFrom?: string;
   timeTo?: string;
   assignedAt?: string;
@@ -373,6 +371,7 @@ export interface AuditDetailResponse {
   hotel?: Hotel | null;
   proforma?: ProformaInvoice;
   scheduledDate?: string;
+  endDate?: string;
   timeFrom?: string;
   timeTo?: string;
   assignedAt?: string;

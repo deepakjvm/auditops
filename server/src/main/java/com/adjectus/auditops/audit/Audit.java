@@ -45,6 +45,7 @@ public class Audit {
   private LocalDate createdAt;
 
   private LocalDate auditDate;
+  private LocalDate endDate;
   private LocalTime timeFrom;
   private LocalTime timeTo;
   private Integer stockQty;
@@ -140,6 +141,71 @@ public class Audit {
 
   @com.fasterxml.jackson.annotation.JsonProperty("status")
   public String getStatus() {
+    boolean isAssigned =
+        this.assignedAt != null
+            || (this.assignedCount != null && this.assignedCount > 0);
+    return resolveStatus(LocalDate.now(), LocalTime.now(), isAssigned);
+  }
+
+  /**
+   * Checks whether this audit uses a night-shift schedule (either timeTo before timeFrom, or store shift).
+   */
+  public boolean isNightShiftAudit() {
+    return (this.timeFrom != null && this.timeTo != null)
+        ? this.timeTo.isBefore(this.timeFrom)
+        : (this.store != null && this.store.getShift() == Shift.NIGHT_SHIFT);
+  }
+
+  /**
+   * Determines whether the scheduled window for this audit is active at the given date and time.
+   * For multi-day audits (endDate after auditDate), timeFrom applies on auditDate, intermediate days
+   * run all day, and timeTo applies on endDate.
+   */
+  public boolean isCurrentlyRunningAt(LocalDate today, LocalTime now) {
+    if (this.auditDate == null) {
+      return false;
+    }
+
+    if (this.endDate != null && this.endDate.isAfter(this.auditDate)) {
+      if (today.isEqual(this.auditDate)) {
+        return this.timeFrom == null || !now.isBefore(this.timeFrom);
+      }
+      if (today.isAfter(this.auditDate) && today.isBefore(this.endDate)) {
+        return true;
+      }
+      if (today.isEqual(this.endDate)) {
+        return this.timeTo == null || now.isBefore(this.timeTo);
+      }
+      return false;
+    }
+
+    boolean isNightShift = isNightShiftAudit();
+    if (this.auditDate.isEqual(today)) {
+      if (this.timeFrom != null && this.timeTo != null) {
+        return isNightShift
+            ? !now.isBefore(this.timeFrom)
+            : (!now.isBefore(this.timeFrom) && now.isBefore(this.timeTo));
+      }
+      if (this.timeTo != null) {
+        return now.isBefore(this.timeTo);
+      }
+      if (this.timeFrom != null) {
+        return !now.isBefore(this.timeFrom);
+      }
+      return true;
+    }
+
+    if (isNightShift && this.auditDate.isEqual(today.minusDays(1))) {
+      return this.timeTo != null && now.isBefore(this.timeTo);
+    }
+
+    return false;
+  }
+
+  /**
+   * Computes the audit's status at the supplied date/time given whether auditors are assigned.
+   */
+  public String resolveStatus(LocalDate today, LocalTime now, boolean isAssigned) {
     if (this.cancelled != null) {
       return "cancelled";
     }
@@ -154,49 +220,28 @@ public class Audit {
       }
     }
 
-    boolean isAssigned =
-        this.assignedAt != null
-            || (this.assignedCount != null && this.assignedCount > 0);
-
     if (this.auditDate != null) {
-      LocalDate today = LocalDate.now();
-      LocalTime now = LocalTime.now();
-      boolean isNightShift =
-          (this.timeFrom != null && this.timeTo != null)
-              ? this.timeTo.isBefore(this.timeFrom)
-              : (this.store != null && this.store.getShift() == Shift.NIGHT_SHIFT);
-
-      boolean isCurrentlyRunning = false;
-      if (this.auditDate.isEqual(today)) {
-        if (this.timeFrom != null && this.timeTo != null) {
-          isCurrentlyRunning =
-              isNightShift
-                  ? !now.isBefore(this.timeFrom)
-                  : (!now.isBefore(this.timeFrom) && now.isBefore(this.timeTo));
-        } else if (this.timeTo != null) {
-          isCurrentlyRunning = now.isBefore(this.timeTo);
-        } else if (this.timeFrom != null) {
-          isCurrentlyRunning = !now.isBefore(this.timeFrom);
-        } else {
-          isCurrentlyRunning = true;
-        }
-      } else if (isNightShift && this.auditDate.isEqual(today.minusDays(1))) {
-        if (this.timeTo != null) {
-          isCurrentlyRunning = now.isBefore(this.timeTo);
-        }
-      }
+      boolean isCurrentlyRunning = isCurrentlyRunningAt(today, now);
 
       if (isAssigned) {
-        if (isCurrentlyRunning) {
-          return "running";
-        }
-        return "assigned";
+        return isCurrentlyRunning ? "running" : "pending";
       }
 
       if (isCurrentlyRunning) {
         return "unassigned";
       }
 
+      if (this.endDate != null && this.endDate.isAfter(this.auditDate)) {
+        if (today.isAfter(this.endDate)
+            || (today.isEqual(this.endDate)
+                && this.timeTo != null
+                && !now.isBefore(this.timeTo))) {
+          return "missed";
+        }
+        return "unassigned";
+      }
+
+      boolean isNightShift = isNightShiftAudit();
       if (this.auditDate.isBefore(today)) {
         if (isNightShift && this.auditDate.isEqual(today.minusDays(1))) {
           if (this.timeTo != null && !now.isBefore(this.timeTo)) {
@@ -206,17 +251,15 @@ public class Audit {
           return "missed";
         }
       } else if (this.auditDate.isEqual(today)) {
-        if (this.timeTo != null) {
-          if (!isNightShift && !now.isBefore(this.timeTo)) {
-            return "missed";
-          }
+        if (this.timeTo != null && !isNightShift && !now.isBefore(this.timeTo)) {
+          return "missed";
         }
       }
       return "unassigned";
     }
 
     if (isAssigned) {
-      return "assigned";
+      return "pending";
     }
     return "unscheduled";
   }

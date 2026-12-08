@@ -74,7 +74,6 @@ public class ClientBillingControllerTest {
 
   private static Completed makeApprovedCompleted(LocalDate date) {
     Completed c = new Completed();
-    c.setDate(date);
     c.setStatus("APPROVED");
     c.setSubmittedAt(date.atTime(17, 0));
     c.setApprovedAt(date.atTime(18, 0));
@@ -203,7 +202,7 @@ public class ClientBillingControllerTest {
     a1Pending.setScheduledDate(LocalDate.of(2026, 3, 11));
     a1Pending.setStockQty(500);
     Completed inReview = new Completed();
-    inReview.setDate(LocalDate.of(2026, 3, 11));
+    inReview.setSubmittedAt(LocalDate.of(2026, 3, 11).atTime(17, 0));
     inReview.setStatus("IN_REVIEW");
     a1Pending.setCompleted(inReview);
     auditRepo.save(a1Pending);

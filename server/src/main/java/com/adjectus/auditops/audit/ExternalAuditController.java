@@ -530,7 +530,6 @@ public class ExternalAuditController {
     }
 
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
-    completed.setDate(audit.getScheduledDate());
     if (notes != null && !notes.isBlank()) {
       completed.setNotes(notes.trim());
     }

@@ -503,7 +503,10 @@ export const PmBillingReviewPage: React.FC = () => {
             <div className="space-y-1">
               <span className="text-muted-foreground block">Execution & Verification</span>
               <p className="font-medium text-foreground">
-                Completed Date: {audit?.completed?.date || audit?.scheduledDate || "—"}
+                Completed Date:{" "}
+                {(audit?.completed?.approvedAt || audit?.completed?.submittedAt)?.split("T")[0] ||
+                  audit?.scheduledDate ||
+                  "—"}
               </p>
             </div>
 

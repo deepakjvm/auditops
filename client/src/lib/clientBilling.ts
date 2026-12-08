@@ -356,7 +356,7 @@ export function calculateClientBilling(
         isMetro,
         mandays: effectiveMandays,
         formulaDescription: `${effectiveMandays} manday(s) × ₹${pricePerAuditor.toLocaleString("en-IN")} / auditor`,
-        explanation: `Calculated as ${effectiveMandays} manday(s) at agreed rate of ₹${pricePerAuditor.toLocaleString("en-IN")} per auditor day.`,
+        explanation: `Calculated as ${effectiveMandays} manday(s) at agreed rate of ₹${pricePerAuditor.toLocaleString("en-IN")} per auditor.`,
       };
     }
 

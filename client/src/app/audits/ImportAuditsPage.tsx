@@ -1968,7 +1968,6 @@ export const ImportAuditsPage = () => {
       queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] });
       queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] });
       queryClient.invalidateQueries({ queryKey: ["audits/pending"] });
-      queryClient.invalidateQueries({ queryKey: ["audits/scheduled"] });
       queryClient.invalidateQueries({ queryKey: ["dashboardStats"] });
 
       navigate("/audits");

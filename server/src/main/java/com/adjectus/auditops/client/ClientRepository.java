@@ -31,16 +31,10 @@ public interface ClientRepository
             SELECT 1 FROM Audit a
             JOIN a.store s
             JOIN s.brand b
-            LEFT JOIN a.proforma pi
-            LEFT JOIN pi.projectManager pm
+            JOIN a.proforma pi
+            JOIN pi.projectManager pm
             WHERE b.client = c
-              AND (
-                (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
-                OR EXISTS (
-                  SELECT 1 FROM AssignedEmployee ae
-                  WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
-                )
-              )
+              AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail))
           )
         )
         AND (:active IS NULL OR c.active = :active)
@@ -54,16 +48,10 @@ public interface ClientRepository
             SELECT 1 FROM Audit a
             JOIN a.store s
             JOIN s.brand b
-            LEFT JOIN a.proforma pi
-            LEFT JOIN pi.projectManager pm
+            JOIN a.proforma pi
+            JOIN pi.projectManager pm
             WHERE b.client = c
-              AND (
-                (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
-                OR EXISTS (
-                  SELECT 1 FROM AssignedEmployee ae
-                  WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
-                )
-              )
+              AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail))
           )
         )
         AND (:active IS NULL OR c.active = :active)
@@ -85,18 +73,51 @@ public interface ClientRepository
           SELECT 1 FROM Audit a
           JOIN a.store s
           JOIN s.brand b
-          LEFT JOIN a.proforma pi
-          LEFT JOIN pi.projectManager pm
+          JOIN a.proforma pi
+          JOIN pi.projectManager pm
           WHERE b.client = c
-            AND (
-              (pm IS NOT NULL AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail)))
-              OR EXISTS (
-                SELECT 1 FROM AssignedEmployee ae
-                WHERE ae.audit = a AND LOWER(TRIM(ae.internalAuditor.email)) = LOWER(TRIM(:pmEmail))
-              )
-            )
+            AND LOWER(TRIM(pm.email)) = LOWER(TRIM(:pmEmail))
         )
       )
   """)
   boolean isClientManagedOrCreatedByPm(@Param("id") Long id, @Param("pmEmail") String pmEmail);
+
+  @Query("""
+    SELECT DISTINCT pm FROM com.adjectus.auditops.auth.ProjectManager pm
+    WHERE pm.id <> :pmId
+      AND (
+        EXISTS (
+          SELECT 1 FROM Client c
+          WHERE c.id = :clientId AND c.createdByPm = pm
+        )
+        OR EXISTS (
+          SELECT 1 FROM Audit a
+          JOIN a.store s
+          JOIN s.brand b
+          JOIN a.proforma pi
+          WHERE b.client.id = :clientId
+            AND pi.projectManager = pm
+        )
+      )
+  """)
+  List<com.adjectus.auditops.auth.ProjectManager> findOtherManagingPmsForClient(
+      @Param("clientId") Long clientId, @Param("pmId") Long pmId);
+
+  @Query("""
+    SELECT DISTINCT pm FROM com.adjectus.auditops.auth.ProjectManager pm
+    WHERE EXISTS (
+      SELECT 1 FROM Client c
+      WHERE c.id = :clientId AND c.createdByPm = pm
+    )
+    OR EXISTS (
+      SELECT 1 FROM Audit a
+      JOIN a.store s
+      JOIN s.brand b
+      JOIN a.proforma pi
+      WHERE b.client.id = :clientId
+        AND pi.projectManager = pm
+    )
+  """)
+  List<com.adjectus.auditops.auth.ProjectManager> findManagingPmsForClient(
+      @Param("clientId") Long clientId);
 }

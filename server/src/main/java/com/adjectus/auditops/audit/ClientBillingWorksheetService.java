@@ -490,7 +490,7 @@ public class ClientBillingWorksheetService {
     return switch (status.trim().toLowerCase(Locale.ROOT)) {
       case "completed" -> "Completed";
       case "in_review", "in-review", "inreview" -> "In Review";
-      case "assigned" -> "Assigned";
+      case "pending" -> "Pending";
       case "running" -> "Running";
       case "missed" -> "Missed";
       case "unassigned" -> "Unassigned";

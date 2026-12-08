@@ -76,7 +76,6 @@ const renderStatusBadge = (status?: string | null) => {
           In Review
         </Badge>
       );
-    case "assigned":
     case "pending":
       return (
         <Badge
@@ -86,7 +85,6 @@ const renderStatusBadge = (status?: string | null) => {
           Pending
         </Badge>
       );
-    case "scheduled":
     case "unassigned":
       return (
         <Badge

@@ -47,6 +47,14 @@ export const downloadUpdateTemplate = async (auditIds: number | number[], isOyo?
   }
 };
 
+export const formatAuditDateDisplay = (scheduledDate?: string, endDate?: string) => {
+  if (!scheduledDate) return "-";
+  if (endDate && endDate > scheduledDate) {
+    return `${format(new Date(scheduledDate), "dd MMM")} - ${format(new Date(endDate), "dd MMM yyyy")}`;
+  }
+  return format(new Date(scheduledDate), "dd MMM yyyy");
+};
+
 export const formatCurrency = (val: number | null | undefined) => {
   if (val == null) return "-";
   return new Intl.NumberFormat("en-IN", {
@@ -56,6 +64,20 @@ export const formatCurrency = (val: number | null | undefined) => {
   }).format(val);
 };
 
+/**
+ * Returns true when an audit has at least one assigned employee, vendor, variable agent, or freelancer.
+ */
+export const hasAuditAssignee = (audit: Audit): boolean => {
+  if (audit.assignedEmps && audit.assignedEmps.length > 0) return true;
+  const agents = audit.assignedAgents || audit.assignedVars;
+  if (agents && agents.length > 0) return true;
+  if (audit.assignedFreelancers && audit.assignedFreelancers.length > 0) return true;
+  if (audit.vendors && audit.vendors.length > 0) return true;
+  if (audit.vendor) return true;
+  if (audit.assignedAt) return true;
+  return false;
+};
+
 export const isMissedAudit = (audit: Audit): boolean => {
   const s = audit.status?.toLowerCase();
   if (
@@ -63,8 +85,8 @@ export const isMissedAudit = (audit: Audit): boolean => {
     s === "cancelled" ||
     s === "in_review" ||
     s === "in-review" ||
-    s === "assigned" ||
-    s === "running"
+    s === "running" ||
+    hasAuditAssignee(audit)
   ) {
     return false;
   }
@@ -90,6 +112,16 @@ export const isMissedAudit = (audit: Audit): boolean => {
 
   if (audit.scheduledDate > todayStr) {
     return false;
+  }
+
+  if (audit.endDate && audit.endDate > audit.scheduledDate) {
+    if (todayStr < audit.endDate) {
+      return false;
+    }
+    if (todayStr === audit.endDate) {
+      return normTo ? nowTimeStr >= normTo : false;
+    }
+    return true;
   }
 
   if (audit.scheduledDate === todayStr) {
@@ -144,7 +176,6 @@ export const renderStatusBadge = (
   const s = status?.toLowerCase() || "pending";
   switch (s) {
     case "unassigned":
-    case "scheduled":
       return (
         <Badge
           variant="outline"
@@ -153,7 +184,6 @@ export const renderStatusBadge = (
           Unassigned
         </Badge>
       );
-    case "assigned":
     case "pending":
       return (
         <Badge
@@ -497,8 +527,8 @@ export const useAuditColumnDefs = ({
             if (params.data && isMissedAudit(params.data)) return "Missed";
             const s = params.data?.status?.toLowerCase();
             if (s === "running") return "Running";
-            if (s === "unassigned" || s === "scheduled") return "Unassigned";
-            if (s === "assigned" || s === "pending") return "Pending";
+            if (s === "unassigned") return "Unassigned";
+            if (s === "pending") return "Pending";
             if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
             if (s === "completed") return "Completed";
             if (s === "cancelled") return "Cancelled";
@@ -518,7 +548,7 @@ export const useAuditColumnDefs = ({
         {
           headerName: "Audit Date",
           field: "scheduledDate",
-          minWidth: 140,
+          minWidth: 165,
           flex: 1.0,
           filter: "agDateColumnFilter",
           filterParams: agDateFilterParams,
@@ -535,9 +565,7 @@ export const useAuditColumnDefs = ({
           },
           cellRenderer: (params: ICellRendererParams<Audit>) => (
             <span>
-              {params.data?.scheduledDate
-                ? format(new Date(params.data.scheduledDate), "dd MMM yyyy")
-                : "-"}
+              {formatAuditDateDisplay(params.data?.scheduledDate, params.data?.endDate)}
             </span>
           ),
         },
@@ -905,8 +933,8 @@ export const useAuditColumnDefs = ({
           if (params.data && isMissedAudit(params.data)) return "Missed";
           const s = params.data?.status?.toLowerCase();
           if (s === "running") return "Running";
-          if (s === "unassigned" || s === "scheduled") return "Unassigned";
-          if (s === "assigned" || s === "pending") return "Pending";
+          if (s === "unassigned") return "Unassigned";
+          if (s === "pending") return "Pending";
           if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
           if (s === "completed") return "Completed";
           if (s === "cancelled") return "Cancelled";
@@ -926,7 +954,7 @@ export const useAuditColumnDefs = ({
       {
         headerName: "Audit Date",
         field: "scheduledDate",
-        minWidth: 140,
+        minWidth: 165,
         flex: 1.0,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
@@ -943,9 +971,7 @@ export const useAuditColumnDefs = ({
         },
         cellRenderer: (params: ICellRendererParams<Audit>) => (
           <span>
-            {params.data?.scheduledDate
-              ? format(new Date(params.data.scheduledDate), "dd MMM yyyy")
-              : "-"}
+            {formatAuditDateDisplay(params.data?.scheduledDate, params.data?.endDate)}
           </span>
         ),
       },

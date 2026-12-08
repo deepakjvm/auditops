@@ -96,7 +96,7 @@ public class AssignedAndCompletedControllerTest {
   }
 
 @Test
-  void testGetAssignedAudits() throws Exception {
+  void testGetPendingAuditsAndRejectsAssignedStatus() throws Exception {
     String pmToken = getPmToken();
 
     // Anonymous should be unauthorized
@@ -105,7 +105,7 @@ public class AssignedAndCompletedControllerTest {
             get("/api/audits")
                 .param("range", "[0,24]")
                 .param("sort", "[\"id\",\"ASC\"]")
-                .param("filter", "{\"status\":\"assigned\"}"))
+                .param("filter", "{\"status\":\"pending\"}"))
         .andExpect(status().isUnauthorized());
 
     // PM should be authorized and get Content-Range header
@@ -115,9 +115,19 @@ public class AssignedAndCompletedControllerTest {
                 .header("Authorization", "Bearer " + pmToken)
                 .param("range", "[0,24]")
                 .param("sort", "[\"id\",\"ASC\"]")
-                .param("filter", "{\"status\":\"assigned\"}"))
+                .param("filter", "{\"status\":\"pending\"}"))
         .andExpect(status().isOk())
         .andExpect(header().exists("Content-Range"));
+
+    // Legacy status=assigned is no longer accepted
+    mockMvc
+        .perform(
+            get("/api/audits")
+                .header("Authorization", "Bearer " + pmToken)
+                .param("range", "[0,24]")
+                .param("sort", "[\"id\",\"ASC\"]")
+                .param("filter", "{\"status\":\"assigned\"}"))
+        .andExpect(status().isBadRequest());
   }
 
 @Test

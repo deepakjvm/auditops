@@ -141,8 +141,7 @@ const AuditorInReviewGrid = ({
         flex: 0.9,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
-        valueGetter: (params) =>
-          params.data?.completed?.date || params.data?.completed?.submittedAt || null,
+        valueGetter: (params) => params.data?.completed?.submittedAt || null,
         valueFormatter: (params) => formatDateDisplay(params.value),
       },
       {

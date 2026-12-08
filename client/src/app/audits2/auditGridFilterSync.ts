@@ -25,10 +25,9 @@ interface DateModelLike {
 
 const STATUS_ENTRIES: Array<{ key: string; gridLabel: string; aliases?: string[] }> = [
   { key: "unscheduled", gridLabel: "Unscheduled" },
-  { key: "unassigned", gridLabel: "Unassigned", aliases: ["scheduled"] },
+  { key: "unassigned", gridLabel: "Unassigned" },
   { key: "running", gridLabel: "Running" },
   { key: "missed", gridLabel: "Missed" },
-  { key: "assigned", gridLabel: "Pending" },
   {
     key: "in-review",
     gridLabel: "In Review",
@@ -48,7 +47,6 @@ export const normalizeGridDateStr = (val?: string | null): string | undefined =>
 export const normalizeStatusKeyForGrid = (raw?: string | null): string => {
   const s = (raw || "").toLowerCase().trim();
   if (!s || s === "all") return "";
-  if (s === "scheduled") return "unassigned";
   if (s === "inreview" || s === "in_review") return "in-review";
   return s;
 };

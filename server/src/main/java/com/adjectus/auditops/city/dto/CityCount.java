@@ -7,10 +7,6 @@ public interface CityCount {
 
   Long getPending();
 
-  Long getScheduled();
-
-  Long getAssigned();
-
   Long getCompleted();
 
   Long getTotal();

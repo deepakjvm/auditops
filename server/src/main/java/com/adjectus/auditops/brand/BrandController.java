@@ -415,6 +415,39 @@ public class BrandController {
       }
     }
 
+    if (client != null) {
+      String trimmedBrandName = req.name().trim();
+      if (SecurityUtils.isCurrentUserPm()) {
+        String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+        if (svc.existsBrandWithNameForPm(trimmedBrandName, pmEmail, null)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "You already have a brand named '"
+                  + trimmedBrandName
+                  + "'. Brand names must be unique across all clients you manage.");
+        }
+      } else {
+        if (svc.existsByNameAndClient(trimmedBrandName, client.getId(), null)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Brand '" + trimmedBrandName + "' already exists under this client.");
+        }
+        for (com.adjectus.auditops.auth.ProjectManager pm :
+            clientSvc.findManagingPmsForClient(client.getId())) {
+          if (pm.getEmail() != null
+              && svc.existsBrandWithNameForPm(trimmedBrandName, pm.getEmail(), null)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Project manager '"
+                    + (pm.getName() != null ? pm.getName() : pm.getEmail())
+                    + "' already has a brand named '"
+                    + trimmedBrandName
+                    + "'. Brand names must be unique per project manager.");
+          }
+        }
+      }
+    }
+
     Brand brand = new Brand();
     brand.setName(req.name().trim());
     brand.setClient(client);
@@ -480,15 +513,65 @@ public class BrandController {
       }
     }
 
+    Client targetClient = brand.getClient();
+    if (req.clientId() != null) {
+      Optional<Client> clientOpt = clientSvc.getOne(req.clientId());
+      if (clientOpt.isEmpty()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Client not found");
+      }
+      targetClient = clientOpt.get();
+      if (SecurityUtils.isCurrentUserPm()) {
+        String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+        if (!clientSvc.isClientManagedOrCreatedByPm(targetClient.getId(), pmEmail)) {
+          throw new ResponseStatusException(
+              HttpStatus.FORBIDDEN, "You are not authorized to move this brand to that client");
+        }
+      }
+    }
+
+    String targetName = brand.getName();
     if (req.name() != null) {
       if (req.name().isBlank()) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Brand name cannot be blank");
       }
-      brand.setName(req.name().trim());
+      targetName = req.name().trim();
     }
+
+    if (targetClient != null && targetName != null) {
+      if (SecurityUtils.isCurrentUserPm()) {
+        String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+        if (svc.existsBrandWithNameForPm(targetName, pmEmail, brand.getId())) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "You already have a brand named '"
+                  + targetName
+                  + "'. Brand names must be unique across all clients you manage.");
+        }
+      } else {
+        if (svc.existsByNameAndClient(targetName, targetClient.getId(), brand.getId())) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST,
+              "Brand '" + targetName + "' already exists under this client.");
+        }
+        for (com.adjectus.auditops.auth.ProjectManager pm :
+            clientSvc.findManagingPmsForClient(targetClient.getId())) {
+          if (pm.getEmail() != null
+              && svc.existsBrandWithNameForPm(targetName, pm.getEmail(), brand.getId())) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Project manager '"
+                    + (pm.getName() != null ? pm.getName() : pm.getEmail())
+                    + "' already has a brand named '"
+                    + targetName
+                    + "'. Brand names must be unique per project manager.");
+          }
+        }
+      }
+    }
+
+    brand.setName(targetName);
     if (req.clientId() != null) {
-      Optional<Client> clientOpt = clientSvc.getOne(req.clientId());
-      clientOpt.ifPresent(brand::setClient);
+      brand.setClient(targetClient);
     }
 
     boolean hasUploadedFile = agreementFile != null && !agreementFile.isEmpty();

@@ -107,12 +107,13 @@ const AuditorCompletedClientGrid = ({
       },
       {
         headerName: "Completed date",
-        field: "completed.date",
+        field: "completed.approvedAt",
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
-        valueGetter: (params) => params.data?.completed?.date || null,
+        valueGetter: (params) =>
+          params.data?.completed?.approvedAt || params.data?.completed?.submittedAt || null,
         valueFormatter: (params) => formatDateDisplay(params.value),
       },
       {

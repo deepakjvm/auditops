@@ -170,8 +170,7 @@ public class RetentionPolicyService {
     }
 
     // 4. Completed audit variance reports and sign-off copies
-    List<Completed> oldCompleted =
-        completedRepo.findOldCompletedForRetention(cutoff.toLocalDate(), cutoff);
+    List<Completed> oldCompleted = completedRepo.findOldCompletedForRetention(cutoff);
     for (Completed completed : oldCompleted) {
       if (storageService != null) {
         if (completed.getVarianceReportUrl() != null) {

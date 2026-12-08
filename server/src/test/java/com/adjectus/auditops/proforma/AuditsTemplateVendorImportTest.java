@@ -51,6 +51,8 @@ import com.adjectus.auditops.audit.AssignedFreelancer;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
 import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
+import com.adjectus.auditops.auth.ProjectManager;
+import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.client.Client;
 import com.adjectus.auditops.client.ClientRepository;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
@@ -74,6 +76,7 @@ public class AuditsTemplateVendorImportTest {
   @Autowired private AssignedAgentRepository assignedAgentRepo;
   @Autowired private AssignedFreelancerRepository assignedFreelancerRepo;
   @Autowired private InternalAuditorRepository internalAuditorRepository;
+  @Autowired private ProjectMgrRepository projectMgrRepository;
 
   private MockMvc mockMvc;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -145,8 +148,10 @@ public class AuditsTemplateVendorImportTest {
   @Test
   void testVendorImportAndOptionalDatesValidation() throws Exception {
     String pmToken = getPmToken();
+    ProjectManager pm =
+        projectMgrRepository.findByEmailIgnoreCase("deepak.pm@adjectus.com").orElseThrow();
 
-    Client client =
+    Client existingClient =
         clientRepository
             .findByNameIgnoreCase("Test Client")
             .orElseGet(
@@ -156,8 +161,14 @@ public class AuditsTemplateVendorImportTest {
                   c.setRegionalBizMgr("Test RBM");
                   c.setRbmNum("9876543210");
                   c.setActive(true);
+                  c.setCreatedByPm(pm);
                   return clientRepository.save(c);
                 });
+    if (existingClient.getCreatedByPm() == null) {
+      existingClient.setCreatedByPm(pm);
+      existingClient = clientRepository.save(existingClient);
+    }
+    final Client client = existingClient;
 
     Brand brand =
         brandRepository

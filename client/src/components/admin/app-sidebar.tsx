@@ -84,7 +84,9 @@ export function AppSidebar() {
     : (identity?.email?.[0] || "U").toUpperCase();
 
   // Active route matching
-  const isDashboardActive = pathname === "/" || pathname === "";
+  const isDashboardActive = isAuditor
+    ? pathname === "/auditor/dashboard"
+    : pathname === "/" || pathname === "";
   const isImportActive = pathname === "/audits/import";
   const isUpdateActive = pathname === "/audits/update";
   const isChangesAfterCompletionActive =
@@ -142,7 +144,7 @@ export function AppSidebar() {
               asChild
               className="hover:bg-sidebar-accent/50 transition-colors"
             >
-              <Link to="/" onClick={handleClick}>
+              <Link to={isAuditor ? "/auditor/due" : "/"} onClick={handleClick}>
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                   <ShieldCheck className="size-4" />
                 </div>
@@ -174,7 +176,7 @@ export function AppSidebar() {
                       isActive={isDashboardActive}
                       tooltip="Dashboard"
                     >
-                      <Link to="/" state={{ _scrollToTop: true }} onClick={handleClick}>
+                      <Link to="/auditor/dashboard" state={{ _scrollToTop: true }} onClick={handleClick}>
                         <House />
                         <span>Dashboard</span>
                       </Link>

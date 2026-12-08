@@ -163,7 +163,7 @@ public class DevDataSeeder implements CommandLineRunner {
     pmsForProformas.addAll(fakePms);
 
     List<ProformaInvoice> proformas = proformaSeeder.seed(pmsForProformas);
-    List<Client> clients = clientSeeder.seed(25);
+    List<Client> clients = clientSeeder.seed(25, pmsForProformas);
     List<Brand> brands = brandSeeder.seed(clients);
     List<Store> stores = storeSeeder.seed(completeds.size() + 1540, cities, brands);
     List<Audit> audits = auditSeeder.seed(completeds, cancelleds, vendors, proformas, stores);
@@ -219,7 +219,6 @@ public class DevDataSeeder implements CommandLineRunner {
         c.setVarianceReportUploadedByAuditor(true);
         c.setSignOffCopyUploadedByAuditor(true);
         LocalDate auditDate = LocalDate.now().minusDays(i % 4);
-        c.setDate(auditDate);
         c.setSubmittedAt(auditDate.atTime(17, 30).minusHours(i % 5));
         c.setApprovedAt(null);
         c.setApprovedById(null);

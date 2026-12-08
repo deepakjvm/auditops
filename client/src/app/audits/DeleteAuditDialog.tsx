@@ -57,13 +57,11 @@ export const DeleteAuditDialog: React.FC<DeleteAuditDialogProps> = ({
         queryClient.invalidateQueries({ queryKey: ["audits"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
-        queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/in-review"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/completed"] }),
         queryClient.invalidateQueries({ queryKey: ["audits/cancelled"] }),
         queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
-        queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
       ]);
 
       onSuccess?.();

@@ -93,14 +93,14 @@ public interface AssignedEmpRepository extends JpaRepository<AssignedEmployee, L
       LEFT JOIN FETCH pi.projectManager pm
       WHERE a.cancelled IS NULL
         AND a.auditDate IS NOT NULL
-        AND a.auditDate >= :searchStart
+        AND COALESCE(a.endDate, a.auditDate) >= :startDate
         AND a.auditDate <= :endDate
         AND (:isOyo IS NULL OR ia.isOyo = :isOyo)
         AND (:pmId IS NULL OR pm.id = :pmId)
       ORDER BY a.auditDate ASC
       """)
   List<AssignedEmployee> findAssignmentsForGantt(
-      @Param("searchStart") LocalDate searchStart,
+      @Param("startDate") LocalDate startDate,
       @Param("endDate") LocalDate endDate,
       @Param("isOyo") Boolean isOyo,
       @Param("pmId") Long pmId);

@@ -27,6 +27,7 @@ import { ClientBillingPage } from "./audits/ClientBillingPage";
 import { InternalAuditorsSchedulePage } from "./internal-auditors/InternalAuditorsSchedulePage";
 import { AuditorAssignmentRemovedPage } from "./auditor/AuditorAssignmentRemovedPage";
 import {
+  AuditorDashboard,
   auditorDue,
   AuditorDueShow,
   auditorUpcoming,
@@ -76,6 +77,7 @@ function App() {
         <Route path="/audits/rescheduling" element={<RescheduledAuditsPage />} />
         <Route path="/client-billing" element={<ClientBillingPage />} />
         <Route path="/audits/client-billing" element={<Navigate to="/client-billing" replace />} />
+        <Route path="/auditor/dashboard" element={<AuditorDashboard />} />
         <Route path="/auditor/assignment-removed" element={<AuditorAssignmentRemovedPage />} />
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
         <Route path="/audits/:id/qc-media" element={<AuditorQcMediaPage />} />
@@ -91,12 +93,8 @@ function App() {
         <Route path="/audits/pending/*" element={<Navigate to="/audits?status=pending" replace />} />
         <Route path="/audits/unscheduled" element={<Navigate to="/audits?status=unscheduled" replace />} />
         <Route path="/audits/unscheduled/*" element={<Navigate to="/audits?status=unscheduled" replace />} />
-        <Route path="/audits/scheduled" element={<Navigate to="/audits?status=unassigned" replace />} />
-        <Route path="/audits/scheduled/*" element={<Navigate to="/audits?status=unassigned" replace />} />
         <Route path="/audits/unassigned" element={<Navigate to="/audits?status=unassigned" replace />} />
         <Route path="/audits/unassigned/*" element={<Navigate to="/audits?status=unassigned" replace />} />
-        <Route path="/audits/assigned" element={<Navigate to="/audits?status=assigned" replace />} />
-        <Route path="/audits/assigned/*" element={<Navigate to="/audits?status=assigned" replace />} />
         <Route path="/audits/in-review" element={<Navigate to="/audits?status=in-review" replace />} />
         <Route path="/audits/in-review/*" element={<Navigate to="/audits?status=in-review" replace />} />
         <Route path="/audits/completed" element={<Navigate to="/audits?status=completed" replace />} />

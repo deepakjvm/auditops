@@ -223,12 +223,11 @@ public class AuditSpecifications {
       case "pending" -> isPendingCompletion();
       case "unscheduled" -> isUnscheduled();
       case "unassigned" -> isUnassigned();
-      case "scheduled" -> isScheduled().and(isPendingCompletion()).and(scopeToCurrentUser());
       case "missed" -> isScheduledMissed();
-      case "assigned" -> isAllocated();
       case "due" -> isAllocated().and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("auditDate"), LocalDate.now()));
       case "upcoming" -> isAllocated().and((root, query, cb) -> cb.greaterThan(root.get("auditDate"), LocalDate.now()));
       case "today" -> isScheduledToday();
+      case "running" -> isRunning();
       case "tomorrow" -> isScheduledTomorrow();
       case "in_review", "inreview", "in-review" -> isInReview();
       case "rejected" -> isRejected();
@@ -488,10 +487,6 @@ public class AuditSpecifications {
         .and(scopeToCurrentUser());
   }
 
-  public static Specification<Audit> isScheduled() {
-    return (root, query, cb) -> cb.isNotNull(root.get("auditDate"));
-  }
-
   public static Specification<Audit> isScheduledFuture() {
     Specification<Audit> hasNotArrived =
         (root, query, cb) ->
@@ -539,9 +534,33 @@ public class AuditSpecifications {
                           cb.isNotNull(root.get("timeFrom")),
                           cb.lessThanOrEqualTo(root.get("timeFrom"), now))));
 
+          Predicate hasMultiDayEnd =
+              cb.and(
+                  cb.isNotNull(root.get("endDate")),
+                  cb.greaterThan(root.get("endDate"), root.get("auditDate")));
+          Predicate singleDayScope =
+              cb.or(
+                  cb.isNull(root.get("endDate")),
+                  cb.lessThanOrEqualTo(root.get("endDate"), root.get("auditDate")));
+
+          Predicate multiDayPassed =
+              cb.and(
+                  hasMultiDayEnd,
+                  cb.or(
+                      cb.lessThan(root.get("endDate"), today),
+                      cb.and(
+                          cb.equal(root.get("endDate"), today),
+                          cb.isNotNull(root.get("timeTo")),
+                          cb.lessThanOrEqualTo(root.get("timeTo"), now))));
+
+          Predicate singleDayPassed =
+              cb.and(
+                  singleDayScope,
+                  cb.or(beforeYesterday, scheduledYesterday, scheduledToday));
+
           return cb.and(
               cb.isNotNull(root.get("auditDate")),
-              cb.or(beforeYesterday, scheduledYesterday, scheduledToday));
+              cb.or(multiDayPassed, singleDayPassed));
         };
     return isUnassigned().and(hasPassed);
   }
@@ -626,20 +645,42 @@ public class AuditSpecifications {
 
   public static Specification<Audit> isScheduledToday() {
     LocalDate today = LocalDate.now();
+    Specification<Audit> startsToday =
+        (root, query, cb) -> cb.equal(root.get("auditDate"), today);
+    return startsToday
+        .and(isPendingCompletion())
+        .and(scopeToCurrentUser());
+  }
+
+  public static Specification<Audit> isRunning() {
+    LocalDate today = LocalDate.now();
     LocalDate yesterday = today.minusDays(1);
-    Specification<Audit> isScheduledToday =
-        (root, query, cb) ->
-            cb.or(
-                cb.equal(root.get("auditDate"), today),
-                cb.and(
-                    cb.equal(root.get("auditDate"), yesterday),
-                    cb.or(
-                        cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
-                        cb.and(
-                            cb.isNotNull(root.get("timeFrom")),
-                            cb.isNotNull(root.get("timeTo")),
-                            cb.lessThan(root.get("timeTo"), root.get("timeFrom"))))));
-    return isScheduledToday.and(isPendingCompletion()).and(scopeToCurrentUser());
+    Specification<Audit> activeWindow =
+        (root, query, cb) -> {
+          Predicate startsToday = cb.equal(root.get("auditDate"), today);
+          Predicate multiDaySpan =
+              cb.and(
+                  cb.isNotNull(root.get("endDate")),
+                  cb.lessThanOrEqualTo(root.get("auditDate"), today),
+                  cb.greaterThanOrEqualTo(root.get("endDate"), today));
+          Predicate singleDayYesterdayNightShift =
+              cb.and(
+                  cb.equal(root.get("auditDate"), yesterday),
+                  cb.or(
+                      cb.isNull(root.get("endDate")),
+                      cb.lessThanOrEqualTo(root.get("endDate"), root.get("auditDate"))),
+                  cb.or(
+                      cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
+                      cb.and(
+                          cb.isNotNull(root.get("timeFrom")),
+                          cb.isNotNull(root.get("timeTo")),
+                          cb.lessThan(root.get("timeTo"), root.get("timeFrom")))));
+          return cb.or(startsToday, multiDaySpan, singleDayYesterdayNightShift);
+        };
+    return activeWindow
+        .and(isAllocated())
+        .and(isPendingCompletion())
+        .and(scopeToCurrentUser());
   }
 
   public static Specification<Audit> isScheduledTomorrow() {

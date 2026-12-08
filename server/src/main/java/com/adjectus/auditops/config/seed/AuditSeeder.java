@@ -5,9 +5,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
+import java.util.stream.Collectors;
 import java.util.concurrent.ThreadLocalRandom;
 import net.datafaker.Faker;
 import org.springframework.stereotype.Component;
@@ -40,8 +43,10 @@ public class AuditSeeder {
     for (int i = 0; i < completeds.size(); i++) {
       Audit audit = new Audit();
 
-      audit.setCompleted(completeds.get(i));
-      audit.setScheduledDate(completeds.get(i).getDate());
+      Completed c = completeds.get(i);
+      audit.setCompleted(c);
+      audit.setScheduledDate(
+          c.getSubmittedAt() != null ? c.getSubmittedAt().toLocalDate() : LocalDate.of(2026, 8, 21));
       audit.setTimeFrom(java.time.LocalTime.of(10, 0));
       audit.setTimeTo(java.time.LocalTime.of(18, 0));
 
@@ -108,16 +113,73 @@ public class AuditSeeder {
     audits.get(audits.size() - 3).setCancelled(cancelleds.get(8));
 
     List<Store> assignedStores = new ArrayList<>(stores);
-    if (audits.size() > 2003 && assignedStores.size() > 2003) {
-      java.util.Collections.swap(assignedStores, 0, 2000);
-      java.util.Collections.swap(assignedStores, 1, 2001);
-      java.util.Collections.swap(assignedStores, 2, 2002);
-      java.util.Collections.swap(assignedStores, 3, 2003);
+    Map<Long, List<ProformaInvoice>> proformasByPmId =
+        proformas.stream()
+            .filter(p -> p.getProjectManager() != null && p.getProjectManager().getId() != null)
+            .collect(Collectors.groupingBy(p -> p.getProjectManager().getId()));
+    Map<Long, Integer> pmAuditCounters = new HashMap<>();
+
+    ProformaInvoice janeDoeProforma =
+        proformas.stream()
+            .filter(
+                p ->
+                    p.getProjectManager() != null
+                        && "Jane Doe".equals(p.getProjectManager().getName()))
+            .findFirst()
+            .orElse(proformas.get(0));
+    Long janeDoeId =
+        janeDoeProforma != null && janeDoeProforma.getProjectManager() != null
+            ? janeDoeProforma.getProjectManager().getId()
+            : null;
+
+    if (janeDoeId != null && audits.size() > 2003 && assignedStores.size() > 2003) {
+      int[] targetIndices = {2000, 2001, 2002, 2003};
+      int searchFrom = 0;
+      for (int targetIdx : targetIndices) {
+        Store current = assignedStores.get(targetIdx);
+        boolean matchesJane =
+            current != null
+                && current.getBrand() != null
+                && current.getBrand().getClient() != null
+                && current.getBrand().getClient().getCreatedByPm() != null
+                && janeDoeId.equals(current.getBrand().getClient().getCreatedByPm().getId());
+        if (!matchesJane) {
+          for (int k = searchFrom; k < assignedStores.size(); k++) {
+            if (k >= 2000 && k <= 2003) continue;
+            Store candidate = assignedStores.get(k);
+            if (candidate != null
+                && candidate.getBrand() != null
+                && candidate.getBrand().getClient() != null
+                && candidate.getBrand().getClient().getCreatedByPm() != null
+                && janeDoeId.equals(candidate.getBrand().getClient().getCreatedByPm().getId())) {
+              java.util.Collections.swap(assignedStores, targetIdx, k);
+              searchFrom = k + 1;
+              break;
+            }
+          }
+        }
+      }
     }
 
     for (int i = 0; i < audits.size(); i++) {
-      audits.get(i).setStore(assignedStores.get(i));
-      ProformaInvoice pi = proformas.get((i / 14) % proformas.size());
+      Store store = assignedStores.get(i);
+      audits.get(i).setStore(store);
+      Long pmId =
+          store != null
+                  && store.getBrand() != null
+                  && store.getBrand().getClient() != null
+                  && store.getBrand().getClient().getCreatedByPm() != null
+              ? store.getBrand().getClient().getCreatedByPm().getId()
+              : null;
+      ProformaInvoice pi;
+      List<ProformaInvoice> pmPis = pmId != null ? proformasByPmId.get(pmId) : null;
+      if (pmPis != null && !pmPis.isEmpty()) {
+        int idx = pmAuditCounters.getOrDefault(pmId, 0);
+        pmAuditCounters.put(pmId, idx + 1);
+        pi = pmPis.get((idx / 14) % pmPis.size());
+      } else {
+        pi = proformas.get((i / 14) % proformas.size());
+      }
       audits.get(i).setProforma(pi);
       if (audits.get(i).getCreatedAt() == null) {
         audits.get(i).setCreatedAt(pi != null && pi.getCreationDate() != null ? pi.getCreationDate() : LocalDate.now().minusDays(i % 30));
@@ -125,15 +187,6 @@ public class AuditSeeder {
     }
 
     if (audits.size() > 2002 && stores.size() >= 3 && !proformas.isEmpty()) {
-      ProformaInvoice janeDoeProforma =
-          proformas.stream()
-              .filter(
-                  p ->
-                      p.getProjectManager() != null
-                          && "Jane Doe".equals(p.getProjectManager().getName()))
-              .findFirst()
-              .orElse(proformas.get(0));
-
       audits.get(2000).setProforma(janeDoeProforma);
       audits.get(2000).setScheduledDate(LocalDate.now());
 

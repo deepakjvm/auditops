@@ -361,6 +361,111 @@ public class ProformaAuditsControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.valid").value(false))
         .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("cannot be associated with multiple clients")));
+
+    // 4. PM 2 CANNOT import retail audits using a brand belonging to PM 1's client (even with PM 2's own new PI)
+    long ts = System.currentTimeMillis();
+    String pm1OnlyBrandName = "Pm1ExclusiveBrand_" + ts;
+    Client pm1Client = new Client();
+    pm1Client.setName("PM1 Exclusive Client " + ts);
+    pm1Client.setRegionalBizMgr("RBM Exclusive");
+    pm1Client.setRbmNum("9876543210");
+    pm1Client.setCreatedByPm(pm1);
+    pm1Client = clientRepository.save(pm1Client);
+
+    Brand pm1Brand = new Brand();
+    pm1Brand.setName(pm1OnlyBrandName);
+    pm1Brand.setClient(pm1Client);
+    pm1Brand.setCurrentCommercial(Commercial.builder().commercialType("fixed").fixedPrice(5000.0).build());
+    brandRepository.save(pm1Brand);
+
+    byte[] pm2UsingPm1BrandExcel;
+    try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+      Sheet sheet = wb.createSheet("Audits");
+      Row header = sheet.createRow(0);
+      String[] headers = {
+        "PI No.*", "PI Amount", "From Date*", "From Time*", "To Time*", "Shift*", "Brand*", "City*",
+        "Store Code", "Type (Store, Distributor, Warehouse)*"
+      };
+      for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
+      Row r = sheet.createRow(1);
+      r.createCell(0).setCellValue("PI-PM2-OWN-" + ts);
+      r.createCell(1).setCellValue(20000);
+      r.createCell(2).setCellValue(LocalDate.now().plusDays(5).toString());
+      r.createCell(3).setCellValue("10:00");
+      r.createCell(4).setCellValue("18:00");
+      r.createCell(5).setCellValue("Day shift");
+      r.createCell(6).setCellValue(pm1OnlyBrandName);
+      r.createCell(7).setCellValue("Delhi");
+      r.createCell(8).setCellValue("STR-PM2-" + ts);
+      r.createCell(9).setCellValue("Store");
+      wb.write(baos);
+      pm2UsingPm1BrandExcel = baos.toByteArray();
+    }
+
+    MockMultipartFile pm2UnauthorizedBrandFile =
+        new MockMultipartFile(
+            "auditsFile",
+            "pm2_unowned_brand.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            pm2UsingPm1BrandExcel);
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(pm2UnauthorizedBrandFile)
+                .header("Authorization", "Bearer " + pm2Token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(false))
+        .andExpect(
+            jsonPath("$.errors[0].message")
+                .value(org.hamcrest.Matchers.containsString("does not belong to any client managed by you")));
+
+    MockMultipartFile pm2PiDoc =
+        new MockMultipartFile(
+            "piDoc_" + ProformaService.normalizeInvoiceNumber("PI-PM2-OWN-" + ts),
+            "doc.pdf",
+            "application/pdf",
+            "%PDF-1.4 doc".getBytes());
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(pm2UnauthorizedBrandFile)
+                .file(pm2PiDoc)
+                .header("Authorization", "Bearer " + pm2Token))
+        .andExpect(status().isBadRequest());
+
+    // 5. If PM 2 creates his own client with a brand of the same name, PM 2's import resolves strictly to PM 2's client
+    Client pm2Client = new Client();
+    pm2Client.setName("PM2 Own Client " + ts);
+    pm2Client.setRegionalBizMgr("RBM PM2");
+    pm2Client.setRbmNum("9876543211");
+    pm2Client.setCreatedByPm(pm2);
+    pm2Client = clientRepository.save(pm2Client);
+
+    Brand pm2Brand = new Brand();
+    pm2Brand.setName(pm1OnlyBrandName);
+    pm2Brand.setClient(pm2Client);
+    pm2Brand.setCurrentCommercial(Commercial.builder().commercialType("fixed").fixedPrice(6000.0).build());
+    brandRepository.save(pm2Brand);
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/validate-import")
+                .file(pm2UnauthorizedBrandFile)
+                .header("Authorization", "Bearer " + pm2Token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.valid").value(true))
+        .andExpect(jsonPath("$.rows[0].client").value("PM2 Own Client " + ts));
+
+    mockMvc
+        .perform(
+            multipart("/api/audits/import")
+                .file(pm2UnauthorizedBrandFile)
+                .file(pm2PiDoc)
+                .header("Authorization", "Bearer " + pm2Token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.importedAuditsCount").value(1));
   }
 
   @Test

@@ -204,7 +204,6 @@ public class InReviewService {
     Completed completed = audit.getCompleted();
     if (completed == null) {
       completed = new Completed();
-      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
       completed.setSubmittedAt(LocalDateTime.now());
     } else if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit has already been approved");
@@ -265,7 +264,6 @@ public class InReviewService {
     Completed completed = audit.getCompleted();
     if (completed == null) {
       completed = new Completed();
-      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
       completed.setSubmittedAt(LocalDateTime.now());
     } else if ("APPROVED".equalsIgnoreCase(completed.getStatus()) && completed.getApprovedAt() != null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audit has already been approved");

@@ -1,6 +1,5 @@
 package com.adjectus.auditops.notification;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -73,10 +72,4 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
   boolean existsByRecipientRoleAndTypeAndLink(
       String recipientRole, String type, String link);
-
-  boolean existsByRecipientRoleAndTypeAndCreatedAtAfter(
-      String recipientRole, String type, LocalDateTime after);
-
-  boolean existsByRecipientEmailAndTypeAndCreatedAtAfter(
-      String recipientEmail, String type, LocalDateTime after);
 }

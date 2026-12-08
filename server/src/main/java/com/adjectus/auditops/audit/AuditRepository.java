@@ -384,14 +384,6 @@ public interface AuditRepository
         ci.id as id,
         ci.name as city,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null) As pending,
-        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)) As scheduled,
-        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))) As assigned,
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From cities ci
@@ -430,16 +422,6 @@ public interface AuditRepository
         ci.id as id,
         ci.name as city,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.audit_date Between :from And :to) As pending,
-        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)
-          And (a.audit_date >= :from And a.audit_date <= :to)) As scheduled,
-        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))
-          And (a.audit_date >= :from And a.audit_date <= :to)) As assigned,
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As total
       From cities ci
@@ -481,14 +463,6 @@ public interface AuditRepository
         c.id as id,
         c.name as client,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null) As pending,
-        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)) As scheduled,
-        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))) As assigned,
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null) As total
       From clients c
@@ -522,16 +496,6 @@ public interface AuditRepository
         c.id as id,
         c.name as client,
         Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null And a.audit_date Between :from And :to) As pending,
-        Count(a.id) Filter (Where a.audit_date Is Not Null And a.completed_id Is Null And a.cancelled_id Is Null
-          And Not Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-          And Not Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id)
-          And (a.audit_date >= :from And a.audit_date <= :to)) As scheduled,
-        Count(a.id) Filter (Where a.completed_id Is Null And a.cancelled_id Is Null
-          And (Exists (Select 1 From assigned_employees ae Where ae.audit_id = a.id)
-            Or Exists (Select 1 From assigned_freelancers af Where af.audit_id = a.id)
-            Or Exists (Select 1 From assigned_agents aa Where aa.audit_id = a.id))
-          And (a.audit_date >= :from And a.audit_date <= :to)) As assigned,
         Count(a.id) Filter (Where a.completed_id Is Not Null And a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As completed,
         Count(a.id) Filter (Where a.cancelled_id Is Null And (a.audit_date >= :from And a.audit_date <= :to)) As total
       From clients c
@@ -576,19 +540,6 @@ public interface AuditRepository
   @Query("SELECT DISTINCT c FROM Audit a JOIN a.store s JOIN s.brand b JOIN b.client c WHERE a.proforma = :proforma")
   List<Client> findClientsByProforma(@Param("proforma") ProformaInvoice proforma);
 
-  @Query(
-      """
-      SELECT a FROM Audit a
-      WHERE (a.completed IS NULL OR a.completed.status = 'DRAFT')
-        AND a.cancelled IS NULL
-        AND a.auditDate IS NOT NULL
-        AND a.auditDate <= :thresholdDate
-        AND (EXISTS (SELECT ae FROM AssignedEmployee ae WHERE ae.audit = a)
-          OR EXISTS (SELECT av FROM AssignedAgent av WHERE av.audit = a)
-          OR EXISTS (SELECT af FROM AssignedFreelancer af WHERE af.audit = a))
-  """)
-  List<Audit> findCriticalOverdueAssignedAudits(@Param("thresholdDate") LocalDate thresholdDate);
-
   List<Audit> findByCompletedIsNotNull();
 
   @Query(
@@ -602,10 +553,9 @@ public interface AuditRepository
 
   @Query(
       """
-      SELECT av.variable.vendor.id, MAX(COALESCE(c.date, a.auditDate))
+      SELECT av.variable.vendor.id, MAX(a.auditDate)
       FROM AssignedAgent av
       JOIN av.audit a
-      LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL AND av.variable.vendor IS NOT NULL
       GROUP BY av.variable.vendor.id
       """)
@@ -613,10 +563,9 @@ public interface AuditRepository
 
   @Query(
       """
-      SELECT MAX(COALESCE(c.date, a.auditDate))
+      SELECT MAX(a.auditDate)
       FROM AssignedAgent av
       JOIN av.audit a
-      LEFT JOIN a.completed c
       WHERE a.cancelled IS NULL
         AND av.variable.vendor.id = :vendorId
       """)

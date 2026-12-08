@@ -7,7 +7,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -25,7 +24,6 @@ public class Completed {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  private LocalDate date;
   private String notes;
   private String signOffCopyUrl;
   private String varianceReportUrl;
@@ -67,12 +65,10 @@ public class Completed {
 
   public Completed(
       Long id,
-      LocalDate date,
       String notes,
       String signOffCopyUrl,
       String varianceReportUrl) {
     this.id = id;
-    this.date = date;
     this.notes = notes;
     this.signOffCopyUrl = signOffCopyUrl;
     this.varianceReportUrl = varianceReportUrl;
@@ -84,7 +80,6 @@ public class Completed {
   public Completed(Completed orig, String signOffCopyUrl, String varianceReportUrl) {
     if (orig != null) {
       this.id = orig.getId();
-      this.date = orig.getDate();
       this.notes = orig.getNotes();
       this.signOffCopyUrl = signOffCopyUrl;
       this.varianceReportUrl = varianceReportUrl;

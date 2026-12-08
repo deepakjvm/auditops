@@ -1,35 +1,19 @@
 package com.adjectus.auditops.notification;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.adjectus.auditops.audit.AssignedEmpRepository;
-import com.adjectus.auditops.audit.AssignedEmployee;
-import com.adjectus.auditops.audit.AssignedAgent;
-import com.adjectus.auditops.audit.AssignedAgentRepository;
-import com.adjectus.auditops.audit.Audit;
-import com.adjectus.auditops.audit.AuditRepository;
 import com.adjectus.auditops.notification.dto.NotificationDto;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
   private final NotificationRepository repo;
-  private final AuditRepository auditRepo;
-  private final AssignedEmpRepository assignedEmpRepo;
-  private final AssignedAgentRepository assignedAgentRepo;
 
   @Transactional(readOnly = true)
   public List<NotificationDto> getNotifications(
@@ -87,84 +71,6 @@ public class NotificationService {
   @Transactional(readOnly = true)
   public boolean existsNotificationForRoleAndLink(String role, String type, String link) {
     return repo.existsByRecipientRoleAndTypeAndLink(role, type, link);
-  }
-
-  @Scheduled(cron = "0 0 9 * * *")
-  @Transactional
-  public int checkAndTriggerOverdueAuditAlerts() {
-    LocalDate thresholdDate = LocalDate.now().minusDays(3);
-    List<Audit> overdueAudits = auditRepo.findCriticalOverdueAssignedAudits(thresholdDate);
-    if (overdueAudits == null || overdueAudits.isEmpty()) {
-      return 0;
-    }
-
-    int notificationsSent = 0;
-
-    // 1. Alert for Project Managers (ROLE_PM)
-    // Send at most one digest alert in a 23-hour window
-    boolean pmAlertSent =
-        repo.existsByRecipientRoleAndTypeAndCreatedAtAfter(
-            "ROLE_PROJECT_MANAGER", "WARNING", LocalDateTime.now().minusHours(23))
-        || repo.existsByRecipientRoleAndTypeAndCreatedAtAfter(
-            "ROLE_PM", "WARNING", LocalDateTime.now().minusHours(23));
-    if (!pmAlertSent) {
-      int count = overdueAudits.size();
-      String title = "Critical Overdue Audits Alert";
-      String message =
-          count == 1
-              ? "1 assigned audit is 3+ days overdue and requires immediate follow-up."
-              : count + " assigned audits are 3+ days overdue and require immediate follow-up.";
-      String link = "/audits?status=pending";
-      createNotification(null, "ROLE_PROJECT_MANAGER", title, message, "WARNING", link);
-      notificationsSent++;
-      log.info("Sent critical overdue alert to ROLE_PROJECT_MANAGER for {} audits", count);
-    }
-
-    // 2. Alert for Assigned Auditors
-    List<AssignedEmployee> emps = assignedEmpRepo.findByAuditIn(overdueAudits);
-    List<AssignedAgent> vars = assignedAgentRepo.findByAuditIn(overdueAudits);
-
-    Map<String, List<Audit>> auditsByAuditorEmail = new HashMap<>();
-    for (AssignedEmployee ae : emps) {
-      if (ae.getEmployee() != null
-          && ae.getEmployee().getEmail() != null
-          && !ae.getEmployee().getEmail().isBlank()) {
-        auditsByAuditorEmail
-            .computeIfAbsent(ae.getEmployee().getEmail().toLowerCase().trim(), k -> new ArrayList<>())
-            .add(ae.getAudit());
-      }
-    }
-    for (AssignedAgent av : vars) {
-      if (av.getVariable() != null
-          && av.getVariable().getEmail() != null
-          && !av.getVariable().getEmail().isBlank()) {
-        auditsByAuditorEmail
-            .computeIfAbsent(av.getVariable().getEmail().toLowerCase().trim(), k -> new ArrayList<>())
-            .add(av.getAudit());
-      }
-    }
-
-    for (Map.Entry<String, List<Audit>> entry : auditsByAuditorEmail.entrySet()) {
-      String auditorEmail = entry.getKey();
-      List<Audit> userAudits = entry.getValue().stream().distinct().toList();
-      // Send at most one overdue alert to this auditor in a 48-hour window
-      boolean auditorAlertSent =
-          repo.existsByRecipientEmailAndTypeAndCreatedAtAfter(
-              auditorEmail, "WARNING", LocalDateTime.now().minusHours(48));
-      if (!auditorAlertSent) {
-        int count = userAudits.size();
-        String title = "Overdue Audits Reminder";
-        String message =
-            count == 1
-                ? "Audit #" + userAudits.get(0).getId() + " is 3+ days overdue. Please complete the audit or submit updates."
-                : count + " of your assigned audits are 3+ days overdue. Please complete or submit updates.";
-        createNotification(auditorEmail, "ROLE_AUDITOR", title, message, "WARNING", "/auditor/due");
-        notificationsSent++;
-        log.info("Sent critical overdue alert to auditor '{}' for {} audits", auditorEmail, count);
-      }
-    }
-
-    return notificationsSent;
   }
 
   @Transactional

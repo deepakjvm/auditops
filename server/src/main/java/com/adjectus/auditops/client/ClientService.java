@@ -16,6 +16,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.adjectus.auditops.audit.AuditRepository;
+import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
 import com.adjectus.auditops.client.dto.ClientResponse;
@@ -166,6 +167,20 @@ public class ClientService {
       return false;
     }
     return repo.isClientManagedOrCreatedByPm(id, pmEmail.trim());
+  }
+
+  public List<ProjectManager> findOtherManagingPmsForClient(Long clientId, Long pmId) {
+    if (clientId == null || pmId == null) {
+      return Collections.emptyList();
+    }
+    return repo.findOtherManagingPmsForClient(clientId, pmId);
+  }
+
+  public List<ProjectManager> findManagingPmsForClient(Long clientId) {
+    if (clientId == null) {
+      return Collections.emptyList();
+    }
+    return repo.findManagingPmsForClient(clientId);
   }
 
   public Optional<Client> getOne(long id) {

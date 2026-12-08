@@ -83,10 +83,4 @@ public class NotificationController {
     }
     return ResponseEntity.notFound().build();
   }
-
-  @PostMapping("/api/notifications/check-overdue")
-  public ResponseEntity<Map<String, Object>> checkOverdueAudits() {
-    int count = notificationService.checkAndTriggerOverdueAuditAlerts();
-    return ResponseEntity.ok(Map.of("notificationsSent", count));
-  }
 }

@@ -78,6 +78,7 @@ import { formatStoreType } from "@/lib/formatters";
 import type { Audit } from "../types";
 import {
   useAuditColumnDefs,
+  hasAuditAssignee,
   isMissedAudit,
   downloadUpdateTemplate,
 } from "./useAuditColumnDefs";
@@ -101,37 +102,30 @@ const isAuditUnassigned = (a: Audit): boolean => {
     s === "completed" ||
     s === "cancelled" ||
     s === "in_review" ||
-    s === "in-review" ||
-    s === "assigned"
+    s === "in-review"
   ) {
     return false;
   }
-  if (a.assignedEmps && a.assignedEmps.length > 0) return false;
-  if ((a.assignedAgents || a.assignedVars) && (a.assignedAgents || a.assignedVars)!.length > 0) return false;
-  if (a.assignedFreelancers && a.assignedFreelancers.length > 0) return false;
-  if (a.vendors && a.vendors.length > 0) return false;
-  if (a.vendor) return false;
-  return true;
+  return !hasAuditAssignee(a);
 };
 
-const isAuditToday = (a: Audit, todayStr: string, yesterdayStr: string): boolean => {
+const isAuditToday = (a: Audit, todayStr: string): boolean => {
   const s = a.status?.toLowerCase();
   if (s === "cancelled" || s === "completed") return false;
-  if (a.scheduledDate === todayStr) return true;
-  if (a.scheduledDate === yesterdayStr) {
-    const shift = a.store?.shift;
-    const isNightShift =
-      shift === "NIGHT_SHIFT" ||
-      (shift && String(shift).toLowerCase().includes("night")) ||
-      Boolean(a.timeFrom && a.timeTo && a.timeTo < a.timeFrom);
-    if (isNightShift) return true;
-  }
-  return false;
+  return a.scheduledDate === todayStr;
 };
 
 const isDueAudit = (audit: Audit): boolean => {
   const s = audit.status?.toLowerCase();
-  if (s !== "assigned") return false;
+  if (
+    !hasAuditAssignee(audit) ||
+    s === "completed" ||
+    s === "cancelled" ||
+    s === "in_review" ||
+    s === "in-review"
+  ) {
+    return false;
+  }
   const diff = getScheduledDaysDiff(audit.scheduledDate);
   return diff != null && diff <= 0;
 };
@@ -322,7 +316,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     }
     return {
       ...auditFilter,
-      status: activeStatusKey === "running" ? "today" : activeStatusKey,
+      status: activeStatusKey,
     };
   }, [auditFilter, activeStatusKey]);
 
@@ -624,12 +618,10 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
           queryClient.invalidateQueries({ queryKey: ["audits"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/upcoming"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/unassigned"] }),
-          queryClient.invalidateQueries({ queryKey: ["audits/assigned"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/unscheduled"] }),
           queryClient.invalidateQueries({ queryKey: ["audits/reschedulings"] }),
           queryClient.invalidateQueries({ queryKey: ["reschedulings"] }),
           queryClient.invalidateQueries({ queryKey: ["unassignedCnt"] }),
-          queryClient.invalidateQueries({ queryKey: ["assignedCnt"] }),
         ]);
         refetch();
       } catch (error: any) {
@@ -1400,15 +1392,12 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     if (!sParam || sParam === "all") return scopeFilteredData;
 
     const targetStatus =
-      sParam === "scheduled"
-        ? "unassigned"
-        : sParam === "inreview" || sParam === "in_review"
-          ? "in-review"
-          : sParam;
+      sParam === "inreview" || sParam === "in_review"
+        ? "in-review"
+        : sParam;
 
     const todayStr = format(new Date(), "yyyy-MM-dd");
     const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
-    const yesterdayStr = format(subDays(new Date(), 1), "yyyy-MM-dd");
     const schedRange = urlFilter?.scheduledDateRange || urlFilter?.dateRange;
 
     return scopeFilteredData.filter((a) => {
@@ -1420,14 +1409,11 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       if (targetStatus === "unscheduled") {
         return s === "unscheduled" || (!a.scheduledDate && s !== "cancelled" && s !== "completed");
       }
-      if (targetStatus === "unassigned" || targetStatus === "scheduled") {
+      if (targetStatus === "unassigned") {
         return isAuditUnassigned(a);
       }
-      if (targetStatus === "assigned") {
-        return (s === "assigned" || s === "pending") && !isMissedAudit(a);
-      }
       if (targetStatus === "today") {
-        return isAuditToday(a, todayStr, yesterdayStr);
+        return isAuditToday(a, todayStr);
       }
       if (targetStatus === "rescheduled") {
         return Boolean(a.isRescheduled || (a.rescheduledCount && a.rescheduledCount > 0));
@@ -1437,7 +1423,14 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       }
       if (targetStatus === "due") {
         if (schedRange?.from && schedRange?.to && schedRange.from === todayStr && schedRange.to === todayStr) {
-          return s === "assigned" && a.scheduledDate === todayStr;
+          return (
+            hasAuditAssignee(a) &&
+            s !== "completed" &&
+            s !== "cancelled" &&
+            s !== "in_review" &&
+            s !== "in-review" &&
+            a.scheduledDate === todayStr
+          );
         }
         return isDueAudit(a);
       }
@@ -1506,10 +1499,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       )
         .toLowerCase()
         .trim();
-      if (
-        current === statusKey.toLowerCase() ||
-        (statusKey === "unassigned" && current === "scheduled")
-      ) {
+      if (current === statusKey.toLowerCase()) {
         // Toggle off
         next.delete("status");
         next.delete("tab");
@@ -1538,10 +1528,10 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   const dropdownStatusValue = useMemo(() => {
     const s = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
     if (s === "unscheduled") return "unscheduled";
-    if (s === "unassigned" || s === "scheduled") return "unassigned";
+    if (s === "unassigned") return "unassigned";
     if (s === "running") return "running";
     if (s === "missed") return "missed";
-    if (s === "assigned") return "assigned";
+    if (s === "pending") return "pending";
     if (s === "in-review" || s === "in_review" || s === "inreview") return "in-review";
     if (s === "completed") return "completed";
     if (s === "cancelled") return "cancelled";
@@ -1824,7 +1814,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
           iconColorClass="text-indigo-600 dark:text-indigo-400"
           borderAccentClass={cn(
             "hover:border-indigo-400 dark:hover:border-indigo-600 border-t-2 border-t-indigo-500 cursor-pointer",
-            activeStatusKey === "pending" || activeStatusKey === "assigned" ? "ring-2 ring-indigo-500/50 shadow-md" : ""
+            activeStatusKey === "pending" ? "ring-2 ring-indigo-500/50 shadow-md" : ""
           )}
         />
         <CardWithIcon
@@ -1850,9 +1840,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
           iconColorClass="text-sky-600 dark:text-sky-400"
           borderAccentClass={cn(
             "hover:border-sky-400 dark:hover:border-sky-600 border-t-2 border-t-sky-500 cursor-pointer",
-            activeStatusKey === "unassigned" || activeStatusKey === "scheduled"
-              ? "ring-2 ring-sky-500/50 shadow-md"
-              : ""
+            activeStatusKey === "unassigned" ? "ring-2 ring-sky-500/50 shadow-md" : ""
           )}
         />
         <CardWithIcon
@@ -1941,7 +1929,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             {activeStatusKey && activeStatusKey !== "all" && (
               <Badge variant="secondary" className="gap-1 font-normal">
                 Status: {
-                  activeStatusKey === "assigned" || activeStatusKey === "pending"
+                  activeStatusKey === "pending"
                     ? "Pending"
                     : activeStatusKey === "in-review" ||
                         activeStatusKey === "in_review" ||
@@ -2050,7 +2038,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
                 <SelectItem value="unassigned">Unassigned</SelectItem>
                 <SelectItem value="running">Running</SelectItem>
                 <SelectItem value="missed">Missed</SelectItem>
-                <SelectItem value="assigned">Pending</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="in-review">In-review</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>

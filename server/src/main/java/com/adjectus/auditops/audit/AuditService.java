@@ -267,8 +267,7 @@ public class AuditService {
         String st = filters.status().trim().toLowerCase();
         switch (st) {
           case "unassigned" -> spec = spec.and(AuditSpecifications.isUnassigned());
-          case "scheduled" -> spec = spec.and(AuditSpecifications.isScheduled());
-          case "assigned", "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
+          case "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
           case "completed" -> spec = spec.and(AuditSpecifications.isCompleted());
           default -> {}
         }
@@ -324,8 +323,7 @@ public class AuditService {
         String st = filters.status().trim().toLowerCase();
         switch (st) {
           case "unassigned" -> spec = spec.and(AuditSpecifications.isUnassigned());
-          case "scheduled" -> spec = spec.and(AuditSpecifications.isScheduled());
-          case "assigned", "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
+          case "allocated" -> spec = spec.and(AuditSpecifications.isAllocated());
           case "unscheduled" -> spec = spec.and(AuditSpecifications.isUnscheduled());
           default -> {}
         }
@@ -426,14 +424,14 @@ public class AuditService {
                         || "REJECTED".equalsIgnoreCase(aud.getCompleted().getStatus())) {
                       status = "in_review";
                     } else if (!vendorIds.isEmpty() || !auditors.isEmpty() || !vars.isEmpty() || !fls.isEmpty()) {
-                      status = "assigned";
+                      status = "pending";
                     } else if (aud.getScheduledDate() == null) {
                       status = "unscheduled";
                     } else {
                       status = "unassigned";
                     }
                   } else if (!vendorIds.isEmpty() || !auditors.isEmpty() || !vars.isEmpty() || !fls.isEmpty()) {
-                    status = "assigned";
+                    status = "pending";
                   } else if (aud.getScheduledDate() == null) {
                     status = "unscheduled";
                   } else {
@@ -607,10 +605,6 @@ public class AuditService {
                       c -> c.getCity() != null ? c.getCity() : "", String.CASE_INSENSITIVE_ORDER);
               case "pending" ->
                   Comparator.comparing(c -> c.getPending() != null ? c.getPending() : 0L);
-              case "scheduled" ->
-                  Comparator.comparing(c -> c.getScheduled() != null ? c.getScheduled() : 0L);
-              case "assigned" ->
-                  Comparator.comparing(c -> c.getAssigned() != null ? c.getAssigned() : 0L);
               case "completed" ->
                   Comparator.comparing(c -> c.getCompleted() != null ? c.getCompleted() : 0L);
               case "total" -> Comparator.comparing(c -> c.getTotal() != null ? c.getTotal() : 0L);
@@ -663,10 +657,6 @@ public class AuditService {
                       String.CASE_INSENSITIVE_ORDER);
               case "pending" ->
                   Comparator.comparing(c -> c.getPending() != null ? c.getPending() : 0L);
-              case "scheduled" ->
-                  Comparator.comparing(c -> c.getScheduled() != null ? c.getScheduled() : 0L);
-              case "assigned" ->
-                  Comparator.comparing(c -> c.getAssigned() != null ? c.getAssigned() : 0L);
               case "completed" ->
                   Comparator.comparing(c -> c.getCompleted() != null ? c.getCompleted() : 0L);
               case "total" -> Comparator.comparing(c -> c.getTotal() != null ? c.getTotal() : 0L);
@@ -712,55 +702,11 @@ public class AuditService {
             .distinct()
             .toList();
 
-    String status = "pending";
-    if (audit.getCancelled() != null) {
-      status = "cancelled";
-    } else if (audit.getCompleted() != null
-        && "APPROVED".equalsIgnoreCase(audit.getCompleted().getStatus())
-        && audit.getCompleted().getApprovedAt() != null) {
-      status = "completed";
-    } else if (audit.getCompleted() != null
-        && ("REJECTED".equalsIgnoreCase(audit.getCompleted().getStatus())
-            || "IN_REVIEW".equalsIgnoreCase(audit.getCompleted().getStatus()))) {
-      status = "in_review";
-    } else if (!assignedEmps.isEmpty()
-        || !assignedAgents.isEmpty()
-        || !assignedFreelancers.isEmpty()) {
-      status = "assigned";
-    } else if (audit.getScheduledDate() == null) {
-      status = "unscheduled";
-    } else {
-      LocalDate today = LocalDate.now();
-      LocalTime now = LocalTime.now();
-      boolean isNightShift =
-          (audit.getTimeFrom() != null && audit.getTimeTo() != null)
-              ? audit.getTimeTo().isBefore(audit.getTimeFrom())
-              : (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT);
-
-      if (audit.getScheduledDate().isBefore(today)) {
-        if (isNightShift && audit.getScheduledDate().isEqual(today.minusDays(1))) {
-          if (audit.getTimeTo() != null && !now.isBefore(audit.getTimeTo())) {
-            status = "missed";
-          } else {
-            status = "unassigned";
-          }
-        } else {
-          status = "missed";
-        }
-      } else if (audit.getScheduledDate().isEqual(today)) {
-        if (audit.getTimeTo() != null) {
-          if (!isNightShift && !now.isBefore(audit.getTimeTo())) {
-            status = "missed";
-          } else {
-            status = "unassigned";
-          }
-        } else {
-          status = "unassigned";
-        }
-      } else {
-        status = "unassigned";
-      }
-    }
+    boolean isAssigned =
+        !assignedEmps.isEmpty()
+            || !assignedAgents.isEmpty()
+            || !assignedFreelancers.isEmpty();
+    String status = audit.resolveStatus(LocalDate.now(), LocalTime.now(), isAssigned);
 
     Completed completedDto = null;
     if (audit.getCompleted() != null) {
@@ -832,7 +778,8 @@ public class AuditService {
             billingAmount,
             billingExplanation,
             audit.getHotel(),
-            audit.getEffectiveCommercial()));
+            audit.getEffectiveCommercial(),
+            audit.getEndDate()));
   }
 
   public List<AuditResponse> toAuditResponses(List<Audit> audits) {
@@ -1016,6 +963,7 @@ public class AuditService {
     Cancelled oldCancelled = audit.getCancelled();
     audit.setCancelled(null);
     audit.setScheduledDate(null);
+    audit.setEndDate(null);
     audit.setAssignedAt(null);
 
     assignedEmpRepo.deleteByAudit(audit);
@@ -1389,7 +1337,6 @@ public class AuditService {
     Completed completed = audit.getCompleted();
     if (completed == null) {
       completed = new Completed();
-      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
       completed.setSubmittedAt(null);
       completed.setStatus("DRAFT");
     }
@@ -1448,7 +1395,6 @@ public class AuditService {
     Completed completed = audit.getCompleted();
     if (completed == null) {
       completed = new Completed();
-      completed.setDate(audit.getScheduledDate() != null ? audit.getScheduledDate() : LocalDate.now());
       completed.setSubmittedAt(null);
       completed.setStatus("DRAFT");
     }
@@ -1472,61 +1418,6 @@ public class AuditService {
 
   public static String generateAccessToken() {
     return java.util.UUID.randomUUID().toString().replace("-", "");
-  }
-
-  private record TimeWindow(
-      LocalDateTime start,
-      LocalDateTime end,
-      LocalTime timeFrom,
-      LocalTime timeTo,
-      LocalDate date) {
-    boolean overlaps(TimeWindow other) {
-      return this.start.isBefore(other.end) && other.start.isBefore(this.end);
-    }
-  }
-
-  private TimeWindow toTimeWindow(Audit audit) {
-    LocalDate date = audit.getScheduledDate();
-    LocalTime from = audit.getTimeFrom();
-    LocalTime to = audit.getTimeTo();
-    LocalDateTime start = LocalDateTime.of(date, from);
-    LocalDateTime end =
-        to.isBefore(from)
-            ? LocalDateTime.of(date.plusDays(1), to)
-            : LocalDateTime.of(date, to);
-    return new TimeWindow(start, end, from, to, date);
-  }
-
-  private void assertNoScheduleOverlap(
-      String auditorName,
-      Audit existingAudit,
-      Set<Long> targetAuditIdSet,
-      Map<Long, TimeWindow> targetWindows) {
-    if (existingAudit == null
-        || existingAudit.getCompleted() != null
-        || existingAudit.getCancelled() != null
-        || targetAuditIdSet.contains(existingAudit.getId())
-        || existingAudit.getScheduledDate() == null
-        || existingAudit.getTimeFrom() == null
-        || existingAudit.getTimeTo() == null) {
-      return;
-    }
-    TimeWindow existingWindow = toTimeWindow(existingAudit);
-    for (TimeWindow targetWindow : targetWindows.values()) {
-      if (targetWindow.overlaps(existingWindow)) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Auditor '"
-                + auditorName
-                + "' already has an audit assigned between "
-                + existingAudit.getTimeFrom()
-                + " and "
-                + existingAudit.getTimeTo()
-                + " on "
-                + existingAudit.getScheduledDate()
-                + ".");
-      }
-    }
   }
 
   private Specification<Audit> applyBhScope(Specification<Audit> spec, Long pmId, Boolean isOyo) {
@@ -1703,45 +1594,25 @@ public class AuditService {
     }
 
     if (timeFrom != null && timeTo != null) {
-      Map<Long, TimeWindow> targetWindows = new HashMap<>();
-      for (Audit audit : targetAudits) {
-        LocalDate date = audit.getScheduledDate();
-        LocalDateTime start = LocalDateTime.of(date, timeFrom);
-        LocalDateTime end =
-            timeTo.isBefore(timeFrom)
-                ? LocalDateTime.of(date.plusDays(1), timeTo)
-                : LocalDateTime.of(date, timeTo);
-        targetWindows.put(audit.getId(), new TimeWindow(start, end, timeFrom, timeTo, date));
-      }
-
       Set<Long> targetAuditIdSet = new HashSet<>(distinctAuditIds);
-      if (!employees.isEmpty()) {
-        List<AssignedEmployee> existingEmps = assignedEmpRepo.findByAuditCompletedIsNull();
-        for (InternalAuditor emp : employees) {
-          for (AssignedEmployee ae : existingEmps) {
-            if (ae.getEmployee() != null && ae.getEmployee().getId().equals(emp.getId())) {
-              assertNoScheduleOverlap(emp.getName(), ae.getAudit(), targetAuditIdSet, targetWindows);
-            }
-          }
-        }
-      }
-      if (!freelancers.isEmpty()) {
-        List<AssignedFreelancer> existingFls = assignedFreelancerRepo.findByAuditCompletedIsNull();
-        for (Freelancer fl : freelancers) {
-          for (AssignedFreelancer af : existingFls) {
-            if (af.getFreelancer() != null && af.getFreelancer().getId().equals(fl.getId())) {
-              assertNoScheduleOverlap(fl.getName(), af.getAudit(), targetAuditIdSet, targetWindows);
-            }
-          }
-        }
-      }
-      if (!variables.isEmpty()) {
-        List<AssignedAgent> existingVars = assignedAgentRepo.findByAuditCompletedIsNull();
-        for (Variable v : variables) {
-          for (AssignedAgent av : existingVars) {
-            if (av.getVariable() != null && av.getVariable().getId().equals(v.getId())) {
-              assertNoScheduleOverlap(v.getName(), av.getAudit(), targetAuditIdSet, targetWindows);
-            }
+      AuditScheduleOverlapHelper.AssignmentIndex overlapIndex =
+          AuditScheduleOverlapHelper.AssignmentIndex.load(
+              assignedEmpRepo, assignedAgentRepo, assignedFreelancerRepo, targetAuditIdSet);
+      for (Audit audit : targetAudits) {
+        Optional<AuditScheduleOverlapHelper.ScheduleWindow> targetWindowOpt =
+            AuditScheduleOverlapHelper.computeWindow(
+                audit.getScheduledDate(), audit.getEndDate(), timeFrom, timeTo);
+        if (targetWindowOpt.isPresent()) {
+          Optional<String> conflict =
+              AuditScheduleOverlapHelper.findFirstConflict(
+                  overlapIndex,
+                  targetWindowOpt.get(),
+                  targetAuditIdSet,
+                  employees,
+                  variables,
+                  freelancers);
+          if (conflict.isPresent()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, conflict.get());
           }
         }
       }
@@ -1937,6 +1808,12 @@ public class AuditService {
     List<AssignedFreelancer> freelancers = assignedFreelancerRepo.findByAuditIn(List.of(audit));
 
     audit.setScheduledDate(scheduledDate);
+    if (prevDate != null && audit.getEndDate() != null && !audit.getEndDate().isBefore(prevDate)) {
+      long spanDays = java.time.temporal.ChronoUnit.DAYS.between(prevDate, audit.getEndDate());
+      audit.setEndDate(scheduledDate.plusDays(spanDays));
+    } else if (audit.getEndDate() != null && audit.getEndDate().isBefore(scheduledDate)) {
+      audit.setEndDate(scheduledDate);
+    }
     Audit saved = repo.save(audit);
     log.info("Audit ID {} rescheduled to {} (previous date: {})", id, scheduledDate, prevDate);
 

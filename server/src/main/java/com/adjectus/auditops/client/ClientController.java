@@ -186,9 +186,29 @@ public class ClientController {
       }
     }
 
+    List<String> brandNames = reqBody.extractBrandNames();
+    Set<String> seenBrandNames = new HashSet<>();
+    for (String brandName : brandNames) {
+      if (brandName.isBlank()) continue;
+      String normalizedBrand = brandName.trim().toLowerCase(java.util.Locale.ROOT);
+      if (!seenBrandNames.add(normalizedBrand)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Duplicate brand name '" + brandName.trim() + "' in request.");
+      }
+      if (SecurityUtils.isCurrentUserPm()
+          && userEmail != null
+          && brandRepo.existsBrandWithNameForPm(brandName.trim(), userEmail, null)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "You already have a brand named '"
+                + brandName.trim()
+                + "'. Brand names must be unique across all clients you manage.");
+      }
+    }
+
     Client createdClient = svc.create(client);
 
-    List<String> brandNames = reqBody.extractBrandNames();
     for (String brandName : brandNames) {
       if (!brandName.isBlank()) {
         Brand brand = new Brand();
@@ -256,10 +276,35 @@ public class ClientController {
     if (reqBody.brands() != null) {
       List<String> newBrandNames = reqBody.extractBrandNames();
       List<Brand> existingBrands = brandRepo.findByClientId(id);
+      String pmEmail =
+          SecurityUtils.isCurrentUserPm() ? SecurityUtils.getCurrentUserEmail().orElse("") : null;
       for (String bName : newBrandNames) {
+        if (bName.isBlank()) continue;
         boolean exists =
             existingBrands.stream().anyMatch(b -> b.getName().equalsIgnoreCase(bName));
-        if (!exists && !bName.isBlank()) {
+        if (!exists) {
+          if (pmEmail != null && brandRepo.existsBrandWithNameForPm(bName.trim(), pmEmail, null)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "You already have a brand named '"
+                    + bName.trim()
+                    + "'. Brand names must be unique across all clients you manage.");
+          }
+          if (pmEmail == null) {
+            for (com.adjectus.auditops.auth.ProjectManager pm :
+                svc.findManagingPmsForClient(id)) {
+              if (pm.getEmail() != null
+                  && brandRepo.existsBrandWithNameForPm(bName.trim(), pm.getEmail(), null)) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Project manager '"
+                        + (pm.getName() != null ? pm.getName() : pm.getEmail())
+                        + "' already has a brand named '"
+                        + bName.trim()
+                        + "'. Brand names must be unique per project manager.");
+              }
+            }
+          }
           Brand newBrand = new Brand();
           newBrand.setName(bName);
           newBrand.setClient(client);

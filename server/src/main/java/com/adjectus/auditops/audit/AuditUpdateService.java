@@ -1,5 +1,6 @@
 package com.adjectus.auditops.audit;
 
+import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.brand.Brand;
 import com.adjectus.auditops.brand.BrandRepository;
 import com.adjectus.auditops.city.City;
@@ -9,6 +10,7 @@ import com.adjectus.auditops.client.ClientRepository;
 import com.adjectus.auditops.common.entity.Employee;
 import com.adjectus.auditops.freelancer.Freelancer;
 import com.adjectus.auditops.freelancer.FreelancerRepository;
+import com.adjectus.auditops.internalauditor.InternalAuditor;
 import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.oyo.address.Address;
 import com.adjectus.auditops.oyo.address.AddressRepository;
@@ -404,7 +406,9 @@ public class AuditUpdateService {
 
           // 6: To Date
           String toDateVal = "";
-          if (audit.getScheduledDate() != null) {
+          if (audit.getEndDate() != null) {
+            toDateVal = audit.getEndDate().toString();
+          } else if (audit.getScheduledDate() != null) {
             if (audit.getTimeFrom() != null && audit.getTimeTo() != null && audit.getTimeTo().isBefore(audit.getTimeFrom())) {
               toDateVal = audit.getScheduledDate().plusDays(1).toString();
             } else {
@@ -973,6 +977,22 @@ public class AuditUpdateService {
     List<Variable> existingVariables = variableRepo.findAll();
     List<Freelancer> existingFreelancers = freelancerRepo.findAll();
 
+    Set<Long> batchAuditIds = new HashSet<>();
+    for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+      Row row = sheet.getRow(r);
+      if (row == null || isRowEmpty(row)) continue;
+      String rawId = getCellStr(row, mapping.auditIdCol);
+      if (!rawId.isBlank()) {
+        try {
+          batchAuditIds.add(Long.parseLong(rawId.replace(".0", "").trim()));
+        } catch (NumberFormatException ignored) {
+        }
+      }
+    }
+    AuditScheduleOverlapHelper.AssignmentIndex overlapIndex =
+        AuditScheduleOverlapHelper.AssignmentIndex.load(
+            assignedEmpRepo, assignedAgentRepo, assignedFreelancerRepo, batchAuditIds);
+
     for (int r = 1; r <= sheet.getLastRowNum(); r++) {
       Row row = sheet.getRow(r);
       if (row == null || isRowEmpty(row)) continue;
@@ -1185,6 +1205,28 @@ public class AuditUpdateService {
         rowMap.put("freelancerPhone", flPhoneRaw);
         rowMap.put("freelancerFee", flFeeRaw);
 
+        if (audit != null && audit.getCompleted() == null && audit.getCancelled() == null) {
+          Optional<AuditScheduleOverlapHelper.ScheduleWindow> targetWindowOpt =
+              AuditScheduleOverlapHelper.fromAudit(audit);
+          if (targetWindowOpt.isPresent()) {
+            AuditScheduleOverlapHelper.ScheduleWindow targetWindow = targetWindowOpt.get();
+            List<InternalAuditor> rowEmps =
+                resolveUpdateAuditorsForOverlap(auditorNames, employeesByName);
+            AuditScheduleOverlapHelper.recordCellConflictErrors(
+                overlapIndex,
+                audit.getId(),
+                targetWindow,
+                rowEmps,
+                List.of(),
+                List.of(),
+                dataRowIndex,
+                displayRowNum,
+                rowErrors,
+                cellErrors);
+            overlapIndex.addAll(audit.getId(), targetWindow, rowEmps, List.of(), List.of());
+          }
+        }
+
         rowMap.put("_hasError", !rowErrors.isEmpty());
         rowMap.put("_errors", rowErrors);
         rowMap.put("_rowNumber", displayRowNum);
@@ -1350,9 +1392,10 @@ public class AuditUpdateService {
         rowErrors.put("brand", msg);
         cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, brandRaw));
       } else {
-        Optional<Brand> brandMatch = brandRepo.findFirstByNameIgnoreCase(brandRaw.trim());
-        if (brandMatch.isEmpty()) {
-          String msg = "Brand '" + brandRaw.trim() + "' does not exist. Please create it under your client in the Client Directory first.";
+        try {
+          resolveRetailBrandForUpdate(audit, brandRaw.trim(), null);
+        } catch (ResponseStatusException ex) {
+          String msg = ex.getReason() != null ? ex.getReason() : "Invalid brand";
           rowErrors.put("brand", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, brandRaw));
         }
@@ -1460,6 +1503,36 @@ public class AuditUpdateService {
       rowMap.put("freelancerPhone", flPhoneRaw);
       rowMap.put("freelancerFee", flFeeRaw);
 
+      if ((audit == null || (audit.getCompleted() == null && audit.getCancelled() == null))
+          && parsedFromDate != null
+          && parsedFrom != null
+          && parsedTo != null) {
+        Optional<AuditScheduleOverlapHelper.ScheduleWindow> targetWindowOpt =
+            AuditScheduleOverlapHelper.computeWindow(parsedFromDate, parsedToDate, parsedFrom, parsedTo);
+        if (targetWindowOpt.isPresent()) {
+          AuditScheduleOverlapHelper.ScheduleWindow targetWindow = targetWindowOpt.get();
+          List<InternalAuditor> rowEmps =
+              resolveUpdateAuditorsForOverlap(auditorNames, employeesByName);
+          List<Freelancer> rowFls = resolveUpdateFreelancersForOverlap(flRaw, flPhoneRaw);
+          List<Variable> rowVars =
+              resolveUpdateVariablesForOverlap(
+                  vendorRaw, vendorPhoneRaw, agentRaw, agentPhoneRaw, existingVariables);
+          Long rowAuditId = audit != null ? audit.getId() : (-1L - dataRowIndex);
+          AuditScheduleOverlapHelper.recordCellConflictErrors(
+              overlapIndex,
+              rowAuditId,
+              targetWindow,
+              rowEmps,
+              rowVars,
+              rowFls,
+              dataRowIndex,
+              displayRowNum,
+              rowErrors,
+              cellErrors);
+          overlapIndex.addAll(rowAuditId, targetWindow, rowEmps, rowVars, rowFls);
+        }
+      }
+
       rowMap.put("_hasError", !rowErrors.isEmpty());
       rowMap.put("_errors", rowErrors);
       rowMap.put("_rowNumber", displayRowNum);
@@ -1524,10 +1597,44 @@ public class AuditUpdateService {
                         HttpStatus.NOT_FOUND, "Audit " + auditId + " not found"));
 
     String auditDateStr =
-        rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
+        rowMap.containsKey("fromDate") && rowMap.get("fromDate") != null
+            ? String.valueOf(rowMap.get("fromDate")).trim()
+            : rowMap.get("auditDate") != null ? String.valueOf(rowMap.get("auditDate")).trim() : "";
     LocalDate newDate = !auditDateStr.isBlank() ? parseAnyDate(auditDateStr) : null;
+    if ((rowMap.containsKey("fromDate") || rowMap.containsKey("auditDate"))
+        && !auditDateStr.isBlank()
+        && newDate == null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Invalid audit date format: " + auditDateStr);
+    }
+    if (rowMap.containsKey("toDate") || rowMap.containsKey("endDate")) {
+      String endDateStr =
+          rowMap.containsKey("toDate") && rowMap.get("toDate") != null
+              ? String.valueOf(rowMap.get("toDate")).trim()
+              : rowMap.get("endDate") != null ? String.valueOf(rowMap.get("endDate")).trim() : "";
+      if (!endDateStr.isBlank()) {
+        LocalDate parsedEndDate = parseAnyDate(endDateStr);
+        if (parsedEndDate == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Invalid end date format: " + endDateStr);
+        }
+        LocalDate effectiveStartDate =
+            (rowMap.containsKey("fromDate") || rowMap.containsKey("auditDate"))
+                ? newDate
+                : audit.getScheduledDate();
+        if (effectiveStartDate == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "To date cannot be provided without From date");
+        }
+        if (parsedEndDate.isBefore(effectiveStartDate)) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "To date cannot be earlier than From date");
+        }
+      }
+    }
     LocalDate previousDate = audit.getScheduledDate();
-    boolean isDateChanged = previousDate != null && !Objects.equals(newDate, previousDate);
+    boolean hasDateKey = rowMap.containsKey("fromDate") || rowMap.containsKey("auditDate");
+    boolean isDateChanged = hasDateKey && previousDate != null && !Objects.equals(newDate, previousDate);
     boolean wasCompleted =
         "completed".equalsIgnoreCase(audit.getStatus()) || audit.getCompleted() != null;
 
@@ -1548,30 +1655,11 @@ public class AuditUpdateService {
     // Validation rules
     if (!isOyoAudit && rowMap.containsKey("brand") && rowMap.get("brand") != null && !String.valueOf(rowMap.get("brand")).isBlank()) {
       String brandStr = String.valueOf(rowMap.get("brand")).trim();
-      Client client = null;
-      if (rowMap.containsKey("client") && rowMap.get("client") != null && !String.valueOf(rowMap.get("client")).isBlank()) {
-        String clientStr = String.valueOf(rowMap.get("client")).trim();
-        client = clientRepo.findFirstByNameIgnoreCase(clientStr).orElse(null);
-      }
-      if (client == null && audit.getStore() != null && audit.getStore().getBrand() != null) {
-        client = audit.getStore().getBrand().getClient();
-      }
-
-      Brand brand = null;
-      if (client != null) {
-        brand = brandRepo.findFirstByNameIgnoreCaseAndClient(brandStr, client).orElse(null);
-      }
-      if (brand == null) {
-        brand = brandRepo.findFirstByNameIgnoreCase(brandStr).orElse(null);
-      }
-
-      if (brand == null) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Brand '"
-                + brandStr
-                + "' does not exist. Please create it under your client in the Client Directory first.");
-      }
+      String clientStr =
+          rowMap.containsKey("client") && rowMap.get("client") != null
+              ? String.valueOf(rowMap.get("client")).trim()
+              : null;
+      resolveRetailBrandForUpdate(audit, brandStr, clientStr);
     }
 
     if (rowMap.containsKey("proformaNum")) {
@@ -1628,6 +1716,95 @@ public class AuditUpdateService {
         "unassignedAuditorCount", res.unassignedCount());
   }
 
+  private Brand resolveRetailBrandForUpdate(
+      Audit audit, String brandStr, String optionalClientStr) {
+    String trimmedBrand = brandStr.trim();
+    List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
+    if (matchedBrands.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Brand '"
+              + trimmedBrand
+              + "' does not exist. Please create it under your client in the Client Directory first.");
+    }
+
+    List<Brand> candidates = matchedBrands;
+    if (SecurityUtils.isCurrentUserPm()) {
+      String pmEmail = SecurityUtils.getCurrentUserEmail().orElse("");
+      candidates =
+          matchedBrands.stream()
+              .filter(
+                  b ->
+                      b.getClient() != null
+                          && b.getClient().getId() != null
+                          && clientRepo.isClientManagedOrCreatedByPm(b.getClient().getId(), pmEmail))
+              .toList();
+      if (candidates.isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Brand '"
+                + trimmedBrand
+                + "' does not belong to any client managed by you.");
+      }
+    }
+
+    Brand resolved = null;
+    if (optionalClientStr != null && !optionalClientStr.isBlank()) {
+      String targetClientName = optionalClientStr.trim();
+      resolved =
+          candidates.stream()
+              .filter(
+                  b ->
+                      b.getClient() != null
+                          && b.getClient().getName() != null
+                          && b.getClient().getName().trim().equalsIgnoreCase(targetClientName))
+              .findFirst()
+              .orElse(null);
+    }
+    if (resolved == null
+        && audit != null
+        && audit.getStore() != null
+        && audit.getStore().getBrand() != null
+        && audit.getStore().getBrand().getClient() != null) {
+      Long currentClientId = audit.getStore().getBrand().getClient().getId();
+      if (currentClientId != null) {
+        resolved =
+            candidates.stream()
+                .filter(b -> b.getClient() != null && currentClientId.equals(b.getClient().getId()))
+                .findFirst()
+                .orElse(null);
+      }
+    }
+    if (resolved == null) {
+      resolved = candidates.get(0);
+    }
+
+    ProjectManager auditPm =
+        audit != null && audit.getProforma() != null ? audit.getProforma().getProjectManager() : null;
+    if (auditPm != null
+        && resolved.getClient() != null
+        && resolved.getClient().getId() != null) {
+      List<ProjectManager> otherPms =
+          clientRepo.findOtherManagingPmsForClient(resolved.getClient().getId(), auditPm.getId());
+      if (!otherPms.isEmpty()) {
+        ProjectManager otherPm = otherPms.get(0);
+        String otherName =
+            otherPm.getName() != null && !otherPm.getName().isBlank()
+                ? otherPm.getName()
+                : otherPm.getEmail();
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Client '"
+                + resolved.getClient().getName()
+                + "' is already managed by another project manager ("
+                + otherName
+                + "). Two PMs cannot manage retail audits for the same client.");
+      }
+    }
+
+    return resolved;
+  }
+
   public SingleAuditUpdateResult applyAuditUpdate(
       Audit audit,
       Map<String, Object> rowMap,
@@ -1667,6 +1844,29 @@ public class AuditUpdateService {
         }
         audit.setScheduledDate(newDate);
       }
+    }
+
+    if (rowMap.containsKey("toDate") || rowMap.containsKey("endDate")) {
+      String toDateStr =
+          rowMap.containsKey("toDate") && rowMap.get("toDate") != null
+              ? String.valueOf(rowMap.get("toDate")).trim()
+              : rowMap.get("endDate") != null ? String.valueOf(rowMap.get("endDate")).trim() : "";
+      LocalDate newEndDate = !toDateStr.isBlank() ? parseAnyDate(toDateStr) : null;
+      if (newEndDate != null && audit.getScheduledDate() == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "To date cannot be provided without From date");
+      }
+      if (newEndDate != null
+          && audit.getScheduledDate() != null
+          && newEndDate.isBefore(audit.getScheduledDate())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "To date cannot be earlier than From date");
+      }
+      audit.setEndDate(newEndDate);
+    } else if (audit.getScheduledDate() == null) {
+      audit.setEndDate(null);
+    } else if (audit.getEndDate() != null && audit.getEndDate().isBefore(audit.getScheduledDate())) {
+      audit.setEndDate(audit.getScheduledDate());
     }
 
     // 2. Times, SOH, Stock Value, Commercial, Note
@@ -1799,21 +1999,9 @@ public class AuditUpdateService {
           rowMap.get("brand") != null ? String.valueOf(rowMap.get("brand")).trim() : "";
 
       if (!brandStr.isBlank()) {
-        Client currentClient = store.getBrand() != null ? store.getBrand().getClient() : null;
-        Brand brand = null;
-        if (currentClient != null) {
-          brand = brandRepo.findFirstByNameIgnoreCaseAndClient(brandStr, currentClient).orElse(null);
-        }
-        if (brand == null) {
-          brand = brandRepo.findFirstByNameIgnoreCase(brandStr).orElse(null);
-        }
-        if (brand == null) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST,
-              "Brand '"
-                  + brandStr
-                  + "' does not exist. Please create it under your client in the Client Directory first.");
-        }
+        String clientStr =
+            rowMap.get("client") != null ? String.valueOf(rowMap.get("client")).trim() : null;
+        Brand brand = resolveRetailBrandForUpdate(audit, brandStr, clientStr);
         store.setBrand(brand);
       }
       storeRepo.save(store);
@@ -2146,6 +2334,43 @@ public class AuditUpdateService {
       }
     }
 
+    if (audit.getCompleted() == null && audit.getCancelled() == null) {
+      AuditScheduleOverlapHelper.fromAudit(audit)
+          .ifPresent(
+              targetWindow -> {
+                List<InternalAuditor> finalEmps =
+                    assignedEmpRepo.findByAuditIn(List.of(audit)).stream()
+                        .map(AssignedEmployee::getEmployee)
+                        .filter(Objects::nonNull)
+                        .toList();
+                List<Variable> finalVars =
+                    assignedAgentRepo.findByAuditIn(List.of(audit)).stream()
+                        .map(AssignedAgent::getVariable)
+                        .filter(Objects::nonNull)
+                        .toList();
+                List<Freelancer> finalFls =
+                    assignedFreelancerRepo.findByAuditIn(List.of(audit)).stream()
+                        .map(AssignedFreelancer::getFreelancer)
+                        .filter(Objects::nonNull)
+                        .toList();
+                if (!finalEmps.isEmpty() || !finalVars.isEmpty() || !finalFls.isEmpty()) {
+                  Set<Long> excluded = audit.getId() != null ? Set.of(audit.getId()) : Set.of();
+                  AuditScheduleOverlapHelper.AssignmentIndex overlapIndex =
+                      AuditScheduleOverlapHelper.AssignmentIndex.load(
+                          assignedEmpRepo,
+                          assignedAgentRepo,
+                          assignedFreelancerRepo,
+                          excluded);
+                  AuditScheduleOverlapHelper.findFirstConflict(
+                          overlapIndex, targetWindow, excluded, finalEmps, finalVars, finalFls)
+                      .ifPresent(
+                          msg -> {
+                            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg);
+                          });
+                }
+              });
+    }
+
     auditRepo.save(audit);
 
     // 7. If was completed: compare before & after and record in audit_post_completion_changes
@@ -2219,6 +2444,7 @@ public class AuditUpdateService {
     m.put("Party Code", a.getEffectiveLocationCode() != null ? a.getEffectiveLocationCode() : "-");
     m.put("Party Name", a.getEffectiveLocationName() != null ? a.getEffectiveLocationName() : "-");
     m.put("Audit Date", a.getScheduledDate() != null ? a.getScheduledDate().toString() : "-");
+    m.put("End Date", a.getEndDate() != null ? a.getEndDate().toString() : "-");
     m.put("From Time", a.getTimeFrom() != null ? a.getTimeFrom().toString() : "-");
     m.put("To Time", a.getTimeTo() != null ? a.getTimeTo().toString() : "-");
     m.put("Brand", h != null ? "Oyo" : (b != null ? b.getName() : "-"));
@@ -2289,6 +2515,69 @@ public class AuditUpdateService {
     if (o1 == null && o2 == null) return true;
     if (o1 == null || o2 == null) return false;
     return o1.toString().trim().equalsIgnoreCase(o2.toString().trim());
+  }
+
+  private List<InternalAuditor> resolveUpdateAuditorsForOverlap(
+      List<String> auditorNames, Map<String, Employee> employeesByName) {
+    List<InternalAuditor> resolved = new ArrayList<>();
+    for (String an : auditorNames) {
+      Employee e = employeesByName.get(an.trim().toLowerCase(Locale.ROOT));
+      if (e instanceof InternalAuditor ia && ia.getId() != null) {
+        resolved.add(ia);
+      }
+    }
+    return resolved;
+  }
+
+  private List<Freelancer> resolveUpdateFreelancersForOverlap(String flRaw, String flPhoneRaw) {
+    List<String> flNames = splitCommaSeparated(flRaw);
+    List<String> flPhones = splitCommaSeparated(flPhoneRaw);
+    List<Freelancer> resolved = new ArrayList<>();
+    for (int fi = 0; fi < flNames.size(); fi++) {
+      String fp = fi < flPhones.size() ? flPhones.get(fi) : null;
+      Freelancer matched = findMatchingFreelancer(flNames.get(fi), fp);
+      if (matched != null && matched.getId() != null) {
+        resolved.add(matched);
+      }
+    }
+    return resolved;
+  }
+
+  private List<Variable> resolveUpdateVariablesForOverlap(
+      String vendorRaw,
+      String vendorPhoneRaw,
+      String agentRaw,
+      String agentPhoneRaw,
+      List<Variable> existingVariables) {
+    List<String> agentNames = splitCommaSeparated(agentRaw);
+    if (agentNames.isEmpty()) {
+      return List.of();
+    }
+    List<String> agentPhones = splitCommaSeparated(agentPhoneRaw);
+    List<String> vendorNames = splitCommaSeparated(vendorRaw);
+    List<String> vendorPhones = splitCommaSeparated(vendorPhoneRaw);
+    Vendor primaryVendor =
+        vendorNames.isEmpty()
+            ? null
+            : findMatchingVendor(
+                vendorNames.get(0), vendorPhones.isEmpty() ? null : vendorPhones.get(0));
+    List<Variable> resolved = new ArrayList<>();
+    for (int ai = 0; ai < agentNames.size(); ai++) {
+      String an = agentNames.get(ai);
+      String ap = ai < agentPhones.size() ? agentPhones.get(ai) : null;
+      Variable matched =
+          primaryVendor != null
+              ? findMatchingVariable(an, ap, primaryVendor.getId())
+              : existingVariables.stream()
+                  .filter(
+                      v -> v.getName() != null && v.getName().trim().equalsIgnoreCase(an.trim()))
+                  .findFirst()
+                  .orElse(null);
+      if (matched != null && matched.getId() != null) {
+        resolved.add(matched);
+      }
+    }
+    return resolved;
   }
 
   private Vendor findMatchingVendor(String name, String phone) {

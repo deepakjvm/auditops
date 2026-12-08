@@ -52,11 +52,79 @@ public record AuditResponse(
     Integer physicalStockQty,
     Double physicalStockValue,
     Double clientBillingAmount,
-    Hotel hotel
+    Hotel hotel,
+    LocalDate endDate
 ) {
   @JsonProperty("assignedVars")
   public List<AssignedAgent> assignedVars() {
     return assignedAgents;
+  }
+
+  public AuditResponse(
+      Long id,
+      LocalDate createdAt,
+      Store store,
+      ProformaInvoice proforma,
+      Vendor vendor,
+      Completed completed,
+      Cancelled cancelled,
+      Integer stockQty,
+      Integer stockValue,
+      String commercial,
+      String note,
+      LocalDate scheduledDate,
+      LocalTime timeFrom,
+      LocalTime timeTo,
+      LocalDateTime assignedAt,
+      String externalAccessToken,
+      String projectManagerName,
+      Integer mandays,
+      String status,
+      boolean isRescheduled,
+      Integer rescheduledCount,
+      List<AssignedEmployee> assignedEmps,
+      List<AssignedAgent> assignedAgents,
+      List<AssignedFreelancer> assignedFreelancers,
+      List<Vendor> vendors,
+      List<String> internalEmployees,
+      Integer physicalStockQty,
+      Double physicalStockValue,
+      Double clientBillingAmount,
+      Hotel hotel
+  ) {
+    this(
+        id,
+        createdAt,
+        store,
+        proforma,
+        vendor,
+        completed,
+        cancelled,
+        stockQty,
+        stockValue,
+        commercial,
+        note,
+        scheduledDate,
+        timeFrom,
+        timeTo,
+        assignedAt,
+        externalAccessToken,
+        projectManagerName,
+        mandays,
+        status,
+        isRescheduled,
+        rescheduledCount,
+        assignedEmps,
+        assignedAgents,
+        assignedFreelancers,
+        vendors,
+        internalEmployees,
+        physicalStockQty,
+        physicalStockValue,
+        clientBillingAmount,
+        hotel,
+        null
+    );
   }
 
   public AuditResponse(
@@ -257,7 +325,8 @@ public record AuditResponse(
         audit.getPhysicalStockQty(),
         audit.getPhysicalStockValue(),
         null,
-        audit.getHotel()
+        audit.getHotel(),
+        audit.getEndDate()
     );
   }
 

@@ -23,7 +23,8 @@ public class RaQueryParser {
           "billingRequest.approvedAt";
       case "disputedDate", "disputedAt", "billing.disputedAt", "billingRequest.disputedAt", "disputed_at" ->
           "billingRequest.disputedAt";
-      case "completedDate", "completed.date" -> "completed.date";
+      case "completedDate", "completed.date", "completed.approvedAt" -> "completed.approvedAt";
+      case "completed.submittedAt" -> "completed.submittedAt";
       case "createdAt", "created_at", "dateAdded" -> "createdAt";
       case "scheduledDate", "auditDate" -> "auditDate";
       case "previousDate" -> "previousDate";

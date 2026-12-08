@@ -93,6 +93,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
 
   // Form states
   const [scheduledDate, setScheduledDate] = React.useState("");
+  const [endDate, setEndDate] = React.useState("");
   const [shift, setShift] = React.useState("");
   const [fromTime, setFromTime] = React.useState("");
   const [toTime, setToTime] = React.useState("");
@@ -309,6 +310,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   React.useEffect(() => {
     if (audit) {
       setScheduledDate(audit.scheduledDate || "");
+      setEndDate(audit.endDate || audit.scheduledDate || "");
       const shiftVal = audit.store?.shift;
       setShift(
         shiftVal === "DAY_SHIFT" || shiftVal === "day"
@@ -565,6 +567,16 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       return;
     }
 
+    if (endDate && !scheduledDate) {
+      setValidationError("End date cannot be set without an Audit Date.");
+      return;
+    }
+
+    if (endDate && scheduledDate && endDate < scheduledDate) {
+      setValidationError("End date cannot be earlier than Audit Date.");
+      return;
+    }
+
     try {
       setIsSubmitting(true);
 
@@ -602,6 +614,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       const payload: Record<string, any> = {
         updateNote: updateNote.trim(),
         auditDate: scheduledDate || null,
+        endDate: scheduledDate ? (endDate || scheduledDate) : null,
         shift: shift || null,
         fromTime: fromTime || null,
         toTime: toTime || null,
@@ -786,12 +799,15 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       <div className="flex items-center justify-between">
                         <Label htmlFor="auditDate" className="text-xs font-medium flex items-center gap-1.5">
                           <Calendar className="size-3.5 text-muted-foreground" />
-                          Audit Date
+                          Audit Date (From Date)
                         </Label>
                         {scheduledDate && (
                           <button
                             type="button"
-                            onClick={() => setScheduledDate("")}
+                            onClick={() => {
+                              setScheduledDate("");
+                              setEndDate("");
+                            }}
                             className="text-[11px] text-muted-foreground hover:text-destructive flex items-center gap-0.5 cursor-pointer"
                             title="Remove date (make unscheduled)"
                           >
@@ -805,7 +821,15 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                           id="auditDate"
                           type="date"
                           value={scheduledDate}
-                          onChange={(e) => setScheduledDate(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setScheduledDate(val);
+                            if (!val) {
+                              setEndDate("");
+                            } else if (!endDate || endDate < val) {
+                              setEndDate(val);
+                            }
+                          }}
                           className="h-9 text-xs flex-1"
                         />
                         {scheduledDate && (
@@ -813,7 +837,10 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => setScheduledDate("")}
+                            onClick={() => {
+                              setScheduledDate("");
+                              setEndDate("");
+                            }}
                             className="h-9 px-2 text-xs text-muted-foreground hover:text-destructive shrink-0 cursor-pointer"
                             title="Remove date"
                           >
@@ -830,19 +857,24 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="shift" className="text-xs font-medium flex items-center gap-1.5">
-                        <Clock className="size-3.5 text-muted-foreground" />
-                        Shift
+                      <Label htmlFor="endDate" className="text-xs font-medium flex items-center gap-1.5">
+                        <Calendar className="size-3.5 text-muted-foreground" />
+                        End Date (To Date)
                       </Label>
-                      <Select value={shift} onValueChange={setShift}>
-                        <SelectTrigger id="shift" className="h-9 text-xs">
-                          <SelectValue placeholder="Select Shift" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Day shift">Day shift</SelectItem>
-                          <SelectItem value="Night shift">Night shift</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <Input
+                        id="endDate"
+                        type="date"
+                        min={scheduledDate || undefined}
+                        value={endDate}
+                        onChange={(e) => setEndDate(e.target.value)}
+                        disabled={!scheduledDate}
+                        className="h-9 text-xs"
+                      />
+                      <span className="text-[11px] text-muted-foreground">
+                        {scheduledDate
+                          ? "Leave same as Audit Date for 1-day audits, or set later for multi-day audits."
+                          : "Set Audit Date first."}
+                      </span>
                     </div>
 
                     <div className="space-y-1.5">
@@ -869,7 +901,23 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                       />
                     </div>
 
-                    <div className="space-y-1.5 sm:col-span-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="shift" className="text-xs font-medium flex items-center gap-1.5">
+                        <Clock className="size-3.5 text-muted-foreground" />
+                        Shift
+                      </Label>
+                      <Select value={shift} onValueChange={setShift}>
+                        <SelectTrigger id="shift" className="h-9 text-xs">
+                          <SelectValue placeholder="Select Shift" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Day shift">Day shift</SelectItem>
+                          <SelectItem value="Night shift">Night shift</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
                       <Label htmlFor="commercial" className="text-xs font-medium">Commercial Model</Label>
                       <Input
                         id="commercial"

@@ -364,7 +364,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
           </Badge>
         );
       case "unassigned":
-      case "scheduled":
         return (
           <Badge
             variant="outline"
@@ -384,7 +383,6 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
             Missed Schedule
           </Badge>
         );
-      case "assigned":
       case "pending":
         return (
           <Badge
@@ -590,6 +588,11 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             </span>
                             <span className="text-base font-semibold">
                               {formatDate(audit.scheduledDate)}
+                              {audit.endDate &&
+                              audit.scheduledDate &&
+                              audit.endDate > audit.scheduledDate
+                                ? ` - ${formatDate(audit.endDate)}`
+                                : ""}
                             </span>
                             {formatTimeRange(audit.timeFrom, audit.timeTo) && (
                               <span className="text-xs text-muted-foreground block font-normal">
@@ -1151,6 +1154,11 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                               <span className="font-medium flex items-center gap-1 text-sm">
                                 <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
                                 {formatDate(audit.scheduledDate)}
+                                {audit.endDate &&
+                                audit.scheduledDate &&
+                                audit.endDate > audit.scheduledDate
+                                  ? ` - ${formatDate(audit.endDate)}`
+                                  : ""}
                               </span>
                               <div className="flex items-center gap-2 mt-0.5">
                                 {formatTimeRange(
@@ -1957,19 +1965,14 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                               </div>
                             )}
 
-                            {audit.completed &&
-                              (audit.completed.date ||
-                                audit.completed.submittedAt) && (
-                                <div className="text-[11px] text-muted-foreground pt-1 flex items-center justify-between">
-                                  <span>Submitted Date:</span>
-                                  <span className="font-medium text-foreground">
-                                    {formatDate(
-                                      audit.completed.date ||
-                                        audit.completed.submittedAt,
-                                    )}
-                                  </span>
-                                </div>
-                              )}
+                            {audit.completed?.submittedAt && (
+                              <div className="text-[11px] text-muted-foreground pt-1 flex items-center justify-between">
+                                <span>Submitted Date:</span>
+                                <span className="font-medium text-foreground">
+                                  {formatDate(audit.completed.submittedAt)}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           {/* Approve & Reject Buttons in Field Activity Section */}

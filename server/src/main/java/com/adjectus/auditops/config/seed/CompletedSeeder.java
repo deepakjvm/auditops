@@ -35,8 +35,8 @@ public class CompletedSeeder {
 
       Instant from = LocalDate.of(2026, 8, 21).atStartOfDay(ZoneOffset.UTC).toInstant();
       Instant to = LocalDate.of(2026, 8, 30 + 1).atStartOfDay(ZoneOffset.UTC).toInstant();
-      completed.setDate(
-          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate());
+      LocalDate seededDate =
+          faker.timeAndDate().between(from, to).atZone(ZoneId.of("UTC")).toLocalDate();
 
       completed.setVarianceReportUrl(
           "http://127.0.0.1:9000/proforma-invoices/variance-reports/sample-variance-report-"
@@ -56,10 +56,8 @@ public class CompletedSeeder {
               + ".pdf");
 
       completed.setStatus("APPROVED");
-      completed.setSubmittedAt(
-          LocalDate.of(2026, 8, 20).atStartOfDay().plusHours(18));
-      completed.setApprovedAt(
-          LocalDate.of(2026, 8, 22).atStartOfDay().plusHours(10));
+      completed.setSubmittedAt(seededDate.atStartOfDay().plusHours(18));
+      completed.setApprovedAt(seededDate.plusDays(2).atStartOfDay().plusHours(10));
       completed.setApprovedByEmail("deepak.pm@adjectus.com");
       completed.setApprovedByName("Deepak PM");
 

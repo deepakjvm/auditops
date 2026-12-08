@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router";
 import { DirectoryHeader } from "@/components/DirectoryHeader";
 import { Confirm } from "@/components/admin/confirm";
 import { useTheme } from "@/components/admin/use-theme";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -50,106 +49,51 @@ const ClientGrid = ({
         headerName: "Client Name",
         minWidth: 170,
         flex: 1.2,
-        cellRenderer: (params: any) => (
-          <span className="font-medium text-foreground">{params.value || "—"}</span>
-        ),
+        valueGetter: (params) => params.data?.name || "—",
       },
       {
         field: "regionalBizMgr",
         headerName: "Regional Business Manager",
         minWidth: 180,
         flex: 1,
-        cellRenderer: (params: any) => (
-          <span className="text-xs">{params.value || "—"}</span>
-        ),
+        valueGetter: (params) => params.data?.regionalBizMgr || "—",
       },
       {
         field: "rbmNum",
         headerName: "Phone No.",
         minWidth: 130,
-        cellRenderer: (params: any) =>
-          params.value ? (
-            <a
-              href={`tel:${params.value}`}
-              onClick={(e) => e.stopPropagation()}
-              className="hover:underline text-foreground text-xs font-mono"
-            >
-              {params.value}
-            </a>
-          ) : (
-            <span className="text-muted-foreground italic text-xs">None</span>
-          ),
+        valueGetter: (params) => params.data?.rbmNum || "—",
       },
       {
         headerName: "Brands",
         minWidth: 200,
         flex: 1.5,
-        sortable: false,
-        filter: false,
-        cellRenderer: (params: any) => {
+        valueGetter: (params) => {
           const brands = params.data?.brands || [];
-          if (brands.length === 0) {
-            return (
-              <span className="text-muted-foreground text-xs italic">
-                No brands
-              </span>
-            );
-          }
-          const display = brands.slice(0, 3);
-          const remaining = brands.length - display.length;
-          return (
-            <div className="flex flex-wrap items-center gap-1 py-1">
-              {display.map((b: { id?: number; name: string }, i: number) => (
-                <Badge
-                  key={b.id ?? i}
-                  variant="secondary"
-                  className="text-[11px] font-normal"
-                >
-                  {b.name}
-                </Badge>
-              ))}
-              {remaining > 0 && (
-                <span className="text-[11px] text-muted-foreground font-medium">
-                  +{remaining} more
-                </span>
-              )}
-            </div>
-          );
+          const names = brands.map((b) => b.name).filter(Boolean);
+          return names.length > 0 ? names.join(", ") : "—";
         },
       },
-      {
-        headerName: "Created By",
-        minWidth: 130,
-        valueGetter: (params) =>
-          params.data?.createdByPm?.name ||
-          params.data?.createdByPm?.email ||
-          params.data?.createdByBh?.name ||
-          params.data?.createdByBh?.email ||
-          "—",
-        cellRenderer: (params: any) => (
-          <span className="text-xs text-muted-foreground">{params.value}</span>
-        ),
-      },
+      ...(isBusinessHead
+        ? [
+            {
+              headerName: "Created By",
+              minWidth: 130,
+              valueGetter: (params: { data?: Client }) =>
+                params.data?.createdByPm?.name ||
+                params.data?.createdByPm?.email ||
+                params.data?.createdByBh?.name ||
+                params.data?.createdByBh?.email ||
+                "—",
+            } satisfies ColDef<Client>,
+          ]
+        : []),
       {
         field: "active",
         headerName: "Status",
         minWidth: 100,
-        cellRenderer: (params: any) =>
-          params.value === false ? (
-            <Badge
-              variant="outline"
-              className="text-muted-foreground bg-muted/60 border-border text-[11px] font-normal"
-            >
-              Inactive
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              className="text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800 text-[11px] font-normal"
-            >
-              Active
-            </Badge>
-          ),
+        valueGetter: (params) =>
+          params.data?.active === false ? "Inactive" : "Active",
       },
       {
         headerName: "Actions",

@@ -106,7 +106,7 @@ public class AuditLifecycleIntegrityTest {
     completedAudit.setProforma(sample.getProforma());
     completedAudit.setScheduledDate(LocalDate.now().plusDays(5));
     Completed completed = new Completed();
-    completed.setDate(LocalDate.now());
+    completed.setSubmittedAt(java.time.LocalDateTime.now());
     completed = completedRepo.save(completed);
     completedAudit.setCompleted(completed);
     completedAudit = auditRepo.save(completedAudit);

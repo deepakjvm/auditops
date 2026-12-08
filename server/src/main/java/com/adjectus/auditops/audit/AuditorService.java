@@ -52,7 +52,6 @@ import com.adjectus.auditops.internalauditor.InternalAuditorRepository;
 import com.adjectus.auditops.notification.NotificationService;
 import com.adjectus.auditops.proforma.ProformaInvoice;
 import com.adjectus.auditops.storage.StorageService;
-import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.vendor.Variable;
 import com.adjectus.auditops.vendor.VariableRepository;
 
@@ -139,22 +138,10 @@ public class AuditorService {
             .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
 
     LocalDate today = LocalDate.now();
-    LocalDate yesterday = today.minusDays(1);
     LocalDate next7Days = today.plusDays(7);
 
     Specification<Audit> todaySpec =
-        assignedSpec.and(
-            (root, query, cb) ->
-                cb.or(
-                    cb.equal(root.get("auditDate"), today),
-                    cb.and(
-                        cb.equal(root.get("auditDate"), yesterday),
-                        cb.or(
-                            cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
-                            cb.and(
-                                cb.isNotNull(root.get("timeFrom")),
-                                cb.isNotNull(root.get("timeTo")),
-                                cb.lessThan(root.get("timeTo"), root.get("timeFrom")))))));
+        assignedSpec.and((root, query, cb) -> cb.equal(root.get("auditDate"), today));
 
     Specification<Audit> next7DaysSpec =
         assignedSpec.and(
@@ -253,28 +240,12 @@ public class AuditorService {
 
     if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
       switch (status.toLowerCase().trim()) {
-        case "assigned" ->
-            spec =
-                spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
-                    .and((root, query, cb) -> cb.isNull(root.get("cancelled")));
         case "today" -> {
           LocalDate today = LocalDate.now();
-          LocalDate yesterday = today.minusDays(1);
           spec =
               spec.and(AuditSpecifications.isNotCompletedOrSubmitted())
                   .and((root, query, cb) -> cb.isNull(root.get("cancelled")))
-                  .and(
-                      (root, query, cb) ->
-                          cb.or(
-                              cb.equal(root.get("auditDate"), today),
-                              cb.and(
-                                  cb.equal(root.get("auditDate"), yesterday),
-                                  cb.or(
-                                      cb.equal(root.join("store", JoinType.LEFT).get("shift"), Shift.NIGHT_SHIFT),
-                                      cb.and(
-                                          cb.isNotNull(root.get("timeFrom")),
-                                          cb.isNotNull(root.get("timeTo")),
-                                          cb.lessThan(root.get("timeTo"), root.get("timeFrom")))))));
+                  .and((root, query, cb) -> cb.equal(root.get("auditDate"), today));
         }
         case "upcoming" ->
             spec =
@@ -375,7 +346,7 @@ public class AuditorService {
     if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
       if ("today".equalsIgnoreCase(status.trim())) {
         spec = spec.and((root, query, cb) -> cb.disjunction());
-      } else if ("upcoming".equalsIgnoreCase(status.trim()) || "assigned".equalsIgnoreCase(status.trim())) {
+      } else if ("upcoming".equalsIgnoreCase(status.trim())) {
         spec =
             spec.and(
                 (root, query, cb) ->
@@ -512,7 +483,7 @@ public class AuditorService {
     if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status.trim())) {
       if ("today".equalsIgnoreCase(status.trim())) {
         spec = spec.and((root, query, cb) -> cb.equal(root.get("auditDate"), LocalDate.now()));
-      } else if ("overdue".equalsIgnoreCase(status.trim()) || "missed".equalsIgnoreCase(status.trim())) {
+      } else if ("overdue".equalsIgnoreCase(status.trim())) {
         spec = spec.and((root, query, cb) -> cb.lessThan(root.get("auditDate"), LocalDate.now()));
       } else if ("critical".equalsIgnoreCase(status.trim())
           || "critical_overdue".equalsIgnoreCase(status.trim())
@@ -574,11 +545,6 @@ public class AuditorService {
             .filter(
                 a -> a.getScheduledDate() != null && a.getScheduledDate().isEqual(LocalDate.now()))
             .count();
-    long overdueCount =
-        matchingAudits.stream()
-            .filter(
-                a -> a.getScheduledDate() != null && a.getScheduledDate().isBefore(LocalDate.now()))
-            .count();
     long criticalOverdueCount =
         matchingAudits.stream()
             .filter(
@@ -610,7 +576,7 @@ public class AuditorService {
             .count();
 
     return new AuditorDueAggregates(
-        clientsCount, auditsCount, todayCount, overdueCount, storesCount, criticalOverdueCount);
+        clientsCount, auditsCount, todayCount, storesCount, criticalOverdueCount);
   }
 
   @Transactional(readOnly = true)
@@ -1628,7 +1594,6 @@ public class AuditorService {
     }
 
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
-    completed.setDate(audit.getScheduledDate());
     if (request.notes() != null) {
       completed.setNotes(request.notes());
     }
@@ -1808,19 +1773,7 @@ public class AuditorService {
       if (audit.getCancelled() != null) {
         status = "CANCELLED";
       } else if (audit.getScheduledDate() != null) {
-        LocalDate scheduledDate = audit.getScheduledDate();
-        boolean isNight = (audit.getStore() != null && audit.getStore().getShift() == Shift.NIGHT_SHIFT)
-            || (audit.getTimeFrom() != null && audit.getTimeTo() != null && audit.getTimeTo().isBefore(audit.getTimeFrom()));
-        LocalDate effectiveEndDate = isNight ? scheduledDate.plusDays(1) : scheduledDate;
-        LocalDate today = LocalDate.now();
-
-        if (scheduledDate.isEqual(today) || (isNight && effectiveEndDate.isEqual(today))) {
-          status = "TODAY";
-        } else if (effectiveEndDate.isBefore(today)) {
-          status = "MISSED";
-        } else {
-          status = "ASSIGNED";
-        }
+        status = audit.getScheduledDate().isEqual(LocalDate.now()) ? "TODAY" : "PENDING";
       } else {
         status = "PENDING";
       }

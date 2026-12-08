@@ -1137,7 +1137,13 @@ public class ClientBillingService {
               city != null ? city.getZone() : null,
               isMetro,
               audit.getAuditDate(),
-              audit.getCompleted() != null ? audit.getCompleted().getDate() : null,
+              audit.getCompleted() != null
+                  ? (audit.getCompleted().getApprovedAt() != null
+                      ? audit.getCompleted().getApprovedAt().toLocalDate()
+                      : (audit.getCompleted().getSubmittedAt() != null
+                          ? audit.getCompleted().getSubmittedAt().toLocalDate()
+                          : null))
+                  : null,
               status,
               audit.getProjectManagerName(),
               sohQty,

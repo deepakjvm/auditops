@@ -595,18 +595,27 @@ public class AuditImportService {
     Map<String, String> piToClientDisplayInFile = new HashMap<>();
     Map<Long, List<Client>> existingPiClientsCache = new HashMap<>();
 
+    boolean isPmUser = SecurityUtils.isCurrentUserPm();
     ProjectManager currentPm = null;
-    if (SecurityUtils.isCurrentUserPm()) {
+    if (isPmUser) {
       currentPm =
           SecurityUtils.getCurrentUserEmail()
               .flatMap(projectMgrRepo::findByEmailIgnoreCase)
               .orElse(null);
     }
     boolean isCurrentPmRetail = currentPm != null && !Boolean.TRUE.equals(currentPm.getIsOyo());
+    if (!mapping.isOyo && isPmUser && currentPm != null && Boolean.TRUE.equals(currentPm.getIsOyo())) {
+      fileErrors.add("Oyo Project Managers cannot import retail audits.");
+    }
+    Map<Long, Boolean> managedByCurrentPmCache = new HashMap<>();
+    Map<Long, List<ProjectManager>> otherManagingPmsCache = new HashMap<>();
     Set<String> seenPiWithAmountInFile = new HashSet<>();
     List<Vendor> existingVendorsForValidation = new ArrayList<>(vendorRepo.findAll());
     List<Variable> existingVariablesForValidation = new ArrayList<>(variableRepo.findAll());
     List<Freelancer> existingFreelancersForValidation = new ArrayList<>(freelancerRepo.findAll());
+    AuditScheduleOverlapHelper.AssignmentIndex overlapIndex =
+        AuditScheduleOverlapHelper.AssignmentIndex.load(
+            assignedEmpRepo, assignedAgentRepo, assignedFreelancerRepo, Set.of());
 
     Map<String, Integer> storeCodeSeenRow = new HashMap<>();
     List<Map<String, Object>> rows = new ArrayList<>();
@@ -1111,43 +1120,21 @@ public class AuditImportService {
         Cell flFeeCell = mapping.freelancerFeeCol != -1 ? row.getCell(mapping.freelancerFeeCol) : null;
         Cell noteCell = mapping.noteCol != -1 ? row.getCell(mapping.noteCol) : null;
 
-        Brand matchedBrand = null;
-        if (brandName != null && !brandName.isBlank()) {
-          String trimmedBrand = brandName.trim();
-          List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
-          if (matchedBrands.isEmpty()) {
-            String msg =
-                "Brand '"
-                    + trimmedBrand
-                    + "' does not exist. Please create it under your client in the Client Directory first.";
-            rowErrors.put("brand", msg);
-            cellErrors.add(
-                new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, brandName));
-          } else {
-            if (isCurrentPmRetail && currentPm != null) {
-              final String pmEmailFilter = currentPm.getEmail();
-              matchedBrand =
-                  matchedBrands.stream()
-                      .filter(
-                          b ->
-                              b.getClient() != null
-                                  && b.getClient().getCreatedByPm() != null
-                                  && b.getClient().getCreatedByPm().getEmail() != null
-                                  && b.getClient()
-                                      .getCreatedByPm()
-                                      .getEmail()
-                                      .equalsIgnoreCase(pmEmailFilter))
-                      .findFirst()
-                      .orElse(null);
-            }
-            if (matchedBrand == null) {
-              matchedBrand = matchedBrands.get(0);
-            }
-          }
-        }
+        String excelClientName =
+            mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+        BrandResolutionResult brandRes =
+            resolveRetailBrandForImport(
+                brandName,
+                excelClientName,
+                currentPm,
+                isPmUser,
+                managedByCurrentPmCache,
+                otherManagingPmsCache);
+        Brand matchedBrand = brandRes.brand();
+        String brandErrorMsg = brandRes.errorMessage();
 
         if (hasImportHeaders) {
-          String clientVal = mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+          String clientVal = excelClientName;
           if ((clientVal == null || clientVal.isBlank()) && matchedBrand != null && matchedBrand.getClient() != null) {
             clientVal = matchedBrand.getClient().getName();
           }
@@ -1181,7 +1168,7 @@ public class AuditImportService {
           rowData.put("proformaNum", proformaNumVal != null ? proformaNumVal : "");
           rowData.put("proformaAmount", proformaAmountRaw);
 
-          if ((clientVal == null || clientVal.isBlank()) && !rowErrors.containsKey("brand")) {
+          if ((clientVal == null || clientVal.isBlank()) && brandErrorMsg == null) {
             String msg = "Client is required";
             rowErrors.put("client", msg);
             cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "client", "Client*", msg, ""));
@@ -1264,6 +1251,29 @@ public class AuditImportService {
                           new AuditCellError(
                               dataRowIndex, displayRowNum, "proformaNum", "PI No.*", msg, proformaNumVal));
                     }
+                  }
+                }
+                if (brandErrorMsg == null
+                    && !isPmUser
+                    && existingPi.getProjectManager() != null
+                    && matchedBrand != null
+                    && matchedBrand.getClient() != null
+                    && matchedBrand.getClient().getId() != null) {
+                  List<ProjectManager> otherPms =
+                      clientRepo.findOtherManagingPmsForClient(
+                          matchedBrand.getClient().getId(), existingPi.getProjectManager().getId());
+                  if (!otherPms.isEmpty()) {
+                    ProjectManager otherPm = otherPms.get(0);
+                    String otherName =
+                        otherPm.getName() != null && !otherPm.getName().isBlank()
+                            ? otherPm.getName()
+                            : otherPm.getEmail();
+                    brandErrorMsg =
+                        "Client '"
+                            + matchedBrand.getClient().getName()
+                            + "' is already managed by another project manager ("
+                            + otherName
+                            + "). Two PMs cannot manage retail audits for the same client.";
                   }
                 }
               }
@@ -1458,13 +1468,17 @@ public class AuditImportService {
         }
 
         // 2. Brand
-        Brand resolvedBrand = null;
-        if (brandName == null || brandName.isBlank()) {
-          String msg = "Brand is required";
-          rowErrors.put("brand", msg);
-          cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "brand", "Brand*", msg, ""));
-        } else {
-          resolvedBrand = brandRepo.findFirstByNameIgnoreCase(brandName.trim()).orElse(null);
+        Brand resolvedBrand = matchedBrand;
+        if (brandErrorMsg != null) {
+          rowErrors.put("brand", brandErrorMsg);
+          cellErrors.add(
+              new AuditCellError(
+                  dataRowIndex,
+                  displayRowNum,
+                  "brand",
+                  "Brand*",
+                  brandErrorMsg,
+                  brandName != null ? brandName : ""));
         }
 
         // 3. City
@@ -2232,6 +2246,67 @@ public class AuditImportService {
           rowErrors.put("scheduledDate", msg);
           cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "scheduledDate", "Scheduled Date", msg, scheduledDateRaw));
         }
+
+        if (parsedFromDate != null && parsedFrom != null && parsedTo != null) {
+          Optional<AuditScheduleOverlapHelper.ScheduleWindow> targetWindowOpt =
+              AuditScheduleOverlapHelper.computeWindow(
+                  parsedFromDate, parsedToDate, parsedFrom, parsedTo);
+          if (targetWindowOpt.isPresent()) {
+            AuditScheduleOverlapHelper.ScheduleWindow targetWindow = targetWindowOpt.get();
+            List<InternalAuditor> rowEmps = new ArrayList<>();
+            Object resolvedInternalTeamObj = rowData.get("internalTeam");
+            if (resolvedInternalTeamObj != null) {
+              for (String an : splitCommaSeparated(resolvedInternalTeamObj.toString())) {
+                InternalAuditor matched = auditorByName.get(normalizeAuditorName(an));
+                if (matched != null && matched.getId() != null) {
+                  rowEmps.add(matched);
+                }
+              }
+            }
+
+            List<Variable> rowVars = new ArrayList<>();
+            if (agentNames.size() == agentPhones.size()) {
+              for (int ai = 0; ai < agentNames.size(); ai++) {
+                Variable matched =
+                    findMatchingVariable(
+                        agentNames.get(ai),
+                        agentPhones.get(ai),
+                        existingVariablesForValidation);
+                if (matched != null && matched.getId() != null) {
+                  rowVars.add(matched);
+                }
+              }
+            }
+
+            List<Freelancer> rowFls = new ArrayList<>();
+            if (flNames.size() == flPhones.size()) {
+              for (int fi = 0; fi < flNames.size(); fi++) {
+                Freelancer matched =
+                    findMatchingFreelancer(
+                        flNames.get(fi),
+                        flPhones.get(fi),
+                        existingFreelancersForValidation);
+                if (matched != null && matched.getId() != null) {
+                  rowFls.add(matched);
+                }
+              }
+            }
+
+            Long syntheticAuditId = -1L - dataRowIndex;
+            AuditScheduleOverlapHelper.recordCellConflictErrors(
+                overlapIndex,
+                null,
+                targetWindow,
+                rowEmps,
+                rowVars,
+                rowFls,
+                dataRowIndex,
+                displayRowNum,
+                rowErrors,
+                cellErrors);
+            overlapIndex.addAll(syntheticAuditId, targetWindow, rowEmps, rowVars, rowFls);
+          }
+        }
       }
 
       rowData.put("_hasError", !rowErrors.isEmpty());
@@ -2491,6 +2566,9 @@ public class AuditImportService {
             parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
       }
     } else {
+      boolean isPmUser = SecurityUtils.isCurrentUserPm();
+      Map<Long, Boolean> managedByCurrentPmCache = new HashMap<>();
+      Map<Long, List<ProjectManager>> otherManagingPmsCache = new HashMap<>();
       Map<String, Long> piClientIdInImport = new HashMap<>();
       for (int rowNum = 1; rowNum <= sheet.getLastRowNum(); rowNum++) {
         Row row = sheet.getRow(rowNum);
@@ -2500,55 +2578,33 @@ public class AuditImportService {
 
         String brandName =
             mapping.brandCol != -1 ? getString(row.getCell(mapping.brandCol)) : null;
-        if (brandName == null || brandName.isBlank()) {
+        String excelClientName =
+            mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
+        BrandResolutionResult brandRes =
+            resolveRetailBrandForImport(
+                brandName,
+                excelClientName,
+                currentPm,
+                isPmUser,
+                managedByCurrentPmCache,
+                otherManagingPmsCache);
+        if (brandRes.errorMessage() != null) {
           throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Brand is required at row " + (rowNum + 1));
+              HttpStatus.BAD_REQUEST, brandRes.errorMessage() + " (row " + (rowNum + 1) + ")");
         }
-        String trimmedBrand = brandName.trim();
-        List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
-        if (matchedBrands.isEmpty()) {
-          throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST,
-              "Brand '"
-                  + trimmedBrand
-                  + "' does not exist. Please create it under your client in the Client Directory first (row "
-                  + (rowNum + 1)
-                  + ").");
-        }
-        Brand resolvedBrand = null;
-        if (isCurrentPmRetail && currentPm != null) {
-          final String pmEmailFilter = currentPm.getEmail();
-          resolvedBrand =
-              matchedBrands.stream()
-                  .filter(
-                      b ->
-                          b.getClient() != null
-                              && b.getClient().getCreatedByPm() != null
-                              && b.getClient().getCreatedByPm().getEmail() != null
-                              && b.getClient()
-                                  .getCreatedByPm()
-                                  .getEmail()
-                                  .equalsIgnoreCase(pmEmailFilter))
-                  .findFirst()
-                  .orElse(null);
-        }
-        if (resolvedBrand == null) {
-          resolvedBrand = matchedBrands.get(0);
-        }
+        Brand resolvedBrand = brandRes.brand();
 
         Client client = resolvedBrand.getClient();
         if (client == null) {
-          String clientName =
-              mapping.clientCol != -1 ? getString(row.getCell(mapping.clientCol)) : null;
-          if (clientName != null && !clientName.isBlank()) {
-            client = clientRepo.findByNameIgnoreCase(clientName.trim()).orElse(null);
+          if (excelClientName != null && !excelClientName.isBlank()) {
+            client = clientRepo.findByNameIgnoreCase(excelClientName.trim()).orElse(null);
           }
         }
         if (client == null) {
           throw new ResponseStatusException(
               HttpStatus.BAD_REQUEST,
               "Brand '"
-                  + trimmedBrand
+                  + (brandName != null ? brandName.trim() : "")
                   + "' is not associated with any client (row "
                   + (rowNum + 1)
                   + ").");
@@ -2621,6 +2677,25 @@ public class AuditImportService {
                       + piClients.get(0).getName()
                       + "'. A PI can only belong to a single client.");
             }
+            if (proforma.getProjectManager() != null && client.getId() != null) {
+              List<ProjectManager> otherPms =
+                  clientRepo.findOtherManagingPmsForClient(
+                      client.getId(), proforma.getProjectManager().getId());
+              if (!otherPms.isEmpty()) {
+                ProjectManager otherPm = otherPms.get(0);
+                String otherName =
+                    otherPm.getName() != null && !otherPm.getName().isBlank()
+                        ? otherPm.getName()
+                        : otherPm.getEmail();
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Client '"
+                        + client.getName()
+                        + "' is already managed by another project manager ("
+                        + otherName
+                        + "). Two PMs cannot manage retail audits for the same client.");
+              }
+            }
             if (proforma.getInvoiceDocumentUrl() == null || proforma.getInvoiceDocumentUrl().isBlank()) {
               if (piDocFiles != null && piDocFiles.containsKey(normalizedPiNum) && piDocFiles.get(normalizedPiNum) != null && !piDocFiles.get(normalizedPiNum).isEmpty()) {
                 String url = storageService.upload(piDocFiles.get(normalizedPiNum), "invoices");
@@ -2687,6 +2762,9 @@ public class AuditImportService {
         if (parsedRow.scheduledDate() != null) {
           audit.setScheduledDate(parsedRow.scheduledDate());
         }
+        if (parsedRow.endDate() != null) {
+          audit.setEndDate(parsedRow.endDate());
+        }
         boolean hasAnyAssigned =
             (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
                 || (parsedRow.vendors() != null && !parsedRow.vendors().isEmpty())
@@ -2703,6 +2781,32 @@ public class AuditImportService {
         freelancersPerRow.add(
             parsedRow.freelancers() != null ? parsedRow.freelancers() : List.of());
       }
+    }
+
+    AuditScheduleOverlapHelper.AssignmentIndex importOverlapIndex =
+        AuditScheduleOverlapHelper.AssignmentIndex.load(
+            assignedEmpRepo, assignedAgentRepo, assignedFreelancerRepo, Set.of());
+    for (int i = 0; i < auditsToSave.size(); i++) {
+      Audit audit = auditsToSave.get(i);
+      List<InternalAuditor> rowEmps = auditorsPerRow.get(i);
+      List<Variable> rowVars = variablesPerRow.get(i);
+      List<Freelancer> rowFls =
+          freelancersPerRow.get(i).stream()
+              .map(ResolvedFreelancerAssignment::freelancer)
+              .filter(Objects::nonNull)
+              .toList();
+      final int rowIdx = i;
+      AuditScheduleOverlapHelper.fromAudit(audit)
+          .ifPresent(
+              targetWindow -> {
+                AuditScheduleOverlapHelper.findFirstConflict(
+                        importOverlapIndex, targetWindow, Set.of(), rowEmps, rowVars, rowFls)
+                    .ifPresent(
+                        msg -> {
+                          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, msg);
+                        });
+                importOverlapIndex.addAll(-1L - rowIdx, targetWindow, rowEmps, rowVars, rowFls);
+              });
     }
 
     if (!storesToSave.isEmpty()) {
@@ -2770,6 +2874,109 @@ public class AuditImportService {
             + " audit(s) across "
             + proformaMap.size()
             + " proforma invoice(s)");
+  }
+
+  private record BrandResolutionResult(Brand brand, String errorMessage) {}
+
+  private BrandResolutionResult resolveRetailBrandForImport(
+      String brandName,
+      String excelClientName,
+      ProjectManager currentPm,
+      boolean isPmUser,
+      Map<Long, Boolean> managedByCurrentPmCache,
+      Map<Long, List<ProjectManager>> otherManagingPmsCache) {
+    if (brandName == null || brandName.isBlank()) {
+      return new BrandResolutionResult(null, "Brand is required");
+    }
+    String trimmedBrand = brandName.trim();
+    List<Brand> matchedBrands = brandRepo.findByNameIgnoreCase(trimmedBrand);
+    if (matchedBrands.isEmpty()) {
+      return new BrandResolutionResult(
+          null,
+          "Brand '"
+              + trimmedBrand
+              + "' does not exist. Please create it under your client in the Client Directory first.");
+    }
+
+    List<Brand> candidates = matchedBrands;
+    if (isPmUser) {
+      String pmEmail = currentPm != null ? currentPm.getEmail() : "";
+      if (pmEmail == null || pmEmail.isBlank()) {
+        candidates = List.of();
+      } else {
+        candidates =
+            matchedBrands.stream()
+                .filter(
+                    b ->
+                        b.getClient() != null
+                            && b.getClient().getId() != null
+                            && managedByCurrentPmCache.computeIfAbsent(
+                                b.getClient().getId(),
+                                cid -> clientRepo.isClientManagedOrCreatedByPm(cid, pmEmail)))
+                .toList();
+      }
+      if (candidates.isEmpty()) {
+        return new BrandResolutionResult(
+            null,
+            "Brand '"
+                + trimmedBrand
+                + "' does not belong to any client managed by you. You can only mention brands of clients managed by you.");
+      }
+    }
+
+    Brand resolved = null;
+    if (excelClientName != null && !excelClientName.isBlank()) {
+      String trimmedExcelClient = excelClientName.trim();
+      resolved =
+          candidates.stream()
+              .filter(
+                  b ->
+                      b.getClient() != null
+                          && b.getClient().getName() != null
+                          && b.getClient().getName().trim().equalsIgnoreCase(trimmedExcelClient))
+              .findFirst()
+              .orElse(null);
+      if (resolved == null) {
+        if (isPmUser) {
+          return new BrandResolutionResult(
+              null,
+              "Brand '"
+                  + trimmedBrand
+                  + "' does not belong to client '"
+                  + trimmedExcelClient
+                  + "' managed by you.");
+        }
+        resolved = candidates.get(0);
+      }
+    } else {
+      resolved = candidates.get(0);
+    }
+
+    if (isPmUser
+        && currentPm != null
+        && resolved.getClient() != null
+        && resolved.getClient().getId() != null) {
+      Long clientId = resolved.getClient().getId();
+      List<ProjectManager> otherPms =
+          otherManagingPmsCache.computeIfAbsent(
+              clientId, cid -> clientRepo.findOtherManagingPmsForClient(cid, currentPm.getId()));
+      if (!otherPms.isEmpty()) {
+        ProjectManager otherPm = otherPms.get(0);
+        String otherName =
+            otherPm.getName() != null && !otherPm.getName().isBlank()
+                ? otherPm.getName()
+                : otherPm.getEmail();
+        return new BrandResolutionResult(
+            null,
+            "Client '"
+                + resolved.getClient().getName()
+                + "' is already managed by another project manager ("
+                + otherName
+                + "). Two PMs cannot manage retail audits for the same client.");
+      }
+    }
+
+    return new BrandResolutionResult(resolved, null);
   }
 
   public static String normalizeInvoiceNumber(String raw) {
@@ -2953,7 +3160,17 @@ public class AuditImportService {
         matchedBrands.stream()
             .filter(b -> b.getClient() != null && b.getClient().getId().equals(client.getId()))
             .findFirst()
-            .orElse(matchedBrands.get(0));
+            .orElseThrow(
+                () ->
+                    new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Brand '"
+                            + trimmedBrand
+                            + "' does not belong to client '"
+                            + client.getName()
+                            + "' (row "
+                            + (rowNum + 1)
+                            + ")."));
 
     Integer soh =
         mapping.sohCol != -1
@@ -3142,6 +3359,7 @@ public class AuditImportService {
         soh,
         stockValue,
         scheduledDate,
+        toDate,
         fromTime,
         toTime,
         internalAuditors,
@@ -3293,6 +3511,7 @@ public class AuditImportService {
         null,
         hotel,
         totalRooms,
+        null,
         null,
         null,
         null,
@@ -4290,6 +4509,7 @@ public class AuditImportService {
       Integer stockQty,
       Integer stockValue,
       LocalDate scheduledDate,
+      LocalDate endDate,
       LocalTime timeFrom,
       LocalTime timeTo,
       List<InternalAuditor> internalAuditors,

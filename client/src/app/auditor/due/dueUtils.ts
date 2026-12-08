@@ -51,26 +51,14 @@ export const isCriticalOverdue = (
 };
 
 /**
- * Returns true if the audit is scheduled for today or is a night shift concluding today.
+ * Returns true if the audit is scheduled to start today.
  */
 export const isDueToday = (
   scheduledDate?: string | null,
   status?: string | null,
-  shift?: string | null,
-  timeFrom?: string | null,
-  timeTo?: string | null
 ): boolean => {
   if (status === "TODAY") return true;
   if (!scheduledDate) return false;
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  if (scheduledDate === todayStr) return true;
-  if (isNightShiftAudit(shift, timeFrom, timeTo)) {
-    try {
-      const nextDayStr = format(addDays(parseISO(scheduledDate), 1), "yyyy-MM-dd");
-      if (nextDayStr === todayStr) return true;
-    } catch {
-      // fallback
-    }
-  }
-  return false;
+  return scheduledDate === todayStr;
 };

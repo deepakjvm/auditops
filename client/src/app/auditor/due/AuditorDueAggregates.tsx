@@ -31,7 +31,6 @@ export const AuditorDueAggregates = ({
         clientsCount: number;
         auditsCount: number;
         todayCount: number;
-        overdueCount: number;
         storesCount: number;
         criticalOverdueCount?: number;
       };

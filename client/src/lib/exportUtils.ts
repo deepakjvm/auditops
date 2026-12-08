@@ -595,8 +595,8 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
 function formatAuditStatus(a: Audit): string {
   const s = a.status?.toLowerCase();
   if (s === "running") return "Running";
-  if (s === "unassigned" || s === "scheduled") return "Unassigned";
-  if (s === "assigned" || s === "pending") return "Pending";
+  if (s === "unassigned") return "Unassigned";
+  if (s === "pending") return "Pending";
   if (s === "in_review" || s === "in-review" || s === "inreview") return "In Review";
   if (s === "completed") return "Completed";
   if (s === "cancelled") return "Cancelled";
@@ -681,7 +681,7 @@ export function exportBillingCsv(items: any[]) {
       b.hotel?.address?.city?.name || b.store?.city?.name || b.city?.name || "",
       b.hotel?.oyoName || b.hotel?.name || b.store?.name || "",
       b.hotel?.code || b.store?.code || "",
-      safeFormatDate(b.completed?.date),
+      safeFormatDate(b.completed?.approvedAt || b.completed?.submittedAt),
       safeFormatDate(billing?.submittedAt),
       safeFormatDate(billing?.approvedAt),
       auditorStr,
