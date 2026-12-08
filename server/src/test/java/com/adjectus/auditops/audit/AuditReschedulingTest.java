@@ -57,11 +57,21 @@ public class AuditReschedulingTest {
     return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asText();
   }
 
+  private boolean isOwnedByDefaultPm(Audit a) {
+    return a.getStore() != null
+        && a.getHotel() == null
+        && a.getProforma() != null
+        && a.getProforma().getProjectManager() != null
+        && "deepak.pm@adjectus.com"
+            .equalsIgnoreCase(a.getProforma().getProjectManager().getEmail());
+  }
+
   private Audit findScheduledFutureAudit() {
     return auditRepository.findAll().stream()
         .filter(
             a ->
-                a.getScheduledDate() != null
+                isOwnedByDefaultPm(a)
+                    && a.getScheduledDate() != null
                     && a.getScheduledDate().isAfter(LocalDate.now())
                     && a.getCancelled() == null
                     && a.getCompleted() == null)
@@ -132,7 +142,8 @@ public class AuditReschedulingTest {
         auditRepository.findAll().stream()
             .filter(
                 a ->
-                    a.getScheduledDate() == null
+                    isOwnedByDefaultPm(a)
+                        && a.getScheduledDate() == null
                         && a.getCancelled() == null
                         && a.getCompleted() == null)
             .findFirst()
