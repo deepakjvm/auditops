@@ -155,7 +155,7 @@ public class AuditReschedulingTest {
                 });
 
     Long auditId = unscheduledAudit.getId();
-    LocalDate newDate = LocalDate.now().plusDays(10);
+    LocalDate newDate = LocalDate.now().plusDays(120);
 
     // Initial scheduling does not require reason and does not create rescheduling record
     mockMvc
@@ -170,7 +170,7 @@ public class AuditReschedulingTest {
     assertThat(reschedulingRepository.findByAuditIdOrderByRescheduledAtDesc(auditId)).isEmpty();
 
     // Audit details update with vendor/variables
-    Audit audit = findScheduledFutureAudit();
+    Audit audit = auditRepository.findById(auditId).orElseThrow();
     var vendors = vendorRepository.findAll();
     if (!vendors.isEmpty()) {
       var vendor = vendors.get(0);
