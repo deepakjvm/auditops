@@ -4,7 +4,7 @@
 ARG BUILDER_IMAGE=maven:3-eclipse-temurin-25-alpine
 ARG RUNTIME_IMAGE=eclipse-temurin:25-jre-alpine
 
-FROM ${BUILDER_IMAGE} AS builder
+FROM --platform=$BUILDPLATFORM ${BUILDER_IMAGE} AS builder
 
 WORKDIR /build
 

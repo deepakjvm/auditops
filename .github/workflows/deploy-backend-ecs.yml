@@ -110,6 +110,9 @@ jobs:
         with:
           registry-type: public
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -187,6 +190,7 @@ jobs:
         with:
           context: server
           file: server/Dockerfile
+          platforms: linux/arm64
           push: true
           tags: |
             ${{ steps.resolve-aws.outputs.image_base }}:${{ github.sha }}
@@ -200,11 +204,52 @@ jobs:
           ECS_SERVICE: ${{ steps.resolve-aws.outputs.ecs_service }}
           AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
         run: |
-          echo "Triggering forced new deployment on ECS Service '${ECS_SERVICE}' in Cluster '${ECS_CLUSTER}'..."
+          echo "Ensuring ECS task definition targets ARM64 (512 CPU / 2048 MB)..."
+          TASK_DEF_ARN=$(aws ecs describe-services \
+            --region "${AWS_REGION}" \
+            --cluster "${ECS_CLUSTER}" \
+            --services "${ECS_SERVICE}" \
+            --query "services[0].taskDefinition" \
+            --output text)
+
+          UPDATED_TD_ARN=$(python3 - "${AWS_REGION}" "${TASK_DEF_ARN}" <<'PY'
+          import json, subprocess, sys
+          region, td_arn = sys.argv[1], sys.argv[2]
+          td = json.loads(subprocess.check_output([
+              "aws", "ecs", "describe-task-definition", "--region", region,
+              "--task-definition", td_arn, "--query", "taskDefinition", "--output", "json"
+          ]))
+          rp = td.get("runtimePlatform") or {}
+          if td.get("cpu") == "512" and td.get("memory") == "2048" and rp.get("cpuArchitecture") == "ARM64":
+              print(td_arn)
+              sys.exit(0)
+          allowed = [
+              "family", "taskRoleArn", "executionRoleArn", "networkMode",
+              "containerDefinitions", "volumes", "placementConstraints",
+              "requiresCompatibilities", "ephemeralStorage"
+          ]
+          payload = {k: td[k] for k in allowed if td.get(k)}
+          payload["cpu"] = "512"
+          payload["memory"] = "2048"
+          payload["runtimePlatform"] = {
+              "cpuArchitecture": "ARM64",
+              "operatingSystemFamily": "LINUX"
+          }
+          new_arn = subprocess.check_output([
+              "aws", "ecs", "register-task-definition", "--region", region,
+              "--cli-input-json", json.dumps(payload),
+              "--query", "taskDefinition.taskDefinitionArn", "--output", "text"
+          ]).decode().strip()
+          print(new_arn)
+          PY
+          )
+
+          echo "Deploying ECS Service '${ECS_SERVICE}' with Task Definition '${UPDATED_TD_ARN}'..."
           aws ecs update-service \
             --region "${AWS_REGION}" \
             --cluster "${ECS_CLUSTER}" \
             --service "${ECS_SERVICE}" \
+            --task-definition "${UPDATED_TD_ARN}" \
             --desired-count 1 \
             --force-new-deployment
 
