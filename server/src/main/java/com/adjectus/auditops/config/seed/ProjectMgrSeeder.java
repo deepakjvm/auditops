@@ -15,25 +15,15 @@ public class ProjectMgrSeeder {
 
   public List<ProjectManager> seed() {
     List<ProjectManager> projectMgrs =
-        List.of(
-            createProjectManager(
-                "Demo PM 1", "EMP0011", "9000000011", "pm1@example.com", null),
-            createProjectManager(
-                "Demo PM 2", "EMP0012", "9000000012", "pm2@example.com", null),
-            createProjectManager(
-                "Demo PM 3", "EMP0013", "9000000013", "pm3@example.com", null),
-            createProjectManager(
-                "Demo PM 4", "EMP0014", "9000000014", "pm4@example.com", null, true),
-            createProjectManager(
-                "Demo PM 5", "EMP0015", "9000000015", "pm5@example.com", null, true),
-            createProjectManager(
-                "Demo PM 6", "EMP0016", "9000000016", "pm6@example.com", null, true),
-            createProjectManager(
-                "Demo PM 7", "EMP0017", "9000000017", "pm7@example.com", null, true),
-            createProjectManager(
-                "Demo PM 8", "EMP0018", "9000000018", "pm8@example.com", null, true),
-            createProjectManager(
-                "Demo PM 9", "EMP0019", "9000000019", "pm9@example.com", null, true));
+        SeedEmployeesLoader.load().projectManagers().stream()
+            .map(
+                pm ->
+                    createProjectManager(
+                        pm.name(), pm.employeeCode(), pm.phoneNum(), pm.email(), null, pm.isOyo()))
+            .toList();
+    if (projectMgrs.isEmpty()) {
+      return List.of();
+    }
 
     List<ProjectManager> toSave =
         projectMgrs.stream()

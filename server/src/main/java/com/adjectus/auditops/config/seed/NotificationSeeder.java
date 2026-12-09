@@ -13,10 +13,6 @@ import com.adjectus.auditops.notification.NotificationRepository;
 public class NotificationSeeder {
   private final NotificationRepository repo;
 
-  public List<Notification> seed() {
-    return seed("pm3@example.com");
-  }
-
   public List<Notification> seed(String pmEmail) {
     List<Notification> list = new ArrayList<>();
     LocalDateTime now = LocalDateTime.now();

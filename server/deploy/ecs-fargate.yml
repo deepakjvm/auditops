@@ -61,7 +61,7 @@ Parameters:
 
   MailHost:
     Type: String
-    Default: "smtp.example.com"
+    Default: ""
     Description: "SMTP hostname"
 
   MailPort:
@@ -71,7 +71,7 @@ Parameters:
 
   MailUsername:
     Type: String
-    Default: "noreply@example.com"
+    Default: ""
     Description: "SMTP username"
 
   MailPassword:

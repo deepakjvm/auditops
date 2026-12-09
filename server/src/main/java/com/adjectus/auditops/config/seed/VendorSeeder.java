@@ -30,6 +30,7 @@ public class VendorSeeder {
   }
 
   public List<Vendor> seed(int count) {
+    SeedEmployeesLoader.CreatorRef creator = SeedEmployeesLoader.load().vendorCreator();
     String docUrl =
         storageService != null
             ? storageService.getUrl("vendors/temp2.pdf")
@@ -43,8 +44,8 @@ public class VendorSeeder {
       vendor.setAgreementUrl(docUrl);
       vendor.setCommercialUrl(docUrl);
       vendor.setCreatedAt(java.time.LocalDateTime.now().minusDays(i * 3L + 1));
-      vendor.setCreatedByName("Demo Business Head 2");
-      vendor.setCreatedByEmail("bh2@example.com");
+      vendor.setCreatedByName(creator.name());
+      vendor.setCreatedByEmail(creator.email());
       vendors.add(vendor);
     }
 

@@ -53,6 +53,12 @@ def main():
     cf_domain = env_client.get("CLOUDFRONT_DOMAIN", "")
     frontend_origin = f"https://{cf_domain}" if cf_domain else "*"
 
+    jwt_secret = os.getenv("JWT_SECRET") or env_ecs.get("JWT_SECRET", "")
+    mail_host = os.getenv("SPRING_MAIL_HOST") or env_ecs.get("SPRING_MAIL_HOST", "")
+    mail_port = os.getenv("SPRING_MAIL_PORT") or env_ecs.get("SPRING_MAIL_PORT", "587")
+    mail_username = os.getenv("SPRING_MAIL_USERNAME") or env_ecs.get("SPRING_MAIL_USERNAME", "")
+    mail_password = os.getenv("SPRING_MAIL_PASSWORD") or env_ecs.get("SPRING_MAIL_PASSWORD", "")
+
     vpc_id = os.getenv("VPC_ID") or env_rds.get("VPC_ID", "")
     subnet_ids = os.getenv("SUBNET_IDS") or env_rds.get("SUBNET_IDS", "")
 
@@ -130,6 +136,11 @@ def main():
         f"DBUsername={db_username}",
         f"DBPassword={db_password}",
         f"FrontendOrigin={frontend_origin}",
+        f"JWTSecret={jwt_secret}",
+        f"MailHost={mail_host}",
+        f"MailPort={mail_port}",
+        f"MailUsername={mail_username}",
+        f"MailPassword={mail_password}",
         "DesiredCount=0",
         "--capabilities", "CAPABILITY_NAMED_IAM",
         "--no-fail-on-empty-changeset",

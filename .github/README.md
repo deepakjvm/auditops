@@ -81,7 +81,7 @@ Then configure:
 #### **Repository Secrets**
 | Secret Name | Description | Example / Source |
 | :--- | :--- | :--- |
-| `AWS_ROLE_ARN` | IAM Role ARN for GitHub Actions | `arn:aws:iam::123456789012:role/github-actions-audit-ops-deploy-role` |
+| `AWS_ROLE_ARN` | IAM Role ARN for GitHub Actions | `arn:aws:iam::<ACCOUNT_ID>:role/github-actions-audit-ops-deploy-role` |
 
 *(Optional alternative if not using OIDC)*:
 - `AWS_ACCESS_KEY_ID`: IAM user access key

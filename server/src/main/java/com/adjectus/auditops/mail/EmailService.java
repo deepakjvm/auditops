@@ -17,7 +17,7 @@ public class EmailService {
 
   private final JavaMailSender mailSender;
 
-  @Value("${app.mail.from:noreply@example.com}")
+  @Value("${app.mail.from:${spring.mail.username:noreply@example.com}}")
   private String fromAddress;
 
   public void sendSimpleMessage(String to, String subject, String text) {

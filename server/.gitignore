@@ -4,6 +4,7 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 src/main/resources/static/
+src/main/resources/data/seed-employees.json
 .env
 .env.*
 !.env*.example

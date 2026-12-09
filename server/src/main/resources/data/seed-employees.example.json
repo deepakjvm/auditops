@@ -1,0 +1,44 @@
+{
+  "businessHeads": [
+    {
+      "name": "Demo Business Head",
+      "employeeCode": "EMP0001",
+      "phoneNum": "9000000001",
+      "email": "bh1@example.com"
+    }
+  ],
+  "projectManagers": [
+    {
+      "name": "Demo Retail PM",
+      "employeeCode": "EMP0002",
+      "phoneNum": "9000000002",
+      "email": "pm.retail@example.com",
+      "isOyo": false
+    },
+    {
+      "name": "Demo Oyo PM",
+      "employeeCode": "EMP0003",
+      "phoneNum": "9000000003",
+      "email": "pm.oyo@example.com",
+      "isOyo": true
+    }
+  ],
+  "internalAuditors": [
+    {
+      "name": "Demo Internal Auditor",
+      "employeeCode": "EMP0004",
+      "phoneNum": "9000000004",
+      "email": "auditor1@example.com",
+      "location": "Delhi NCR",
+      "isOyo": false
+    }
+  ],
+  "vendorCreator": {
+    "name": "Demo Business Head",
+    "email": "bh1@example.com"
+  },
+  "freelancerCreator": {
+    "name": "Demo Business Head",
+    "email": "bh1@example.com"
+  }
+}

@@ -27,6 +27,7 @@ public class FreelancerSeeder {
   }
 
   public List<Freelancer> seed(int count, List<City> cities) {
+    SeedEmployeesLoader.CreatorRef creator = SeedEmployeesLoader.load().freelancerCreator();
     List<Freelancer> freelancers = new ArrayList<>();
 
     // Primary demo freelancer auditor
@@ -37,8 +38,8 @@ public class FreelancerSeeder {
     primary.setLocation("Mumbai");
     primary.setFee(1500);
     primary.setCreatedAt(java.time.LocalDateTime.now().minusDays(14));
-    primary.setCreatedByName("Demo Business Head 2");
-    primary.setCreatedByEmail("bh2@example.com");
+    primary.setCreatedByName(creator.name());
+    primary.setCreatedByEmail(creator.email());
     freelancers.add(primary);
 
     for (int i = 1; i < count; i++) {
@@ -49,8 +50,8 @@ public class FreelancerSeeder {
       fl.setFee(1000 + (i % 6) * 200);
       fl.setLocation(DEFAULT_LOCATIONS.get(i % DEFAULT_LOCATIONS.size()));
       fl.setCreatedAt(java.time.LocalDateTime.now().minusDays(i * 2L + 1));
-      fl.setCreatedByName("Demo PM 1");
-      fl.setCreatedByEmail("pm1@example.com");
+      fl.setCreatedByName(creator.name());
+      fl.setCreatedByEmail(creator.email());
       freelancers.add(fl);
     }
 

@@ -15,13 +15,15 @@ public class BusinessHeadSeeder {
 
   public List<BusinessHead> seed() {
     List<BusinessHead> businessHeads =
-        List.of(
-            createBusinessHead(
-                "Demo Business Head 1", "EMP0001", "9000000001", "bh1@example.com"),
-            createBusinessHead(
-                "Demo Business Head 2", "EMP0002", "9000000002", "bh2@example.com"),
-            createBusinessHead(
-                "Demo Business Head 3", "EMP0003", "9000000003", "bh3@example.com"));
+        SeedEmployeesLoader.load().businessHeads().stream()
+            .map(
+                bh ->
+                    createBusinessHead(
+                        bh.name(), bh.employeeCode(), bh.phoneNum(), bh.email()))
+            .toList();
+    if (businessHeads.isEmpty()) {
+      return List.of();
+    }
 
     List<BusinessHead> toSave =
         businessHeads.stream()

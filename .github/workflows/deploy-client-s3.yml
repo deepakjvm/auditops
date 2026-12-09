@@ -112,14 +112,15 @@ jobs:
       - name: Resolve S3 Bucket
         id: resolve-s3
         env:
-          CONFIG_BUCKET: ${{ vars.S3_BUCKET || secrets.S3_BUCKET || 'audit-ops-frontend-production-123456789012' }}
+          CONFIG_BUCKET: ${{ vars.S3_BUCKET || secrets.S3_BUCKET }}
         run: |
+          if [ -z "${CONFIG_BUCKET}" ]; then
+            echo "Error: S3_BUCKET variable or secret is not configured."
+            exit 1
+          fi
           RESOLVED_BUCKET="${CONFIG_BUCKET}"
           if aws s3 ls "s3://${CONFIG_BUCKET}" >/dev/null 2>&1; then
             echo "✓ Configured S3 bucket '${RESOLVED_BUCKET}' exists and is accessible."
-          elif aws s3 ls "s3://audit-ops-frontend-production-123456789012" >/dev/null 2>&1; then
-            echo "✓ Configured S3 bucket was invalid; falling back to active 'audit-ops-frontend-production-123456789012'."
-            RESOLVED_BUCKET="audit-ops-frontend-production-123456789012"
           else
             echo "Warning: S3 bucket accessibility check failed. Using '${CONFIG_BUCKET}'."
           fi
@@ -146,7 +147,13 @@ jobs:
             --cache-control "public, max-age=0, must-revalidate"
 
       - name: Invalidate CloudFront Cache
+        env:
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID }}
         run: |
+          if [ -z "${CLOUDFRONT_DISTRIBUTION_ID}" ]; then
+            echo "CLOUDFRONT_DISTRIBUTION_ID is not configured. Skipping invalidation."
+            exit 0
+          fi
           aws cloudfront create-invalidation \
-            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID || secrets.CLOUDFRONT_DISTRIBUTION_ID || 'CLOUDFRONT_DIST_ID' }}" \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
             --paths "/*"

@@ -120,7 +120,7 @@ public class InvitationService {
                         HttpStatus.NOT_FOUND,
                         "No registered account found with email: "
                             + cleanEmail
-                            + ". Please contact the Business Head at bh1@example.com."));
+                            + ". Please contact the Business Head."));
 
     String effectiveType =
         tokenType != null && tokenType.equalsIgnoreCase("RESET") ? "RESET" : "SETUP";
