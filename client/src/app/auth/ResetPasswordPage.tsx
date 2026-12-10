@@ -142,7 +142,7 @@ export const ResetPasswordPage = () => {
         <div className="flex flex-col items-center justify-center space-y-2 mb-6">
           <div className="flex items-center space-x-2">
             <img
-              src="/official-website-logo.jpg"
+              src={`${import.meta.env.BASE_URL}official-website-logo.jpg`}
               alt="Adjectus Services"
               className="h-8 w-8 rounded object-contain"
             />

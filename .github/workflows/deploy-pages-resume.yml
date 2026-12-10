@@ -1,0 +1,79 @@
+name: Deploy Resume Client to GitHub Pages
+
+on:
+  push:
+    branches:
+      - resume
+    paths:
+      - "client/**"
+      - ".github/workflows/deploy-pages-resume.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Resume Client for GitHub Pages
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install Dependencies
+        run: pnpm --dir client install --frozen-lockfile
+
+      - name: TypeScript Type Check
+        run: pnpm --dir client run typecheck
+
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build React Client
+        env:
+          VITE_BASE_PATH: "${{ steps.pages.outputs.base_path }}/"
+          VITE_API_URL: ${{ vars.RESUME_VITE_API_URL || 'https://auditops.duckdns.org/api' }}
+        run: pnpm --dir client run build
+
+      - name: Prepare GitHub Pages SPA Artifacts
+        run: |
+          cp client/dist/index.html client/dist/404.html
+          touch client/dist/.nojekyll
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: client/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

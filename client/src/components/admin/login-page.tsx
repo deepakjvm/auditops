@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
+  Copy,
+  KeyRound,
 } from "lucide-react";
 import { PwaInstallButton } from "@/components/pwa/install-button";
 import { apiUrl } from "@/app/dataProvider";
@@ -220,7 +222,7 @@ export const LoginPage = (props: { redirectTo?: string }) => {
           <div className="absolute inset-0 bg-zinc-900" />
           <div className="relative z-20 flex items-center text-lg font-medium">
             <img
-              src="/official-website-logo.jpg"
+              src={`${import.meta.env.BASE_URL}official-website-logo.jpg`}
               alt="Adjectus Services"
               className="mr-2 h-6 w-6 rounded object-contain"
             />
@@ -397,6 +399,63 @@ export const LoginPage = (props: { redirectTo?: string }) => {
                     </a>
                   </div>
                 </Form>
+
+                <div className="rounded-lg border border-border/80 bg-muted/40 p-3 text-xs space-y-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                    <KeyRound className="h-3.5 w-3.5 text-primary" />
+                    <span>Demo Credentials</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {[
+                      {
+                        role: "Business Head",
+                        email: "sloka.reddy@adjectus.com",
+                        password: "Sloka@12345",
+                      },
+                      {
+                        role: "Project Manager",
+                        email: "giriraaj.sinha@adjectus.com",
+                        password: "Giriraaj@12345",
+                      },
+                      {
+                        role: "Internal Auditor",
+                        email: "ujjwal.nayar@adjectus.com",
+                        password: "Ujjwal@12345",
+                      },
+                    ].map((cred) => (
+                      <div
+                        key={cred.role}
+                        className="flex items-center justify-between gap-2 rounded bg-background/80 px-2.5 py-2 border border-border/50"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="font-semibold text-primary text-[11px]">
+                            {cred.role}
+                          </div>
+                          <div className="font-mono text-[11px] text-foreground break-all">
+                            {cred.email}{" "}
+                            <span className="text-muted-foreground">/</span>{" "}
+                            {cred.password}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          title={`Copy ${cred.role} credentials`}
+                          onClick={() => {
+                            navigator.clipboard?.writeText(
+                              `${cred.email}\n${cred.password}`,
+                            );
+                            notify(`Copied ${cred.role} email & password`, {
+                              type: "info",
+                            });
+                          }}
+                          className="shrink-0 p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </>
             ) : (
               <>

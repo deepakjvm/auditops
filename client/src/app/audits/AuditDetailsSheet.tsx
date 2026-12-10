@@ -71,7 +71,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "ra-core";
-import { apiUrl, httpClient } from "../dataProvider";
+import { apiUrl, getContextPath, httpClient } from "../dataProvider";
 import { ResetToPendingDialog } from "./ResetToPendingDialog";
 import { AuditExecutionModal } from "../auditor/AuditExecutionModal";
 import { formatStockistType, formatStoreType } from "@/lib/formatters";
@@ -238,7 +238,7 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
   const isOyoAudit = isOyoAuditRecord(audit);
 
   const externalLink = audit?.externalAccessToken
-    ? `${window.location.origin}/#/external/audit/${audit.externalAccessToken}`
+    ? `${window.location.origin}${getContextPath()}/#/external/audit/${audit.externalAccessToken}`
     : "";
 
   const copyExternalLink = () => {
