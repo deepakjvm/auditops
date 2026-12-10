@@ -16,7 +16,7 @@ export interface Commercial {
   id?: number;
   commercialNo?: string;
   commercialAgreementUrl?: string;
-  commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
+  commercialType?: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
@@ -36,7 +36,7 @@ export interface Brand extends RaRecord {
   currentCommercial?: Commercial;
   commercialAgreementUrl?: string;
   commercialNo?: string;
-  commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
+  commercialType?: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;

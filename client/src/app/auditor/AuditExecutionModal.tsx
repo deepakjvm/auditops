@@ -37,6 +37,7 @@ import {
   loadExecutionDraft,
   saveExecutionDraft,
 } from "@/lib/auditDraftStorage";
+import { requiresPhysicalStock } from "@/lib/clientBilling";
 
 interface AuditExecutionModalProps {
   audit: any | null;
@@ -178,12 +179,10 @@ export const AuditExecutionModal = ({
     audit?.completed?.varianceReportUrl,
   );
   const brand = audit?.store?.brand;
-  const commType = brand?.commercialType?.toLowerCase() || "";
-  let isPerPieceOrSlabPerPiece =
-    commType === "per-piece" || commType === "perpiece";
-  if (commType === "slab" && brand?.commercialSlabs) {
-    isPerPieceOrSlabPerPiece = brand.commercialSlabs.includes('"per-piece"');
-  }
+  const isPerPieceOrSlabPerPiece = requiresPhysicalStock(
+    brand?.commercialType,
+    brand?.commercialSlabs,
+  );
 
   const hasPhysicalStock =
     !isPerPieceOrSlabPerPiece ||

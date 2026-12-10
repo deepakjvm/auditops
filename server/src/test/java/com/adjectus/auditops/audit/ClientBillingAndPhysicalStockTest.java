@@ -137,6 +137,33 @@ public class ClientBillingAndPhysicalStockTest {
     assertTrue(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(perPieceBrand));
     assertFalse(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(fixedBrand));
 
+    // Min fixed / per-piece commercial checks (higher of minimum fixed or per-piece per audit)
+    Brand minFixedBrand = new Brand();
+    Commercial minFixedCommercial = Commercial.builder()
+        .commercialType("min-fixed-per-piece")
+        .fixedPrice(5000.0)
+        .perPieceMetro(0.8)
+        .perPieceNonMetro(1.1)
+        .build();
+    minFixedBrand.setCurrentCommercial(minFixedCommercial);
+
+    City nonMetroCity = new City();
+    nonMetroCity.setIsMetro(false);
+
+    // Metro 4000 * 0.8 = 3200 < 5000 => 5000
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, metroCity, 4000, 4000, 1).amount()).isEqualTo(5000.0);
+    // Metro 7000 * 0.8 = 5600 > 5000 => 5600
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, metroCity, 7000, 7000, 1).amount()).isEqualTo(5600.0);
+    // Non-Metro 4000 * 1.1 = 4400 < 5000 => 5000
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, nonMetroCity, 4000, 4000, 1).amount()).isEqualTo(5000.0);
+    // Non-Metro 5000 * 1.1 = 5500 > 5000 => 5500
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, nonMetroCity, 5000, 5000, 1).amount()).isEqualTo(5500.0);
+    // Missing physical stock => null amount
+    assertNull(clientBillingService.calculateBilling(minFixedBrand, metroCity, null, 5000, 1).amount());
+
+    assertTrue(ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(minFixedBrand));
+    assertTrue(ClientBillingService.doesCommercialInvolveQuantity(minFixedCommercial));
+
     // 2. Physical stock endpoints & permissions
     String pmToken = getPmToken();
     String auditorToken = getAuditorToken();

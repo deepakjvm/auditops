@@ -364,6 +364,20 @@ public class BrandController {
               HttpStatus.BAD_REQUEST, "Per-piece non-metro price must be greater than 0");
         }
       }
+      case "min-fixed-per-piece" -> {
+        if (req.fixedPrice() == null || req.fixedPrice() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Minimum fixed price must be greater than 0");
+        }
+        if (req.perPieceMetro() == null || req.perPieceMetro() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-piece metro price must be greater than 0");
+        }
+        if (req.perPieceNonMetro() == null || req.perPieceNonMetro() <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-piece non-metro price must be greater than 0");
+        }
+      }
       case "mandays" -> {
         if (req.perAuditorPrice() == null || req.perAuditorPrice() <= 0) {
           throw new ResponseStatusException(
@@ -374,7 +388,7 @@ public class BrandController {
           HttpStatus.BAD_REQUEST,
           "Invalid commercial type '"
               + req.commercialType()
-              + "'. Allowed options: fixed, per-piece, slab, mandays");
+              + "'. Allowed options: fixed, per-piece, min-fixed-per-piece, slab, mandays");
     }
   }
 

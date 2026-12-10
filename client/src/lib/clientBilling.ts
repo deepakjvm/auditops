@@ -29,6 +29,49 @@ export interface ClientBillingCalculation {
   explanation: string;
 }
 
+export function formatCommercialTypeLabel(type?: string | null): string {
+  if (!type) return "Not Configured";
+  switch (type.toLowerCase()) {
+    case "fixed":
+      return "Fixed";
+    case "per-piece":
+    case "perpiece":
+      return "Per-Piece";
+    case "fixed+per-piece":
+      return "Fixed + Per-Piece";
+    case "min-fixed-per-piece":
+      return "Min Fixed / Per-Piece";
+    case "slab":
+      return "Slab";
+    case "mandays":
+      return "Mandays";
+    default:
+      return type;
+  }
+}
+
+export function requiresPhysicalStock(
+  commercialType?: string | null,
+  commercialSlabs?: string | null,
+): boolean {
+  const commType = commercialType?.trim().toLowerCase() || "";
+  if (
+    commType === "per-piece" ||
+    commType === "perpiece" ||
+    commType === "fixed+per-piece" ||
+    commType === "min-fixed-per-piece"
+  ) {
+    return true;
+  }
+  if (commType === "slab" && commercialSlabs) {
+    return (
+      commercialSlabs.includes('"per-piece"') ||
+      commercialSlabs.includes("'per-piece'")
+    );
+  }
+  return false;
+}
+
 export function calculateClientBilling(
   brand?: Brand | null,
   store?: Store | null,
@@ -188,6 +231,67 @@ export function calculateClientBilling(
         isMetro,
         formulaDescription: `${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} / piece (${isMetro ? "Metro" : "Non-Metro"})`,
         explanation: `Calculated from Physical Stock Count (${baseQuantity.toLocaleString("en-IN")} pieces) at ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${rate} per piece.`,
+      };
+    }
+
+    case "min-fixed-per-piece": {
+      if (baseQuantity == null) {
+        return {
+          commercialType: commType,
+          isConfigured: true,
+          amount: null,
+          baseQuantity: null,
+          quantityType: "none",
+          rate: null,
+          isMetro,
+          formulaDescription: "Physical stock quantity missing",
+          explanation:
+            "Physical stock quantity is required for min-fixed / per-piece commercial billing.",
+        };
+      }
+      const fixedMin = comm.fixedPrice != null ? Number(comm.fixedPrice) : null;
+      const rate = isMetro
+        ? comm.perPieceMetro != null
+          ? Number(comm.perPieceMetro)
+          : null
+        : comm.perPieceNonMetro != null
+          ? Number(comm.perPieceNonMetro)
+          : null;
+
+      if (fixedMin == null || rate == null) {
+        return {
+          commercialType: commType,
+          isConfigured: false,
+          amount: null,
+          baseQuantity,
+          quantityType,
+          rate: null,
+          isMetro,
+          formulaDescription: "Minimum fixed or per-piece rates not configured",
+          explanation: `Min fixed / per-piece pricing requires both minimum fixed amount and ${isMetro ? "Metro" : "Non-Metro"} per-piece rate.`,
+        };
+      }
+
+      const perPieceTotal = Math.round(baseQuantity * rate * 100) / 100;
+      const roundedMin = Math.round(fixedMin * 100) / 100;
+      const perPieceWins = perPieceTotal > roundedMin;
+      const total = perPieceWins ? perPieceTotal : roundedMin;
+      const appliedRate = perPieceWins ? rate : roundedMin;
+
+      return {
+        commercialType: commType,
+        isConfigured: true,
+        amount: total,
+        baseQuantity,
+        quantityType,
+        rate: appliedRate,
+        isMetro,
+        formulaDescription: perPieceWins
+          ? `${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} (${isMetro ? "Metro" : "Non-Metro"}) = ₹${perPieceTotal.toLocaleString("en-IN")} > Min ₹${roundedMin.toLocaleString("en-IN")}`
+          : `Minimum ₹${roundedMin.toLocaleString("en-IN")} applied (${baseQuantity.toLocaleString("en-IN")} pcs × ₹${rate} = ₹${perPieceTotal.toLocaleString("en-IN")})`,
+        explanation: perPieceWins
+          ? `Per-piece amount (₹${perPieceTotal.toLocaleString("en-IN")} at ${isMetro ? "Metro" : "Non-Metro"} rate ₹${rate}/pc) exceeds minimum fixed amount of ₹${roundedMin.toLocaleString("en-IN")}.`
+          : `Minimum fixed amount of ₹${roundedMin.toLocaleString("en-IN")} exceeds per-piece total (₹${perPieceTotal.toLocaleString("en-IN")} for ${baseQuantity.toLocaleString("en-IN")} pcs at ₹${rate}/pc).`,
       };
     }
 

@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { apiUrl, httpClient } from "../dataProvider";
 import type { Commercial } from "../types";
+import { formatCommercialTypeLabel } from "@/lib/clientBilling";
 
 export interface CommercialSlabItem {
   minQty: number | string;
@@ -64,7 +65,7 @@ export interface BrandItem {
   currentCommercial?: Commercial;
   commercialAgreementUrl?: string;
   commercialNo?: string;
-  commercialType?: "fixed" | "per-piece" | "slab" | "mandays" | string;
+  commercialType?: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
@@ -100,7 +101,7 @@ interface BrandManagerProps {
 interface BrandFormData {
   name: string;
   commercialNo: string;
-  commercialType: "fixed" | "per-piece" | "slab" | "mandays";
+  commercialType: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays";
   agreementFile: File | null;
   hasExistingAgreement: boolean;
   agreementFileName: string;
@@ -465,6 +466,35 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro = ppnm;
     }
 
+    if (type === "min-fixed-per-piece") {
+      const fp = parseFloat(formData.fixedPrice);
+      if (isNaN(fp) || fp <= 0) {
+        notify("Minimum Fixed Price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      fixedPrice = fp;
+
+      const ppm = parseFloat(formData.perPieceMetro);
+      if (isNaN(ppm) || ppm <= 0) {
+        notify("Per-piece Metro price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      perPieceMetro = ppm;
+
+      const ppnm = parseFloat(formData.perPieceNonMetro);
+      if (isNaN(ppnm) || ppnm <= 0) {
+        notify("Per-piece Non-metro price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      perPieceNonMetro = ppnm;
+    }
+
     return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold, perAuditorPrice, commercialSlabs };
   };
 
@@ -649,6 +679,10 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       const threshStr = brand.stockThreshold != null ? ` (≤ ${brand.stockThreshold.toLocaleString("en-IN")} pcs)` : "";
       return `${fixedStr}${threshStr} + Metro: ₹${brand.perPieceMetro ?? "-"} / Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
     }
+    if (type === "min-fixed-per-piece") {
+      const minStr = brand.fixedPrice != null ? `Min Fixed: ₹${brand.fixedPrice.toLocaleString("en-IN")}` : "Min Fixed";
+      return `${minStr} OR Metro: ₹${brand.perPieceMetro ?? "-"} / Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
+    }
     if (type === "mandays") {
       return brand.perAuditorPrice != null
         ? `Mandays: ₹${brand.perAuditorPrice.toLocaleString("en-IN")}/auditor`
@@ -656,6 +690,61 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
     return brand.commercialType || "N/A";
   };
+
+  const renderMinFixedPerPieceFields = (idPrefix: string) => (
+    <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+      <p className="text-xs font-medium text-foreground">
+        Enter a guaranteed minimum amount and per-piece rates. During billing, the higher of the minimum amount or piece-count total is charged per audit.
+      </p>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-min-fixed-price`} className="text-xs font-semibold">
+          Minimum Fixed Amount (₹) <span className="text-destructive">*</span>
+        </Label>
+        <Input
+          id={`${idPrefix}-min-fixed-price`}
+          type="number"
+          step="0.01"
+          min="0.01"
+          placeholder="e.g. 5000"
+          value={formData.fixedPrice}
+          onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
+          required
+        />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-min-per-piece-metro`} className="text-xs font-semibold">
+            Per-piece Metro (₹) <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id={`${idPrefix}-min-per-piece-metro`}
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="e.g. 0.80"
+            value={formData.perPieceMetro}
+            onChange={(e) => setFormData({ ...formData, perPieceMetro: e.target.value })}
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-min-per-piece-non-metro`} className="text-xs font-semibold">
+            Per-piece Non-metro (₹) <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id={`${idPrefix}-min-per-piece-non-metro`}
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="e.g. 1.10"
+            value={formData.perPieceNonMetro}
+            onChange={(e) => setFormData({ ...formData, perPieceNonMetro: e.target.value })}
+            required
+          />
+        </div>
+      </div>
+    </div>
+  );
 
   const renderSlabBuilder = (idPrefix: string) => (
     <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
@@ -888,8 +977,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                       </TableCell>
                       <TableCell>
                         {comm.commercialType ? (
-                          <Badge variant="outline" className="text-xs font-normal capitalize">
-                            {comm.commercialType}
+                          <Badge variant="outline" className="text-xs font-normal">
+                            {formatCommercialTypeLabel(comm.commercialType)}
                           </Badge>
                         ) : (
                           <span className="text-muted-foreground text-xs italic">N/A</span>
@@ -1070,6 +1159,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   >
                     <option value="fixed">Fixed</option>
                     <option value="per-piece">Per-piece</option>
+                    <option value="min-fixed-per-piece">Min Fixed / Per-piece</option>
                     <option value="slab">Slab</option>
                     <option value="mandays">Mandays</option>
                   </select>
@@ -1137,6 +1227,9 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   </div>
                 </div>
               )}
+
+              {formData.commercialType === "min-fixed-per-piece" &&
+                renderMinFixedPerPieceFields("create")}
 
               {formData.commercialType === "slab" && renderSlabBuilder("create")}
 
@@ -1297,6 +1390,7 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                   >
                     <option value="fixed">Fixed</option>
                     <option value="per-piece">Per-piece</option>
+                    <option value="min-fixed-per-piece">Min Fixed / Per-piece</option>
                     <option value="slab">Slab</option>
                     <option value="mandays">Mandays</option>
                   </select>
@@ -1366,6 +1460,9 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
               )}
 
               {formData.commercialType === "slab" && renderSlabBuilder("renew")}
+
+              {formData.commercialType === "min-fixed-per-piece" &&
+                renderMinFixedPerPieceFields("renew")}
 
               {formData.commercialType === "mandays" && (
                 <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
@@ -1486,8 +1583,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div>
                             <span className="text-muted-foreground block text-[11px]">Commercial Type</span>
-                            <Badge variant="outline" className="text-[11px] capitalize mt-0.5">
-                              {item.commercialType || "N/A"}
+                            <Badge variant="outline" className="text-[11px] mt-0.5">
+                              {formatCommercialTypeLabel(item.commercialType || "N/A")}
                             </Badge>
                           </div>
                           <div>

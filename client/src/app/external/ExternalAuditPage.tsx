@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { apiUrl } from "../dataProvider";
 import { isPdfFile } from "@/lib/imageCompression";
+import { requiresPhysicalStock } from "@/lib/clientBilling";
 import {
   Card,
   CardContent,
@@ -213,11 +214,10 @@ export const ExternalAuditPage: React.FC = () => {
     audit.isReadOnly || isApproved || (isInReview && !isRejected),
   );
 
-  const commType = audit?.store?.commercialType?.toLowerCase() || "";
-  let isPerPieceOrSlab = commType === "per-piece" || commType === "perpiece";
-  if (commType === "slab" && audit?.store?.commercialSlabs) {
-    isPerPieceOrSlab = audit.store.commercialSlabs.includes('"per-piece"');
-  }
+  const isPerPieceOrSlab = requiresPhysicalStock(
+    audit?.store?.commercialType,
+    audit?.store?.commercialSlabs,
+  );
 
   const handleSavePhysicalStock = async () => {
     if (!token) return;

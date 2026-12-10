@@ -362,6 +362,82 @@ public class ClientBillingService {
             actualMandays);
       }
 
+      case "min-fixed-per-piece" -> {
+        if (physicalStockQty == null) {
+          return new DetailedCalculationResult(
+              new BillingCalculationResult(
+                  null,
+                  "Physical stock quantity is missing for this min-fixed / per-piece audit.",
+                  commType,
+                  null,
+                  "NONE",
+                  null,
+                  isMetro),
+              null,
+              null,
+              actualMandays);
+        }
+        int effectiveQty = Math.max(0, physicalStockQty);
+        Double fixedMin = commercial.getFixedPrice();
+        Double rate = isMetro ? commercial.getPerPieceMetro() : commercial.getPerPieceNonMetro();
+        if (rate == null) {
+          rate =
+              commercial.getPerPieceMetro() != null
+                  ? commercial.getPerPieceMetro()
+                  : commercial.getPerPieceNonMetro();
+        }
+        if (fixedMin == null || rate == null) {
+          return new DetailedCalculationResult(
+              new BillingCalculationResult(
+                  null,
+                  "Minimum fixed amount or per-piece rates are not configured for this commercial.",
+                  commType,
+                  effectiveQty,
+                  "PHYSICAL_STOCK",
+                  null,
+                  isMetro),
+              null,
+              null,
+              actualMandays);
+        }
+
+        double perPieceAmt = round2(effectiveQty * rate);
+        double roundedMin = round2(fixedMin);
+        boolean perPieceWins = perPieceAmt > roundedMin;
+        double total = perPieceWins ? perPieceAmt : roundedMin;
+        double appliedRate = perPieceWins ? rate : roundedMin;
+        String basisNote =
+            perPieceWins
+                ? "Per-piece (" + (isMetro ? "Metro" : "Non-Metro") + ")"
+                : "Minimum fixed";
+        String explanation =
+            perPieceWins
+                ? String.format(
+                    Locale.ROOT,
+                    "%d pcs × ₹%.2f (%s) = ₹%.2f > Minimum ₹%.2f → ₹%.2f",
+                    effectiveQty,
+                    rate,
+                    isMetro ? "Metro" : "Non-Metro",
+                    perPieceAmt,
+                    roundedMin,
+                    total)
+                : String.format(
+                    Locale.ROOT,
+                    "Minimum fixed ₹%.2f applied (%d pcs × ₹%.2f %s = ₹%.2f)",
+                    roundedMin,
+                    effectiveQty,
+                    rate,
+                    isMetro ? "Metro" : "Non-Metro",
+                    perPieceAmt);
+
+        return new DetailedCalculationResult(
+            new BillingCalculationResult(
+                total, explanation, commType, effectiveQty, "PHYSICAL_STOCK", appliedRate, isMetro),
+            null,
+            basisNote,
+            actualMandays);
+      }
+
       case "slab" -> {
         if (physicalStockQty == null) {
           return new DetailedCalculationResult(
@@ -1416,6 +1492,52 @@ public class ClientBillingService {
         }
         steps.add("Brand Total = " + formatCurrency(totalAmount != null ? totalAmount : 0.0));
       }
+      case "min-fixed-per-piece" -> {
+        steps.add(
+            "Rate card: Higher per audit of Minimum "
+                + formatCurrency(comm.getFixedPrice())
+                + " OR "
+                + formatCurrency(comm.getPerPieceMetro())
+                + "/pc (Metro) / "
+                + formatCurrency(comm.getPerPieceNonMetro())
+                + "/pc (Non-Metro) based on Physical Stock Qty.");
+        long minFloorCount =
+            lineItems.stream()
+                .filter(li -> li.amount() != null && "Minimum fixed".equals(li.slabApplied()))
+                .count();
+        long perPieceCount =
+            lineItems.stream()
+                .filter(li -> li.amount() != null && !"Minimum fixed".equals(li.slabApplied()))
+                .count();
+        if (minFloorCount > 0 || perPieceCount > 0) {
+          steps.add(
+              formatInt(minFloorCount)
+                  + " audit(s) billed at minimum "
+                  + formatCurrency(comm.getFixedPrice())
+                  + "; "
+                  + formatInt(perPieceCount)
+                  + " audit(s) billed at per-piece rate.");
+        }
+        if (metroAudits > 0) {
+          steps.add(
+              "Metro cities ("
+                  + formatInt(metroAudits)
+                  + " audit(s), "
+                  + formatInt(metroPcs)
+                  + " physical pcs): "
+                  + formatCurrency(metroAmt));
+        }
+        if (nonMetroAudits > 0) {
+          steps.add(
+              "Non-Metro cities ("
+                  + formatInt(nonMetroAudits)
+                  + " audit(s), "
+                  + formatInt(nonMetroPcs)
+                  + " physical pcs): "
+                  + formatCurrency(nonMetroAmt));
+        }
+        steps.add("Brand Total = " + formatCurrency(totalAmount != null ? totalAmount : 0.0));
+      }
       case "slab" -> {
         steps.add(
             "Rate card (Slab Pricing): Each completed audit's Physical Stock Qty is matched to a quantity slab.");
@@ -1491,6 +1613,7 @@ public class ClientBillingService {
     return "per-piece".equals(ct)
         || "perpiece".equals(ct)
         || "fixed+per-piece".equals(ct)
+        || "min-fixed-per-piece".equals(ct)
         || "slab".equals(ct);
   }
 
@@ -1503,6 +1626,9 @@ public class ClientBillingService {
       case "fixed" -> comm.getFixedPrice() != null;
       case "per-piece", "perpiece", "fixed+per-piece" ->
           comm.getPerPieceMetro() != null || comm.getPerPieceNonMetro() != null;
+      case "min-fixed-per-piece" ->
+          comm.getFixedPrice() != null
+              && (comm.getPerPieceMetro() != null || comm.getPerPieceNonMetro() != null);
       case "slab" -> !parseSlabs(comm.getCommercialSlabs()).isEmpty();
       case "mandays" -> comm.getPerAuditorPrice() != null;
       default -> false;
@@ -1539,6 +1665,14 @@ public class ClientBillingService {
             + formatCurrency(comm.getPerPieceNonMetro())
             + "/pc";
       }
+      case "min-fixed-per-piece" ->
+          "Min Fixed: "
+              + formatCurrency(comm.getFixedPrice())
+              + " OR Metro: "
+              + formatCurrency(comm.getPerPieceMetro())
+              + "/pc | Non-Metro: "
+              + formatCurrency(comm.getPerPieceNonMetro())
+              + "/pc";
       case "slab" -> {
         List<ParsedSlab> slabs = parseSlabs(comm.getCommercialSlabs());
         if (slabs.isEmpty()) {
@@ -1612,7 +1746,10 @@ public class ClientBillingService {
       return false;
     }
     String ct = commercial.getCommercialType().trim().toLowerCase(Locale.ROOT);
-    if ("per-piece".equals(ct) || "perpiece".equals(ct) || "fixed+per-piece".equals(ct)) {
+    if ("per-piece".equals(ct)
+        || "perpiece".equals(ct)
+        || "fixed+per-piece".equals(ct)
+        || "min-fixed-per-piece".equals(ct)) {
       return true;
     }
     if ("slab".equals(ct)) {

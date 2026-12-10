@@ -46,7 +46,7 @@ import {
 import { Link } from "react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { calculateClientBilling } from "@/lib/clientBilling";
+import { calculateClientBilling, formatCommercialTypeLabel } from "@/lib/clientBilling";
 
 import {
   Sheet,
@@ -604,8 +604,10 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                             <span className="text-[11px] font-medium text-muted-foreground uppercase block">
                               Commercial
                             </span>
-                            <span className="text-base font-semibold capitalize">
-                              {audit.auditCommercial?.commercialType || audit.commercial || "-"}
+                            <span className="text-base font-semibold">
+                              {audit.auditCommercial?.commercialType
+                                ? formatCommercialTypeLabel(audit.auditCommercial.commercialType)
+                                : audit.commercial || "-"}
                             </span>
                           </div>
                           <div>
@@ -2020,9 +2022,9 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                               </div>
                               <Badge
                                 variant="outline"
-                                className="capitalize text-xs font-medium"
+                                className="text-xs font-medium"
                               >
-                                {clientBilling.commercialType || "N/A"}
+                                {formatCommercialTypeLabel(clientBilling.commercialType || null)}
                               </Badge>
                             </div>
                             <Separator />
@@ -2074,8 +2076,8 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                 <span className="text-muted-foreground block">
                                   Commercial Model
                                 </span>
-                                <span className="font-semibold text-foreground capitalize">
-                                  {clientBilling.commercialType}
+                                <span className="font-semibold text-foreground">
+                                  {formatCommercialTypeLabel(clientBilling.commercialType)}
                                 </span>
                                 <p className="text-[10px] text-muted-foreground">
                                   {(audit.auditCommercial?.commercialNo || audit.store?.brand?.commercialNo)

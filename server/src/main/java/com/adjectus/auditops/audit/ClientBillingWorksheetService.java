@@ -469,6 +469,7 @@ public class ClientBillingWorksheetService {
       case "fixed" -> "Fixed";
       case "per-piece", "perpiece" -> "Per-Piece";
       case "fixed+per-piece" -> "Fixed + Per-Piece";
+      case "min-fixed-per-piece" -> "Min Fixed / Per-Piece";
       case "slab" -> "Slab";
       case "mandays" -> "Mandays";
       default -> type;

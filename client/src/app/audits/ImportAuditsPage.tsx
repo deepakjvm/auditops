@@ -203,7 +203,7 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     format: "Integer number",
     description: "Stock On Hand count of items.",
     notes:
-      "Mandatory when the brand has per-piece or slab with per-piece commercial pricing.",
+      "Mandatory when the brand has per-piece, min fixed / per-piece, or slab with per-piece commercial pricing.",
   },
   {
     header: "Stock Value",
@@ -211,7 +211,7 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     format: "Number (INR)",
     description: "Total monetary stock value at the store.",
     notes:
-      "Mandatory when the brand has per-piece or slab with per-piece commercial pricing.",
+      "Mandatory when the brand has per-piece, min fixed / per-piece, or slab with per-piece commercial pricing.",
   },
   {
     header: "Sub/Super-stockist (Distributor)",
@@ -2091,7 +2091,8 @@ export const ImportAuditsPage = () => {
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>
                   <strong>Mandatory SOH & Stock Value:</strong> When the audit
-                  brand uses <strong>per-piece</strong> or{" "}
+                  brand uses <strong>per-piece</strong>,{" "}
+                  <strong>min fixed / per-piece</strong>, or{" "}
                   <strong>slab with per-piece</strong> commercial terms,
                   providing both <code>SOH</code> (Stock On Hand) and{" "}
                   <code>Stock Value</code> is strictly mandatory.

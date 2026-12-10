@@ -641,4 +641,157 @@ public class ClientBillingControllerTest {
                 .header("Authorization", "Bearer " + bhToken))
         .andExpect(status().isOk());
   }
+
+  @Test
+  void minFixedPerPieceBrandValidationAndPerAuditMaxBilling() throws Exception {
+    ProjectManager retailPm =
+        pmRepo.findByEmailIgnoreCase("deepak.pm@adjectus.com").orElseThrow();
+
+    City metroCity = new City();
+    metroCity.setName("MinMaxMetro_" + System.currentTimeMillis());
+    metroCity.setState("Maharashtra");
+    metroCity.setZone("West");
+    metroCity.setIsMetro(true);
+    metroCity = cityRepo.save(metroCity);
+
+    City nonMetroCity = new City();
+    nonMetroCity.setName("MinMaxNonMetro_" + System.currentTimeMillis());
+    nonMetroCity.setState("Rajasthan");
+    nonMetroCity.setZone("North");
+    nonMetroCity.setIsMetro(false);
+    nonMetroCity = cityRepo.save(nonMetroCity);
+
+    Client client = new Client();
+    client.setName("MinFixedBillingCo_" + System.currentTimeMillis());
+    client.setRegionalBizMgr("RBM Test");
+    client.setRbmNum("9999999999");
+    client.setCreatedByPm(retailPm);
+    client = clientRepo.save(client);
+
+    String bhToken = login("deepak.bh@adjectus.com");
+
+    // Validation rejects missing fixedPrice for min-fixed-per-piece
+    mockMvc
+        .perform(
+            post("/api/brands")
+                .header("Authorization", "Bearer " + bhToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        Map.of(
+                            "name", "InvalidMinFixedBrand",
+                            "clientId", client.getId(),
+                            "commercialAgreementUrl", "https://example.com/comm.pdf",
+                            "commercialNo", "COMM-ERR-1",
+                            "commercialType", "min-fixed-per-piece",
+                            "perPieceMetro", 0.8,
+                            "perPieceNonMetro", 1.1))))
+        .andExpect(status().isBadRequest());
+
+    // Create valid min-fixed-per-piece brand via API
+    String brandJson =
+        mockMvc
+            .perform(
+                post("/api/brands")
+                    .header("Authorization", "Bearer " + bhToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            Map.of(
+                                "name", "ValidMinFixedBrand",
+                                "clientId", client.getId(),
+                                "commercialAgreementUrl", "https://example.com/comm.pdf",
+                                "commercialNo", "COMM-MINMAX-1",
+                                "commercialType", "min-fixed-per-piece",
+                                "fixedPrice", 5000.0,
+                                "perPieceMetro", 0.8,
+                                "perPieceNonMetro", 1.1))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.currentCommercial.commercialType").value("min-fixed-per-piece"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    long brandId = objectMapper.readTree(brandJson).get("id").asLong();
+    Brand brand = brandRepo.findById(brandId).orElseThrow();
+    Commercial comm = brand.getCurrentCommercial();
+
+    ProformaInvoice pi = new ProformaInvoice();
+    pi.setNumber("PI-MM-001");
+    pi.setCreationDate(LocalDate.of(2026, 6, 1));
+    pi.setProjectManager(retailPm);
+    pi = proformaRepo.save(pi);
+
+    // Metro store: 4000 pcs * 0.8 = 3200 < 5000 -> billed 5000.0
+    Store metroStore = new Store();
+    metroStore.setName("MinMax Metro Store");
+    metroStore.setCode("MMM1");
+    metroStore.setBrand(brand);
+    metroStore.setCity(metroCity);
+    metroStore.setStoreType(StoreType.STORE);
+    metroStore = storeRepo.save(metroStore);
+
+    Audit a1 = new Audit();
+    a1.setStore(metroStore);
+    a1.setCommercial(comm);
+    a1.setProforma(pi);
+    a1.setScheduledDate(LocalDate.of(2026, 6, 2));
+    a1.setPhysicalStockQty(4000);
+    a1.setCompleted(makeApprovedCompleted(LocalDate.of(2026, 6, 2)));
+    a1 = auditRepo.save(a1);
+    assignDefaultAuditor(a1);
+
+    // Non-Metro store: 5000 pcs * 1.1 = 5500 > 5000 -> billed 5500.0
+    Store nonMetroStore = new Store();
+    nonMetroStore.setName("MinMax NonMetro Store");
+    nonMetroStore.setCode("MMN1");
+    nonMetroStore.setBrand(brand);
+    nonMetroStore.setCity(nonMetroCity);
+    nonMetroStore.setStoreType(StoreType.STORE);
+    nonMetroStore = storeRepo.save(nonMetroStore);
+
+    Audit a2 = new Audit();
+    a2.setStore(nonMetroStore);
+    a2.setCommercial(comm);
+    a2.setProforma(pi);
+    a2.setScheduledDate(LocalDate.of(2026, 6, 3));
+    a2.setPhysicalStockQty(5000);
+    a2.setCompleted(makeApprovedCompleted(LocalDate.of(2026, 6, 3)));
+    a2 = auditRepo.save(a2);
+    assignDefaultAuditor(a2);
+
+    // Total across the 2 audits = 5000 + 5500 = 10500.0
+    mockMvc
+        .perform(
+            get("/api/client-billing/calculation")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalBillableAmount").value(10500.0))
+        .andExpect(jsonPath("$.brands[0].commercialType").value("min-fixed-per-piece"))
+        .andExpect(jsonPath("$.brands[0].metroAmount").value(5000.0))
+        .andExpect(jsonPath("$.brands[0].nonMetroAmount").value(5500.0));
+
+    MvcResult wsRes =
+        mockMvc
+            .perform(
+                get("/api/client-billing/worksheet")
+                    .param("clientId", String.valueOf(client.getId()))
+                    .header("Authorization", "Bearer " + bhToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(wsRes.getResponse().getContentAsByteArray()))) {
+      Sheet summarySheet = wb.getSheetAt(0);
+      boolean foundLabel = false;
+      for (Row r : summarySheet) {
+        for (var cell : r) {
+          if ("Min Fixed / Per-Piece".equals(cell.toString())) {
+            foundLabel = true;
+          }
+        }
+      }
+      assertThat(foundLabel).isTrue();
+    }
+  }
 }

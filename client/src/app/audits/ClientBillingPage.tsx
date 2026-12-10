@@ -30,6 +30,7 @@ import { format, parseISO } from "date-fns";
 import type { DateRange } from "react-day-picker";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { formatCommercialTypeLabel } from "@/lib/clientBilling";
 
 import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
@@ -211,25 +212,6 @@ const formatDateLabel = (val?: string | null) => {
   }
 };
 
-const formatCommercialTypeLabel = (type?: string | null) => {
-  if (!type) return "Not Configured";
-  switch (type.toLowerCase()) {
-    case "fixed":
-      return "Fixed";
-    case "per-piece":
-    case "perpiece":
-      return "Per-Piece";
-    case "fixed+per-piece":
-      return "Fixed + Per-Piece";
-    case "slab":
-      return "Slab";
-    case "mandays":
-      return "Mandays";
-    default:
-      return type;
-  }
-};
-
 const CommercialTypeBadge = ({ type }: { type?: string | null }) => {
   if (!type) {
     return (
@@ -245,11 +227,13 @@ const CommercialTypeBadge = ({ type }: { type?: string | null }) => {
   const colorClass =
     lower === "fixed"
       ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800"
-      : lower === "slab"
-        ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800"
-        : lower === "mandays"
-          ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
-          : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800";
+      : lower === "min-fixed-per-piece"
+        ? "bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800"
+        : lower === "slab"
+          ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800"
+          : lower === "mandays"
+            ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
+            : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800";
 
   return (
     <Badge variant="outline" className={cn("text-[11px] font-medium", colorClass)}>
