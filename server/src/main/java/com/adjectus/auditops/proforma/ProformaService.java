@@ -15,7 +15,9 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -256,8 +258,20 @@ public class ProformaService {
             .and(ProformaSpecifications.hasCityId(filters != null ? filters.cityId() : null))
             .and(
                 ProformaSpecifications.hasCreationDateBetween(
-                    filters != null ? filters.creationRange() : null));
-    Page<ProformaInvoice> proformasPage = repo.findAll(spec, pageable);
+                    filters != null ? filters.creationRange() : null))
+            .and(
+                ProformaSpecifications.hasQuickFilter(
+                    filters != null ? filters.quickFilter() : null))
+            .and(
+                ProformaSpecifications.withGridFilters(
+                    filters != null ? filters.gridFilters() : null));
+    Sort.Order primaryOrder = pageable.getSort().stream().findFirst().orElse(Sort.Order.desc("id"));
+    spec =
+        spec.and(
+            ProformaSpecifications.withSort(
+                primaryOrder.getProperty(), primaryOrder.getDirection().name()));
+    Pageable unsortedPageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+    Page<ProformaInvoice> proformasPage = repo.findAll(spec, unsortedPageable);
     List<ProformaInvoice> proformas = proformasPage.getContent();
     List<Audit> audits = auditRepo.findByProformaIn(proformas);
     Map<Long, List<Audit>> auditsByProformas =

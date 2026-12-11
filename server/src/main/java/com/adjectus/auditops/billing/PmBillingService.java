@@ -9,7 +9,9 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -96,9 +98,22 @@ public class PmBillingService {
                 Specification.where(AuditSpecifications.hasStoreNameLike(q))
                     .or(AuditSpecifications.hasClientNameLike(q)));
       }
+      if (filters.gridFilters() != null && !filters.gridFilters().isEmpty()) {
+        spec = spec.and(AuditSpecifications.withGridFilters(filters.gridFilters()));
+      }
     }
 
     return spec;
+  }
+
+  private Page<Audit> findAuditsSorted(Specification<Audit> spec, Pageable pageable) {
+    Sort.Order primaryOrder = pageable.getSort().stream().findFirst().orElse(Sort.Order.desc("id"));
+    Specification<Audit> sortedSpec =
+        spec.and(
+            AuditSpecifications.withSort(
+                primaryOrder.getProperty(), primaryOrder.getDirection().name()));
+    Pageable unsortedPageable = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+    return auditRepository.findAll(sortedSpec, unsortedPageable);
   }
 
   @Transactional(readOnly = true)
@@ -106,7 +121,7 @@ public class PmBillingService {
       CompletedFilters filters, String billingStatus, Pageable pageable) {
     String status = (billingStatus != null && !billingStatus.isBlank()) ? billingStatus : "NOT_APPROVED";
     Specification<Audit> spec = buildSpecification(filters, status);
-    Page<Audit> page = auditRepository.findAll(spec, pageable);
+    Page<Audit> page = findAuditsSorted(spec, pageable);
     return toAuditBillingListItemPage(page);
   }
 
@@ -114,7 +129,7 @@ public class PmBillingService {
   public Page<AuditBillingListItem> getCompletedBillingAudits(
       CompletedFilters filters, Pageable pageable) {
     Specification<Audit> spec = buildSpecification(filters, "APPROVED");
-    Page<Audit> page = auditRepository.findAll(spec, pageable);
+    Page<Audit> page = findAuditsSorted(spec, pageable);
     return toAuditBillingListItemPage(page);
   }
 
@@ -124,7 +139,7 @@ public class PmBillingService {
     String status = (billingStatus != null && !billingStatus.isBlank()) ? billingStatus : "NOT_APPROVED";
     Specification<Audit> spec =
         buildSpecification(filters, status).and(AuditSpecifications.hasClientId(clientId));
-    Page<Audit> page = auditRepository.findAll(spec, pageable);
+    Page<Audit> page = findAuditsSorted(spec, pageable);
     return toAuditBillingListItemPage(page);
   }
 
@@ -133,7 +148,7 @@ public class PmBillingService {
       Long clientId, CompletedFilters filters, Pageable pageable) {
     Specification<Audit> spec =
         buildSpecification(filters, "APPROVED").and(AuditSpecifications.hasClientId(clientId));
-    Page<Audit> page = auditRepository.findAll(spec, pageable);
+    Page<Audit> page = findAuditsSorted(spec, pageable);
     return toAuditBillingListItemPage(page);
   }
 

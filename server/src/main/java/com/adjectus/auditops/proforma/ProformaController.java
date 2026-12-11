@@ -97,15 +97,13 @@ public class ProformaController {
       @RequestParam(required = false, defaultValue = "[\"id\",\"ASC\"]") String sort,
       @RequestParam(required = false, defaultValue = "{}") String filter)
       throws Exception {
-    Map<String, String> fieldMap =
-        Map.of(
-            "id", "id",
-            "proformaNum", "number",
-            "number", "number",
-            "proformaAmt", "amount",
-            "amount", "amount",
-            "creationDate", "creationDate");
-    Sort sorting = getSorting(sort, fieldMap);
+    String[] parsedSort = RaQueryParser.parseSort2(sort);
+    String sortField = parsedSort != null && parsedSort.length > 0 ? parsedSort[0] : "id";
+    String sortDir = parsedSort != null && parsedSort.length > 1 ? parsedSort[1] : "DESC";
+    Sort sorting =
+        "ASC".equalsIgnoreCase(sortDir)
+            ? Sort.by(sortField).ascending()
+            : Sort.by(sortField).descending();
 
     long[] rangeValues = RaQueryParser.parseRange(range);
     Pageable pageable = getPageable(rangeValues, sorting);

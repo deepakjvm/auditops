@@ -30,6 +30,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.common.util.AgGridFilterSupport;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.storage.StorageService;
 import com.adjectus.auditops.vendor.dto.VendorRequest;
@@ -665,6 +666,22 @@ public class VendorController {
         Optional<Vendor> opt = svc.getOne(v.id());
         return opt.isPresent() && (finalOyo ? Boolean.TRUE.equals(opt.get().getIsOyo()) : !Boolean.TRUE.equals(opt.get().getIsOyo()));
       }).toList();
+    }
+    Map<String, JsonNode> gridFilters = AgGridFilterSupport.parseGridFilters(mapper, filter);
+    if (!gridFilters.isEmpty()) {
+      list =
+          AgGridFilterSupport.filterList(
+              list,
+              gridFilters,
+              colId ->
+                  switch (colId) {
+                    case "name" -> VendorWorkload::name;
+                    case "variables" -> VendorWorkload::variables;
+                    case "pending", "assigned" -> VendorWorkload::assigned;
+                    case "completed" -> VendorWorkload::completed;
+                    case "total" -> VendorWorkload::total;
+                    default -> null;
+                  });
     }
     int total = list.size();
     int from = 0;

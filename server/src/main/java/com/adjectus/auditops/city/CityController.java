@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.adjectus.auditops.common.util.AgGridFilterSupport;
 import com.adjectus.auditops.city.dto.CityRequest;
 import com.adjectus.auditops.common.util.RaQueryParser;
 
@@ -43,6 +44,7 @@ public class CityController {
     String q = null;
     String zone = null;
     Boolean isMetro = null;
+    java.util.Map<String, JsonNode> gridFilters = java.util.Collections.emptyMap();
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
       JsonNode root = mapper.readTree(filter);
@@ -50,17 +52,18 @@ public class CityController {
         List<Long> ids = mapper.convertValue(root.get("id"), new TypeReference<List<Long>>() {});
         return ResponseEntity.ok().body(svc.getMany(ids));
       }
-      if (root.has("q")) {
+      if (root.has("q") && !root.get("q").isNull()) {
         q = root.get("q").asText(null);
-      } else if (root.has("name")) {
+      } else if (root.has("name") && !root.get("name").isNull()) {
         q = root.get("name").asText(null);
       }
-      if (root.has("zone")) {
+      if (root.has("zone") && !root.get("zone").isNull()) {
         zone = root.get("zone").asText(null);
       }
-      if (root.has("isMetro")) {
+      if (root.has("isMetro") && !root.get("isMetro").isNull()) {
         isMetro = root.get("isMetro").asBoolean();
       }
+      gridFilters = AgGridFilterSupport.parseGridFilters(root);
     }
 
     long[] rangeValues =
@@ -70,6 +73,9 @@ public class CityController {
         (sort != null && !sort.isBlank())
             ? RaQueryParser.parseSort(sort)
             : Sort.by("name").ascending();
+    if (sorting.getOrderFor("id") == null) {
+      sorting = sorting.and(Sort.by(Sort.Order.asc("id")));
+    }
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -79,7 +85,7 @@ public class CityController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
-    Page<City> page = svc.getAllWithFilters(q, zone, isMetro, pageable);
+    Page<City> page = svc.getAllWithFilters(q, zone, isMetro, gridFilters, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];

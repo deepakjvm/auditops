@@ -23,6 +23,12 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { exportRescheduledAuditsCsv, fetchAllListRecords } from "@/lib/exportUtils";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 import { cn } from "@/lib/utils";
 
 import { Breadcrumb } from "@/components/admin";
@@ -148,6 +154,8 @@ export const RescheduledAuditsPage = () => {
   const gridThemeClass = isDark ? "ag-theme-quartz-dark" : "ag-theme-quartz";
 
   const [gridApi, setGridApi] = useState<GridApi<AuditRescheduling> | null>(null);
+  const { gridFilters, syncGridFilters } = useServerGridFilters({ debounceMs: 200 });
+  const { sort, syncGridSort } = useServerGridSort({ field: "id", order: "DESC" });
 
   const rawAuditId = searchParams.get("auditId");
   const urlAuditId = useMemo(() => {
@@ -196,8 +204,11 @@ export const RescheduledAuditsPage = () => {
     } else if (urlFilter?.isOyo !== undefined) {
       f.isOyo = Boolean(urlFilter.isOyo);
     }
+    if (gridFilters) {
+      f.gridFilters = gridFilters;
+    }
     return Object.keys(f).length > 0 ? f : undefined;
-  }, [isPendingFilter, urlFilter, rawIsOyo]);
+  }, [isPendingFilter, urlFilter, rawIsOyo, gridFilters]);
 
   const { data: projectManagers = [] } = useGetList(
     "project-managers",
@@ -214,14 +225,14 @@ export const RescheduledAuditsPage = () => {
 
   const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
     50,
-    JSON.stringify(reschedulingFilter ?? {})
+    JSON.stringify({ reschedulingFilter: reschedulingFilter ?? {}, sort })
   );
 
   const { data = [], total, isPending, isFetching, refetch } = useGetList<AuditRescheduling>(
     "audits/reschedulings",
     {
       pagination: { page, perPage },
-      sort: { field: "id", order: "DESC" },
+      sort,
       filter: reschedulingFilter,
     }
   );
@@ -303,14 +314,14 @@ export const RescheduledAuditsPage = () => {
         dataProvider,
         "audits/reschedulings",
         {
-          sort: { field: "id", order: "DESC" },
+          sort,
           filter: reschedulingFilter,
         }
       );
       rowsToExport.push(...applyClientFilters(allItems));
     }
     exportRescheduledAuditsCsv(rowsToExport);
-  }, [gridApi, total, data.length, dataProvider, reschedulingFilter, applyClientFilters]);
+  }, [gridApi, total, data.length, dataProvider, reschedulingFilter, sort, applyClientFilters]);
 
   const columnDefs = useMemo<ColDef<AuditRescheduling>[]>(
     () => [
@@ -318,6 +329,7 @@ export const RescheduledAuditsPage = () => {
         field: "auditId",
         headerName: "Audit ID",
         width: 110,
+        filter: "agNumberColumnFilter",
         pinned: "left",
         cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
           const auditId = params.data?.auditId;
@@ -376,6 +388,7 @@ export const RescheduledAuditsPage = () => {
         field: "previousDate",
         headerName: "Previous Audit Date",
         width: 165,
+        filter: "agDateColumnFilter",
         cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
           const prev = params.data?.previousDate;
           if (!prev) return <span className="text-muted-foreground">-</span>;
@@ -390,6 +403,7 @@ export const RescheduledAuditsPage = () => {
         field: "newDate",
         headerName: "Rescheduled Date",
         width: 175,
+        filter: "agDateColumnFilter",
         cellRenderer: (params: ICellRendererParams<AuditRescheduling>) => {
           const next = params.data?.newDate;
           if (!next) return <span className="text-muted-foreground">-</span>;
@@ -437,6 +451,7 @@ export const RescheduledAuditsPage = () => {
         field: "rescheduledAt",
         headerName: "Rescheduled At",
         width: 175,
+        filter: "agDateColumnFilter",
         valueFormatter: (params) => formatDate(params.value, "dd MMM yyyy, hh:mm a"),
       },
       {
@@ -607,12 +622,17 @@ export const RescheduledAuditsPage = () => {
               rowData={filteredData}
               columnDefs={columnDefs}
               onGridReady={onGridReady}
+              onFilterChanged={(e) => syncGridFilters(e.api)}
+              onSortChanged={(e) => syncGridSort(e.api)}
               onRowDoubleClicked={onRowDoubleClicked}
               pagination={false}
+              enableFilterHandlers={true}
+              filterHandlers={SERVER_FILTER_HANDLERS}
               defaultColDef={{
                 sortable: true,
                 resizable: true,
-                filter: true,
+                filter: "agTextColumnFilter",
+                comparator: SERVER_SORT_COMPARATOR,
               }}
               rowSelection="single"
               animateRows={false}

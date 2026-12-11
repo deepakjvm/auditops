@@ -600,7 +600,7 @@ public class AuditService {
         String prop = order.getProperty();
         Comparator<CityCount> comp =
             switch (prop) {
-              case "city" ->
+              case "city", "store.city.name" ->
                   Comparator.comparing(
                       c -> c.getCity() != null ? c.getCity() : "", String.CASE_INSENSITIVE_ORDER);
               case "pending" ->

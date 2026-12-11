@@ -341,16 +341,16 @@ public class ClientBillingControllerTest {
       assertThat(summarySheet.getRow(4).getCell(3)).isNull();
       assertThat(summarySheet.getRow(5).getCell(3)).isNull();
 
-      // Detail sheet should not include "PI Date", "Qty Source", or "Billing Basis"
+      // Detail sheet should not include "PI Date", "Qty Source", "Billing Basis", or "Physical Qty Used"
       Row detailHeader = detailSheet.getRow(0);
       for (int c = 0; c < detailHeader.getLastCellNum(); c++) {
         String hdr = detailHeader.getCell(c).getStringCellValue();
-        assertThat(hdr).isNotIn("PI Date", "Qty Source", "Billing Basis");
+        assertThat(hdr).isNotIn("PI Date", "Qty Source", "Billing Basis", "Physical Qty Used");
       }
       assertThat(detailSheet.getLastRowNum()).isEqualTo(3);
       Row totalRow = detailSheet.getRow(3);
       assertThat(totalRow.getCell(0).getStringCellValue()).isEqualTo("TOTAL");
-      assertThat(totalRow.getCell(26).getCellFormula()).isEqualTo("SUM(AA2:AA3)");
+      assertThat(totalRow.getCell(25).getCellFormula()).isEqualTo("SUM(Z2:Z3)");
     }
   }
 

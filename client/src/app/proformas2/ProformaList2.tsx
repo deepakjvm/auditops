@@ -24,6 +24,12 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { exportProformasCsv, fetchAllListRecords } from "@/lib/exportUtils";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 
 import { Breadcrumb } from "@/components/admin";
 import { ServerPaginationBar, useServerPagination } from "@/components/ServerPaginationBar";
@@ -80,6 +86,19 @@ export const ProformaList2 = () => {
   const [selectedProformas, setSelectedProformas] = useState<ProformaItem[]>([]);
   const [quickFilter, setQuickFilter] = useState<"all" | "completed" | "today">("all");
   const [displayedRows, setDisplayedRows] = useState<ProformaItem[] | null>(null);
+  const { gridFilters, syncGridFilters } = useServerGridFilters({ debounceMs: 200 });
+  const { sort, syncGridSort } = useServerGridSort({ field: "id", order: "DESC" });
+
+  const proformaFilter = useMemo(() => {
+    const f: Record<string, any> = {};
+    if (quickFilter !== "all") {
+      f.quickFilter = quickFilter;
+    }
+    if (gridFilters) {
+      f.gridFilters = gridFilters;
+    }
+    return Object.keys(f).length > 0 ? f : undefined;
+  }, [quickFilter, gridFilters]);
 
   const { theme } = useTheme();
   const isDark =
@@ -91,11 +110,15 @@ export const ProformaList2 = () => {
 
   const dataProvider = useDataProvider();
 
-  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(20);
+  const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
+    20,
+    JSON.stringify({ proformaFilter: proformaFilter ?? {}, sort })
+  );
 
   const { data, total, isPending, isFetching, refetch } = useGetList<ProformaItem>("proformas", {
     pagination: { page, perPage },
-    sort: { field: "id", order: "DESC" },
+    sort,
+    filter: proformaFilter,
   });
 
   useEffect(() => {
@@ -141,54 +164,38 @@ export const ProformaList2 = () => {
 
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
-  const applyQuickFilter = useCallback(
-    (items: ProformaItem[]) => {
-      if (quickFilter === "completed") {
-        return items.filter(
-          (p) =>
-            p.allAuditsCompleted ||
-            (p.auditsCnt != null && p.auditsCnt > 0 && p.completedAuditsCnt === p.auditsCnt)
-        );
-      }
-      if (quickFilter === "today") {
-        return items.filter((p) => p.creationDate === todayStr);
-      }
-      return items;
-    },
-    [quickFilter, todayStr]
-  );
-
   const filteredData = useMemo(() => {
-    if (!data) return [];
-    return applyQuickFilter(data);
-  }, [data, applyQuickFilter]);
+    return data ?? [];
+  }, [data]);
 
-  const handleFilterChanged = useCallback((event: { api: GridApi<ProformaItem> }) => {
-    if (!event.api.isAnyFilterPresent()) {
-      setDisplayedRows(null);
-      return;
-    }
-    const rows: ProformaItem[] = [];
-    event.api.forEachNodeAfterFilterAndSort((node) => {
-      if (node.data) {
-        rows.push(node.data);
+  const handleFilterChanged = useCallback(
+    (event: { api: GridApi<ProformaItem> }) => {
+      syncGridFilters(event.api);
+      if (!event.api.isAnyFilterPresent()) {
+        setDisplayedRows(null);
+        return;
       }
-    });
-    setDisplayedRows((prev) => {
-      if (prev && prev.length === rows.length && prev.every((r, i) => r.id === rows[i].id)) {
-        return prev;
-      }
-      return rows;
-    });
-  }, []);
+      const rows: ProformaItem[] = [];
+      event.api.forEachNodeAfterFilterAndSort((node) => {
+        if (node.data) {
+          rows.push(node.data);
+        }
+      });
+      setDisplayedRows((prev) => {
+        if (prev && prev.length === rows.length && prev.every((r, i) => r.id === rows[i].id)) {
+          return prev;
+        }
+        return rows;
+      });
+    },
+    [syncGridFilters]
+  );
 
   const activeRows = displayedRows ?? filteredData;
 
   const totalPiCount = useMemo(() => {
-    if (displayedRows) return displayedRows.length;
-    if (quickFilter !== "all") return filteredData.length;
     return total ?? data?.length ?? 0;
-  }, [displayedRows, quickFilter, filteredData.length, total, data?.length]);
+  }, [total, data?.length]);
 
   const totalPiAmount = useMemo(() => {
     return activeRows.reduce((sum, p) => sum + (p.proformaAmt || 0), 0);
@@ -234,12 +241,13 @@ export const ProformaList2 = () => {
       });
     } else {
       const allProformas = await fetchAllListRecords<ProformaItem>(dataProvider, "proformas", {
-        sort: { field: "id", order: "DESC" },
+        sort,
+        filter: proformaFilter,
       });
-      rowsToExport.push(...applyQuickFilter(allProformas));
+      rowsToExport.push(...allProformas);
     }
     exportProformasCsv(rowsToExport);
-  }, [gridApi, selectedProformas, total, data?.length, dataProvider, applyQuickFilter]);
+  }, [gridApi, selectedProformas, total, data?.length, dataProvider, proformaFilter, sort]);
 
   const onRowDoubleClicked = useCallback(
     (event: RowDoubleClickedEvent<ProformaItem>) => {
@@ -253,8 +261,9 @@ export const ProformaList2 = () => {
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
-      filter: true,
+      filter: "agTextColumnFilter",
       resizable: true,
+      comparator: SERVER_SORT_COMPARATOR,
     }),
     []
   );
@@ -319,6 +328,7 @@ export const ProformaList2 = () => {
       },
       {
         headerName: "Total Amount",
+        colId: "totalAmount",
         minWidth: 140,
         flex: 1,
         type: "numericColumn",
@@ -572,11 +582,14 @@ export const ProformaList2 = () => {
             rowSelection={{ mode: "multiRow", headerCheckbox: true }}
             selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
             pagination={false}
+            enableFilterHandlers={true}
+            filterHandlers={SERVER_FILTER_HANDLERS}
             enableCellTextSelection={true}
             animateRows={true}
             loading={isPending || isFetching}
             onGridReady={onGridReady}
             onFilterChanged={handleFilterChanged}
+            onSortChanged={(e) => syncGridSort(e.api)}
             onSelectionChanged={onSelectionChanged}
             onRowDoubleClicked={onRowDoubleClicked}
           />
@@ -584,13 +597,7 @@ export const ProformaList2 = () => {
         <ServerPaginationBar
           page={page}
           perPage={perPage}
-          total={
-            displayedRows
-              ? displayedRows.length
-              : quickFilter !== "all"
-                ? filteredData.length
-                : total
-          }
+          total={total}
           itemCount={activeRows.length}
           pageSizeOptions={[10, 20, 50, 100]}
           onPageChange={setPage}

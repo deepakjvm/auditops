@@ -53,10 +53,20 @@ public class CityService {
 
   public Page<City> getAllWithFilters(
       String query, String zone, Boolean isMetro, Pageable pageable) {
+    return getAllWithFilters(query, zone, isMetro, null, pageable);
+  }
+
+  public Page<City> getAllWithFilters(
+      String query,
+      String zone,
+      Boolean isMetro,
+      java.util.Map<String, tools.jackson.databind.JsonNode> gridFilters,
+      Pageable pageable) {
     Specification<City> spec =
         Specification.where(CitySpecifications.search(query))
             .and(CitySpecifications.hasZone(zone))
-            .and(CitySpecifications.hasIsMetro(isMetro));
+            .and(CitySpecifications.hasIsMetro(isMetro))
+            .and(CitySpecifications.withGridFilters(gridFilters));
 
     return repo.findAll(spec, pageable);
   }

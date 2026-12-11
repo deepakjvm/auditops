@@ -1,5 +1,8 @@
 package com.adjectus.auditops.audit;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -8,11 +11,16 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import com.adjectus.auditops.billing.BillingRequest;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.common.util.AgGridFilterSupport;
 import com.adjectus.auditops.security.SecurityUtils;
 import com.adjectus.auditops.store.Shift;
 import com.adjectus.auditops.store.StoreService;
@@ -814,6 +822,587 @@ public class AuditSpecifications {
       jakarta.persistence.criteria.Join<Audit, com.adjectus.auditops.billing.BillingRequest> brJoin =
           root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
       return cb.equal(brJoin.get("status"), billingStatus);
+    };
+  }
+
+  public static Specification<Audit> withGridFilters(Map<String, JsonNode> gridFilters) {
+    return AgGridFilterSupport.toSpecification(
+        gridFilters,
+        colId ->
+            switch (colId) {
+              case "id" -> (root, query, cb, cond) -> AgGridFilterSupport.numberPredicate(cb, root.get("id"), cond);
+              case "createdAt" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.localDatePredicate(cb, root.get("createdAt"), cond);
+              case "scheduledDate", "auditDate" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.localDatePredicate(cb, root.get("auditDate"), cond);
+              case "store.code" ->
+                  (root, query, cb, cond) -> {
+                    Expression<String> expr =
+                        cb.coalesce(
+                            root.join("store", JoinType.LEFT).get("code"),
+                            root.join("hotel", JoinType.LEFT).get("code"));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "store.name" ->
+                  (root, query, cb, cond) -> {
+                    var storeJoin = root.join("store", JoinType.LEFT);
+                    var hotelJoin = root.join("hotel", JoinType.LEFT);
+                    Expression<String> expr =
+                        cb.coalesce(
+                            storeJoin.get("name"),
+                            cb.coalesce(hotelJoin.get("oyoName"), hotelJoin.get("name")));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "store.brand.client.name" ->
+                  (root, query, cb, cond) -> {
+                    var clientJoin =
+                        root.join("store", JoinType.LEFT)
+                            .join("brand", JoinType.LEFT)
+                            .join("client", JoinType.LEFT);
+                    Expression<String> expr =
+                        cb.<String>selectCase()
+                            .when(cb.isNotNull(clientJoin.get("name")), clientJoin.get("name"))
+                            .when(cb.isNotNull(root.get("hotel")), cb.literal("Oyo"))
+                            .otherwise(cb.nullLiteral(String.class));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "store.brand.name" ->
+                  (root, query, cb, cond) -> {
+                    var brandJoin = root.join("store", JoinType.LEFT).join("brand", JoinType.LEFT);
+                    Expression<String> expr =
+                        cb.<String>selectCase()
+                            .when(cb.isNotNull(brandJoin.get("name")), brandJoin.get("name"))
+                            .when(cb.isNotNull(root.get("hotel")), cb.literal("Oyo"))
+                            .otherwise(cb.nullLiteral(String.class));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "store.city.name" ->
+                  (root, query, cb, cond) -> {
+                    var storeCity = root.join("store", JoinType.LEFT).join("city", JoinType.LEFT);
+                    var hotelCity =
+                        root.join("hotel", JoinType.LEFT)
+                            .join("address", JoinType.LEFT)
+                            .join("city", JoinType.LEFT);
+                    Expression<String> expr = cb.coalesce(storeCity.get("name"), hotelCity.get("name"));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "hotel.code" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb, root.join("hotel", JoinType.LEFT).get("code"), cond);
+              case "hotel.oyoName" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb, root.join("hotel", JoinType.LEFT).get("oyoName"), cond);
+              case "hotel.name" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb, root.join("hotel", JoinType.LEFT).get("name"), cond);
+              case "hotel.operator" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb, root.join("hotel", JoinType.LEFT).get("operator"), cond);
+              case "hotel.roomCnt" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.numberPredicate(
+                          cb, root.join("hotel", JoinType.LEFT).get("roomCnt"), cond);
+              case "hotel.phone" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb, root.join("hotel", JoinType.LEFT).get("phone"), cond);
+              case "hotel.address.city.name" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb,
+                          root.join("hotel", JoinType.LEFT)
+                              .join("address", JoinType.LEFT)
+                              .join("city", JoinType.LEFT)
+                              .get("name"),
+                          cond);
+              case "hotel.address.cluster" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb,
+                          root.join("hotel", JoinType.LEFT)
+                              .join("address", JoinType.LEFT)
+                              .get("cluster"),
+                          cond);
+              case "hotel.address.hub" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb,
+                          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("hub"),
+                          cond);
+              case "hotel.address.landmark" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb,
+                          root.join("hotel", JoinType.LEFT)
+                              .join("address", JoinType.LEFT)
+                              .get("landmark"),
+                          cond);
+              case "hotel.address.fullAddress" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb,
+                          root.join("hotel", JoinType.LEFT)
+                              .join("address", JoinType.LEFT)
+                              .get("fullAddress"),
+                          cond);
+              case "hotel.address.pin" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb,
+                          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("pin"),
+                          cond);
+              case "pm", "proforma.projectManager.name" ->
+                  (root, query, cb, cond) -> {
+                    var pmJoin =
+                        root.join("proforma", JoinType.LEFT).join("projectManager", JoinType.LEFT);
+                    Expression<String> expr = cb.coalesce(pmJoin.get("name"), pmJoin.get("email"));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "proforma.number" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(
+                          cb, root.join("proforma", JoinType.LEFT).get("number"), cond);
+              case "proforma.amount" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.numberPredicate(
+                          cb, root.join("proforma", JoinType.LEFT).get("amount"), cond);
+              case "commercial" ->
+                  (root, query, cb, cond) -> {
+                    var auditComm = root.join("commercial", JoinType.LEFT);
+                    var brandComm =
+                        root.join("store", JoinType.LEFT)
+                            .join("brand", JoinType.LEFT)
+                            .join("currentCommercial", JoinType.LEFT);
+                    Expression<String> expr =
+                        cb.coalesce(
+                            auditComm.get("commercialType"), brandComm.get("commercialType"));
+                    return AgGridFilterSupport.textPredicate(cb, expr, cond);
+                  };
+              case "mandays" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.numberPredicate(cb, root.get("mandaysFormula"), cond);
+              case "stockQty" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.numberPredicate(cb, root.get("stockQty"), cond);
+              case "stockValue" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.numberPredicate(cb, root.get("stockValue"), cond);
+              case "status" -> AuditSpecifications::resolveAuditStatusGridPredicate;
+              case "auditor" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.collectionTextSubqueryPredicate(
+                          root,
+                          query,
+                          cb,
+                          cond,
+                          (r, q, builder, matcher) -> {
+                            Subquery<AssignedEmployee> sub = q.subquery(AssignedEmployee.class);
+                            Root<AssignedEmployee> ae = sub.from(AssignedEmployee.class);
+                            var empJoin = ae.join("internalAuditor", JoinType.INNER);
+                            return sub.select(ae)
+                                .where(
+                                    builder.equal(ae.get("audit"), r),
+                                    matcher.apply(empJoin.get("name")));
+                          });
+              case "freelancer" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.collectionTextSubqueryPredicate(
+                          root,
+                          query,
+                          cb,
+                          cond,
+                          (r, q, builder, matcher) -> {
+                            Subquery<AssignedFreelancer> sub = q.subquery(AssignedFreelancer.class);
+                            Root<AssignedFreelancer> af = sub.from(AssignedFreelancer.class);
+                            var fJoin = af.join("freelancer", JoinType.INNER);
+                            return sub.select(af)
+                                .where(
+                                    builder.equal(af.get("audit"), r),
+                                    matcher.apply(fJoin.get("name")));
+                          });
+              case "vendor" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.collectionTextSubqueryPredicate(
+                          root,
+                          query,
+                          cb,
+                          cond,
+                          (r, q, builder, matcher) -> {
+                            Subquery<AssignedAgent> sub = q.subquery(AssignedAgent.class);
+                            Root<AssignedAgent> aa = sub.from(AssignedAgent.class);
+                            var vendorJoin =
+                                aa.join("variable", JoinType.INNER).join("vendor", JoinType.INNER);
+                            return sub.select(aa)
+                                .where(
+                                    builder.equal(aa.get("audit"), r),
+                                    matcher.apply(vendorJoin.get("name")));
+                          });
+              case "agent" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.collectionTextSubqueryPredicate(
+                          root,
+                          query,
+                          cb,
+                          cond,
+                          (r, q, builder, matcher) -> {
+                            Subquery<AssignedAgent> sub = q.subquery(AssignedAgent.class);
+                            Root<AssignedAgent> aa = sub.from(AssignedAgent.class);
+                            var varJoin = aa.join("variable", JoinType.INNER);
+                            return sub.select(aa)
+                                .where(
+                                    builder.equal(aa.get("audit"), r),
+                                    matcher.apply(varJoin.get("name")));
+                          });
+              case "billing.status" -> AuditSpecifications::resolveBillingStatusGridPredicate;
+              case "completed.approvedAt" ->
+                  (root, query, cb, cond) -> {
+                    var comp = root.join("completed", JoinType.LEFT);
+                    return AgGridFilterSupport.localDateTimePredicate(
+                        cb, cb.coalesce(comp.get("approvedAt"), comp.get("submittedAt")), cond);
+                  };
+              case "billing.submittedAt" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.localDateTimePredicate(
+                          cb, root.join("billingRequest", JoinType.LEFT).get("submittedAt"), cond);
+              case "billing.approvedAt" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.localDateTimePredicate(
+                          cb, root.join("billingRequest", JoinType.LEFT).get("approvedAt"), cond);
+              case "billing.totalAmount" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.numberPredicate(
+                          cb, root.join("billingRequest", JoinType.LEFT).get("totalAmount"), cond);
+              case "assignedAuditor" ->
+                  (root, query, cb, cond) -> resolveBillingAuditorGridPredicate(root, query, cb, cond);
+              default -> null;
+            });
+  }
+
+  public static Predicate resolveAuditStatusGridPredicate(
+      Root<Audit> root,
+      CriteriaQuery<?> query,
+      CriteriaBuilder cb,
+      AgGridFilterSupport.Condition cond) {
+    if (cond.isBlankOp()) {
+      return cb.disjunction();
+    }
+    if (cond.isNotBlankOp()) {
+      return cb.conjunction();
+    }
+    List<Specification<Audit>> matches = new ArrayList<>();
+    if (AgGridFilterSupport.matchesText("Missed", cond)) {
+      matches.add(isScheduledMissed());
+    }
+    if (AgGridFilterSupport.matchesText("Running", cond)) {
+      matches.add(isRunning());
+    }
+    if (AgGridFilterSupport.matchesText("Unassigned", cond)) {
+      matches.add(isUnassigned().and(Specification.not(isUnscheduled())).and(Specification.not(isScheduledMissed())));
+    }
+    if (AgGridFilterSupport.matchesText("Pending", cond)) {
+      matches.add(isAllocated().and(Specification.not(isRunning())));
+    }
+    if (AgGridFilterSupport.matchesText("In Review", cond)) {
+      matches.add(isInReview());
+    }
+    if (AgGridFilterSupport.matchesText("Completed", cond)) {
+      matches.add(isCompleted());
+    }
+    if (AgGridFilterSupport.matchesText("Cancelled", cond)) {
+      matches.add(isCancelled());
+    }
+    if (AgGridFilterSupport.matchesText("Unscheduled", cond)) {
+      matches.add(isUnscheduled());
+    }
+    if (matches.isEmpty()) {
+      return cb.disjunction();
+    }
+    Specification<Audit> combined = matches.get(0);
+    for (int i = 1; i < matches.size(); i++) {
+      combined = combined.or(matches.get(i));
+    }
+    return combined.toPredicate(root, query, cb);
+  }
+
+  private static Predicate resolveBillingStatusGridPredicate(
+      Root<Audit> root,
+      CriteriaQuery<?> query,
+      CriteriaBuilder cb,
+      AgGridFilterSupport.Condition cond) {
+    if (cond.isBlankOp()) {
+      return cb.disjunction();
+    }
+    if (cond.isNotBlankOp()) {
+      return cb.conjunction();
+    }
+    List<Specification<Audit>> matches = new ArrayList<>();
+    if (AgGridFilterSupport.matchesText("Approved", cond)) {
+      matches.add(hasBillingStatus("APPROVED"));
+    }
+    if (AgGridFilterSupport.matchesText("Disputed", cond)
+        || AgGridFilterSupport.matchesText("Disputed (Responded)", cond)) {
+      if (AgGridFilterSupport.matchesText("Disputed (Responded)", cond)
+          && !AgGridFilterSupport.matchesText("Disputed", cond)) {
+        matches.add(hasBillingStatus("DISPUTED_RESPONDED"));
+      } else {
+        matches.add(hasBillingStatus("DISPUTED"));
+      }
+    }
+    if (AgGridFilterSupport.matchesText("Pending PM Review", cond)
+        || AgGridFilterSupport.matchesText("Pending Review", cond)) {
+      matches.add(hasBillingStatus("PENDING_APPROVAL"));
+    }
+    if (AgGridFilterSupport.matchesText("Not Submitted", cond)) {
+      matches.add(hasBillingStatus("NOT_SUBMITTED"));
+    }
+    if (matches.isEmpty()) {
+      return cb.disjunction();
+    }
+    Specification<Audit> combined = matches.get(0);
+    for (int i = 1; i < matches.size(); i++) {
+      combined = combined.or(matches.get(i));
+    }
+    return combined.toPredicate(root, query, cb);
+  }
+
+  private static Predicate resolveBillingAuditorGridPredicate(
+      Root<Audit> root,
+      CriteriaQuery<?> query,
+      CriteriaBuilder cb,
+      AgGridFilterSupport.Condition cond) {
+    Predicate empMatch =
+        AgGridFilterSupport.collectionTextSubqueryPredicate(
+            root,
+            query,
+            cb,
+            cond,
+            (r, q, builder, matcher) -> {
+              Subquery<AssignedEmployee> sub = q.subquery(AssignedEmployee.class);
+              Root<AssignedEmployee> ae = sub.from(AssignedEmployee.class);
+              var empJoin = ae.join("internalAuditor", JoinType.INNER);
+              return sub.select(ae)
+                  .where(
+                      builder.equal(ae.get("audit"), r),
+                      matcher.apply(builder.concat(empJoin.get("name"), " (Internal)")));
+            });
+    Predicate agentMatch =
+        AgGridFilterSupport.collectionTextSubqueryPredicate(
+            root,
+            query,
+            cb,
+            cond,
+            (r, q, builder, matcher) -> {
+              Subquery<AssignedAgent> sub = q.subquery(AssignedAgent.class);
+              Root<AssignedAgent> aa = sub.from(AssignedAgent.class);
+              var varJoin = aa.join("variable", JoinType.INNER);
+              var vendJoin = varJoin.join("vendor", JoinType.LEFT);
+              return sub.select(aa)
+                  .where(
+                      builder.equal(aa.get("audit"), r),
+                      builder.or(
+                          matcher.apply(varJoin.get("name")),
+                          matcher.apply(vendJoin.get("name"))));
+            });
+    if (cond.isBlankOp() || cond.isNegatedOp()) {
+      return cb.and(empMatch, agentMatch);
+    }
+    return cb.or(empMatch, agentMatch);
+  }
+
+  public static Specification<Audit> withSort(String sortField, String sortDirection) {
+    String field = sortField != null ? sortField.trim() : "auditDate";
+    boolean ascending = "ASC".equalsIgnoreCase(sortDirection);
+    return (root, query, cb) -> {
+      Expression<?> sortExpr = resolveAuditSortExpression(root, query, cb, field);
+      AgGridFilterSupport.applyOrderByNullsLast(root, query, cb, sortExpr, ascending);
+      return null;
+    };
+  }
+
+  private static Expression<?> resolveAuditSortExpression(
+      Root<Audit> root, CriteriaQuery<?> query, CriteriaBuilder cb, String field) {
+    return switch (field) {
+      case "id" -> root.get("id");
+      case "createdAt", "created_at", "dateAdded" -> root.get("createdAt");
+      case "scheduledDate", "auditDate" -> root.get("auditDate");
+      case "mandays", "mandaysFormula" -> root.get("mandaysFormula");
+      case "stockQty" -> root.get("stockQty");
+      case "stockValue" -> root.get("stockValue");
+      case "store.code" ->
+          cb.coalesce(
+              root.join("store", JoinType.LEFT).get("code"),
+              root.join("hotel", JoinType.LEFT).get("code"));
+      case "store", "store.name" -> {
+        var storeJoin = root.join("store", JoinType.LEFT);
+        var hotelJoin = root.join("hotel", JoinType.LEFT);
+        yield cb.coalesce(
+            storeJoin.get("name"), cb.coalesce(hotelJoin.get("oyoName"), hotelJoin.get("name")));
+      }
+      case "client", "client.name", "store.brand.client.name" -> {
+        var clientJoin =
+            root.join("store", JoinType.LEFT)
+                .join("brand", JoinType.LEFT)
+                .join("client", JoinType.LEFT);
+        yield cb.<String>selectCase()
+            .when(cb.isNotNull(clientJoin.get("name")), clientJoin.get("name"))
+            .when(cb.isNotNull(root.get("hotel")), cb.literal("Oyo"))
+            .otherwise(cb.nullLiteral(String.class));
+      }
+      case "brand", "brand.name", "store.brand.name" -> {
+        var brandJoin = root.join("store", JoinType.LEFT).join("brand", JoinType.LEFT);
+        yield cb.<String>selectCase()
+            .when(cb.isNotNull(brandJoin.get("name")), brandJoin.get("name"))
+            .when(cb.isNotNull(root.get("hotel")), cb.literal("Oyo"))
+            .otherwise(cb.nullLiteral(String.class));
+      }
+      case "city", "city.name", "store.city.name" -> {
+        var storeCity = root.join("store", JoinType.LEFT).join("city", JoinType.LEFT);
+        var hotelCity =
+            root.join("hotel", JoinType.LEFT)
+                .join("address", JoinType.LEFT)
+                .join("city", JoinType.LEFT);
+        yield cb.coalesce(storeCity.get("name"), hotelCity.get("name"));
+      }
+      case "pm", "proforma.projectManager.name" -> {
+        var pmJoin = root.join("proforma", JoinType.LEFT).join("projectManager", JoinType.LEFT);
+        yield cb.coalesce(pmJoin.get("name"), pmJoin.get("email"));
+      }
+      case "proforma.number" -> root.join("proforma", JoinType.LEFT).get("number");
+      case "proforma.amount" -> root.join("proforma", JoinType.LEFT).get("amount");
+      case "commercial" -> {
+        var auditComm = root.join("commercial", JoinType.LEFT);
+        var brandComm =
+            root.join("store", JoinType.LEFT)
+                .join("brand", JoinType.LEFT)
+                .join("currentCommercial", JoinType.LEFT);
+        yield cb.coalesce(auditComm.get("commercialType"), brandComm.get("commercialType"));
+      }
+      case "hotel.code" -> root.join("hotel", JoinType.LEFT).get("code");
+      case "hotel.oyoName" -> root.join("hotel", JoinType.LEFT).get("oyoName");
+      case "hotel.name" -> root.join("hotel", JoinType.LEFT).get("name");
+      case "hotel.operator" -> root.join("hotel", JoinType.LEFT).get("operator");
+      case "hotel.roomCnt" -> root.join("hotel", JoinType.LEFT).get("roomCnt");
+      case "hotel.phone" -> root.join("hotel", JoinType.LEFT).get("phone");
+      case "hotel.address.city.name" ->
+          root.join("hotel", JoinType.LEFT)
+              .join("address", JoinType.LEFT)
+              .join("city", JoinType.LEFT)
+              .get("name");
+      case "hotel.address.cluster" ->
+          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("cluster");
+      case "hotel.address.hub" ->
+          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("hub");
+      case "hotel.address.landmark" ->
+          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("landmark");
+      case "hotel.address.fullAddress" ->
+          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("fullAddress");
+      case "hotel.address.pin" ->
+          root.join("hotel", JoinType.LEFT).join("address", JoinType.LEFT).get("pin");
+      case "completedDate", "completed.date", "completed.approvedAt" -> {
+        var comp = root.join("completed", JoinType.LEFT);
+        yield cb.coalesce(comp.get("approvedAt"), comp.get("submittedAt"));
+      }
+      case "completed.submittedAt" -> root.join("completed", JoinType.LEFT).get("submittedAt");
+      case "receivedDate",
+          "submittedAt",
+          "billing.submittedAt",
+          "billingRequest.submittedAt",
+          "billing.receivedDate",
+          "submitted_at" ->
+          root.join("billingRequest", JoinType.LEFT).get("submittedAt");
+      case "approvedDate",
+          "approvedAt",
+          "billing.approvedAt",
+          "billingRequest.approvedAt",
+          "billing.approvedDate",
+          "approved_at" ->
+          root.join("billingRequest", JoinType.LEFT).get("approvedAt");
+      case "lastInteractionDate",
+          "lastInteractionAt",
+          "billing.lastInteractionAt",
+          "billingRequest.lastInteractionAt",
+          "billing.lastInteractionDate",
+          "last_interaction_at" ->
+          root.join("billingRequest", JoinType.LEFT).get("lastInteractionAt");
+      case "billing.totalAmount", "billingRequest.totalAmount" ->
+          root.join("billingRequest", JoinType.LEFT).get("totalAmount");
+      case "billing.status" -> {
+        var br = root.join("billingRequest", JoinType.LEFT);
+        yield cb.<String>selectCase()
+            .when(cb.equal(br.get("status"), "APPROVED"), cb.literal("Approved"))
+            .when(cb.equal(br.get("status"), "DISPUTED"), cb.literal("Disputed"))
+            .when(cb.equal(br.get("status"), "PENDING_APPROVAL"), cb.literal("Pending PM Review"))
+            .otherwise(cb.literal("Not Submitted"));
+      }
+      case "status" -> {
+        var comp = root.join("completed", JoinType.LEFT);
+        var canc = root.join("cancelled", JoinType.LEFT);
+        yield cb.<String>selectCase()
+            .when(cb.isNotNull(canc.get("id")), cb.literal("Cancelled"))
+            .when(
+                cb.and(
+                    cb.equal(comp.get("status"), "APPROVED"),
+                    cb.isNotNull(comp.get("approvedAt"))),
+                cb.literal("Completed"))
+            .when(
+                cb.or(
+                    cb.equal(comp.get("status"), "IN_REVIEW"),
+                    cb.equal(comp.get("status"), "REJECTED")),
+                cb.literal("In Review"))
+            .when(cb.isNull(root.get("auditDate")), cb.literal("Unscheduled"))
+            .when(cb.greaterThan(root.get("mandaysFormula"), 0), cb.literal("Pending"))
+            .otherwise(cb.literal("Unassigned"));
+      }
+      case "auditor" -> {
+        Subquery<String> sub = query.subquery(String.class);
+        Root<AssignedEmployee> ae = sub.from(AssignedEmployee.class);
+        yield sub.select(cb.least(ae.join("internalAuditor", JoinType.INNER).<String>get("name")))
+            .where(cb.equal(ae.get("audit"), root));
+      }
+      case "freelancer" -> {
+        Subquery<String> sub = query.subquery(String.class);
+        Root<AssignedFreelancer> af = sub.from(AssignedFreelancer.class);
+        yield sub.select(cb.least(af.join("freelancer", JoinType.INNER).<String>get("name")))
+            .where(cb.equal(af.get("audit"), root));
+      }
+      case "vendor" -> {
+        Subquery<String> sub = query.subquery(String.class);
+        Root<AssignedAgent> aa = sub.from(AssignedAgent.class);
+        yield sub.select(
+                cb.least(
+                    aa.join("variable", JoinType.INNER)
+                        .join("vendor", JoinType.INNER)
+                        .<String>get("name")))
+            .where(cb.equal(aa.get("audit"), root));
+      }
+      case "agent" -> {
+        Subquery<String> sub = query.subquery(String.class);
+        Root<AssignedAgent> aa = sub.from(AssignedAgent.class);
+        yield sub.select(cb.least(aa.join("variable", JoinType.INNER).<String>get("name")))
+            .where(cb.equal(aa.get("audit"), root));
+      }
+      case "assignedAuditor" -> {
+        Subquery<String> empSub = query.subquery(String.class);
+        Root<AssignedEmployee> ae = empSub.from(AssignedEmployee.class);
+        empSub
+            .select(cb.least(ae.join("internalAuditor", JoinType.INNER).<String>get("name")))
+            .where(cb.equal(ae.get("audit"), root));
+
+        Subquery<String> agentSub = query.subquery(String.class);
+        Root<AssignedAgent> aa = agentSub.from(AssignedAgent.class);
+        agentSub
+            .select(cb.least(aa.join("variable", JoinType.INNER).<String>get("name")))
+            .where(cb.equal(aa.get("audit"), root));
+
+        yield cb.coalesce(empSub, agentSub);
+      }
+      default -> root.get("auditDate");
     };
   }
 }

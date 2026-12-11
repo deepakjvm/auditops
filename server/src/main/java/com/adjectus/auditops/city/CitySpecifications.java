@@ -1,6 +1,9 @@
 package com.adjectus.auditops.city;
 
+import java.util.Map;
 import org.springframework.data.jpa.domain.Specification;
+import tools.jackson.databind.JsonNode;
+import com.adjectus.auditops.common.util.AgGridFilterSupport;
 
 public class CitySpecifications {
   public static Specification<City> search(String q) {
@@ -39,5 +42,27 @@ public class CitySpecifications {
       }
       return cb.equal(root.get("isMetro"), isMetro);
     };
+  }
+
+  public static Specification<City> withGridFilters(Map<String, JsonNode> gridFilters) {
+    return AgGridFilterSupport.toSpecification(
+        gridFilters,
+        colId ->
+            switch (colId) {
+              case "name" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(cb, root.get("name"), cond);
+              case "state" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(cb, root.get("state"), cond);
+              case "zone" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.textPredicate(cb, root.get("zone"), cond);
+              case "isMetro" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.booleanLabelPredicate(
+                          cb, root.get("isMetro"), cond, "Metro", "Non-Metro");
+              default -> null;
+            });
   }
 }

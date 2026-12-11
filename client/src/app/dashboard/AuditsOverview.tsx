@@ -25,6 +25,12 @@ import { toast } from "sonner";
 import type { Audit } from "../types";
 import { isTomorrowOrDayAfter } from "../audits/scheduledUtils";
 import { isMissedAudit, useAuditColumnDefs, downloadUpdateTemplate } from "../audits2/useAuditColumnDefs";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -79,12 +85,16 @@ const AuditsOverviewGrid = ({
   isPending,
   refetch,
   onSelectAudit,
+  onGridFilterChanged,
+  onGridSortChanged,
   isOyo: isOyoProp,
 }: {
   data: Audit[];
   isPending: boolean;
   refetch?: () => void;
   onSelectAudit: (id: number | string) => void;
+  onGridFilterChanged?: (api: any) => void;
+  onGridSortChanged?: (api: any) => void;
   isOyo?: boolean;
 }) => {
   const queryClient = useQueryClient();
@@ -102,34 +112,38 @@ const AuditsOverviewGrid = ({
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<any>(null);
 
-  const handleFilterChanged = useCallback((event: { api: any }) => {
-    const api = event.api;
-    if (!api.isAnyFilterPresent()) {
-      setSelectedAudits(api.getSelectedRows());
-      return;
-    }
-    const visibleIds = new Set<number | string>();
-    api.forEachNodeAfterFilterAndSort((node: any) => {
-      if (node.data?.id != null) {
-        visibleIds.add(node.data.id);
+  const handleFilterChanged = useCallback(
+    (event: { api: any }) => {
+      onGridFilterChanged?.(event.api);
+      const api = event.api;
+      if (!api.isAnyFilterPresent()) {
+        setSelectedAudits(api.getSelectedRows());
+        return;
       }
-    });
+      const visibleIds = new Set<number | string>();
+      api.forEachNodeAfterFilterAndSort((node: any) => {
+        if (node.data?.id != null) {
+          visibleIds.add(node.data.id);
+        }
+      });
 
-    // Deselect any selected rows that are no longer displayed due to active filter
-    api.forEachNode((node: any) => {
-      if (node.isSelected() && node.data?.id != null && !visibleIds.has(node.data.id)) {
-        node.setSelected(false);
-      }
-    });
+      // Deselect any selected rows that are no longer displayed due to active filter
+      api.forEachNode((node: any) => {
+        if (node.isSelected() && node.data?.id != null && !visibleIds.has(node.data.id)) {
+          node.setSelected(false);
+        }
+      });
 
-    const visibleSelected: Audit[] = [];
-    api.forEachNodeAfterFilterAndSort((node: any) => {
-      if (node.isSelected() && node.data) {
-        visibleSelected.push(node.data);
-      }
-    });
-    setSelectedAudits(visibleSelected);
-  }, []);
+      const visibleSelected: Audit[] = [];
+      api.forEachNodeAfterFilterAndSort((node: any) => {
+        if (node.isSelected() && node.data) {
+          visibleSelected.push(node.data);
+        }
+      });
+      setSelectedAudits(visibleSelected);
+    },
+    [onGridFilterChanged]
+  );
 
   const onSelectionChanged = useCallback(() => {
     if (gridApi) {
@@ -207,8 +221,9 @@ const AuditsOverviewGrid = ({
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
-      filter: true,
+      filter: "agTextColumnFilter",
       resizable: true,
+      comparator: SERVER_SORT_COMPARATOR,
     }),
     []
   );
@@ -306,10 +321,13 @@ const AuditsOverviewGrid = ({
           rowClassRules={rowClassRules}
           loading={isPending}
           pagination={false}
+          enableFilterHandlers={true}
+          filterHandlers={SERVER_FILTER_HANDLERS}
           enableCellTextSelection={true}
           animateRows={true}
           onGridReady={(params) => setGridApi(params.api)}
           onFilterChanged={handleFilterChanged}
+          onSortChanged={(e) => onGridSortChanged?.(e.api)}
           onSelectionChanged={onSelectionChanged}
           onCellClicked={handleCellClick}
           onCellDoubleClicked={handleCellClick}
@@ -376,6 +394,9 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
     );
   }, [setSearchParams]);
 
+  const { gridFilters, syncGridFilters } = useServerGridFilters({ debounceMs: 200 });
+  const { sort, syncGridSort } = useServerGridSort({ field: "scheduledDate", order: "DESC" });
+
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {
       status: "pending",
@@ -392,17 +413,20 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
     if (pmId) {
       filterObj.pmId = pmId;
     }
+    if (gridFilters) {
+      filterObj.gridFilters = gridFilters;
+    }
     return filterObj;
-  }, [dateRange, pmId, isOyoProp]);
+  }, [dateRange, pmId, isOyoProp, gridFilters]);
 
   const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
     50,
-    JSON.stringify(filter)
+    JSON.stringify({ filter, sort })
   );
 
   const { data = [], total, isPending, isFetching, refetch } = useGetList<Audit>("audits", {
     pagination: { page, perPage },
-    sort: { field: "scheduledDate", order: "DESC" },
+    sort,
     filter,
   });
 
@@ -415,6 +439,8 @@ export const AuditsOverview = ({ dateRange, pmId, isOyo: isOyoProp }: AuditsOver
           isPending={isPending || isFetching}
           refetch={refetch}
           onSelectAudit={openAuditDetails}
+          onGridFilterChanged={syncGridFilters}
+          onGridSortChanged={syncGridSort}
           isOyo={isOyoProp}
         />
         <ServerPaginationBar

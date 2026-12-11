@@ -72,7 +72,6 @@ public class ClientBillingWorksheetService {
       "System Stock Value (INR)",
       "Physical Stock Qty",
       "Physical Stock Value (INR)",
-      "Physical Qty Used",
       "Mandays",
       "Applied Rate (INR)",
       "Slab / Threshold Applied",
@@ -300,12 +299,11 @@ public class ClientBillingWorksheetService {
             maxChars);
         setNullableIntCell(row, 20, item.physicalStockQty(), styles.intCell, maxChars);
         setNullableCurrencyCell(row, 21, item.physicalStockValue(), styles.currencyCell, maxChars);
-        setNullableIntCell(row, 22, item.quantityUsed(), styles.intCell, maxChars);
-        setNullableIntCell(row, 23, item.mandays(), styles.intCell, maxChars);
-        setNullableCurrencyCell(row, 24, item.appliedRate(), styles.currencyCell, maxChars);
-        setStringCell(row, 25, emptyDash(item.slabApplied()), styles.textCell, maxChars);
-        setNullableCurrencyCell(row, 26, item.amount(), styles.currencyCell, maxChars);
-        setStringCell(row, 27, emptyDash(item.explanation()), styles.textWrapCell, maxChars);
+        setNullableIntCell(row, 22, item.mandays(), styles.intCell, maxChars);
+        setNullableCurrencyCell(row, 23, item.appliedRate(), styles.currencyCell, maxChars);
+        setStringCell(row, 24, emptyDash(item.slabApplied()), styles.textCell, maxChars);
+        setNullableCurrencyCell(row, 25, item.amount(), styles.currencyCell, maxChars);
+        setStringCell(row, 26, emptyDash(item.explanation()), styles.textWrapCell, maxChars);
       }
     }
 
@@ -318,7 +316,7 @@ public class ClientBillingWorksheetService {
       if (col == 0) {
         c.setCellValue("TOTAL");
         c.setCellStyle(styles.totalLabel);
-      } else if (col == 18 || col == 20 || col == 22 || col == 23) {
+      } else if (col == 18 || col == 20 || col == 22) {
         if (totalItems > 0) {
           String colLetter = CellReference.convertNumToColString(col);
           c.setCellFormula("SUM(" + colLetter + firstDataRowNum + ":" + colLetter + lastDataRowNum + ")");
@@ -326,7 +324,7 @@ public class ClientBillingWorksheetService {
           c.setCellValue(0);
         }
         c.setCellStyle(styles.totalInt);
-      } else if (col == 19 || col == 21 || col == 26) {
+      } else if (col == 19 || col == 21 || col == 25) {
         if (totalItems > 0) {
           String colLetter = CellReference.convertNumToColString(col);
           c.setCellFormula("SUM(" + colLetter + firstDataRowNum + ":" + colLetter + lastDataRowNum + ")");
@@ -342,7 +340,7 @@ public class ClientBillingWorksheetService {
 
     for (int col = 0; col < DETAIL_HEADERS.length; col++) {
       int widthChars = Math.max(DETAIL_HEADERS[col].length() + 4, Math.min(48, maxChars[col] + 4));
-      if (col == 27) {
+      if (col == 26) {
         widthChars = 54;
       }
       sheet.setColumnWidth(col, widthChars * 256);

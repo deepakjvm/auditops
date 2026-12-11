@@ -280,16 +280,6 @@ export const useAuditColumnDefs = ({
           width: 130,
           filter: "agDateColumnFilter",
           filterParams: agDateFilterParams,
-          comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
-            const strA = valueA || "";
-            const strB = valueB || "";
-            if (strA !== strB) {
-              return strA.localeCompare(strB);
-            }
-            const idA = nodeA?.data?.id ?? 0;
-            const idB = nodeB?.data?.id ?? 0;
-            return idA - idB;
-          },
           cellRenderer: (params: ICellRendererParams<Audit>) => {
             const val = params.data?.createdAt;
             if (!val) return <span className="text-muted-foreground">-</span>;
@@ -553,16 +543,6 @@ export const useAuditColumnDefs = ({
           filter: "agDateColumnFilter",
           filterParams: agDateFilterParams,
           sort: "desc",
-          comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
-            const strA = valueA || "";
-            const strB = valueB || "";
-            if (strA !== strB) {
-              return strA.localeCompare(strB);
-            }
-            const idA = nodeA?.data?.id ?? 0;
-            const idB = nodeB?.data?.id ?? 0;
-            return idA - idB;
-          },
           cellRenderer: (params: ICellRendererParams<Audit>) => (
             <span>
               {formatAuditDateDisplay(params.data?.scheduledDate, params.data?.endDate)}
@@ -814,16 +794,6 @@ export const useAuditColumnDefs = ({
         width: 130,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
-        comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
-          const strA = valueA || "";
-          const strB = valueB || "";
-          if (strA !== strB) {
-            return strA.localeCompare(strB);
-          }
-          const idA = nodeA?.data?.id ?? 0;
-          const idB = nodeB?.data?.id ?? 0;
-          return idA - idB;
-        },
         cellRenderer: (params: ICellRendererParams<Audit>) => {
           const val = params.data?.createdAt;
           if (!val) return <span className="text-muted-foreground">-</span>;
@@ -959,16 +929,6 @@ export const useAuditColumnDefs = ({
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
         sort: "desc",
-        comparator: (valueA: any, valueB: any, nodeA: any, nodeB: any) => {
-          const strA = valueA || "";
-          const strB = valueB || "";
-          if (strA !== strB) {
-            return strA.localeCompare(strB);
-          }
-          const idA = nodeA?.data?.id ?? 0;
-          const idB = nodeB?.data?.id ?? 0;
-          return idA - idB;
-        },
         cellRenderer: (params: ICellRendererParams<Audit>) => (
           <span>
             {formatAuditDateDisplay(params.data?.scheduledDate, params.data?.endDate)}

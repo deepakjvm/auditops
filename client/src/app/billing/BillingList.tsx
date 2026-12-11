@@ -23,6 +23,12 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { exportBillingCsv, fetchAllListRecords } from "@/lib/exportUtils";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 import { getAuditBrandName, getAuditCityName, getAuditClientName, getAuditLocationCode, getAuditLocationName } from "@/lib/auditLocation";
 import { agDateFilterParams } from "@/lib/agGridDateFilter";
 
@@ -132,6 +138,8 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
 
   // AG Grid API
   const [gridApi, setGridApi] = useState<GridApi<BillingAuditItem> | null>(null);
+  const { gridFilters, syncGridFilters } = useServerGridFilters({ debounceMs: 200 });
+  const { sort, syncGridSort } = useServerGridSort({ field: "id", order: "DESC" });
 
   const { theme } = useTheme();
   const isDark =
@@ -154,18 +162,21 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       else if (normalizedTab === "not-received") f.billingStatus = "NOT_SUBMITTED";
       else if (normalizedTab === "approved") f.billingStatus = "APPROVED";
     }
+    if (gridFilters) {
+      f.gridFilters = gridFilters;
+    }
     return Object.keys(f).length > 0 ? f : undefined;
-  }, [initialClientId, normalizedTab]);
+  }, [initialClientId, normalizedTab, gridFilters]);
 
   const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
     20,
-    JSON.stringify(billingFilter ?? {})
+    JSON.stringify({ billingFilter: billingFilter ?? {}, sort })
   );
 
   // Fetch billing audits
   const { data, total, isPending, isFetching, refetch } = useGetList<BillingAuditItem>("billing", {
     pagination: { page, perPage },
-    sort: { field: "id", order: "DESC" },
+    sort,
     filter: billingFilter,
   });
 
@@ -219,19 +230,20 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       });
     } else {
       const allItems = await fetchAllListRecords<BillingAuditItem>(dataProvider, "billing", {
-        sort: { field: "id", order: "DESC" },
+        sort,
         filter: billingFilter,
       });
       rowsToExport.push(...applyBillingFilters(allItems));
     }
     exportBillingCsv(rowsToExport);
-  }, [gridApi, total, data?.length, dataProvider, billingFilter, applyBillingFilters]);
+  }, [gridApi, total, data?.length, dataProvider, billingFilter, sort, applyBillingFilters]);
 
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
-      filter: true,
+      filter: "agTextColumnFilter",
       resizable: true,
+      comparator: SERVER_SORT_COMPARATOR,
     }),
     []
   );
@@ -404,6 +416,7 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
       },
       {
         headerName: "Assigned Auditor",
+        colId: "assignedAuditor",
         minWidth: 170,
         flex: 1.2,
         filter: "agTextColumnFilter",
@@ -560,10 +573,14 @@ export const BillingList = ({ initialClientId, hideBreadcrumb = false }: Billing
                 rowSelection={{ mode: "multiRow", headerCheckbox: true }}
                 selectionColumnDef={{ pinned: "left", width: 50, minWidth: 50, maxWidth: 50 }}
                 pagination={false}
+                enableFilterHandlers={true}
+                filterHandlers={SERVER_FILTER_HANDLERS}
                 enableCellTextSelection={true}
                 animateRows={true}
                 loading={isPending || isFetching}
                 onGridReady={onGridReady}
+                onFilterChanged={(e) => syncGridFilters(e.api)}
+                onSortChanged={(e) => syncGridSort(e.api)}
                 onRowDoubleClicked={onRowDoubleClicked}
               />
             </div>

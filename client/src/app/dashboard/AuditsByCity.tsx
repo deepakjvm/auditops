@@ -9,6 +9,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { MapPin } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { format } from "date-fns";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -25,7 +31,17 @@ interface AuditsByCityProps {
   isOyo?: boolean;
 }
 
-const AuditsByCityGrid = ({ data, isPending }: { data: CityRow[]; isPending: boolean }) => {
+const AuditsByCityGrid = ({
+  data,
+  isPending,
+  onGridFilterChanged,
+  onGridSortChanged,
+}: {
+  data: CityRow[];
+  isPending: boolean;
+  onGridFilterChanged?: (api: any) => void;
+  onGridSortChanged?: (api: any) => void;
+}) => {
   const { theme } = useTheme();
   const isDark =
     theme === "dark" ||
@@ -37,8 +53,9 @@ const AuditsByCityGrid = ({ data, isPending }: { data: CityRow[]; isPending: boo
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
-      filter: true,
+      filter: "agTextColumnFilter",
       resizable: true,
+      comparator: SERVER_SORT_COMPARATOR,
     }),
     []
   );
@@ -58,6 +75,7 @@ const AuditsByCityGrid = ({ data, isPending }: { data: CityRow[]; isPending: boo
         minWidth: 105,
         flex: 1,
         type: "numericColumn",
+        filter: "agNumberColumnFilter",
         sort: "desc",
         valueGetter: (params) => {
           if (params.data?.total != null && params.data?.completed != null) {
@@ -74,6 +92,7 @@ const AuditsByCityGrid = ({ data, isPending }: { data: CityRow[]; isPending: boo
         minWidth: 95,
         flex: 1,
         type: "numericColumn",
+        filter: "agNumberColumnFilter",
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
@@ -89,14 +108,21 @@ const AuditsByCityGrid = ({ data, isPending }: { data: CityRow[]; isPending: boo
         suppressCellFocus={true}
         loading={isPending}
         pagination={false}
+        enableFilterHandlers={true}
+        filterHandlers={SERVER_FILTER_HANDLERS}
         enableCellTextSelection={true}
         animateRows={true}
+        onFilterChanged={(e) => onGridFilterChanged?.(e.api)}
+        onSortChanged={(e) => onGridSortChanged?.(e.api)}
       />
     </div>
   );
 };
 
 export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
+  const { gridFilters, syncGridFilters } = useServerGridFilters({ debounceMs: 200 });
+  const { sort, syncGridSort } = useServerGridSort({ field: "pending", order: "DESC" });
+
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
     if (isOyo !== undefined) {
@@ -111,17 +137,20 @@ export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
     if (pmId) {
       filterObj.pmId = pmId;
     }
+    if (gridFilters) {
+      filterObj.gridFilters = gridFilters;
+    }
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
-  }, [dateRange, pmId, isOyo]);
+  }, [dateRange, pmId, isOyo, gridFilters]);
 
   const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
     10,
-    JSON.stringify(filter ?? {})
+    JSON.stringify({ filter: filter ?? {}, sort })
   );
 
   const { data = [], total, isPending } = useGetList<CityRow>("audits/byCity", {
     pagination: { page, perPage },
-    sort: { field: "pending", order: "DESC" },
+    sort,
     filter,
   });
 
@@ -134,7 +163,12 @@ export const AuditsByCity = ({ dateRange, pmId, isOyo }: AuditsByCityProps) => {
           </div>
           <h2 className="text-xl font-semibold">Audits by City</h2>
         </div>
-        <AuditsByCityGrid data={data} isPending={isPending} />
+        <AuditsByCityGrid
+          data={data}
+          isPending={isPending}
+          onGridFilterChanged={syncGridFilters}
+          onGridSortChanged={syncGridSort}
+        />
         <ServerPaginationBar
           compact
           page={page}

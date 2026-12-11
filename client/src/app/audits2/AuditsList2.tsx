@@ -33,6 +33,12 @@ import {
 } from "lucide-react";
 import { addDays, format, parseISO, subDays } from "date-fns";
 import { exportAuditsCsv, fetchAllListRecords } from "@/lib/exportUtils";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -195,6 +201,13 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   const [displayedRows, setDisplayedRows] = useState<Audit[] | null>(null);
   const [hasGridAuditorFilter, setHasGridAuditorFilter] = useState(false);
   const isSyncingToGridRef = useRef(false);
+  const { gridFilters, syncGridFilters, resetGridFilters } = useServerGridFilters({
+    debounceMs: 200,
+  });
+  const { sort, syncGridSort } = useServerGridSort({
+    field: "scheduledDate",
+    order: "DESC",
+  });
 
   // Modal / Drawer states
   const rawAuditId = searchParams.get("auditId");
@@ -310,41 +323,49 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     isBusinessHead,
   ]);
 
-  const listFilter = useMemo(() => {
-    if (!activeStatusKey || activeStatusKey === "all") {
-      return auditFilter;
-    }
+  const effectiveFilter = useMemo(() => {
+    if (!gridFilters) return auditFilter;
     return {
       ...auditFilter,
+      gridFilters,
+    };
+  }, [auditFilter, gridFilters]);
+
+  const listFilter = useMemo(() => {
+    if (!activeStatusKey || activeStatusKey === "all") {
+      return effectiveFilter;
+    }
+    return {
+      ...effectiveFilter,
       status: activeStatusKey,
     };
-  }, [auditFilter, activeStatusKey]);
+  }, [effectiveFilter, activeStatusKey]);
 
   const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
     50,
-    JSON.stringify(listFilter)
+    JSON.stringify({ listFilter, sort })
   );
 
   const { data, total, isPending, isFetching, refetch: refetchList } = useGetList<Audit>("audits", {
     pagination: { page, perPage },
-    sort: { field: "scheduledDate", order: "DESC" },
+    sort,
     filter: listFilter,
   });
 
   const kpisQueryString = useMemo(() => {
     const params = new URLSearchParams();
-    if (Object.keys(auditFilter).length > 0) {
-      params.set("filter", JSON.stringify(auditFilter));
+    if (Object.keys(effectiveFilter).length > 0) {
+      params.set("filter", JSON.stringify(effectiveFilter));
     }
-    if (auditFilter.pmId != null) {
-      params.set("pmId", String(auditFilter.pmId));
+    if (effectiveFilter.pmId != null) {
+      params.set("pmId", String(effectiveFilter.pmId));
     }
-    if (auditFilter.isOyo !== undefined) {
-      params.set("isOyo", String(auditFilter.isOyo));
+    if (effectiveFilter.isOyo !== undefined) {
+      params.set("isOyo", String(effectiveFilter.isOyo));
     }
     const qs = params.toString();
     return qs ? `?${qs}` : "";
-  }, [auditFilter]);
+  }, [effectiveFilter]);
 
   const { data: kpisData, refetch: refetchKpis } = useQuery({
     queryKey: ["auditsKpis", auditFilter],
@@ -891,6 +912,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
           },
           { replace: true }
         );
+        syncGridFilters(api);
       }
 
       if (!api.isAnyFilterPresent()) {
@@ -1237,6 +1259,9 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
         }
       } finally {
         isSyncingToGridRef.current = false;
+        if (!cancelled) {
+          syncGridFilters(gridApi, true);
+        }
       }
     };
     void applyGridSync();
@@ -1457,7 +1482,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       });
     } else {
       const allAudits = await fetchAllListRecords<Audit>(dataProvider, "audits", {
-        sort: { field: "scheduledDate", order: "DESC" },
+        sort,
         filter: listFilter,
       });
       if (activeStatusKey === "running") {
@@ -1476,6 +1501,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     data?.length,
     dataProvider,
     listFilter,
+    sort,
     activeStatusKey,
     isOyo,
   ]);
@@ -1643,6 +1669,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     } finally {
       isSyncingToGridRef.current = false;
     }
+    resetGridFilters();
     setHasGridAuditorFilter(false);
     setDisplayedDynamicFilters({});
     if (forceIsOyo === undefined && isBusinessHead && isOyo) {
@@ -1650,7 +1677,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     } else {
       setSearchParams({});
     }
-  }, [gridApi, setSearchParams, forceIsOyo, isBusinessHead, isOyo]);
+  }, [gridApi, setSearchParams, forceIsOyo, isBusinessHead, isOyo, resetGridFilters]);
 
   const clearProformaFilter = useCallback(() => {
     const next = new URLSearchParams(searchParams);
@@ -1737,12 +1764,14 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
         })
         .finally(() => {
           isSyncingToGridRef.current = false;
+          syncGridFilters(gridApi, true);
         });
     }
-  }, [gridApi, setSearchParams]);
+  }, [gridApi, setSearchParams, syncGridFilters]);
 
   const hasActiveFilter = Boolean(
     targetAuditId != null ||
+    gridFilters != null ||
     rawNeedsAttention ||
     rawProformaId ||
     urlFilter?.proformaId ||
@@ -1774,8 +1803,9 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
-      filter: true,
+      filter: "agTextColumnFilter",
       resizable: true,
+      comparator: SERVER_SORT_COMPARATOR,
     }),
     []
   );
@@ -2432,11 +2462,14 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
                     Boolean(params.data && isMissedAudit(params.data)),
                 }}
                 pagination={false}
+                enableFilterHandlers={true}
+                filterHandlers={SERVER_FILTER_HANDLERS}
                 enableCellTextSelection={true}
                 animateRows={true}
                 loading={isPending || isFetching}
                 onGridReady={onGridReady}
                 onFilterChanged={handleFilterChanged}
+                onSortChanged={(e) => syncGridSort(e.api)}
                 onSelectionChanged={onSelectionChanged}
                 onRowDoubleClicked={onRowDoubleClicked}
               />
@@ -2444,7 +2477,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             <ServerPaginationBar
               page={page}
               perPage={perPage}
-              total={displayedRows ? displayedRows.length : total}
+              total={total}
               itemCount={activeRows.length}
               pageSizeOptions={[10, 20, 50, 100]}
               onPageChange={setPage}

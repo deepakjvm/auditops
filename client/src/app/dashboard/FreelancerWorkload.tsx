@@ -9,6 +9,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { UserCheck } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { format } from "date-fns";
+import {
+  SERVER_FILTER_HANDLERS,
+  SERVER_SORT_COMPARATOR,
+  useServerGridFilters,
+  useServerGridSort,
+} from "@/lib/agGridServerFilter";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -28,9 +34,13 @@ interface FreelancerWorkloadProps {
 const FreelancerWorkloadGrid = ({
   data,
   isPending,
+  onGridFilterChanged,
+  onGridSortChanged,
 }: {
   data: FreelancerWorkloadRow[];
   isPending: boolean;
+  onGridFilterChanged?: (api: any) => void;
+  onGridSortChanged?: (api: any) => void;
 }) => {
   const { theme } = useTheme();
   const isDark =
@@ -43,8 +53,9 @@ const FreelancerWorkloadGrid = ({
   const defaultColDef = useMemo<ColDef>(
     () => ({
       sortable: true,
-      filter: true,
+      filter: "agTextColumnFilter",
       resizable: true,
+      comparator: SERVER_SORT_COMPARATOR,
     }),
     []
   );
@@ -64,6 +75,7 @@ const FreelancerWorkloadGrid = ({
         minWidth: 95,
         flex: 1,
         type: "numericColumn",
+        filter: "agNumberColumnFilter",
         sort: "desc",
         valueGetter: (params) => params.data?.pending ?? params.data?.assigned ?? 0,
         valueFormatter: (params) =>
@@ -75,6 +87,7 @@ const FreelancerWorkloadGrid = ({
         minWidth: 95,
         flex: 1,
         type: "numericColumn",
+        filter: "agNumberColumnFilter",
         valueFormatter: (params) =>
           params.value != null ? String(params.value) : "0",
       },
@@ -91,14 +104,21 @@ const FreelancerWorkloadGrid = ({
         suppressCellFocus={true}
         loading={isPending}
         pagination={false}
+        enableFilterHandlers={true}
+        filterHandlers={SERVER_FILTER_HANDLERS}
         enableCellTextSelection={true}
         animateRows={true}
+        onFilterChanged={(e) => onGridFilterChanged?.(e.api)}
+        onSortChanged={(e) => onGridSortChanged?.(e.api)}
       />
     </div>
   );
 };
 
 export const FreelancerWorkload = ({ dateRange, pmId, isOyo }: FreelancerWorkloadProps) => {
+  const { gridFilters, syncGridFilters } = useServerGridFilters({ debounceMs: 200 });
+  const { sort, syncGridSort } = useServerGridSort({ field: "pending", order: "DESC" });
+
   const filter = useMemo(() => {
     const filterObj: Record<string, unknown> = {};
     if (isOyo !== undefined) {
@@ -113,19 +133,22 @@ export const FreelancerWorkload = ({ dateRange, pmId, isOyo }: FreelancerWorkloa
     if (pmId) {
       filterObj.pmId = pmId;
     }
+    if (gridFilters) {
+      filterObj.gridFilters = gridFilters;
+    }
     return Object.keys(filterObj).length > 0 ? filterObj : undefined;
-  }, [dateRange, pmId, isOyo]);
+  }, [dateRange, pmId, isOyo, gridFilters]);
 
   const { page, perPage, setPage, handlePerPageChange } = useServerPagination(
     10,
-    JSON.stringify(filter ?? {})
+    JSON.stringify({ filter: filter ?? {}, sort })
   );
 
   const { data = [], total, isPending } = useGetList<FreelancerWorkloadRow>(
     "freelancers/workload",
     {
       pagination: { page, perPage },
-      sort: { field: "pending", order: "DESC" },
+      sort,
       filter,
     }
   );
@@ -139,7 +162,12 @@ export const FreelancerWorkload = ({ dateRange, pmId, isOyo }: FreelancerWorkloa
           </div>
           <h2 className="text-xl font-semibold">Freelancer assignment</h2>
         </div>
-        <FreelancerWorkloadGrid data={data} isPending={isPending} />
+        <FreelancerWorkloadGrid
+          data={data}
+          isPending={isPending}
+          onGridFilterChanged={syncGridFilters}
+          onGridSortChanged={syncGridSort}
+        />
         <ServerPaginationBar
           compact
           page={page}

@@ -45,6 +45,7 @@ import com.adjectus.auditops.auth.ProjectMgrRepository;
 import com.adjectus.auditops.city.dto.CityCount;
 import com.adjectus.auditops.client.dto.ClientCount;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.common.util.AgGridFilterSupport;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.proforma.ProformaService;
 import com.adjectus.auditops.proforma.dto.AuditsValidationResponse;
@@ -126,13 +127,12 @@ public class AuditController {
       throws Exception {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
-    Sort sorting =
+    String[] parsedSort =
         (sort != null && !sort.isBlank())
-            ? RaQueryParser.parseSort(sort)
-            : Sort.by(Sort.Order.desc("auditDate").nullsLast(), Sort.Order.desc("id"));
-    if (sorting.getOrderFor("id") == null) {
-      sorting = sorting.and(Sort.by(Sort.Order.desc("id")));
-    }
+            ? RaQueryParser.parseSort2(sort)
+            : new String[] {"auditDate", "DESC"};
+    String sortField = parsedSort != null && parsedSort.length > 0 ? parsedSort[0] : "auditDate";
+    String sortDir = parsedSort != null && parsedSort.length > 1 ? parsedSort[1] : "DESC";
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -140,9 +140,11 @@ public class AuditController {
       limit = 50;
     }
 
-    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit);
 
-    Specification<Audit> spec = buildAuditSpecification(filter, pmId, isOyo, true);
+    Specification<Audit> spec =
+        buildAuditSpecification(filter, pmId, isOyo, true)
+            .and(AuditSpecifications.withSort(sortField, sortDir));
 
     Page<AuditResponse> page = svc.getAllAudits(spec, pageable);
 
@@ -259,6 +261,17 @@ public class AuditController {
       DateRange dateRange = parseDateRangeFilter(filter);
       if (dateRange != null && !node.has("createdDateRange")) {
         spec = spec.and(AuditSpecifications.hasAuditDateBetween(dateRange));
+      }
+
+      Map<String, JsonNode> gridFilters = AgGridFilterSupport.parseGridFilters(node);
+      if (!gridFilters.isEmpty()) {
+        if (!includeStatus && gridFilters.containsKey("status")) {
+          Map<String, JsonNode> withoutStatus = new java.util.LinkedHashMap<>(gridFilters);
+          withoutStatus.remove("status");
+          spec = spec.and(AuditSpecifications.withGridFilters(withoutStatus));
+        } else {
+          spec = spec.and(AuditSpecifications.withGridFilters(gridFilters));
+        }
       }
     }
 
@@ -388,6 +401,21 @@ public class AuditController {
     DateRange dateRange = parseDateRangeFilter(filter);
     String targetPmEmail = resolveTargetPmEmail(filter, pmId);
     List<CityCount> list = svc.getAuditsByCity(sorting, dateRange, targetPmEmail);
+    Map<String, JsonNode> gridFilters = AgGridFilterSupport.parseGridFilters(mapper, filter);
+    if (!gridFilters.isEmpty()) {
+      list =
+          AgGridFilterSupport.filterList(
+              list,
+              gridFilters,
+              colId ->
+                  switch (colId) {
+                    case "city" -> CityCount::getCity;
+                    case "pending" -> CityCount::getPending;
+                    case "completed" -> CityCount::getCompleted;
+                    case "total" -> CityCount::getTotal;
+                    default -> null;
+                  });
+    }
     int total = list.size();
     int from = 0;
     int to = total > 0 ? total - 1 : 0;
@@ -944,10 +972,12 @@ public class AuditController {
       throws Exception {
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 49};
-    Sort sorting =
+    String[] parsedSort =
         (sort != null && !sort.isBlank())
-            ? RaQueryParser.parseSort(sort)
-            : Sort.by(Sort.Order.desc("id"));
+            ? RaQueryParser.parseSort2(sort)
+            : new String[] {"id", "DESC"};
+    String sortField = parsedSort != null && parsedSort.length > 0 ? parsedSort[0] : "id";
+    String sortDir = parsedSort != null && parsedSort.length > 1 ? parsedSort[1] : "DESC";
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
@@ -955,7 +985,7 @@ public class AuditController {
       limit = 50;
     }
 
-    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit);
 
     Specification<AuditRescheduling> spec = (root, query, cb) -> cb.conjunction();
 
@@ -1011,8 +1041,13 @@ public class AuditController {
       if (dr != null) {
         spec = spec.and(AuditReschedulingSpecifications.forScheduledDateBetween(dr));
       }
+      Map<String, JsonNode> gridFilters = AgGridFilterSupport.parseGridFilters(node);
+      if (!gridFilters.isEmpty()) {
+        spec = spec.and(AuditReschedulingSpecifications.withGridFilters(gridFilters));
+      }
     }
 
+    spec = spec.and(AuditReschedulingSpecifications.withSort(sortField, sortDir));
     Page<AuditRescheduling> page = svc.getAuditReschedulings(spec, pageable);
     List<AuditReschedulingResponse> content =
         page.getContent().stream().map(AuditReschedulingResponse::from).toList();

@@ -1,6 +1,8 @@
 package com.adjectus.auditops.audit.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import java.util.Map;
+import tools.jackson.databind.JsonNode;
 import com.adjectus.auditops.common.dto.DateRange;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -16,7 +18,37 @@ public record CompletedFilters(
     DateRange dateRange,
     String billingStatus,
     Long pmId,
-    Boolean isOyo) {
+    Boolean isOyo,
+    Map<String, JsonNode> gridFilters) {
+
+  public CompletedFilters(
+      Long clientId,
+      String q,
+      Long cityId,
+      DateRange scheduledDateRange,
+      Long vendorId,
+      Long employeeId,
+      Long variableId,
+      Long brandId,
+      DateRange dateRange,
+      String billingStatus,
+      Long pmId,
+      Boolean isOyo) {
+    this(
+        clientId,
+        q,
+        cityId,
+        scheduledDateRange,
+        vendorId,
+        employeeId,
+        variableId,
+        brandId,
+        dateRange,
+        billingStatus,
+        pmId,
+        isOyo,
+        null);
+  }
 
   public CompletedFilters(
       Long clientId,

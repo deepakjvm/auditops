@@ -29,6 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.adjectus.auditops.audit.AssignedFreelancerRepository;
 import com.adjectus.auditops.common.dto.DateRange;
+import com.adjectus.auditops.common.util.AgGridFilterSupport;
 import com.adjectus.auditops.common.util.RaQueryParser;
 import com.adjectus.auditops.freelancer.dto.FreelancerResponse;
 import com.adjectus.auditops.freelancer.dto.FreelancerWorkload;
@@ -385,6 +386,22 @@ public class FreelancerController {
         Optional<Freelancer> opt = svc.getOne(w.id());
         return opt.isPresent() && (finalOyo ? Boolean.TRUE.equals(opt.get().getIsOyo()) : !Boolean.TRUE.equals(opt.get().getIsOyo()));
       }).toList();
+    }
+
+    Map<String, JsonNode> gridFilters = AgGridFilterSupport.parseGridFilters(mapper, filter);
+    if (!gridFilters.isEmpty()) {
+      list =
+          AgGridFilterSupport.filterList(
+              list,
+              gridFilters,
+              colId ->
+                  switch (colId) {
+                    case "name" -> FreelancerWorkload::name;
+                    case "pending", "assigned" -> FreelancerWorkload::assigned;
+                    case "completed" -> FreelancerWorkload::completed;
+                    case "total" -> FreelancerWorkload::total;
+                    default -> null;
+                  });
     }
 
     int total = list.size();
