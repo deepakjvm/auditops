@@ -52,6 +52,8 @@ public class Audit {
   private Integer stockValue;
   private Integer physicalStockQty;
   private Double physicalStockValue;
+  @Column(name = "is_metro", nullable = false)
+  private Boolean isMetro;
   private String note;
   private LocalDateTime assignedAt;
   private String externalAccessToken;
@@ -64,6 +66,40 @@ public class Audit {
     if (this.createdAt == null) {
       this.createdAt = LocalDate.now();
     }
+    if (this.isMetro == null) {
+      this.isMetro = false;
+    }
+  }
+
+  /**
+   * Parses a user-supplied Metro / Non-Metro classification label into a Boolean.
+   * Returns {@code null} for null or blank inputs, and throws {@link IllegalArgumentException}
+   * if the non-blank input is not a recognized Metro or Non-Metro value.
+   */
+  public static Boolean parseMetroLabel(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    String normalized =
+        raw.trim()
+            .toLowerCase(java.util.Locale.ROOT)
+            .replaceAll("[\\s\\-_]+", "");
+    return switch (normalized) {
+      case "metro" -> Boolean.TRUE;
+      case "nonmetro" -> Boolean.FALSE;
+      default ->
+          throw new IllegalArgumentException(
+              "Invalid Metro/Non-Metro value '"
+                  + raw.trim()
+                  + "'. Expected 'Metro' or 'Non-Metro'.");
+    };
+  }
+
+  /**
+   * Formats an audit's {@code isMetro} flag as {@code "Metro"} or {@code "Non-Metro"}.
+   */
+  public static String formatMetroLabel(Boolean isMetro) {
+    return Boolean.TRUE.equals(isMetro) ? "Metro" : "Non-Metro";
   }
 
   @OneToOne

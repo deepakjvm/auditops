@@ -174,6 +174,12 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
       "Historical city names (e.g. Mohali, Bangalore, Gurgaon) are automatically mapped.",
   },
   {
+    header: "Metro/Non-Metro*",
+    requirement: "required",
+    format: "Metro or Non-Metro",
+    description: "Audit billing & city classification: Metro or Non-Metro.",
+  },
+  {
     header: "Phone",
     requirement: "optional",
     format: "Phone number",
@@ -346,6 +352,12 @@ export const OYO_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     format: "Text",
     description: "City where the Oyo hotel is located.",
     notes: "Historical city names are automatically mapped.",
+  },
+  {
+    header: "Metro/Non-Metro*",
+    requirement: "required",
+    format: "Metro or Non-Metro",
+    description: "Audit location classification: Metro or Non-Metro.",
   },
   {
     header: "Cluster",
@@ -1172,6 +1184,26 @@ export const ImportAuditsPage = () => {
           },
         },
         {
+          headerName: "Metro/Non-Metro*",
+          field: "isMetro",
+          minWidth: 150,
+          cellRenderer: (params: ICellRendererParams) => {
+            const err = params.data?._errors?.isMetro;
+            const val = params.value != null ? String(params.value) : "";
+            if (err) {
+              return (
+                <span
+                  className="truncate text-destructive font-medium text-xs"
+                  title={err}
+                >
+                  {val || "Missing Metro/Non-Metro"}
+                </span>
+              );
+            }
+            return <span className="truncate">{val}</span>;
+          },
+        },
+        {
           headerName: "Cluster",
           field: "cluster",
           minWidth: 120,
@@ -1605,6 +1637,26 @@ export const ImportAuditsPage = () => {
             );
           }
 
+          return <span className="truncate">{val}</span>;
+        },
+      },
+      {
+        headerName: "Metro/Non-Metro*",
+        field: "isMetro",
+        minWidth: 150,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.isMetro;
+          const val = params.value != null ? String(params.value) : "";
+          if (err) {
+            return (
+              <span
+                className="truncate text-destructive font-medium text-xs"
+                title={err}
+              >
+                {val || "Missing Metro/Non-Metro"}
+              </span>
+            );
+          }
           return <span className="truncate">{val}</span>;
         },
       },

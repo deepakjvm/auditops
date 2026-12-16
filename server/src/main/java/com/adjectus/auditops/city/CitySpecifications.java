@@ -35,15 +35,6 @@ public class CitySpecifications {
     };
   }
 
-  public static Specification<City> hasIsMetro(Boolean isMetro) {
-    return (root, query, cb) -> {
-      if (isMetro == null) {
-        return null;
-      }
-      return cb.equal(root.get("isMetro"), isMetro);
-    };
-  }
-
   public static Specification<City> withGridFilters(Map<String, JsonNode> gridFilters) {
     return AgGridFilterSupport.toSpecification(
         gridFilters,
@@ -58,10 +49,6 @@ public class CitySpecifications {
               case "zone" ->
                   (root, query, cb, cond) ->
                       AgGridFilterSupport.textPredicate(cb, root.get("zone"), cond);
-              case "isMetro" ->
-                  (root, query, cb, cond) ->
-                      AgGridFilterSupport.booleanLabelPredicate(
-                          cb, root.get("isMetro"), cond, "Metro", "Non-Metro");
               default -> null;
             });
   }

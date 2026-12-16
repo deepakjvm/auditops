@@ -304,7 +304,7 @@ public class ClientAndBrandControllerTest {
         if (c != null) headerNames.add(c.getStringCellValue().trim());
       }
       assertThat(headerNames).doesNotContain("Client*");
-      assertThat(headerNames).contains("PI No.*", "Brand*", "City*", "Shift*");
+      assertThat(headerNames).contains("PI No.*", "Brand*", "City*", "Metro/Non-Metro*", "Shift*");
     }
 
     // Cleanup

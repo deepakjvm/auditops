@@ -143,6 +143,7 @@ public class AuditUpdateService {
     "Shift*",
     "Brand*",
     "City*",
+    "Metro/Non-Metro*",
     "Phone",
     "Email",
     "Address",
@@ -174,6 +175,7 @@ public class AuditUpdateService {
     "Operator",
     "Total Rooms",
     "City*",
+    "Metro/Non-Metro*",
     "Cluster",
     "Hub*",
     "Landmark",
@@ -347,44 +349,46 @@ public class AuditUpdateService {
           row.createCell(7).setCellValue(hotel != null && hotel.getRoomCnt() != null ? String.valueOf(hotel.getRoomCnt()) : "");
           // 8: City*
           row.createCell(8).setCellValue(addr != null && addr.getCity() != null ? addr.getCity().getName() : "");
-          // 9: Cluster
-          row.createCell(9).setCellValue(addr != null && addr.getCluster() != null ? addr.getCluster() : "");
-          // 10: Hub*
-          row.createCell(10).setCellValue(addr != null && addr.getHub() != null ? addr.getHub() : "");
-          // 11: Landmark
-          row.createCell(11).setCellValue(addr != null && addr.getLandmark() != null ? addr.getLandmark() : "");
-          // 12: Address*
-          row.createCell(12).setCellValue(addr != null && addr.getFullAddress() != null ? addr.getFullAddress() : "");
-          // 13: PIN
-          row.createCell(13).setCellValue(addr != null && addr.getPin() != null ? addr.getPin() : "");
-          // 14: Map Link
-          row.createCell(14).setCellValue(addr != null && addr.getMapLink() != null ? addr.getMapLink() : "");
-          // 15: Phone
-          row.createCell(15).setCellValue(hotel != null && hotel.getPhone() != null ? hotel.getPhone() : "");
-          // 16: Internal Auditor(s)
-          row.createCell(16).setCellValue(internalTeam);
-          // 17: Vendor(s)
-          row.createCell(17).setCellValue(String.join(", ", vendorNamesList));
-          // 18: Vendor Phone(s)
-          row.createCell(18).setCellValue(String.join(", ", vendorPhonesList));
-          // 19: Vendor day fee
-          row.createCell(19).setCellValue(String.join(", ", vendorDayFeesList));
-          // 20: Vendor night fee
-          row.createCell(20).setCellValue(String.join(", ", vendorNightFeesList));
-          // 21: Vendor agent(s)
-          row.createCell(21).setCellValue(String.join(", ", agentNamesList));
-          // 22: Vendor agent phones
-          row.createCell(22).setCellValue(String.join(", ", agentPhonesList));
-          // 23: Freelancer(s)
-          row.createCell(23).setCellValue(String.join(", ", flNamesList));
-          // 24: Freelancer phones
-          row.createCell(24).setCellValue(String.join(", ", flPhonesList));
-          // 25: Freelancers fee
-          row.createCell(25).setCellValue(String.join(", ", flFeesList));
-          // 26: Note
-          row.createCell(26).setCellValue(audit.getNote() != null ? audit.getNote() : "");
-          // 27: Update note*
-          row.createCell(27).setCellValue("");
+          // 9: Metro/Non-Metro*
+          row.createCell(9).setCellValue(Audit.formatMetroLabel(audit.getIsMetro()));
+          // 10: Cluster
+          row.createCell(10).setCellValue(addr != null && addr.getCluster() != null ? addr.getCluster() : "");
+          // 11: Hub*
+          row.createCell(11).setCellValue(addr != null && addr.getHub() != null ? addr.getHub() : "");
+          // 12: Landmark
+          row.createCell(12).setCellValue(addr != null && addr.getLandmark() != null ? addr.getLandmark() : "");
+          // 13: Address*
+          row.createCell(13).setCellValue(addr != null && addr.getFullAddress() != null ? addr.getFullAddress() : "");
+          // 14: PIN
+          row.createCell(14).setCellValue(addr != null && addr.getPin() != null ? addr.getPin() : "");
+          // 15: Map Link
+          row.createCell(15).setCellValue(addr != null && addr.getMapLink() != null ? addr.getMapLink() : "");
+          // 16: Phone
+          row.createCell(16).setCellValue(hotel != null && hotel.getPhone() != null ? hotel.getPhone() : "");
+          // 17: Internal Auditor(s)
+          row.createCell(17).setCellValue(internalTeam);
+          // 18: Vendor(s)
+          row.createCell(18).setCellValue(String.join(", ", vendorNamesList));
+          // 19: Vendor Phone(s)
+          row.createCell(19).setCellValue(String.join(", ", vendorPhonesList));
+          // 20: Vendor day fee
+          row.createCell(20).setCellValue(String.join(", ", vendorDayFeesList));
+          // 21: Vendor night fee
+          row.createCell(21).setCellValue(String.join(", ", vendorNightFeesList));
+          // 22: Vendor agent(s)
+          row.createCell(22).setCellValue(String.join(", ", agentNamesList));
+          // 23: Vendor agent phones
+          row.createCell(23).setCellValue(String.join(", ", agentPhonesList));
+          // 24: Freelancer(s)
+          row.createCell(24).setCellValue(String.join(", ", flNamesList));
+          // 25: Freelancer phones
+          row.createCell(25).setCellValue(String.join(", ", flPhonesList));
+          // 26: Freelancers fee
+          row.createCell(26).setCellValue(String.join(", ", flFeesList));
+          // 27: Note
+          row.createCell(27).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 28: Update note*
+          row.createCell(28).setCellValue("");
         } else {
           // 0: Audit ID
           row.createCell(0).setCellValue(audit.getId());
@@ -436,54 +440,57 @@ public class AuditUpdateService {
           // 11: City
           row.createCell(11).setCellValue(store != null && store.getCity() != null ? store.getCity().getName() : "");
 
-          // 12: Phone
-          row.createCell(12).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
+          // 12: Metro/Non-Metro*
+          row.createCell(12).setCellValue(Audit.formatMetroLabel(audit.getIsMetro()));
 
-          // 13: Email
-          row.createCell(13).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
+          // 13: Phone
+          row.createCell(13).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
 
-          // 14: Address
-          row.createCell(14).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
+          // 14: Email
+          row.createCell(14).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
 
-          // 15: Type
-          row.createCell(15).setCellValue(store != null && store.getStoreType() != null ? StoreService.formatStoreType(store.getStoreType()) : "");
+          // 15: Address
+          row.createCell(15).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
 
-          // 16: SOH
-          row.createCell(16).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
+          // 16: Type
+          row.createCell(16).setCellValue(store != null && store.getStoreType() != null ? StoreService.formatStoreType(store.getStoreType()) : "");
 
-          // 17: Stock Value
-          row.createCell(17).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+          // 17: SOH
+          row.createCell(17).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
 
-          // 18: Sub/Super-stockist
+          // 18: Stock Value
+          row.createCell(18).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+
+          // 19: Sub/Super-stockist
           String stockistStr = "";
           if (store != null && store.getStockistType() != null) {
             stockistStr = store.getStockistType() == StockistType.SUPER_STOCKIST ? "Super-stockist" : "Sub-stockist";
           }
-          row.createCell(18).setCellValue(stockistStr);
+          row.createCell(19).setCellValue(stockistStr);
 
-          // 19: Internal Team
-          row.createCell(19).setCellValue(internalTeam);
+          // 20: Internal Team
+          row.createCell(20).setCellValue(internalTeam);
 
-          // 20: Vendor, 21: Vendor Phone No.s, 22: Vendor Day Fee, 23: Vendor Night Fee
-          row.createCell(20).setCellValue(String.join(", ", vendorNamesList));
-          row.createCell(21).setCellValue(String.join(", ", vendorPhonesList));
-          row.createCell(22).setCellValue(String.join(", ", vendorDayFeesList));
-          row.createCell(23).setCellValue(String.join(", ", vendorNightFeesList));
+          // 21: Vendor, 22: Vendor Phone No.s, 23: Vendor Day Fee, 24: Vendor Night Fee
+          row.createCell(21).setCellValue(String.join(", ", vendorNamesList));
+          row.createCell(22).setCellValue(String.join(", ", vendorPhonesList));
+          row.createCell(23).setCellValue(String.join(", ", vendorDayFeesList));
+          row.createCell(24).setCellValue(String.join(", ", vendorNightFeesList));
 
-          // 24: Vendor Agents, 25: Vendor Agent Phone No.s
-          row.createCell(24).setCellValue(String.join(", ", agentNamesList));
-          row.createCell(25).setCellValue(String.join(", ", agentPhonesList));
+          // 25: Vendor Agents, 26: Vendor Agent Phone No.s
+          row.createCell(25).setCellValue(String.join(", ", agentNamesList));
+          row.createCell(26).setCellValue(String.join(", ", agentPhonesList));
 
-          // 26: Freelancers, 27: Freelancers Phone No.s, 28: Freelancers Fee
-          row.createCell(26).setCellValue(String.join(", ", flNamesList));
-          row.createCell(27).setCellValue(String.join(", ", flPhonesList));
-          row.createCell(28).setCellValue(String.join(", ", flFeesList));
+          // 27: Freelancers, 28: Freelancers Phone No.s, 29: Freelancers Fee
+          row.createCell(27).setCellValue(String.join(", ", flNamesList));
+          row.createCell(28).setCellValue(String.join(", ", flPhonesList));
+          row.createCell(29).setCellValue(String.join(", ", flFeesList));
 
-          // 29: Note
-          row.createCell(29).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 30: Note
+          row.createCell(30).setCellValue(audit.getNote() != null ? audit.getNote() : "");
 
-          // 30: Update note (leave blank for PM)
-          row.createCell(30).setCellValue("");
+          // 31: Update note (leave blank for PM)
+          row.createCell(31).setCellValue("");
         }
       }
 
@@ -527,6 +534,7 @@ public class AuditUpdateService {
     public int toTimeCol = -1;
     public int brandCol = -1;
     public int cityCol = -1;
+    public int metroCol = -1;
     public int phoneCol = -1;
     public int emailCol = -1;
     public int addressCol = -1;
@@ -696,6 +704,13 @@ public class AuditUpdateService {
           case "city":
             if (m.cityCol == -1) m.cityCol = i;
             break;
+          case "metrononmetro":
+          case "ismetro":
+          case "metro":
+          case "metroclassification":
+          case "metrostatus":
+            if (m.metroCol == -1) m.metroCol = i;
+            break;
           case "brand":
             if (m.brandCol == -1) m.brandCol = i;
             break;
@@ -861,6 +876,7 @@ public class AuditUpdateService {
       if (mapping.storeCodeCol == -1) missingCols.add("Code*");
       if (mapping.storeCol == -1) missingCols.add("Oyo Name*");
       if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
       if (mapping.hubCol == -1) missingCols.add("Hub*");
       if (mapping.addressCol == -1) missingCols.add("Address*");
 
@@ -889,6 +905,9 @@ public class AuditUpdateService {
       if (mapping.shiftCol == -1) {
         fileErrors.add("Missing required column: 'Shift*' is mandatory for updating audits");
       }
+      if (mapping.metroCol == -1) {
+        fileErrors.add("Missing required column: 'Metro/Non-Metro*' is mandatory for updating audits");
+      }
     }
 
     if (!fileErrors.isEmpty()) {
@@ -908,6 +927,7 @@ public class AuditUpdateService {
                 "operator",
                 "totalRooms",
                 "city",
+                "isMetro",
                 "cluster",
                 "hub",
                 "landmark",
@@ -939,6 +959,7 @@ public class AuditUpdateService {
                 "shift",
                 "brand",
                 "city",
+                "isMetro",
                 "phone",
                 "email",
                 "address",
@@ -1081,6 +1102,7 @@ public class AuditUpdateService {
         String operatorRaw = getCellStr(row, mapping.operatorCol);
         String totalRoomsRaw = getCellStr(row, mapping.totalRoomsCol);
         String cityRaw = getCellStr(row, mapping.cityCol);
+        String metroRaw = getCellStr(row, mapping.metroCol);
         String clusterRaw = getCellStr(row, mapping.clusterCol);
         String hubRaw = getCellStr(row, mapping.hubCol);
         String landmarkRaw = getCellStr(row, mapping.landmarkCol);
@@ -1094,6 +1116,7 @@ public class AuditUpdateService {
         rowMap.put("operator", operatorRaw);
         rowMap.put("totalRooms", totalRoomsRaw);
         rowMap.put("city", cityRaw);
+        validateMetroField(metroRaw, dataRowIndex, displayRowNum, rowMap, rowErrors, cellErrors);
         rowMap.put("cluster", clusterRaw);
         rowMap.put("hub", hubRaw);
         rowMap.put("landmark", landmarkRaw);
@@ -1384,8 +1407,10 @@ public class AuditUpdateService {
       // 9. Brand & City (Can be changed)
       String brandRaw = getCellStr(row, mapping.brandCol);
       String cityRaw = getCellStr(row, mapping.cityCol);
+      String metroRaw = getCellStr(row, mapping.metroCol);
       rowMap.put("brand", brandRaw);
       rowMap.put("city", cityRaw);
+      validateMetroField(metroRaw, dataRowIndex, displayRowNum, rowMap, rowErrors, cellErrors);
 
       if (brandRaw.isBlank()) {
         String msg = "Brand is required";
@@ -1693,6 +1718,10 @@ public class AuditUpdateService {
       }
     }
 
+    if (rowMap.containsKey("isMetro")) {
+      parseMetroPayloadValue(rowMap.get("isMetro"), true);
+    }
+
     if (rowMap.containsKey("type")) {
       String typeStr =
           rowMap.get("type") != null ? String.valueOf(rowMap.get("type")).trim() : "";
@@ -1916,6 +1945,13 @@ public class AuditUpdateService {
           rowMap.get("note") != null ? String.valueOf(rowMap.get("note")).trim() : "";
       if (!noteStr.isBlank()) {
         audit.setNote(noteStr.trim());
+      }
+    }
+
+    if (rowMap.containsKey("isMetro")) {
+      Boolean parsedMetro = parseMetroPayloadValue(rowMap.get("isMetro"), false);
+      if (parsedMetro != null) {
+        audit.setIsMetro(parsedMetro);
       }
     }
 
@@ -2433,6 +2469,78 @@ public class AuditUpdateService {
 
   // --- Helpers for matching, normalization, and parsing ---
 
+  /**
+   * Validates and normalizes the Metro/Non-Metro cell during bulk update preview.
+   */
+  private void validateMetroField(
+      String metroRaw,
+      int dataRowIndex,
+      int displayRowNum,
+      Map<String, Object> rowMap,
+      Map<String, String> rowErrors,
+      List<AuditCellError> cellErrors) {
+    String trimmed = metroRaw != null ? metroRaw.trim() : "";
+    if (trimmed.isBlank()) {
+      rowMap.put("isMetro", "");
+      String msg = "Metro/Non-Metro classification is required ('Metro' or 'Non-Metro')";
+      rowErrors.put("isMetro", msg);
+      cellErrors.add(
+          new AuditCellError(
+              dataRowIndex, displayRowNum, "isMetro", "Metro/Non-Metro*", msg, ""));
+      return;
+    }
+    try {
+      Boolean parsed = Audit.parseMetroLabel(trimmed);
+      rowMap.put("isMetro", Audit.formatMetroLabel(parsed));
+    } catch (IllegalArgumentException ex) {
+      rowMap.put("isMetro", trimmed);
+      rowErrors.put("isMetro", ex.getMessage());
+      cellErrors.add(
+          new AuditCellError(
+              dataRowIndex,
+              displayRowNum,
+              "isMetro",
+              "Metro/Non-Metro*",
+              ex.getMessage(),
+              trimmed));
+    }
+  }
+
+  /**
+   * Parses a boolean or label payload value for {@code isMetro}.
+   */
+  private Boolean parseMetroPayloadValue(Object rawVal, boolean required) {
+    if (rawVal == null) {
+      if (required) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Metro/Non-Metro classification is required");
+      }
+      return null;
+    }
+    if (rawVal instanceof Boolean boolVal) {
+      return boolVal;
+    }
+    String rawStr = String.valueOf(rawVal).trim();
+    if (rawStr.isBlank()) {
+      if (required) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Metro/Non-Metro classification is required");
+      }
+      return null;
+    }
+    if ("true".equalsIgnoreCase(rawStr)) {
+      return Boolean.TRUE;
+    }
+    if ("false".equalsIgnoreCase(rawStr)) {
+      return Boolean.FALSE;
+    }
+    try {
+      return Audit.parseMetroLabel(rawStr);
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+  }
+
   private Map<String, Object> captureAuditSnapshot(Audit a) {
     Map<String, Object> m = new LinkedHashMap<>();
     Store s = a.getStore();
@@ -2449,6 +2557,7 @@ public class AuditUpdateService {
     m.put("To Time", a.getTimeTo() != null ? a.getTimeTo().toString() : "-");
     m.put("Brand", h != null ? "Oyo" : (b != null ? b.getName() : "-"));
     m.put("City", effectiveCity != null ? effectiveCity.getName() : "-");
+    m.put("Metro/Non-Metro", Audit.formatMetroLabel(a.getIsMetro()));
     m.put("Shift", s != null && s.getShift() != null ? s.getShift().name() : "-");
     m.put("Type", s != null && s.getStoreType() != null ? StoreService.formatStoreType(s.getStoreType()) : "-");
     m.put("Address", a.getEffectiveAddressText() != null ? a.getEffectiveAddressText() : "-");

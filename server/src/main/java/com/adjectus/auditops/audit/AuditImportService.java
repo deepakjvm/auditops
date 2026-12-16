@@ -258,6 +258,7 @@ public class AuditImportService {
         "Operator",
         "Total Rooms",
         "City*",
+        "Metro/Non-Metro*",
         "Cluster",
         "Hub*",
         "Landmark",
@@ -317,6 +318,7 @@ public class AuditImportService {
         "Shift*",
         "Brand*",
         "City*",
+        "Metro/Non-Metro*",
         "Phone",
         "Email",
         "Address",
@@ -429,6 +431,7 @@ public class AuditImportService {
       if (mapping.storeCodeCol == -1) missingCols.add("Code*");
       if (mapping.storeCol == -1) missingCols.add("Oyo Name*");
       if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
       if (mapping.hubCol == -1) missingCols.add("Hub*");
       if (mapping.addressCol == -1) missingCols.add("Address*");
 
@@ -446,6 +449,7 @@ public class AuditImportService {
       if (mapping.storeTypeCol == -1) missingCols.add("Type (Store, Distributor, Warehouse)*");
       if (mapping.brandCol == -1) missingCols.add("Brand*");
       if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
 
       if (!missingCols.isEmpty()) {
         fileErrors.add("Missing required column(s): " + String.join(", ", missingCols));
@@ -463,6 +467,7 @@ public class AuditImportService {
                 "operator",
                 "totalRooms",
                 "city",
+                "isMetro",
                 "cluster",
                 "hub",
                 "landmark",
@@ -508,6 +513,7 @@ public class AuditImportService {
                     "shift",
                     "brand",
                     "city",
+                    "isMetro",
                     "phone",
                     "email",
                     "address",
@@ -534,6 +540,7 @@ public class AuditImportService {
                     "shift",
                     "brand",
                     "city",
+                    "isMetro",
                     "phone",
                     "email",
                     "address",
@@ -655,6 +662,7 @@ public class AuditImportService {
           cityName = cityOverrides.get(displayRowNum);
           isCityOverridden = true;
         }
+        String metroRaw = mapping.metroCol != -1 ? getString(row.getCell(mapping.metroCol)) : null;
         String cluster = mapping.clusterCol != -1 ? getString(row.getCell(mapping.clusterCol)) : "";
         String hub = mapping.hubCol != -1 ? getString(row.getCell(mapping.hubCol)) : "";
         String landmark = mapping.landmarkCol != -1 ? getString(row.getCell(mapping.landmarkCol)) : "";
@@ -697,6 +705,7 @@ public class AuditImportService {
         rowData.put("operator", operator != null ? operator : "");
         rowData.put("totalRooms", totalRoomsRaw);
         rowData.put("city", cityName != null ? cityName : "");
+        validateMetroField(metroRaw, dataRowIndex, displayRowNum, rowData, rowErrors, cellErrors);
         rowData.put("cluster", cluster != null ? cluster : "");
         rowData.put("hub", hub != null ? hub : "");
         rowData.put("landmark", landmark != null ? landmark : "");
@@ -1093,6 +1102,7 @@ public class AuditImportService {
           isCityOverridden = true;
         }
         String shiftStr = mapping.shiftCol != -1 ? getString(row.getCell(mapping.shiftCol)) : null;
+        String metroRaw = mapping.metroCol != -1 ? getString(row.getCell(mapping.metroCol)) : null;
         String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : "";
         String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
         String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : "";
@@ -1349,6 +1359,7 @@ public class AuditImportService {
         rowData.put("storeType", storeTypeStr != null ? storeTypeStr : "");
         rowData.put("brand", brandName != null ? brandName : "");
         rowData.put("city", cityName != null ? cityName : "");
+        validateMetroField(metroRaw, dataRowIndex, displayRowNum, rowData, rowErrors, cellErrors);
         rowData.put("shift", shiftStr != null ? shiftStr : "");
         rowData.put("store", storeName != null ? storeName : "");
         rowData.put("storeCode", storeCode != null ? storeCode : "");
@@ -2548,6 +2559,7 @@ public class AuditImportService {
         audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(null);
+        audit.setIsMetro(parsedRow.isMetro());
         audit.setNote(parsedRow.note());
         boolean hasAnyAssigned =
             (parsedRow.internalAuditors() != null && !parsedRow.internalAuditors().isEmpty())
@@ -2756,6 +2768,7 @@ public class AuditImportService {
         audit.setCreatedAt(LocalDate.now());
         audit.setStockQty(parsedRow.stockQty());
         audit.setStockValue(parsedRow.stockValue());
+        audit.setIsMetro(parsedRow.isMetro());
         audit.setNote(parsedRow.note());
         audit.setTimeFrom(parsedRow.timeFrom());
         audit.setTimeTo(parsedRow.timeTo());
@@ -2993,6 +3006,7 @@ public class AuditImportService {
       if (mapping.storeCodeCol == -1) missingCols.add("Code*");
       if (mapping.storeCol == -1) missingCols.add("Oyo Name*");
       if (mapping.cityCol == -1) missingCols.add("City*");
+      if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
       if (mapping.hubCol == -1) missingCols.add("Hub*");
       if (mapping.addressCol == -1) missingCols.add("Address*");
 
@@ -3007,6 +3021,7 @@ public class AuditImportService {
     if (mapping.storeTypeCol == -1) missingCols.add("Type (Store, Distributor, Warehouse)*");
     if (mapping.brandCol == -1) missingCols.add("Brand*");
     if (mapping.cityCol == -1) missingCols.add("City*");
+    if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
     if (mapping.shiftCol == -1) missingCols.add("Shift*");
 
     if (!missingCols.isEmpty()) {
@@ -3353,6 +3368,8 @@ public class AuditImportService {
       }
     }
 
+    boolean isMetro = resolveRequiredMetroFlag(row, mapping, rowNum);
+
     return new ParsedAuditRow(
         store,
         null,
@@ -3367,7 +3384,8 @@ public class AuditImportService {
         resolvedVariables,
         resolvedFreelancers,
         commercial,
-        note);
+        note,
+        isMetro);
   }
 
   private ParsedAuditRow processOyoRow(
@@ -3507,6 +3525,8 @@ public class AuditImportService {
       }
     }
 
+    boolean isMetro = resolveRequiredMetroFlag(row, mapping, rowNum);
+
     return new ParsedAuditRow(
         null,
         hotel,
@@ -3521,7 +3541,8 @@ public class AuditImportService {
         resolvedVariables,
         resolvedFreelancers,
         commercial,
-        note);
+        note,
+        isMetro);
   }
 
   private List<InternalAuditor> resolveAuditors(
@@ -4517,7 +4538,69 @@ public class AuditImportService {
       List<Variable> variables,
       List<ResolvedFreelancerAssignment> freelancers,
       String commercial,
-      String note) {}
+      String note,
+      boolean isMetro) {}
+
+  /**
+   * Validates and normalizes the Metro/Non-Metro cell value for preview responses.
+   */
+  private void validateMetroField(
+      String metroRaw,
+      int dataRowIndex,
+      int displayRowNum,
+      Map<String, Object> rowData,
+      Map<String, String> rowErrors,
+      List<AuditCellError> cellErrors) {
+    String trimmed = metroRaw != null ? metroRaw.trim() : "";
+    if (trimmed.isBlank()) {
+      rowData.put("isMetro", "");
+      String msg = "Metro/Non-Metro classification is required ('Metro' or 'Non-Metro')";
+      rowErrors.put("isMetro", msg);
+      cellErrors.add(
+          new AuditCellError(
+              dataRowIndex, displayRowNum, "isMetro", "Metro/Non-Metro*", msg, ""));
+      return;
+    }
+    try {
+      Boolean parsed = Audit.parseMetroLabel(trimmed);
+      rowData.put("isMetro", Audit.formatMetroLabel(parsed));
+    } catch (IllegalArgumentException ex) {
+      rowData.put("isMetro", trimmed);
+      rowErrors.put("isMetro", ex.getMessage());
+      cellErrors.add(
+          new AuditCellError(
+              dataRowIndex,
+              displayRowNum,
+              "isMetro",
+              "Metro/Non-Metro*",
+              ex.getMessage(),
+              trimmed));
+    }
+  }
+
+  /**
+   * Reads and parses the required Metro/Non-Metro cell value during audit import.
+   */
+  private boolean resolveRequiredMetroFlag(Row row, ColumnMapping mapping, int rowNum) {
+    int displayRowNum = rowNum + 1;
+    if (mapping.metroCol == -1) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Metro/Non-Metro column is missing at row " + displayRowNum);
+    }
+    String raw = getString(row.getCell(mapping.metroCol));
+    if (raw == null || raw.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Metro/Non-Metro classification is required at row " + displayRowNum);
+    }
+    try {
+      return Boolean.TRUE.equals(Audit.parseMetroLabel(raw));
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, ex.getMessage() + " at row " + displayRowNum);
+    }
+  }
 
   private static List<String> splitCommaSeparated(String raw) {
     if (raw == null || raw.isBlank() || "-".equals(raw.trim()) || "n/a".equalsIgnoreCase(raw.trim()) || "null".equalsIgnoreCase(raw.trim())) {
@@ -4700,6 +4783,7 @@ public class AuditImportService {
     int shiftCol = -1;
     int addressCol = -1;
     int cityCol = -1;
+    int metroCol = -1;
     int brandCol = -1;
     int sohCol = -1;
     int stockValueCol = -1;
@@ -4873,6 +4957,13 @@ public class AuditImportService {
             break;
           case "city":
             if (mapping.cityCol == -1) mapping.cityCol = i;
+            break;
+          case "metrononmetro":
+          case "ismetro":
+          case "metro":
+          case "metroclassification":
+          case "metrostatus":
+            if (mapping.metroCol == -1) mapping.metroCol = i;
             break;
           case "brand":
             if (mapping.brandCol == -1) mapping.brandCol = i;

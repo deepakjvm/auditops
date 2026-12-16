@@ -95,7 +95,7 @@ public class ProformaAuditsControllerTest {
       String[] headers = {
         "Client*", "Regional Biz Mgr", "RBM No.", "PI No.*", "PI Amount", "Party name",
         "From Date*", "To Date*", "From Time*", "To Time*", "Shift*", "Brand*",
-        "City*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
+        "City*", "Metro/Non-Metro*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
         "Type (Store, Distributor, Warehouse)*", "Address", "SOH", "Stock Value"
       };
       for (int i = 0; i < headers.length; i++) {
@@ -142,14 +142,15 @@ public class ProformaAuditsControllerTest {
         row.createCell(10).setCellValue(String.valueOf(data.getOrDefault("shift", "Day shift")));
         row.createCell(11).setCellValue(brandVal);
         row.createCell(12).setCellValue(String.valueOf(data.getOrDefault("city", "Delhi")));
-        row.createCell(13).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
-        row.createCell(14).setCellValue("9123456780");
-        row.createCell(15).setCellValue("test@store.com");
-        row.createCell(16).setCellValue(String.valueOf(data.getOrDefault("stockistType", "")));
-        row.createCell(17).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
-        row.createCell(18).setCellValue("123 Street");
-        row.createCell(19).setCellValue(10);
-        row.createCell(20).setCellValue(5000);
+        row.createCell(13).setCellValue(String.valueOf(data.getOrDefault("isMetro", "Metro")));
+        row.createCell(14).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
+        row.createCell(15).setCellValue("9123456780");
+        row.createCell(16).setCellValue("test@store.com");
+        row.createCell(17).setCellValue(String.valueOf(data.getOrDefault("stockistType", "")));
+        row.createCell(18).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
+        row.createCell(19).setCellValue("123 Street");
+        row.createCell(20).setCellValue(10);
+        row.createCell(21).setCellValue(5000);
       }
       wb.write(baos);
     }
@@ -384,7 +385,7 @@ public class ProformaAuditsControllerTest {
       Row header = sheet.createRow(0);
       String[] headers = {
         "PI No.*", "PI Amount", "From Date*", "From Time*", "To Time*", "Shift*", "Brand*", "City*",
-        "Store Code", "Type (Store, Distributor, Warehouse)*"
+        "Metro/Non-Metro*", "Store Code", "Type (Store, Distributor, Warehouse)*"
       };
       for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
       Row r = sheet.createRow(1);
@@ -396,8 +397,9 @@ public class ProformaAuditsControllerTest {
       r.createCell(5).setCellValue("Day shift");
       r.createCell(6).setCellValue(pm1OnlyBrandName);
       r.createCell(7).setCellValue("Delhi");
-      r.createCell(8).setCellValue("STR-PM2-" + ts);
-      r.createCell(9).setCellValue("Store");
+      r.createCell(8).setCellValue("Metro");
+      r.createCell(9).setCellValue("STR-PM2-" + ts);
+      r.createCell(10).setCellValue("Store");
       wb.write(baos);
       pm2UsingPm1BrandExcel = baos.toByteArray();
     }
@@ -607,6 +609,32 @@ public class ProformaAuditsControllerTest {
                   .file(stkPiDoc)
                   .header("Authorization", "Bearer " + pmToken))
           .andExpect(status().isBadRequest());
+    }
+
+    // 4. Metro/Non-Metro validation rejects blank or unrecognized values
+    for (String badMetro : List.of("", "Tier-2")) {
+      byte[] badMetroExcel =
+          createRetailAuditExcel(
+              List.of(
+                  Map.of(
+                      "proformaNum", basePi + "-MTR",
+                      "store", "Metro Check Store",
+                      "isMetro", badMetro)));
+      MockMultipartFile badMetroFile =
+          new MockMultipartFile(
+              "auditsFile",
+              "bad_metro.xlsx",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              badMetroExcel);
+
+      mockMvc
+          .perform(
+              multipart("/api/audits/validate-import")
+                  .file(badMetroFile)
+                  .header("Authorization", "Bearer " + pmToken))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.valid").value(false))
+          .andExpect(jsonPath("$.errors[0].field").value("isMetro"));
     }
   }
 }

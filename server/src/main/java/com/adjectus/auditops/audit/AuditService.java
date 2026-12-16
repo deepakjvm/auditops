@@ -779,7 +779,8 @@ public class AuditService {
             billingExplanation,
             audit.getHotel(),
             audit.getEffectiveCommercial(),
-            audit.getEndDate()));
+            audit.getEndDate(),
+            Boolean.TRUE.equals(audit.getIsMetro())));
   }
 
   public List<AuditResponse> toAuditResponses(List<Audit> audits) {

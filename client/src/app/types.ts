@@ -353,6 +353,7 @@ export interface Audit extends RaRecord {
   isRescheduled?: boolean;
   rescheduledCount?: number;
   note?: string | null;
+  isMetro?: boolean | null;
   createdAt?: string;
 }
 
@@ -400,6 +401,7 @@ export interface AuditDetailResponse {
   clientBillingAmount?: number;
   clientBillingExplanation?: string;
   auditCommercial?: Commercial | null;
+  isMetro?: boolean | null;
 }
 
 export type BillingStatus = "REQUESTED" | "APPROVED" | "DISPUTED";

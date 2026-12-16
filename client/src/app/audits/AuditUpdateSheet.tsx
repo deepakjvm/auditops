@@ -103,6 +103,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const [storeType, setStoreType] = React.useState("");
   const [stockistType, setStockistType] = React.useState("");
   const [cityName, setCityName] = React.useState("");
+  const [metroType, setMetroType] = React.useState<"Metro" | "Non-Metro" | "">("");
   const [address, setAddress] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -334,6 +335,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       setStoreType(isOyoAudit ? "" : rawStoreType);
       setStockistType(audit.store?.stockistType || "");
       setCityName(audit.hotel?.address?.city?.name || audit.store?.city?.name || "");
+      setMetroType(audit.isMetro ? "Metro" : "Non-Metro");
       setAddress(audit.hotel?.address?.fullAddress || audit.store?.address || "");
       setPhone(audit.hotel?.phone || audit.store?.phoneNum || "");
       setEmail(audit.store?.email || "");
@@ -567,6 +569,11 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       return;
     }
 
+    if (!metroType) {
+      setValidationError("Metro / Non-Metro classification is required.");
+      return;
+    }
+
     if (endDate && !scheduledDate) {
       setValidationError("End date cannot be set without an Audit Date.");
       return;
@@ -623,6 +630,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         type: isOyoAudit ? null : (storeType || null),
         stockistType: stockistType || null,
         city: cityName || null,
+        isMetro: metroType === "Metro",
         address: address || null,
         phone: phone || null,
         email: email || null,
@@ -1055,6 +1063,22 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                           className="h-9 text-xs"
                           required
                         />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="metroType" className="text-xs font-medium">Metro / Non-Metro *</Label>
+                        <Select
+                          value={metroType}
+                          onValueChange={(val) => setMetroType(val as "Metro" | "Non-Metro")}
+                        >
+                          <SelectTrigger id="metroType" className="h-9 text-xs">
+                            <SelectValue placeholder="Select Metro or Non-Metro" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Metro">Metro</SelectItem>
+                            <SelectItem value="Non-Metro">Non-Metro</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       {!isOyoAudit && (

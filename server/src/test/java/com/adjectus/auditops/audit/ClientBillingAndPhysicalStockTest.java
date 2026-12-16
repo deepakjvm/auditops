@@ -127,12 +127,9 @@ public class ClientBillingAndPhysicalStockTest {
         .build();
     perPieceBrand.setCurrentCommercial(perPieceCommercial);
 
-    City metroCity = new City();
-    metroCity.setIsMetro(true);
-
     audit.setPhysicalStockQty(1200);
     ClientBillingService.BillingCalculationResult resMetro =
-        clientBillingService.calculateBilling(perPieceBrand, metroCity, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
+        clientBillingService.calculateBilling(perPieceBrand, true, audit.getPhysicalStockQty(), audit.getStockQty(), audit.getMandays());
     assertThat(resMetro.amount()).isEqualTo(2500.0);
 
     assertTrue(clientBillingService.isBrandPerPieceOrSlabWithPerPiece(perPieceBrand));
@@ -148,19 +145,16 @@ public class ClientBillingAndPhysicalStockTest {
         .build();
     minFixedBrand.setCurrentCommercial(minFixedCommercial);
 
-    City nonMetroCity = new City();
-    nonMetroCity.setIsMetro(false);
-
     // Metro 4000 * 0.8 = 3200 < 5000 => 5000
-    assertThat(clientBillingService.calculateBilling(minFixedBrand, metroCity, 4000, 4000, 1).amount()).isEqualTo(5000.0);
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, true, 4000, 4000, 1).amount()).isEqualTo(5000.0);
     // Metro 7000 * 0.8 = 5600 > 5000 => 5600
-    assertThat(clientBillingService.calculateBilling(minFixedBrand, metroCity, 7000, 7000, 1).amount()).isEqualTo(5600.0);
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, true, 7000, 7000, 1).amount()).isEqualTo(5600.0);
     // Non-Metro 4000 * 1.1 = 4400 < 5000 => 5000
-    assertThat(clientBillingService.calculateBilling(minFixedBrand, nonMetroCity, 4000, 4000, 1).amount()).isEqualTo(5000.0);
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, false, 4000, 4000, 1).amount()).isEqualTo(5000.0);
     // Non-Metro 5000 * 1.1 = 5500 > 5000 => 5500
-    assertThat(clientBillingService.calculateBilling(minFixedBrand, nonMetroCity, 5000, 5000, 1).amount()).isEqualTo(5500.0);
+    assertThat(clientBillingService.calculateBilling(minFixedBrand, false, 5000, 5000, 1).amount()).isEqualTo(5500.0);
     // Missing physical stock => null amount
-    assertNull(clientBillingService.calculateBilling(minFixedBrand, metroCity, null, 5000, 1).amount());
+    assertNull(clientBillingService.calculateBilling(minFixedBrand, true, null, 5000, 1).amount());
 
     assertTrue(ClientBillingService.isBrandPerPieceOrSlabWithPerPiece(minFixedBrand));
     assertTrue(ClientBillingService.doesCommercialInvolveQuantity(minFixedCommercial));
@@ -464,7 +458,7 @@ public class ClientBillingAndPhysicalStockTest {
     String[] headers = {
         "PI No.*", "Audit Mode*", "Location*", "Auditor Name*", "Auditor Contact*",
         "Supervisor Name*", "Supervisor Contact*", "From Date*", "To Date*",
-        "From Time*", "To Time*", "Shift*", "Brand*", "City*", "Store Code*",
+        "From Time*", "To Time*", "Shift*", "Brand*", "City*", "Metro/Non-Metro*", "Store Code*",
         "Store Name*", "Address*", "Type (Warehouse, Store, ...)*", "State*",
         "Store Contact Name*", "Store Contact Number*", "Store Contact Designation*",
         "SOH*", "Stock Value*", "Vendor", "Vendor Phone No.s", "Vendor Day Fee",
@@ -490,14 +484,15 @@ public class ClientBillingAndPhysicalStockTest {
     row.createCell(11).setCellValue("Day shift");
     row.createCell(12).setCellValue(brand.getName());
     row.createCell(13).setCellValue("Delhi");
-    row.createCell(14).setCellValue("STR-001");
-    row.createCell(15).setCellValue("Store 001");
-    row.createCell(16).setCellValue("Connaught Place");
-    row.createCell(17).setCellValue("Store");
-    row.createCell(18).setCellValue("Delhi");
-    row.createCell(19).setCellValue("Manager");
-    row.createCell(20).setCellValue("7777777777");
-    row.createCell(21).setCellValue("Store Manager");
+    row.createCell(14).setCellValue("Metro");
+    row.createCell(15).setCellValue("STR-001");
+    row.createCell(16).setCellValue("Store 001");
+    row.createCell(17).setCellValue("Connaught Place");
+    row.createCell(18).setCellValue("Store");
+    row.createCell(19).setCellValue("Delhi");
+    row.createCell(20).setCellValue("Manager");
+    row.createCell(21).setCellValue("7777777777");
+    row.createCell(22).setCellValue("Store Manager");
     // Leave SOH and Stock Value blank -> fails
     ByteArrayOutputStream baos = new ByteArrayOutputStream();
     workbook.write(baos);

@@ -1,5 +1,6 @@
 package com.adjectus.auditops.city;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -14,6 +15,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @Getter
 @Setter
+@JsonIgnoreProperties(ignoreUnknown = true)
 @Entity
 @Table(name = "cities")
 public class City {
@@ -24,15 +26,13 @@ public class City {
   private String name;
   private String state;
   private String zone;
-  private Boolean isMetro;
   private Boolean isState;
 
-  public City(Long id, String name, String state, String zone, Boolean isMetro) {
+  public City(Long id, String name, String state, String zone) {
     this.id = id;
     this.name = name;
     this.state = state;
     this.zone = zone;
-    this.isMetro = isMetro;
     this.isState = false;
   }
 }

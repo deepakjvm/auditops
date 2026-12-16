@@ -97,7 +97,7 @@ public class CityControllerTest {
 
     // Create city
     Map<String, Object> createReq =
-        Map.of("name", "TestCityBusinessHead", "state", "TestState", "zone", "North", "isMetro", true);
+        Map.of("name", "TestCityBusinessHead", "state", "TestState", "zone", "North");
 
     MvcResult createResult =
         mockMvc
@@ -109,7 +109,6 @@ public class CityControllerTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.name").value("TestCityBusinessHead"))
             .andExpect(jsonPath("$.state").value("TestState"))
-            .andExpect(jsonPath("$.isMetro").value(true))
             .andReturn();
 
     long cityId =
@@ -130,9 +129,7 @@ public class CityControllerTest {
             "state",
             "UpdatedState",
             "zone",
-            "South",
-            "isMetro",
-            false);
+            "South");
 
     mockMvc
         .perform(
@@ -142,7 +139,7 @@ public class CityControllerTest {
                 .header("Authorization", "Bearer " + token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.name").value("TestCityBusinessHeadUpdated"))
-        .andExpect(jsonPath("$.isMetro").value(false));
+        .andExpect(jsonPath("$.zone").value("South"));
 
     // Delete city
     mockMvc

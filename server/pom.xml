@@ -14,7 +14,7 @@
   <version>0.0.1-SNAPSHOT</version>
   <packaging>war</packaging>
   <name>AuditOps</name>
-  <description>Audit Operations Application</description>
+  <description>Audit Operations Management System</description>
   <url />
   <licenses>
     <license />

@@ -66,10 +66,10 @@ export function requiresPhysicalStock(
 
 export function calculateClientBilling(
   brand?: Brand | null,
-  store?: Store | null,
+  _store?: Store | null,
   audit?: Partial<AuditDetailResponse> | null,
 ): ClientBillingCalculation {
-  const isMetro = Boolean(store?.city?.isMetro);
+  const isMetro = Boolean(audit?.isMetro);
   const comm = audit?.auditCommercial || brand?.currentCommercial || brand;
 
   if (!comm || !comm.commercialType || !comm.commercialType.trim()) {

@@ -88,22 +88,6 @@ const CityGrid = ({
           <span className="text-xs">{params.value || "—"}</span>
         ),
       },
-      {
-        field: "isMetro",
-        headerName: "Metro Classification",
-        minWidth: 150,
-        cellRenderer: (params: any) => (
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-              params.value
-                ? "bg-primary/10 text-primary"
-                : "bg-muted text-muted-foreground"
-            }`}
-          >
-            {params.value ? "Metro" : "Non-Metro"}
-          </span>
-        ),
-      },
       ...(!isReadOnly
         ? [
             {

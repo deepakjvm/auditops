@@ -2,7 +2,6 @@ import {
   Edit,
   SimpleForm,
   TextInput,
-  BooleanInput,
   SelectInput,
 } from "@/components/admin";
 import { required } from "ra-core";
@@ -22,7 +21,6 @@ export const CityEdit = () => (
       <TextInput source="name" label="City Name" validate={required()} />
       <TextInput source="state" label="State" validate={required()} />
       <SelectInput source="zone" label="Zone" choices={zoneChoices} />
-      <BooleanInput source="isMetro" label="Is Metro City" />
     </SimpleForm>
   </Edit>
 );

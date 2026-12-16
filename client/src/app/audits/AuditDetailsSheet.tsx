@@ -783,6 +783,17 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                 </div>
                                 <div>
                                   <span className="text-xs text-muted-foreground block">
+                                    Metro / Non-Metro
+                                  </span>
+                                  <Badge
+                                    variant={audit.isMetro ? "default" : "secondary"}
+                                    className="text-xs font-medium mt-0.5"
+                                  >
+                                    {audit.isMetro ? "Metro" : "Non-Metro"}
+                                  </Badge>
+                                </div>
+                                <div>
+                                  <span className="text-xs text-muted-foreground block">
                                     Cluster
                                   </span>
                                   <span className="font-medium">
@@ -922,6 +933,17 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                       : ""}
                                     )
                                   </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs text-muted-foreground block">
+                                    Metro / Non-Metro
+                                  </span>
+                                  <Badge
+                                    variant={audit.isMetro ? "default" : "secondary"}
+                                    className="text-xs font-medium mt-0.5"
+                                  >
+                                    {audit.isMetro ? "Metro" : "Non-Metro"}
+                                  </Badge>
                                 </div>
                                 <div>
                                   <span className="text-xs text-muted-foreground block">

@@ -146,6 +146,7 @@ public class OyoAuditsTest {
         "Operator",
         "Total Rooms",
         "City*",
+        "Metro/Non-Metro*",
         "Cluster",
         "Hub*",
         "Landmark",
@@ -178,22 +179,23 @@ public class OyoAuditsTest {
       dataRow.createCell(5).setCellValue("Prime Hospitality");
       dataRow.createCell(6).setCellValue(45);
       dataRow.createCell(7).setCellValue("Delhi");
-      dataRow.createCell(8).setCellValue("North Cluster");
-      dataRow.createCell(9).setCellValue("Delhi Central Hub");
-      dataRow.createCell(10).setCellValue("Near Metro Gate 2");
-      dataRow.createCell(11).setCellValue("Plot 12, Pusa Road, Karol Bagh");
-      dataRow.createCell(12).setCellValue(""); // PIN is optional for Oyo audits!
-      dataRow.createCell(13).setCellValue("https://maps.google.com/?q=28.64,77.18");
-      dataRow.createCell(14).setCellValue("9876543210");
-      dataRow.createCell(15).setCellValue("Deepak Auditor");
-      dataRow.createCell(16).setCellValue("Oyo Vendor Corp");
-      dataRow.createCell(17).setCellValue("9811223344");
-      dataRow.createCell(18).setCellValue("3500");
-      dataRow.createCell(19).setCellValue("Vendor Agent Raj");
-      dataRow.createCell(20).setCellValue("9811223355");
-      dataRow.createCell(21).setCellValue("Freelancer Amit");
-      dataRow.createCell(22).setCellValue("9811223366");
-      dataRow.createCell(23).setCellValue("2500");
+      dataRow.createCell(8).setCellValue("Metro");
+      dataRow.createCell(9).setCellValue("North Cluster");
+      dataRow.createCell(10).setCellValue("Delhi Central Hub");
+      dataRow.createCell(11).setCellValue("Near Metro Gate 2");
+      dataRow.createCell(12).setCellValue("Plot 12, Pusa Road, Karol Bagh");
+      dataRow.createCell(13).setCellValue(""); // PIN is optional for Oyo audits!
+      dataRow.createCell(14).setCellValue("https://maps.google.com/?q=28.64,77.18");
+      dataRow.createCell(15).setCellValue("9876543210");
+      dataRow.createCell(16).setCellValue("Deepak Auditor");
+      dataRow.createCell(17).setCellValue("Oyo Vendor Corp");
+      dataRow.createCell(18).setCellValue("9811223344");
+      dataRow.createCell(19).setCellValue("3500");
+      dataRow.createCell(20).setCellValue("Vendor Agent Raj");
+      dataRow.createCell(21).setCellValue("9811223355");
+      dataRow.createCell(22).setCellValue("Freelancer Amit");
+      dataRow.createCell(23).setCellValue("9811223366");
+      dataRow.createCell(24).setCellValue("2500");
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -275,6 +277,7 @@ public class OyoAuditsTest {
             .orElse(null);
     assertThat(createdAudit).isNotNull();
     assertThat(createdAudit.getStore()).isNull();
+    assertThat(createdAudit.getIsMetro()).isTrue();
     assertThat(createdAudit.getStatus()).isNotNull();
     assertThat(createdAudit.getProforma()).isNotNull();
     assertThat(createdAudit.getProforma().getNumber()).isEqualTo("PIOYO9001");
@@ -298,8 +301,9 @@ public class OyoAuditsTest {
       assertThat(h.getCell(1).getStringCellValue()).isEqualTo("PI No.*");
       assertThat(h.getCell(3).getStringCellValue()).isEqualTo("Code*");
       assertThat(h.getCell(4).getStringCellValue()).isEqualTo("Oyo Name*");
-      assertThat(h.getCell(13).getStringCellValue()).isEqualTo("PIN");
-      assertThat(h.getCell(27).getStringCellValue()).isEqualTo("Update note*");
+      assertThat(h.getCell(9).getStringCellValue()).isEqualTo("Metro/Non-Metro*");
+      assertThat(h.getCell(14).getStringCellValue()).isEqualTo("PIN");
+      assertThat(h.getCell(28).getStringCellValue()).isEqualTo("Update note*");
     }
 
     // Verify Oyo proformas list handles null storeType cleanly

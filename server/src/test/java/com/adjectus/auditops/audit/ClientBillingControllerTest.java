@@ -112,14 +112,12 @@ public class ClientBillingControllerTest {
     metroCity.setName("BillingMetro_" + System.currentTimeMillis());
     metroCity.setState("Maharashtra");
     metroCity.setZone("West");
-    metroCity.setIsMetro(true);
     metroCity = cityRepo.save(metroCity);
 
     City nonMetroCity = new City();
     nonMetroCity.setName("BillingNonMetro_" + System.currentTimeMillis());
     nonMetroCity.setState("Rajasthan");
     nonMetroCity.setZone("North");
-    nonMetroCity.setIsMetro(false);
     nonMetroCity = cityRepo.save(nonMetroCity);
 
     Client client = new Client();
@@ -179,6 +177,7 @@ public class ClientBillingControllerTest {
 
     Audit a1 = new Audit();
     a1.setStore(s1);
+    a1.setIsMetro(true);
     a1.setCommercial(fixedComm);
     a1.setProforma(pi);
     a1.setScheduledDate(LocalDate.of(2026, 3, 10));
@@ -198,6 +197,7 @@ public class ClientBillingControllerTest {
 
     Audit a1Pending = new Audit();
     a1Pending.setStore(s1Pending);
+    a1Pending.setIsMetro(true);
     a1Pending.setProforma(pi);
     a1Pending.setScheduledDate(LocalDate.of(2026, 3, 11));
     a1Pending.setStockQty(500);
@@ -218,6 +218,7 @@ public class ClientBillingControllerTest {
 
     Audit a1c = new Audit();
     a1c.setStore(s1c);
+    a1c.setIsMetro(true);
     a1c.setProforma(pi);
     a1c.setScheduledDate(LocalDate.of(2026, 3, 12));
     Cancelled cancelled = new Cancelled();
@@ -237,6 +238,7 @@ public class ClientBillingControllerTest {
 
     Audit a2 = new Audit();
     a2.setStore(s2);
+    a2.setIsMetro(true);
     a2.setCommercial(ppComm);
     a2.setProforma(pi);
     a2.setScheduledDate(LocalDate.of(2026, 3, 15));
@@ -257,6 +259,7 @@ public class ClientBillingControllerTest {
 
     Audit a3 = new Audit();
     a3.setStore(s3);
+    a3.setIsMetro(false);
     a3.setCommercial(ppComm);
     a3.setProforma(pi);
     a3.setScheduledDate(LocalDate.of(2026, 4, 5));
@@ -363,7 +366,6 @@ public class ClientBillingControllerTest {
     metroCity.setName("SlabMetro_" + System.currentTimeMillis());
     metroCity.setState("Karnataka");
     metroCity.setZone("South");
-    metroCity.setIsMetro(true);
     metroCity = cityRepo.save(metroCity);
 
     Client client = new Client();
@@ -422,6 +424,7 @@ public class ClientBillingControllerTest {
 
     Audit a1 = new Audit();
     a1.setStore(s1);
+    a1.setIsMetro(true);
     a1.setCommercial(slabComm);
     a1.setProforma(pi);
     a1.setScheduledDate(LocalDate.of(2026, 4, 10));
@@ -441,6 +444,7 @@ public class ClientBillingControllerTest {
 
     Audit a2 = new Audit();
     a2.setStore(s2);
+    a2.setIsMetro(true);
     a2.setCommercial(slabComm);
     a2.setProforma(pi);
     a2.setScheduledDate(LocalDate.of(2026, 4, 11));
@@ -460,6 +464,7 @@ public class ClientBillingControllerTest {
 
     Audit a3 = new Audit();
     a3.setStore(s3);
+    a3.setIsMetro(true);
     a3.setCommercial(mandayComm);
     a3.setProforma(pi);
     a3.setScheduledDate(LocalDate.of(2026, 4, 12));
@@ -507,7 +512,6 @@ public class ClientBillingControllerTest {
     metroCity.setName("BlockMetro_" + System.currentTimeMillis());
     metroCity.setState("Delhi");
     metroCity.setZone("North");
-    metroCity.setIsMetro(true);
     metroCity = cityRepo.save(metroCity);
 
     Client client = new Client();
@@ -549,6 +553,7 @@ public class ClientBillingControllerTest {
 
     Audit a1 = new Audit();
     a1.setStore(s1);
+    a1.setIsMetro(true);
     a1.setCommercial(oldComm);
     a1.setProforma(pi);
     a1.setScheduledDate(LocalDate.of(2026, 5, 5));
@@ -579,6 +584,7 @@ public class ClientBillingControllerTest {
 
     Audit a2 = new Audit();
     a2.setStore(s2);
+    a2.setIsMetro(true);
     a2.setCommercial(newComm);
     a2.setProforma(pi);
     a2.setScheduledDate(LocalDate.of(2026, 5, 10));
@@ -651,14 +657,12 @@ public class ClientBillingControllerTest {
     metroCity.setName("MinMaxMetro_" + System.currentTimeMillis());
     metroCity.setState("Maharashtra");
     metroCity.setZone("West");
-    metroCity.setIsMetro(true);
     metroCity = cityRepo.save(metroCity);
 
     City nonMetroCity = new City();
     nonMetroCity.setName("MinMaxNonMetro_" + System.currentTimeMillis());
     nonMetroCity.setState("Rajasthan");
     nonMetroCity.setZone("North");
-    nonMetroCity.setIsMetro(false);
     nonMetroCity = cityRepo.save(nonMetroCity);
 
     Client client = new Client();
@@ -733,6 +737,7 @@ public class ClientBillingControllerTest {
 
     Audit a1 = new Audit();
     a1.setStore(metroStore);
+    a1.setIsMetro(true);
     a1.setCommercial(comm);
     a1.setProforma(pi);
     a1.setScheduledDate(LocalDate.of(2026, 6, 2));
@@ -752,6 +757,7 @@ public class ClientBillingControllerTest {
 
     Audit a2 = new Audit();
     a2.setStore(nonMetroStore);
+    a2.setIsMetro(false);
     a2.setCommercial(comm);
     a2.setProforma(pi);
     a2.setScheduledDate(LocalDate.of(2026, 6, 3));

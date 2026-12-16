@@ -109,9 +109,9 @@ public class AgGridServerFilteringIntegrationTest {
 
     String tag = String.valueOf(System.currentTimeMillis());
 
-    City metroCity = cityRepo.save(new City(null, "GridMetro_" + tag, "Gujarat", "West", true));
+    City metroCity = cityRepo.save(new City(null, "GridMetro_" + tag, "Gujarat", "West"));
     City nonMetroCity =
-        cityRepo.save(new City(null, "GridNonMetro_" + tag, "Assam", "East", false));
+        cityRepo.save(new City(null, "GridNonMetro_" + tag, "Assam", "East"));
 
     Client clientAlpha = new Client();
     clientAlpha.setName("ClientAlpha_" + tag);
@@ -406,7 +406,7 @@ public class AgGridServerFilteringIntegrationTest {
         .andExpect(jsonPath("$", hasSize(1)))
         .andExpect(jsonPath("$[0].auditId").value(auditOlder.getId()));
 
-    // 5. /api/cities with gridFilters (including OR + isMetro text match)
+    // 5. /api/cities with gridFilters (name + zone text match)
     String cityFilter =
         objectMapper.writeValueAsString(
             Map.of(
@@ -414,8 +414,8 @@ public class AgGridServerFilteringIntegrationTest {
                 Map.of(
                     "name",
                     Map.of("filterType", "text", "type", "contains", "filter", tag),
-                    "isMetro",
-                    Map.of("filterType", "text", "type", "equals", "filter", "Metro"))));
+                    "zone",
+                    Map.of("filterType", "text", "type", "equals", "filter", "West"))));
     mockMvc
         .perform(
             get("/api/cities")

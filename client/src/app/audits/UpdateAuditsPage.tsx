@@ -162,6 +162,12 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "City where the audit will take place.",
   },
   {
+    header: "Metro/Non-Metro*",
+    requirement: "required",
+    format: "Metro or Non-Metro",
+    description: "Audit billing & city classification: Metro or Non-Metro.",
+  },
+  {
     header: "Phone",
     requirement: "optional",
     format: "Phone number",
@@ -335,6 +341,12 @@ export const OYO_UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     requirement: "required",
     format: "Text",
     description: "City where the hotel is located.",
+  },
+  {
+    header: "Metro/Non-Metro*",
+    requirement: "required",
+    format: "Metro or Non-Metro",
+    description: "Audit location classification: Metro or Non-Metro.",
   },
   {
     header: "Cluster",
@@ -786,6 +798,7 @@ export const UpdateAuditsPage = () => {
       else if (colKey === "operator") displayName = "Operator";
       else if (colKey === "totalRooms") displayName = "Total Rooms";
       else if (colKey === "city") displayName = "City*";
+      else if (colKey === "isMetro") displayName = "Metro/Non-Metro*";
       else if (colKey === "cluster") displayName = "Cluster";
       else if (colKey === "hub") displayName = "Hub*";
       else if (colKey === "landmark") displayName = "Landmark";

@@ -43,7 +43,6 @@ public class CityController {
 
     String q = null;
     String zone = null;
-    Boolean isMetro = null;
     java.util.Map<String, JsonNode> gridFilters = java.util.Collections.emptyMap();
 
     if (filter != null && !filter.isBlank() && !filter.equals("{}")) {
@@ -59,9 +58,6 @@ public class CityController {
       }
       if (root.has("zone") && !root.get("zone").isNull()) {
         zone = root.get("zone").asText(null);
-      }
-      if (root.has("isMetro") && !root.get("isMetro").isNull()) {
-        isMetro = root.get("isMetro").asBoolean();
       }
       gridFilters = AgGridFilterSupport.parseGridFilters(root);
     }
@@ -85,7 +81,7 @@ public class CityController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
-    Page<City> page = svc.getAllWithFilters(q, zone, isMetro, gridFilters, pageable);
+    Page<City> page = svc.getAllWithFilters(q, zone, gridFilters, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
@@ -113,7 +109,6 @@ public class CityController {
     city.setName(name);
     city.setState(req.state());
     city.setZone(req.zone());
-    city.setIsMetro(req.isMetro() != null ? req.isMetro() : false);
     city.setIsState(CityFuzzySearchService.isStateName(name));
     City created = svc.create(city);
     return ResponseEntity.created(new URI("/api/cities/" + created.getId())).body(created);
@@ -134,9 +129,6 @@ public class CityController {
     city.setName(name);
     city.setState(req.state());
     city.setZone(req.zone());
-    if (req.isMetro() != null) {
-      city.setIsMetro(req.isMetro());
-    }
     City updated = svc.update(city);
     return ResponseEntity.ok().body(updated);
   }

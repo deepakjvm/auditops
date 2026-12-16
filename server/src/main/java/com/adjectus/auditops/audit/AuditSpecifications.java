@@ -888,6 +888,10 @@ public class AuditSpecifications {
                     Expression<String> expr = cb.coalesce(storeCity.get("name"), hotelCity.get("name"));
                     return AgGridFilterSupport.textPredicate(cb, expr, cond);
                   };
+              case "isMetro" ->
+                  (root, query, cb, cond) ->
+                      AgGridFilterSupport.booleanLabelPredicate(
+                          cb, root.get("isMetro"), cond, "Metro", "Non-Metro");
               case "hotel.code" ->
                   (root, query, cb, cond) ->
                       AgGridFilterSupport.textPredicate(
@@ -1269,6 +1273,7 @@ public class AuditSpecifications {
                 .join("city", JoinType.LEFT);
         yield cb.coalesce(storeCity.get("name"), hotelCity.get("name"));
       }
+      case "isMetro" -> root.get("isMetro");
       case "pm", "proforma.projectManager.name" -> {
         var pmJoin = root.join("proforma", JoinType.LEFT).join("projectManager", JoinType.LEFT);
         yield cb.coalesce(pmJoin.get("name"), pmJoin.get("email"));

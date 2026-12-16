@@ -256,7 +256,6 @@ export const citiesExporter: Exporter<City> = (records) => {
     "City Name",
     "State",
     "Zone",
-    "Metro Classification",
     "State Level / Capital",
   ];
 
@@ -265,7 +264,6 @@ export const citiesExporter: Exporter<City> = (records) => {
     city.name || "",
     city.state || "",
     (city as any).zone || "",
-    (city as any).isMetro ? "Metro" : "Non-Metro",
     (city as any).isState ? "Yes" : "No",
   ]);
 
@@ -400,6 +398,7 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
       "Operator",
       "Total Rooms",
       "City",
+      "Metro/Non-Metro",
       "Cluster",
       "Hub",
       "Landmark",
@@ -460,6 +459,7 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
         hotel?.operator || "",
         hotel?.roomCnt != null ? hotel.roomCnt : "",
         addr?.city?.name || store?.city?.name || "",
+        a.isMetro ? "Metro" : "Non-Metro",
         addr?.cluster || "",
         addr?.hub || "",
         addr?.landmark || "",
@@ -498,6 +498,7 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
       "Client",
       "Brand",
       "City",
+      "Metro/Non-Metro",
       "State",
       "Zone",
       "Address",
@@ -559,6 +560,7 @@ export function exportAuditsCsv(audits: Audit[], isOyo = false) {
         a.hotel ? "Oyo" : (store?.brand?.client?.name || ""),
         a.hotel ? "Oyo" : (store?.brand?.name || ""),
         store?.city?.name || a.hotel?.address?.city?.name || "",
+        a.isMetro ? "Metro" : "Non-Metro",
         store?.city?.state || a.hotel?.address?.city?.state || "",
         (store?.city as any)?.zone || (a.hotel?.address?.city as any)?.zone || "",
         store?.address || a.hotel?.address?.fullAddress || "",

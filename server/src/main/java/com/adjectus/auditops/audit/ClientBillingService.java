@@ -154,31 +154,31 @@ public class ClientBillingService {
       return new BillingCalculationResult(null, "Audit is null", null, null, null, null, null);
     }
     Commercial commercial = audit.getEffectiveCommercial();
-    City city = audit.getEffectiveCity();
+    Boolean isMetro = audit.getIsMetro();
     Integer physicalQty = resolvePhysicalQty(audit);
     Integer sohQty = audit.getStockQty();
     Integer mandays = audit.getMandays();
 
-    return calculateBilling(commercial, city, physicalQty, sohQty, mandays);
+    return calculateBilling(commercial, isMetro, physicalQty, sohQty, mandays);
   }
 
   public BillingCalculationResult calculateBilling(
       Brand brand,
-      City city,
+      Boolean isMetro,
       Integer physicalStockQty,
       Integer stockQty,
       Integer mandays) {
     Commercial commercial = brand != null ? brand.getCurrentCommercial() : null;
-    return calculateBilling(commercial, city, physicalStockQty, stockQty, mandays);
+    return calculateBilling(commercial, isMetro, physicalStockQty, stockQty, mandays);
   }
 
   public BillingCalculationResult calculateBilling(
       Commercial commercial,
-      City city,
+      Boolean isMetro,
       Integer physicalStockQty,
       Integer stockQty,
       Integer mandays) {
-    return calculateBillingDetailed(commercial, city, physicalStockQty, stockQty, mandays).base();
+    return calculateBillingDetailed(commercial, isMetro, physicalStockQty, stockQty, mandays).base();
   }
 
   private Integer resolvePhysicalQty(Audit audit) {
@@ -203,7 +203,7 @@ public class ClientBillingService {
 
   private DetailedCalculationResult calculateBillingDetailed(
       Commercial commercial,
-      City city,
+      Boolean isMetroFlag,
       Integer physicalStockQty,
       Integer stockQty,
       Integer mandays) {
@@ -227,7 +227,7 @@ public class ClientBillingService {
     }
 
     String commType = commercial.getCommercialType().trim().toLowerCase(Locale.ROOT);
-    boolean isMetro = city != null && Boolean.TRUE.equals(city.getIsMetro());
+    boolean isMetro = Boolean.TRUE.equals(isMetroFlag);
 
     switch (commType) {
       case "fixed" -> {
@@ -1112,7 +1112,8 @@ public class ClientBillingService {
               : null;
 
       DetailedCalculationResult detailed =
-          calculateBillingDetailed(auditComm, city, physQty, sohQty, assignedAuditors);
+          calculateBillingDetailed(
+              auditComm, audit.getIsMetro(), physQty, sohQty, assignedAuditors);
       BillingCalculationResult calc = detailed.base();
 
       String status = audit.getStatus();
@@ -1123,7 +1124,7 @@ public class ClientBillingService {
         ongoingCount++;
       }
 
-      boolean isMetro = city != null && Boolean.TRUE.equals(city.getIsMetro());
+      boolean isMetro = Boolean.TRUE.equals(audit.getIsMetro());
       if (isMetro) {
         metroAuditCount++;
       } else {
