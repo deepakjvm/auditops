@@ -4,7 +4,7 @@ import { RecordField, Show } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Eye, FileText, Mail } from "lucide-react";
+import { Activity, CheckCircle2, Eye, FileText, Mail } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useGetList } from "ra-core";
 import { useParams } from "react-router";
@@ -26,6 +26,7 @@ import {
   getAuditLocationName,
 } from "@/lib/auditLocation";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
+import { AuditFieldActivitySheet } from "../../audits/AuditFieldActivitySheet";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
@@ -51,12 +52,14 @@ interface AuditorCompletedClientGridProps {
   data: any[];
   isPending: boolean;
   onSelectAudit: (id: number | string) => void;
+  onOpenFieldActivity: (id: number | string) => void;
 }
 
 const AuditorCompletedClientGrid = ({
   data,
   isPending,
   onSelectAudit,
+  onOpenFieldActivity,
 }: AuditorCompletedClientGridProps) => {
   const { theme } = useTheme();
   const isDark =
@@ -232,8 +235,8 @@ const AuditorCompletedClientGrid = ({
       },
       {
         headerName: "Actions",
-        minWidth: 70,
-        width: 75,
+        minWidth: 95,
+        width: 100,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -242,9 +245,19 @@ const AuditorCompletedClientGrid = ({
           if (!record) return null;
           return (
             <div
-              className="flex items-center justify-center h-full"
+              className="flex items-center justify-center gap-1.5 h-full"
               onClick={(e) => e.stopPropagation()}
             >
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 w-7 p-0 cursor-pointer text-black hover:text-black dark:text-foreground dark:hover:text-foreground"
+                onClick={() => onOpenFieldActivity(record.id)}
+                title="Field activity"
+                aria-label="Field activity"
+              >
+                <Activity className="size-3.5" />
+              </Button>
               <Button
                 size="sm"
                 variant="outline"
@@ -260,7 +273,7 @@ const AuditorCompletedClientGrid = ({
         },
       },
     ],
-    [onSelectAudit]
+    [onSelectAudit, onOpenFieldActivity]
   );
 
   return (
@@ -290,6 +303,7 @@ const AuditorCompletedClientGrid = ({
 export const AuditorCompletedShow = () => {
   const { clientId } = useParams<{ clientId: string }>();
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
+  const [fieldActivityAuditId, setFieldActivityAuditId] = React.useState<number | string | null>(null);
   const [filterValues, setFilterValues] = useState<Record<string, any>>({});
 
   const { data = [], isPending } = useGetList<any>(
@@ -328,6 +342,7 @@ export const AuditorCompletedShow = () => {
           data={data}
           isPending={isPending}
           onSelectAudit={setSelectedAuditId}
+          onOpenFieldActivity={setFieldActivityAuditId}
         />
       </div>
 
@@ -336,6 +351,12 @@ export const AuditorCompletedShow = () => {
         open={!!selectedAuditId}
         onClose={() => setSelectedAuditId(null)}
         canReschedule={false}
+      />
+
+      <AuditFieldActivitySheet
+        auditId={fieldActivityAuditId}
+        open={!!fieldActivityAuditId}
+        onClose={() => setFieldActivityAuditId(null)}
       />
     </div>
   );

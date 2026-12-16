@@ -511,36 +511,9 @@ public class ExternalAuditController {
           HttpStatus.BAD_REQUEST, "Variance report document is required to submit audit report");
     }
 
-    boolean isPerPieceOrSlab =
-        ClientBillingService.isCommercialPerPieceOrSlabWithPerPiece(audit.getEffectiveCommercial());
-    Integer pQty = physicalStockQty != null ? physicalStockQty : audit.getPhysicalStockQty();
-    Double pVal = physicalStockValue != null ? physicalStockValue : audit.getPhysicalStockValue();
-
-    if (isPerPieceOrSlab) {
-      if (pQty == null || pQty < 0) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Physical stock quantity is mandatory for per-piece and slab with per-piece audits");
-      }
-      if (pVal == null || pVal < 0) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST,
-            "Physical stock value is mandatory for per-piece and slab with per-piece audits");
-      }
-    }
-
     Completed completed = audit.getCompleted() != null ? audit.getCompleted() : new Completed();
     if (notes != null && !notes.isBlank()) {
       completed.setNotes(notes.trim());
-    }
-
-    if (pQty != null) {
-      completed.setPhysicalStockQty(pQty);
-      audit.setPhysicalStockQty(pQty);
-    }
-    if (pVal != null) {
-      completed.setPhysicalStockValue(pVal);
-      audit.setPhysicalStockValue(pVal);
     }
 
     // Sign off copy
@@ -654,25 +627,8 @@ public class ExternalAuditController {
   @Transactional
   public ResponseEntity<Map<String, Object>> updatePhysicalStock(
       @PathVariable String token, @RequestBody Map<String, Object> payload) {
-    Audit audit = getAuditByToken(token);
-    if (isAuditReadOnly(audit)) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "This audit is completed or in review and is read-only");
-    }
-
-    Integer qty = payload.get("physicalStockQty") != null ? ((Number) payload.get("physicalStockQty")).intValue() : null;
-    Double val = payload.get("physicalStockValue") != null ? ((Number) payload.get("physicalStockValue")).doubleValue() : null;
-
-    audit.setPhysicalStockQty(qty);
-    audit.setPhysicalStockValue(val);
-
-    if (audit.getCompleted() != null) {
-      audit.getCompleted().setPhysicalStockQty(qty);
-      audit.getCompleted().setPhysicalStockValue(val);
-      completedRepository.save(audit.getCompleted());
-    }
-    auditRepository.save(audit);
-
-    return getExternalAuditDetails(token);
+    throw new ResponseStatusException(
+        HttpStatus.FORBIDDEN,
+        "Physical stock quantity and value can only be provided by the Project Manager");
   }
 }

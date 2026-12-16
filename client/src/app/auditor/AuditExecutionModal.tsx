@@ -27,8 +27,6 @@ import {
   User,
   Video,
   X,
-  Package,
-  Save,
 } from "lucide-react";
 import { toast } from "sonner";
 import { isPdfFile, MAX_FILE_UPLOAD_SIZE_BYTES } from "@/lib/imageCompression";
@@ -37,7 +35,6 @@ import {
   loadExecutionDraft,
   saveExecutionDraft,
 } from "@/lib/auditDraftStorage";
-import { requiresPhysicalStock } from "@/lib/clientBilling";
 
 interface AuditExecutionModalProps {
   audit: any | null;
@@ -68,39 +65,6 @@ export const AuditExecutionModal = ({
   );
   const [uploadingVariance, setUploadingVariance] = useState(false);
   const [uploadingSignOff, setUploadingSignOff] = useState(false);
-  const [physicalStockQty, setPhysicalStockQty] = useState<string>(
-    audit?.physicalStockQty != null
-      ? String(audit.physicalStockQty)
-      : audit?.completed?.physicalStockQty != null
-        ? String(audit.completed.physicalStockQty)
-        : "",
-  );
-  const [physicalStockValue, setPhysicalStockValue] = useState<string>(
-    audit?.physicalStockValue != null
-      ? String(audit.physicalStockValue)
-      : audit?.completed?.physicalStockValue != null
-        ? String(audit.completed.physicalStockValue)
-        : "",
-  );
-  const [savingPhysicalStock, setSavingPhysicalStock] = useState(false);
-
-  useEffect(() => {
-    if (audit?.physicalStockQty != null) {
-      setPhysicalStockQty(String(audit.physicalStockQty));
-    } else if (audit?.completed?.physicalStockQty != null) {
-      setPhysicalStockQty(String(audit.completed.physicalStockQty));
-    }
-    if (audit?.physicalStockValue != null) {
-      setPhysicalStockValue(String(audit.physicalStockValue));
-    } else if (audit?.completed?.physicalStockValue != null) {
-      setPhysicalStockValue(String(audit.completed.physicalStockValue));
-    }
-  }, [
-    audit?.physicalStockQty,
-    audit?.physicalStockValue,
-    audit?.completed?.physicalStockQty,
-    audit?.completed?.physicalStockValue,
-  ]);
 
   useEffect(() => {
     setCurrentVarianceUrl(audit?.completed?.varianceReportUrl || null);
@@ -178,16 +142,6 @@ export const AuditExecutionModal = ({
     currentVarianceUrl ||
     audit?.completed?.varianceReportUrl,
   );
-  const brand = audit?.store?.brand;
-  const isPerPieceOrSlabPerPiece = requiresPhysicalStock(
-    brand?.commercialType,
-    brand?.commercialSlabs,
-  );
-
-  const hasPhysicalStock =
-    !isPerPieceOrSlabPerPiece ||
-    (Boolean(physicalStockQty && physicalStockQty.trim() !== "") &&
-      Boolean(physicalStockValue && physicalStockValue.trim() !== ""));
 
   const canSubmit =
     isManager ||
@@ -195,8 +149,7 @@ export const AuditExecutionModal = ({
       hasCheckOut &&
       hasQcMedia &&
       hasSignOff &&
-      hasVariance &&
-      hasPhysicalStock);
+      hasVariance);
 
   const getVarianceReportViewUrl = () => {
     if (!currentVarianceUrl) return null;
@@ -290,32 +243,6 @@ export const AuditExecutionModal = ({
     }
   };
 
-  const handleSavePhysicalStockIndividually = async () => {
-    if (!audit?.id) return;
-    setSavingPhysicalStock(true);
-    setError(null);
-    try {
-      await httpClient(`${apiUrl}/auditor/audits/${audit.id}/physical-stock`, {
-        method: "PUT",
-        body: JSON.stringify({
-          physicalStockQty: physicalStockQty ? Number(physicalStockQty) : null,
-          physicalStockValue: physicalStockValue
-            ? Number(physicalStockValue)
-            : null,
-        }),
-      });
-      toast.success("Physical stock data saved successfully");
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to save physical stock data.",
-      );
-    } finally {
-      setSavingPhysicalStock(false);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -366,12 +293,6 @@ export const AuditExecutionModal = ({
       }
       if (notes.trim()) {
         formData.append("notes", notes.trim());
-      }
-      if (physicalStockQty.trim()) {
-        formData.append("physicalStockQty", physicalStockQty.trim());
-      }
-      if (physicalStockValue.trim()) {
-        formData.append("physicalStockValue", physicalStockValue.trim());
       }
 
       await httpClient(`${apiUrl}/auditor/audits/${audit.id}/complete`, {
@@ -554,94 +475,6 @@ export const AuditExecutionModal = ({
                 Quality Check
               </Link>
             </Button>
-          </div>
-
-          {/* Physical Stock Verification */}
-          <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-primary" />
-                  Physical Stock Count & Value
-                  {isPerPieceOrSlabPerPiece && (
-                    <Badge
-                      variant="destructive"
-                      className="text-[10px] h-4 px-1.5"
-                    >
-                      Required
-                    </Badge>
-                  )}
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {isPerPieceOrSlabPerPiece
-                    ? "Mandatory for per-piece / slab audits. Enter the physically verified stock count and total value."
-                    : "Enter the physically verified stock count and total monetary value."}
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleSavePhysicalStockIndividually}
-                disabled={
-                  savingPhysicalStock ||
-                  (!physicalStockQty && !physicalStockValue)
-                }
-                className="h-7 text-xs px-2 gap-1"
-              >
-                {savingPhysicalStock ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Save className="w-3 h-3" />
-                )}
-                Save
-              </Button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label
-                  htmlFor="physicalStockQty"
-                  className="text-xs font-semibold"
-                >
-                  Physical Stock Qty (pcs){" "}
-                  {isPerPieceOrSlabPerPiece && (
-                    <span className="text-destructive">*</span>
-                  )}
-                </Label>
-                <Input
-                  id="physicalStockQty"
-                  type="number"
-                  min="0"
-                  placeholder="e.g. 1500"
-                  value={physicalStockQty}
-                  onChange={(e) => setPhysicalStockQty(e.target.value)}
-                  className="h-8 text-xs"
-                  required={isPerPieceOrSlabPerPiece}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label
-                  htmlFor="physicalStockValue"
-                  className="text-xs font-semibold"
-                >
-                  Physical Stock Value (₹){" "}
-                  {isPerPieceOrSlabPerPiece && (
-                    <span className="text-destructive">*</span>
-                  )}
-                </Label>
-                <Input
-                  id="physicalStockValue"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="e.g. 750000"
-                  value={physicalStockValue}
-                  onChange={(e) => setPhysicalStockValue(e.target.value)}
-                  className="h-8 text-xs"
-                  required={isPerPieceOrSlabPerPiece}
-                />
-              </div>
-            </div>
           </div>
 
           {error && (
@@ -859,11 +692,8 @@ export const AuditExecutionModal = ({
           {!canSubmit && !isManager && (
             <p className="text-xs text-rose-600">
               * Please ensure check-in selfie, check-out selfie, QC media, store
-              sign-off copy, variance report
-              {isPerPieceOrSlabPerPiece
-                ? ", and physical stock quantity & value"
-                : ""}{" "}
-              are all provided before submitting.
+              sign-off copy, and variance report are all provided before
+              submitting.
             </p>
           )}
 

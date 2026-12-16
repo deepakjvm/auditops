@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -192,15 +193,22 @@ public class ClientBillingAndPhysicalStockTest {
         .andExpect(jsonPath("$.physicalStockQty").value(1250))
         .andExpect(jsonPath("$.physicalStockValue").value(250000.50));
 
+    // Auditors cannot update physical stock
     mockMvc
         .perform(
             put("/api/auditor/audits/" + auditId + "/physical-stock")
                 .header("Authorization", "Bearer " + auditorToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 1300, "physicalStockValue", 260000.0))))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.physicalStockQty").value(1300))
-        .andExpect(jsonPath("$.physicalStockValue").value(260000.0));
+        .andExpect(status().isForbidden());
+
+    // External auditor endpoint also forbids updating physical stock
+    mockMvc
+        .perform(
+            post("/api/public/audits/" + dbAudit.getExternalAccessToken() + "/physical-stock")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 1300))))
+        .andExpect(status().isForbidden());
 
     // Reset field activity clears physical stock
     mockMvc
@@ -215,9 +223,10 @@ public class ClientBillingAndPhysicalStockTest {
 
   @Test
   void testPerPieceBrandStockRequirements() throws Exception {
+    String pmToken = getPmToken();
     String auditorToken = getAuditorToken();
 
-    // 1. Final submission requires physical stock for per-piece brand
+    // 1. Auditor can submit report without physical stock; PM must provide physical stock qty before approving
     Brand brand = new Brand();
     brand.setName("PerPieceTestBrand_" + System.currentTimeMillis());
     Commercial comm = Commercial.builder()
@@ -257,28 +266,190 @@ public class ClientBillingAndPhysicalStockTest {
     MockMultipartFile signOffFile =
         new MockMultipartFile("signOffCopy", "s.pdf", "application/pdf", "s".getBytes());
 
-    // Submit without physicalStockQty & physicalStockValue fails
+    // Auditor submits without physicalStockQty & physicalStockValue -> succeeds (auditors don't enter physical stock)
     mockMvc
         .perform(
             multipart("/api/auditor/audits/" + audit.getId() + "/complete")
                 .file(varianceFile)
                 .file(signOffFile)
-                .header("Authorization", "Bearer " + auditorToken))
-        .andExpect(status().isBadRequest());
-
-    // Submit with physicalStockQty & physicalStockValue succeeds
-    mockMvc
-        .perform(
-            multipart("/api/auditor/audits/" + audit.getId() + "/complete")
-                .file(varianceFile)
-                .file(signOffFile)
-                .param("physicalStockQty", "495")
-                .param("physicalStockValue", "49500.0")
+                .param("physicalStockQty", "999")
                 .header("Authorization", "Bearer " + auditorToken))
         .andExpect(status().isOk());
 
+    Audit submittedAudit = auditRepository.findById(audit.getId()).orElseThrow();
+    assertNull(submittedAudit.getPhysicalStockQty());
+
+    // PM cannot approve without physicalStockQty (required in all cases)
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + audit.getId() + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    // PM cannot save null physicalStockQty
+    mockMvc
+        .perform(
+            put("/api/audits/" + audit.getId() + "/physical-stock")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest());
+
+    // PM provides physicalStockQty only (physicalStockValue is optional) -> succeeds
+    mockMvc
+        .perform(
+            put("/api/audits/" + audit.getId() + "/physical-stock")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 495))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.physicalStockQty").value(495))
+        .andExpect(jsonPath("$.physicalStockValue").isEmpty());
+
+    // PM approves -> succeeds
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + audit.getId() + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+
     Audit completedAudit = auditRepository.findById(audit.getId()).orElseThrow();
     assertEquals(495, completedAudit.getPhysicalStockQty());
+    assertNull(completedAudit.getPhysicalStockValue());
+
+    // 1b. Fixed commercial brand ALSO requires physicalStockQty to approve field activity
+    Brand fixedCommBrand = new Brand();
+    fixedCommBrand.setName("FixedApproveTestBrand_" + System.currentTimeMillis());
+    fixedCommBrand.setCurrentCommercial(
+        Commercial.builder().commercialType("fixed").fixedPrice(10000.0).build());
+    fixedCommBrand = brandRepository.save(fixedCommBrand);
+
+    Store fixedStore = new Store();
+    fixedStore.setName("Fixed Store Test");
+    fixedStore.setBrand(fixedCommBrand);
+    fixedStore = storeRepository.save(fixedStore);
+
+    Audit fixedAudit = new Audit();
+    fixedAudit.setStore(fixedStore);
+    fixedAudit.setScheduledDate(LocalDate.now().minusDays(1));
+    fixedAudit.setTimeFrom(LocalTime.of(9, 0));
+    fixedAudit.setTimeTo(LocalTime.of(18, 0));
+    fixedAudit.setStockQty(200);
+    fixedAudit = auditRepository.save(fixedAudit);
+
+    AssignedEmployee fixedAe = new AssignedEmployee();
+    fixedAe.setAudit(fixedAudit);
+    fixedAe.setEmployee(auditor);
+    assignedEmpRepository.save(fixedAe);
+
+    auditSelfieRepository.save(new AuditSelfie(fixedAudit, "CHECKIN", "http://example.com/checkin2.jpg", "EMPLOYEE", auditor.getId(), auditor.getName(), auditor.getEmail()));
+    auditSelfieRepository.save(new AuditSelfie(fixedAudit, "CHECKOUT", "http://example.com/checkout2.jpg", "EMPLOYEE", auditor.getId(), auditor.getName(), auditor.getEmail()));
+    auditQcMediaRepository.save(new AuditQcMedia(fixedAudit, "IMAGE", "http://example.com/qc2.jpg", "qc2.jpg", 1024L, null, "EMPLOYEE", auditor.getId(), auditor.getName(), auditor.getEmail()));
+
+    mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + fixedAudit.getId() + "/complete")
+                .file(varianceFile)
+                .file(signOffFile)
+                .header("Authorization", "Bearer " + auditorToken))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + fixedAudit.getId() + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    mockMvc
+        .perform(
+            put("/api/audits/" + fixedAudit.getId() + "/physical-stock")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 198))))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + fixedAudit.getId() + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+
+    // 1c. PM can continue editing field activity (stock qty/value, docs, notes, selfies, QC media) even after APPROVED
+    mockMvc
+        .perform(
+            put("/api/audits/" + fixedAudit.getId() + "/physical-stock")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 205, "physicalStockValue", 41000.0))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.physicalStockQty").value(205))
+        .andExpect(jsonPath("$.physicalStockValue").value(41000.0))
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+
+    mockMvc
+        .perform(
+            put("/api/audits/" + fixedAudit.getId() + "/field-activity-notes")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("notes", "PM post-approval correction"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.notes").value("PM post-approval correction"))
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+
+    MockMultipartFile updatedVariance =
+        new MockMultipartFile("file", "v2.xlsx", "application/vnd.ms-excel", "v2".getBytes());
+    MockMultipartFile updatedSignOff =
+        new MockMultipartFile("file", "s2.pdf", "application/pdf", "s2".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/audits/" + fixedAudit.getId() + "/variance-report")
+                .file(updatedVariance)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+    mockMvc
+        .perform(
+            multipart("/api/audits/" + fixedAudit.getId() + "/sign-off-copy")
+                .file(updatedSignOff)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.completed.status").value("APPROVED"));
+
+    MockMultipartFile pmSelfie =
+        new MockMultipartFile("file", "pm-selfie.jpg", MediaType.IMAGE_JPEG_VALUE, "img".getBytes());
+    MvcResult selfieRes = mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + fixedAudit.getId() + "/selfies")
+                .file(pmSelfie)
+                .param("type", "checkin")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andReturn();
+    Long pmSelfieId = objectMapper.readTree(selfieRes.getResponse().getContentAsString()).get("id").asLong();
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + fixedAudit.getId() + "/selfies/" + pmSelfieId)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isNoContent());
+
+    MockMultipartFile pmQc =
+        new MockMultipartFile("file", "pm-qc.jpg", MediaType.IMAGE_JPEG_VALUE, "qc".getBytes());
+    MvcResult qcRes = mockMvc
+        .perform(
+            multipart("/api/auditor/audits/" + fixedAudit.getId() + "/qc-media")
+                .file(pmQc)
+                .param("mediaType", "IMAGE")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isOk())
+        .andReturn();
+    Long pmQcId = objectMapper.readTree(qcRes.getResponse().getContentAsString()).get("id").asLong();
+    mockMvc
+        .perform(
+            delete("/api/auditor/audits/" + fixedAudit.getId() + "/qc-media/" + pmQcId)
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isNoContent());
 
     // 2. Excel template import validation for per-piece brand
     Client client = new Client();

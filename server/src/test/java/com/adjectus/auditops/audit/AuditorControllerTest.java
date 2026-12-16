@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import com.adjectus.auditops.internalauditor.InternalAuditor;
@@ -325,7 +326,22 @@ public class AuditorControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.completed.status").value("IN_REVIEW"));
 
-    // 3. PM approves
+    // 3. PM cannot approve without physicalStockQty, then provides it and approves
+    mockMvc
+        .perform(
+            post("/api/audits/in-review/" + auditId + "/approve")
+                .header("Authorization", "Bearer " + pmToken))
+        .andExpect(status().isBadRequest());
+
+    mockMvc
+        .perform(
+            put("/api/audits/" + auditId + "/physical-stock")
+                .header("Authorization", "Bearer " + pmToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("physicalStockQty", 95))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.physicalStockQty").value(95));
+
     mockMvc
         .perform(
             post("/api/audits/in-review/" + auditId + "/approve")
@@ -335,5 +351,6 @@ public class AuditorControllerTest {
 
     Audit approvedAudit = auditRepository.findById(auditId).orElseThrow();
     assertEquals("APPROVED", approvedAudit.getCompleted().getStatus());
+    assertEquals(95, approvedAudit.getPhysicalStockQty());
   }
 }

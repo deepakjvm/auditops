@@ -52,24 +52,16 @@ export function formatCommercialTypeLabel(type?: string | null): string {
 
 export function requiresPhysicalStock(
   commercialType?: string | null,
-  commercialSlabs?: string | null,
+  _commercialSlabs?: string | null,
 ): boolean {
   const commType = commercialType?.trim().toLowerCase() || "";
-  if (
+  return (
     commType === "per-piece" ||
     commType === "perpiece" ||
     commType === "fixed+per-piece" ||
-    commType === "min-fixed-per-piece"
-  ) {
-    return true;
-  }
-  if (commType === "slab" && commercialSlabs) {
-    return (
-      commercialSlabs.includes('"per-piece"') ||
-      commercialSlabs.includes("'per-piece'")
-    );
-  }
-  return false;
+    commType === "min-fixed-per-piece" ||
+    commType === "slab"
+  );
 }
 
 export function calculateClientBilling(

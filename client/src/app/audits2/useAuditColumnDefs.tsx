@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link } from "react-router";
 import type { ColDef, ICellRendererParams, ValueGetterParams } from "ag-grid-community";
 import { format } from "date-fns";
-import { AlertTriangle, ExternalLink, Eye, FileEdit, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, ExternalLink, Eye, FileEdit, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiUrl } from "../dataProvider";
@@ -251,6 +251,7 @@ export interface UseAuditColumnDefsOptions {
   updatingDateAuditId?: number | null;
   openAuditDetails: (id: number | string) => void;
   openAuditUpdate?: (id: number | string) => void;
+  openFieldActivity?: (id: number | string) => void;
 }
 
 export const useAuditColumnDefs = ({
@@ -260,6 +261,7 @@ export const useAuditColumnDefs = ({
   updatingDateAuditId = null,
   openAuditDetails,
   openAuditUpdate,
+  openFieldActivity,
 }: UseAuditColumnDefsOptions): ColDef<Audit>[] => {
   return useMemo<ColDef<Audit>[]>(() => {
     if (isOyo) {
@@ -724,8 +726,8 @@ export const useAuditColumnDefs = ({
         },
         {
           headerName: "Actions",
-          minWidth: 95,
-          width: 95,
+          minWidth: 125,
+          width: 125,
           sortable: false,
           filter: false,
           pinned: "right",
@@ -768,6 +770,23 @@ export const useAuditColumnDefs = ({
                     aria-label="Update audit details"
                   >
                     <FileEdit className="size-3.5" />
+                  </Button>
+                )}
+
+                {openFieldActivity && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-black hover:text-black dark:text-foreground dark:hover:text-foreground cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openFieldActivity(audit.id);
+                    }}
+                    title="Field activity"
+                    aria-label="Field activity"
+                  >
+                    <Activity className="size-3.5" />
                   </Button>
                 )}
               </div>
@@ -1149,8 +1168,8 @@ export const useAuditColumnDefs = ({
       },
       {
         headerName: "Actions",
-        minWidth: 95,
-        width: 95,
+        minWidth: 125,
+        width: 125,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -1195,6 +1214,23 @@ export const useAuditColumnDefs = ({
                   <FileEdit className="size-3.5" />
                 </Button>
               )}
+
+              {openFieldActivity && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-black hover:text-black dark:text-foreground dark:hover:text-foreground cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openFieldActivity(audit.id);
+                  }}
+                  title="Field activity"
+                  aria-label="Field activity"
+                >
+                  <Activity className="size-3.5" />
+                </Button>
+              )}
             </div>
           );
         },
@@ -1207,5 +1243,6 @@ export const useAuditColumnDefs = ({
     updatingDateAuditId,
     openAuditDetails,
     openAuditUpdate,
+    openFieldActivity,
   ]);
 };

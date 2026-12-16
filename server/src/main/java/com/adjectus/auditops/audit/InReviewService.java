@@ -219,6 +219,22 @@ public class InReviewService {
       }
     }
 
+    Integer effectivePhysQty =
+        audit.getPhysicalStockQty() != null
+            ? audit.getPhysicalStockQty()
+            : completed.getPhysicalStockQty();
+    if (effectivePhysQty == null || effectivePhysQty < 0) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Physical stock quantity is required before approving field activity");
+    }
+    if (audit.getPhysicalStockQty() == null) {
+      audit.setPhysicalStockQty(effectivePhysQty);
+    }
+    if (completed.getPhysicalStockQty() == null) {
+      completed.setPhysicalStockQty(effectivePhysQty);
+    }
+
     completed.setStatus("APPROVED");
     completed.setApprovedAt(LocalDateTime.now());
     if (approverEmail != null) {

@@ -76,6 +76,7 @@ import {
 
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
+import { AuditFieldActivitySheet } from "../audits/AuditFieldActivitySheet";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
 import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../audits/scheduledUtils";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
@@ -219,6 +220,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
 
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(() => urlAuditId);
   const [updateSheetAuditId, setUpdateSheetAuditId] = useState<number | null>(null);
+  const [fieldActivityAuditId, setFieldActivityAuditId] = useState<number | null>(null);
 
   useEffect(() => {
     if (urlAuditId) {
@@ -242,6 +244,10 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
 
   const openAuditUpdate = useCallback((id: number | string) => {
     setUpdateSheetAuditId(Number(id));
+  }, []);
+
+  const openFieldActivity = useCallback((id: number | string) => {
+    setFieldActivityAuditId(Number(id));
   }, []);
 
   // Delete Dialog
@@ -1817,6 +1823,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     updatingDateAuditId,
     openAuditDetails,
     openAuditUpdate,
+    openFieldActivity,
   });
 
   return (
@@ -2507,6 +2514,16 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
         onClose={() => setUpdateSheetAuditId(null)}
         onSuccess={() => {
           setUpdateSheetAuditId(null);
+          refetch();
+        }}
+      />
+
+      {/* Field Activity Sheet */}
+      <AuditFieldActivitySheet
+        auditId={fieldActivityAuditId}
+        open={fieldActivityAuditId !== null}
+        onClose={() => setFieldActivityAuditId(null)}
+        onSuccess={() => {
           refetch();
         }}
       />

@@ -21,12 +21,9 @@ import {
   ExternalLink,
   FileCheck,
   Download,
-  Package,
-  Save,
 } from "lucide-react";
 import { apiUrl } from "../dataProvider";
 import { isPdfFile } from "@/lib/imageCompression";
-import { requiresPhysicalStock } from "@/lib/clientBilling";
 import {
   Card,
   CardContent,
@@ -129,9 +126,6 @@ export const ExternalAuditPage: React.FC = () => {
   const [signOffFile, setSignOffFile] = useState<File | null>(null);
   const [varianceFile, setVarianceFile] = useState<File | null>(null);
   const [notes, setNotes] = useState<string>("");
-  const [physicalStockQty, setPhysicalStockQty] = useState<string>("");
-  const [physicalStockValue, setPhysicalStockValue] = useState<string>("");
-  const [savingPhysicalStock, setSavingPhysicalStock] = useState(false);
 
   const signOffInputRef = useRef<HTMLInputElement>(null);
   const varianceInputRef = useRef<HTMLInputElement>(null);
@@ -152,15 +146,6 @@ export const ExternalAuditPage: React.FC = () => {
     },
     enabled: !!token,
   });
-
-  React.useEffect(() => {
-    if (audit?.physicalStockQty != null) {
-      setPhysicalStockQty(String(audit.physicalStockQty));
-    }
-    if (audit?.physicalStockValue != null) {
-      setPhysicalStockValue(String(audit.physicalStockValue));
-    }
-  }, [audit?.physicalStockQty, audit?.physicalStockValue]);
 
   if (isLoading) {
     return (
@@ -214,42 +199,6 @@ export const ExternalAuditPage: React.FC = () => {
     audit.isReadOnly || isApproved || (isInReview && !isRejected),
   );
 
-  const isPerPieceOrSlab = requiresPhysicalStock(
-    audit?.store?.commercialType,
-    audit?.store?.commercialSlabs,
-  );
-
-  const handleSavePhysicalStock = async () => {
-    if (!token) return;
-    try {
-      setSavingPhysicalStock(true);
-      const res = await fetch(
-        `${apiUrl}/public/audits/${token}/physical-stock`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            physicalStockQty: physicalStockQty
-              ? Number(physicalStockQty)
-              : null,
-            physicalStockValue: physicalStockValue
-              ? Number(physicalStockValue)
-              : null,
-          }),
-        },
-      );
-      if (!res.ok) throw new Error("Failed to save physical stock data");
-      toast.success("Physical stock count and value saved successfully.");
-      refetch();
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to save physical stock.",
-      );
-    } finally {
-      setSavingPhysicalStock(false);
-    }
-  };
-
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!token) return;
@@ -282,20 +231,6 @@ export const ExternalAuditPage: React.FC = () => {
       toast.error("Please upload the variance report before submitting.");
       return;
     }
-    if (isPerPieceOrSlab) {
-      if (!physicalStockQty || physicalStockQty.trim() === "") {
-        toast.error(
-          "Physical stock quantity is mandatory for per-piece / slab audits.",
-        );
-        return;
-      }
-      if (!physicalStockValue || physicalStockValue.trim() === "") {
-        toast.error(
-          "Physical stock value is mandatory for per-piece / slab audits.",
-        );
-        return;
-      }
-    }
 
     try {
       setSubmittingReport(true);
@@ -320,12 +255,6 @@ export const ExternalAuditPage: React.FC = () => {
       }
       if (notes.trim()) {
         formData.append("notes", notes.trim());
-      }
-      if (physicalStockQty.trim()) {
-        formData.append("physicalStockQty", physicalStockQty.trim());
-      }
-      if (physicalStockValue.trim()) {
-        formData.append("physicalStockValue", physicalStockValue.trim());
       }
 
       const res = await fetch(`${apiUrl}/public/audits/${token}/complete`, {
@@ -932,82 +861,6 @@ export const ExternalAuditPage: React.FC = () => {
                         </p>
                       </div>
                     )}
-                  </div>
-                </div>
-
-                {/* Physical Stock Count & Value */}
-                <div className="p-4 bg-slate-50 border rounded-lg space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                        <Package className="size-4 text-blue-600" />
-                        Physical Stock Count & Value
-                        {isPerPieceOrSlab && (
-                          <Badge
-                            variant="destructive"
-                            className="text-[10px] h-4 px-1.5"
-                          >
-                            Required
-                          </Badge>
-                        )}
-                      </span>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        {isPerPieceOrSlab
-                          ? "Mandatory for per-piece / slab audits. Enter the physically counted quantity and total value."
-                          : "Enter the physically verified stock count and total value."}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={handleSavePhysicalStock}
-                      disabled={
-                        savingPhysicalStock ||
-                        (!physicalStockQty && !physicalStockValue)
-                      }
-                      className="h-7 text-xs px-2 gap-1 border-slate-300"
-                    >
-                      <Save className="size-3" />
-                      {savingPhysicalStock ? "Saving..." : "Save Count"}
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-700">
-                        Physical Stock Qty (pcs){" "}
-                        {isPerPieceOrSlab && (
-                          <span className="text-rose-500">*</span>
-                        )}
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        placeholder="e.g. 1500"
-                        value={physicalStockQty}
-                        onChange={(e) => setPhysicalStockQty(e.target.value)}
-                        className="flex h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-                        required={isPerPieceOrSlab}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-700">
-                        Physical Stock Value (₹){" "}
-                        {isPerPieceOrSlab && (
-                          <span className="text-rose-500">*</span>
-                        )}
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="e.g. 750000"
-                        value={physicalStockValue}
-                        onChange={(e) => setPhysicalStockValue(e.target.value)}
-                        className="flex h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-600"
-                        required={isPerPieceOrSlab}
-                      />
-                    </div>
                   </div>
                 </div>
 

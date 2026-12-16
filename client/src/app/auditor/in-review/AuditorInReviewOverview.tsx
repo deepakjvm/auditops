@@ -4,7 +4,7 @@ import { useGetList } from "ra-core";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Clock, Eye, RotateCcw, XCircle } from "lucide-react";
+import { Activity, Clock, Eye, RotateCcw, XCircle } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
@@ -26,6 +26,7 @@ import {
   getAuditLocationName,
 } from "@/lib/auditLocation";
 import { AuditDetailsSheet } from "../../audits/AuditDetailsSheet";
+import { AuditFieldActivitySheet } from "../../audits/AuditFieldActivitySheet";
 import { AuditExecutionModal } from "../AuditExecutionModal";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -43,6 +44,7 @@ interface AuditorInReviewGridProps {
   data: any[];
   isPending: boolean;
   onSelectAudit: (id: number | string) => void;
+  onOpenFieldActivity: (id: number | string) => void;
   onResubmitAudit: (audit: any) => void;
 }
 
@@ -50,6 +52,7 @@ const AuditorInReviewGrid = ({
   data,
   isPending,
   onSelectAudit,
+  onOpenFieldActivity,
   onResubmitAudit,
 }: AuditorInReviewGridProps) => {
   const { theme } = useTheme();
@@ -176,8 +179,8 @@ const AuditorInReviewGrid = ({
       },
       {
         headerName: "Actions",
-        minWidth: 110,
-        width: 120,
+        minWidth: 140,
+        width: 150,
         sortable: false,
         filter: false,
         pinned: "right",
@@ -205,6 +208,16 @@ const AuditorInReviewGrid = ({
               <Button
                 size="sm"
                 variant="outline"
+                className="h-7 w-7 p-0 cursor-pointer text-black hover:text-black dark:text-foreground dark:hover:text-foreground"
+                onClick={() => onOpenFieldActivity(record.id)}
+                title="Field activity"
+                aria-label="Field activity"
+              >
+                <Activity className="size-3.5" />
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
                 className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
                 onClick={() => onSelectAudit(record.id)}
                 title="View audit details"
@@ -217,7 +230,7 @@ const AuditorInReviewGrid = ({
         },
       },
     ],
-    [onResubmitAudit, onSelectAudit]
+    [onResubmitAudit, onSelectAudit, onOpenFieldActivity]
   );
 
   return (
@@ -246,6 +259,7 @@ const AuditorInReviewGrid = ({
 
 export const AuditorInReviewOverview = () => {
   const [selectedAuditId, setSelectedAuditId] = React.useState<number | string | null>(null);
+  const [fieldActivityAuditId, setFieldActivityAuditId] = React.useState<number | string | null>(null);
   const [resubmitAudit, setResubmitAudit] = React.useState<any | null>(null);
   const [searchParams] = useSearchParams();
   const filterParam = searchParams.get("filter");
@@ -278,6 +292,7 @@ export const AuditorInReviewOverview = () => {
           data={data}
           isPending={isPending}
           onSelectAudit={setSelectedAuditId}
+          onOpenFieldActivity={setFieldActivityAuditId}
           onResubmitAudit={setResubmitAudit}
         />
       </div>
@@ -297,6 +312,12 @@ export const AuditorInReviewOverview = () => {
         open={!!selectedAuditId}
         onClose={() => setSelectedAuditId(null)}
         canReschedule={false}
+      />
+
+      <AuditFieldActivitySheet
+        auditId={fieldActivityAuditId}
+        open={!!fieldActivityAuditId}
+        onClose={() => setFieldActivityAuditId(null)}
       />
     </>
   );

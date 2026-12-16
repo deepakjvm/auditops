@@ -20,6 +20,7 @@ import type { DateRange } from "react-day-picker";
 import { format, parseISO } from "date-fns";
 import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
+import { AuditFieldActivitySheet } from "../audits/AuditFieldActivitySheet";
 import { apiUrl, httpClient } from "../dataProvider";
 import { toast } from "sonner";
 import type { Audit } from "../types";
@@ -109,6 +110,7 @@ const AuditsOverviewGrid = ({
 
   const [updatingDateAuditId, setUpdatingDateAuditId] = useState<number | null>(null);
   const [updateSheetAuditId, setUpdateSheetAuditId] = useState<number | null>(null);
+  const [fieldActivityAuditId, setFieldActivityAuditId] = useState<number | null>(null);
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<any>(null);
 
@@ -208,6 +210,7 @@ const AuditsOverviewGrid = ({
     updatingDateAuditId,
     openAuditDetails: onSelectAudit,
     openAuditUpdate: (id) => setUpdateSheetAuditId(Number(id)),
+    openFieldActivity: (id) => setFieldActivityAuditId(Number(id)),
   });
 
   const { theme } = useTheme();
@@ -340,6 +343,15 @@ const AuditsOverviewGrid = ({
         onClose={() => setUpdateSheetAuditId(null)}
         onSuccess={() => {
           setUpdateSheetAuditId(null);
+          refetch?.();
+        }}
+      />
+
+      <AuditFieldActivitySheet
+        auditId={fieldActivityAuditId}
+        open={fieldActivityAuditId !== null}
+        onClose={() => setFieldActivityAuditId(null)}
+        onSuccess={() => {
           refetch?.();
         }}
       />

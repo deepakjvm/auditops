@@ -1095,4 +1095,11 @@ public class AuditController {
     Double val = payload.get("physicalStockValue") != null ? ((Number) payload.get("physicalStockValue")).doubleValue() : null;
     return ResponseEntity.ok(svc.updatePhysicalStock(id, qty, val));
   }
+
+  @PutMapping("/api/audits/{id}/field-activity-notes")
+  public ResponseEntity<AuditDetailResponse> updateFieldActivityNotes(
+      @PathVariable Long id, @RequestBody Map<String, Object> payload) {
+    String notes = payload != null && payload.get("notes") != null ? String.valueOf(payload.get("notes")) : null;
+    return ResponseEntity.ok(svc.updateFieldActivityNotes(id, notes));
+  }
 }

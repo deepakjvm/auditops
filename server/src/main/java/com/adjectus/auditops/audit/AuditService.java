@@ -1243,6 +1243,15 @@ public class AuditService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot update physical stock for cancelled audit");
     }
 
+    if (qty == null || qty < 0) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Physical stock quantity is required and cannot be negative");
+    }
+    if (val != null && val < 0) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Physical stock value cannot be negative");
+    }
+
     audit.setPhysicalStockQty(qty);
     audit.setPhysicalStockValue(val);
 
@@ -1255,6 +1264,37 @@ public class AuditService {
       }
     }
 
+    repo.save(audit);
+    return getAuditDetails(auditId).orElseThrow();
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public AuditDetailResponse updateFieldActivityNotes(Long auditId, String notes) {
+    Audit audit =
+        repo.findById(auditId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + auditId));
+
+    if (audit.getCancelled() != null) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot update field activity notes for cancelled audit");
+    }
+
+    String cleanNotes = (notes != null && !notes.isBlank()) ? notes.trim() : null;
+    Completed completed = audit.getCompleted();
+    if (completed == null) {
+      if (cleanNotes == null) {
+        return getAuditDetails(auditId).orElseThrow();
+      }
+      completed = new Completed();
+      completed.setSubmittedAt(null);
+      completed.setStatus("DRAFT");
+    }
+    completed.setNotes(cleanNotes);
+    if (completedRepo != null) {
+      completed = completedRepo.save(completed);
+    }
+    audit.setCompleted(completed);
     repo.save(audit);
     return getAuditDetails(auditId).orElseThrow();
   }
