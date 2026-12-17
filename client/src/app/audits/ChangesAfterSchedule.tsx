@@ -3,7 +3,7 @@ import { History } from "lucide-react";
 import { Breadcrumb } from "@/components/admin";
 import { Card } from "@/components/ui/card";
 
-export const ChangesAfterCompletionPage = () => {
+export const ChangesAfterSchedule = () => {
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-10">
       <Breadcrumb>
@@ -36,4 +36,4 @@ export const ChangesAfterCompletionPage = () => {
   );
 };
 
-export default ChangesAfterCompletionPage;
+export default ChangesAfterSchedule;

@@ -6,12 +6,10 @@ import { initAgGridTopScroll } from "./lib/agGridTopScroll.ts";
 import "./index.css";
 import App from "./app/App.tsx";
 
-// Configure AG Grid modern Theming API globally with default Quartz theme
 provideGlobalGridOptions({
   theme: themeQuartz,
 });
 
-// Initialize top horizontal scrollbar for all AG Grid tables
 initAgGridTopScroll();
 
 registerSW({

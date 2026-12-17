@@ -90,13 +90,9 @@ export function AppSidebar() {
   const isImportActive = pathname === "/audits/import";
   const isUpdateActive = pathname === "/audits/update";
   const isChangesAfterCompletionActive =
-    pathname.startsWith("/audits/changes-after-completion");
-  const isRescheduledActive =
-    pathname.startsWith("/audits/rescheduled") ||
-    pathname.startsWith("/audits/rescheduling");
-  const isClientBillingActive =
-    pathname.startsWith("/client-billing") ||
-    pathname.startsWith("/audits/client-billing");
+    pathname.startsWith("/audits/changes-after-schedule");
+  const isRescheduledActive = pathname.startsWith("/audits/rescheduled");
+  const isClientBillingActive = pathname.startsWith("/client-billing");
   const isOyoAuditsActive =
     pathname.startsWith("/oyo-audits") ||
     (pathname.startsWith("/audits") && new URLSearchParams(location.search).get("isOyo") === "true");
@@ -108,9 +104,9 @@ export function AppSidebar() {
     !isRescheduledActive &&
     !isClientBillingActive &&
     !isOyoAuditsActive;
-  const isProformasActive = pathname.startsWith("/proformas");
+  const isProformasActive = pathname.startsWith("/proformas2");
   const isAuditorScheduleActive = pathname.startsWith(
-    "/internal-auditors-schedule"
+    "/auditors-schedule"
   );
   const isBillingActive =
     pathname.startsWith("/billing") || pathname.startsWith("/audits/billing");
@@ -364,7 +360,7 @@ export function AppSidebar() {
                               tooltip="Change after scheduled"
                             >
                               <Link
-                                to="/audits/changes-after-completion"
+                                to="/audits/changes-after-schedule"
                                 state={{ _scrollToTop: true }}
                                 onClick={handleClick}
                               >
@@ -441,7 +437,7 @@ export function AppSidebar() {
                       tooltip="Proforma Invoices"
                     >
                       <Link
-                        to="/proformas"
+                        to="/proformas2"
                         state={{ _scrollToTop: true }}
                         onClick={handleClick}
                       >
@@ -477,7 +473,7 @@ export function AppSidebar() {
                       tooltip="Internal auditors schedule"
                     >
                       <Link
-                        to="/internal-auditors-schedule"
+                        to="/auditors-schedule"
                         state={{ _scrollToTop: true }}
                         onClick={handleClick}
                       >

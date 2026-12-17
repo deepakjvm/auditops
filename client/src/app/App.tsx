@@ -1,6 +1,6 @@
 import { Resource, CustomRoutes } from "ra-core";
 import { Admin } from "@/components/admin";
-import { Navigate, Route, useParams } from "react-router";
+import { Navigate, Route } from "react-router";
 
 import { dataProvider } from "./dataProvider";
 import { authProvider } from "./authProvider";
@@ -9,7 +9,6 @@ import { ResetPasswordPage } from "./auth/ResetPasswordPage";
 import { ForgotPasswordPage } from "./auth/ForgotPasswordPage";
 import { ExternalAuditPage } from "./external/ExternalAuditPage";
 
-import { proformas } from "./proformas2";
 import { audits } from "./audits2";
 import { oyoAudits } from "./oyo-audits";
 import { projectManagers } from "./project-managers";
@@ -20,12 +19,12 @@ import { cities } from "./cities";
 import { clients } from "./clients";
 import { Dashboard } from "./dashboard/Dashboard";
 import { ImportAuditsPage } from "./audits/ImportAuditsPage";
-import { UpdateAuditsPage } from "./audits/UpdateAuditsPage";
-import { ChangesAfterCompletionPage } from "./audits/ChangesAfterCompletionPage";
+import { BulkUpdatePage } from "./audits/BulkUpdatePage";
+import { ChangesAfterSchedule } from "./audits/ChangesAfterSchedule";
 import { RescheduledAuditsPage } from "./audits/RescheduledAuditsPage";
 import { ClientBillingPage } from "./audits/ClientBillingPage";
 import { InternalAuditorsSchedulePage } from "./internal-auditors/InternalAuditorsSchedulePage";
-import { AuditorAssignmentRemovedPage } from "./auditor/AuditorAssignmentRemovedPage";
+import { AuditorAssignmentRemoved } from "./auditor/AuditorAssignmentRemoved";
 import {
   AuditorDashboard,
   auditorDue,
@@ -48,11 +47,6 @@ import {
   PmBillingReviewPage,
 } from "./billing";
 
-const ProformaAuditsRedirect = () => {
-  const { proformaId } = useParams();
-  return <Navigate to={`/audits?proformaId=${proformaId}`} replace />;
-};
-
 function App() {
   return (
     <Admin
@@ -70,57 +64,29 @@ function App() {
       </CustomRoutes>
       <CustomRoutes>
         <Route path="/audits/import" element={<ImportAuditsPage />} />
-        <Route path="/audits/update" element={<UpdateAuditsPage />} />
-        <Route path="/audits/changes-after-completion" element={<ChangesAfterCompletionPage />} />
-        <Route path="/internal-auditors-schedule" element={<InternalAuditorsSchedulePage />} />
+        <Route path="/audits/update" element={<BulkUpdatePage />} />
+        <Route path="/audits/changes-after-schedule" element={<ChangesAfterSchedule />} />
+        <Route path="/auditors-schedule" element={<InternalAuditorsSchedulePage />} />
         <Route path="/audits/rescheduled" element={<RescheduledAuditsPage />} />
-        <Route path="/audits/rescheduling" element={<RescheduledAuditsPage />} />
         <Route path="/client-billing" element={<ClientBillingPage />} />
-        <Route path="/audits/client-billing" element={<Navigate to="/client-billing" replace />} />
         <Route path="/auditor/dashboard" element={<AuditorDashboard />} />
-        <Route path="/auditor/assignment-removed" element={<AuditorAssignmentRemovedPage />} />
+        <Route path="/auditor/assignment-removed" element={<AuditorAssignmentRemoved />} />
         <Route path="/audits/:id/selfies" element={<AuditorSelfiePage />} />
         <Route path="/audits/:id/qc-media" element={<AuditorQcMediaPage />} />
 
-        {/* Backward compatibility redirects for proformas2 and audits2 */}
-        <Route path="/proformas2" element={<Navigate to="/proformas" replace />} />
-        <Route path="/proformas2/:proformaId/audits" element={<ProformaAuditsRedirect />} />
-        <Route path="/audits2" element={<Navigate to="/audits" replace />} />
-        <Route path="/audits2/*" element={<Navigate to="/audits" replace />} />
-
-        {/* Legacy Audit Status Route Redirects */}
-        <Route path="/audits/pending" element={<Navigate to="/audits?status=pending" replace />} />
-        <Route path="/audits/pending/*" element={<Navigate to="/audits?status=pending" replace />} />
-        <Route path="/audits/unscheduled" element={<Navigate to="/audits?status=unscheduled" replace />} />
-        <Route path="/audits/unscheduled/*" element={<Navigate to="/audits?status=unscheduled" replace />} />
-        <Route path="/audits/unassigned" element={<Navigate to="/audits?status=unassigned" replace />} />
-        <Route path="/audits/unassigned/*" element={<Navigate to="/audits?status=unassigned" replace />} />
-        <Route path="/audits/in-review" element={<Navigate to="/audits?status=in-review" replace />} />
-        <Route path="/audits/in-review/*" element={<Navigate to="/audits?status=in-review" replace />} />
-        <Route path="/audits/completed" element={<Navigate to="/audits?status=completed" replace />} />
-        <Route path="/audits/completed/*" element={<Navigate to="/audits?status=completed" replace />} />
-        <Route path="/audits/cancelled" element={<Navigate to="/audits?status=cancelled" replace />} />
-        <Route path="/audits/cancelled/*" element={<Navigate to="/audits?status=cancelled" replace />} />
-
         {/* Backward compatibility redirects for billing */}
-        <Route path="/audits/billing" element={<Navigate to="/billing" replace />} />
         <Route path="/audits/billing/:id" element={<PmBillingReviewPage />} />
         <Route path="/audits/billing/forClient/:clientId" element={<BillingShow />} />
         <Route path="/audits/completed-billing" element={<Navigate to="/billing?tab=approved" replace />} />
         <Route path="/audits/completed-billing/:id" element={<PmBillingReviewPage />} />
-        <Route path="/audits/completed-billing/forClient/:clientId" element={<BillingShow />} />
       </CustomRoutes>
       {(permissions) => {
         if (permissions === "ROLE_BUSINESS_HEAD") {
           return (
             <>
-              <Resource {...proformas}>
-                <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
-              </Resource>
               <Resource {...audits} options={{ label: "Retail Audits" }}>
-                <Route path="rescheduling" element={<RescheduledAuditsPage />} />
                 <Route path="rescheduled" element={<RescheduledAuditsPage />} />
-                <Route path="changes-after-completion" element={<ChangesAfterCompletionPage />} />
+                <Route path="changes-after-schedule" element={<ChangesAfterSchedule />} />
               </Resource>
               <Resource {...oyoAudits} />
               <Resource {...billing}>
@@ -136,8 +102,6 @@ function App() {
               <Resource {...freelancers} />
               <Resource {...cities} />
               <Resource {...clients} />
-              <Resource name="brands" recordRepresentation="name" />
-              <Resource name="variables" recordRepresentation="name" />
             </>
           );
         }
@@ -188,12 +152,9 @@ function App() {
 
         return (
           <>
-            <Resource {...proformas}>
-              <Route path=":proformaId/audits" element={<ProformaAuditsRedirect />} />
-            </Resource>
             <Resource {...audits}>
               <Route path="import" element={<ImportAuditsPage />} />
-              <Route path="update" element={<UpdateAuditsPage />} />
+              <Route path="update" element={<BulkUpdatePage />} />
             </Resource>
             <Resource {...billing}>
               <Route

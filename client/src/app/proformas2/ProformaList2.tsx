@@ -448,8 +448,8 @@ export const ProformaList2 = () => {
                   e.stopPropagation();
                   navigate(`/audits?proformaId=${params.data!.id}`);
                 }}
-                title="View Audits for this PI"
-                aria-label="View Audits for this PI"
+                title="View audits for this PI"
+                aria-label="View audits for this PI"
               >
                 <ClipboardCheck className="size-3.5" />
               </Button>
@@ -605,13 +605,6 @@ export const ProformaList2 = () => {
           isLoading={isPending || isFetching}
           itemLabel="proforma invoice(s)"
         />
-      </div>
-
-      <div className="flex items-center justify-between text-xs text-muted-foreground pt-1 pb-4">
-        <span>
-          Tip: Use checkboxes to select and focus on proforma invoices. Double-click any row or click Audits to view
-          PI audits.
-        </span>
       </div>
 
       {/* PI Details Sheet */}

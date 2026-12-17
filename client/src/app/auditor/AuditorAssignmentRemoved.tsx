@@ -29,7 +29,7 @@ import {
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
-export const AuditorAssignmentRemovedPage = () => {
+export const AuditorAssignmentRemoved = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
 
@@ -257,4 +257,4 @@ export const AuditorAssignmentRemovedPage = () => {
     </div>
   );
 };
-export default AuditorAssignmentRemovedPage;
+export default AuditorAssignmentRemoved;

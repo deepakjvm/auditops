@@ -464,7 +464,7 @@ export const OYO_UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
   },
 ];
 
-export const UpdateAuditsPage = () => {
+export const BulkUpdatePage = () => {
   const navigate = useNavigate();
   const notify = useNotify();
   const queryClient = useQueryClient();
@@ -1315,4 +1315,4 @@ export const UpdateAuditsPage = () => {
     </div>
   );
 };
-export default UpdateAuditsPage;
+export default BulkUpdatePage;
