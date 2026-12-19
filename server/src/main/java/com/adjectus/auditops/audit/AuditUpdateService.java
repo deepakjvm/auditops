@@ -144,6 +144,7 @@ public class AuditUpdateService {
     "Brand*",
     "City*",
     "Metro/Non-Metro*",
+    "GSTIN*",
     "Phone",
     "Email",
     "Address",
@@ -443,54 +444,57 @@ public class AuditUpdateService {
           // 12: Metro/Non-Metro*
           row.createCell(12).setCellValue(Audit.formatMetroLabel(audit.getIsMetro()));
 
-          // 13: Phone
-          row.createCell(13).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
+          // 13: GSTIN*
+          row.createCell(13).setCellValue(store != null && store.getGstin() != null ? store.getGstin() : "");
 
-          // 14: Email
-          row.createCell(14).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
+          // 14: Phone
+          row.createCell(14).setCellValue(store != null && store.getPhoneNum() != null ? store.getPhoneNum() : "");
 
-          // 15: Address
-          row.createCell(15).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
+          // 15: Email
+          row.createCell(15).setCellValue(store != null && store.getEmail() != null ? store.getEmail() : "");
 
-          // 16: Type
-          row.createCell(16).setCellValue(store != null && store.getStoreType() != null ? StoreService.formatStoreType(store.getStoreType()) : "");
+          // 16: Address
+          row.createCell(16).setCellValue(store != null && store.getAddress() != null ? store.getAddress() : "");
 
-          // 17: SOH
-          row.createCell(17).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
+          // 17: Type
+          row.createCell(17).setCellValue(store != null && store.getStoreType() != null ? StoreService.formatStoreType(store.getStoreType()) : "");
 
-          // 18: Stock Value
-          row.createCell(18).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+          // 18: SOH
+          row.createCell(18).setCellValue(audit.getStockQty() != null ? String.valueOf(audit.getStockQty()) : "");
 
-          // 19: Sub/Super-stockist
+          // 19: Stock Value
+          row.createCell(19).setCellValue(audit.getStockValue() != null ? String.valueOf(audit.getStockValue()) : "");
+
+          // 20: Sub/Super-stockist
           String stockistStr = "";
           if (store != null && store.getStockistType() != null) {
             stockistStr = store.getStockistType() == StockistType.SUPER_STOCKIST ? "Super-stockist" : "Sub-stockist";
           }
-          row.createCell(19).setCellValue(stockistStr);
+          row.createCell(20).setCellValue(stockistStr);
 
-          // 20: Internal Team
-          row.createCell(20).setCellValue(internalTeam);
+          // 21: Internal Team
+          row.createCell(21).setCellValue(internalTeam);
 
-          // 21: Vendor, 22: Vendor Phone No.s, 23: Vendor Day Fee, 24: Vendor Night Fee
-          row.createCell(21).setCellValue(String.join(", ", vendorNamesList));
-          row.createCell(22).setCellValue(String.join(", ", vendorPhonesList));
-          row.createCell(23).setCellValue(String.join(", ", vendorDayFeesList));
-          row.createCell(24).setCellValue(String.join(", ", vendorNightFeesList));
+          // 22: Vendor, 23: Vendor Phone No.s, 24: Vendor Day Fee, 25: Vendor Night Fee
+          row.createCell(22).setCellValue(String.join(", ", vendorNamesList));
+          row.createCell(23).setCellValue(String.join(", ", vendorPhonesList));
+          row.createCell(24).setCellValue(String.join(", ", vendorDayFeesList));
+          row.createCell(25).setCellValue(String.join(", ", vendorNightFeesList));
 
-          // 25: Vendor Agents, 26: Vendor Agent Phone No.s
-          row.createCell(25).setCellValue(String.join(", ", agentNamesList));
-          row.createCell(26).setCellValue(String.join(", ", agentPhonesList));
+          // 26: Vendor Agents, 27: Vendor Agent Phone No.s
+          row.createCell(26).setCellValue(String.join(", ", agentNamesList));
+          row.createCell(27).setCellValue(String.join(", ", agentPhonesList));
 
-          // 27: Freelancers, 28: Freelancers Phone No.s, 29: Freelancers Fee
-          row.createCell(27).setCellValue(String.join(", ", flNamesList));
-          row.createCell(28).setCellValue(String.join(", ", flPhonesList));
-          row.createCell(29).setCellValue(String.join(", ", flFeesList));
+          // 28: Freelancers, 29: Freelancers Phone No.s, 30: Freelancers Fee
+          row.createCell(28).setCellValue(String.join(", ", flNamesList));
+          row.createCell(29).setCellValue(String.join(", ", flPhonesList));
+          row.createCell(30).setCellValue(String.join(", ", flFeesList));
 
-          // 30: Note
-          row.createCell(30).setCellValue(audit.getNote() != null ? audit.getNote() : "");
+          // 31: Note
+          row.createCell(31).setCellValue(audit.getNote() != null ? audit.getNote() : "");
 
-          // 31: Update note (leave blank for PM)
-          row.createCell(31).setCellValue("");
+          // 32: Update note (leave blank for PM)
+          row.createCell(32).setCellValue("");
         }
       }
 
@@ -535,6 +539,7 @@ public class AuditUpdateService {
     public int brandCol = -1;
     public int cityCol = -1;
     public int metroCol = -1;
+    public int gstinCol = -1;
     public int phoneCol = -1;
     public int emailCol = -1;
     public int addressCol = -1;
@@ -710,6 +715,12 @@ public class AuditUpdateService {
           case "metroclassification":
           case "metrostatus":
             if (m.metroCol == -1) m.metroCol = i;
+            break;
+          case "gstin":
+          case "gstno":
+          case "gstnumber":
+          case "gst":
+            if (m.gstinCol == -1) m.gstinCol = i;
             break;
           case "brand":
             if (m.brandCol == -1) m.brandCol = i;
@@ -908,6 +919,9 @@ public class AuditUpdateService {
       if (mapping.metroCol == -1) {
         fileErrors.add("Missing required column: 'Metro/Non-Metro*' is mandatory for updating audits");
       }
+      if (mapping.gstinCol == -1) {
+        fileErrors.add("Missing required column: 'GSTIN*' is mandatory for updating audits");
+      }
     }
 
     if (!fileErrors.isEmpty()) {
@@ -960,6 +974,7 @@ public class AuditUpdateService {
                 "brand",
                 "city",
                 "isMetro",
+                "gstin",
                 "phone",
                 "email",
                 "address",
@@ -1442,7 +1457,14 @@ public class AuditUpdateService {
         }
       }
 
-      // 10. Phone, Email, Address, Type, SOH, Stock Value, Commercial, StockistType
+      // 10. GSTIN, Phone, Email, Address, Type, SOH, Stock Value, Commercial, StockistType
+      String gstinRaw = getCellStr(row, mapping.gstinCol).trim().toUpperCase(Locale.ROOT);
+      rowMap.put("gstin", gstinRaw);
+      if (gstinRaw.isBlank()) {
+        String msg = "GSTIN is required";
+        rowErrors.put("gstin", msg);
+        cellErrors.add(new AuditCellError(dataRowIndex, displayRowNum, "gstin", "GSTIN*", msg, ""));
+      }
       String phoneRaw = getCellStr(row, mapping.phoneCol);
       String emailRaw = getCellStr(row, mapping.emailCol);
       String addressRaw = getCellStr(row, mapping.addressCol);
@@ -1722,6 +1744,14 @@ public class AuditUpdateService {
       parseMetroPayloadValue(rowMap.get("isMetro"), true);
     }
 
+    if (!isOyoAudit && rowMap.containsKey("gstin")) {
+      String gstinStr =
+          rowMap.get("gstin") != null ? String.valueOf(rowMap.get("gstin")).trim() : "";
+      if (gstinStr.isBlank()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "GSTIN is required");
+      }
+    }
+
     if (rowMap.containsKey("type")) {
       String typeStr =
           rowMap.get("type") != null ? String.valueOf(rowMap.get("type")).trim() : "";
@@ -1984,6 +2014,12 @@ public class AuditUpdateService {
         String email =
             rowMap.get("email") != null ? String.valueOf(rowMap.get("email")).trim() : "";
         store.setEmail(email.isEmpty() ? null : email);
+      }
+
+      if (rowMap.containsKey("gstin")) {
+        String gstin =
+            rowMap.get("gstin") != null ? String.valueOf(rowMap.get("gstin")).trim() : "";
+        if (!gstin.isBlank()) store.setGstin(gstin.toUpperCase(Locale.ROOT));
       }
 
       if (rowMap.containsKey("address")) {
@@ -2558,6 +2594,7 @@ public class AuditUpdateService {
     m.put("Brand", h != null ? "Oyo" : (b != null ? b.getName() : "-"));
     m.put("City", effectiveCity != null ? effectiveCity.getName() : "-");
     m.put("Metro/Non-Metro", Audit.formatMetroLabel(a.getIsMetro()));
+    m.put("GSTIN", s != null && s.getGstin() != null ? s.getGstin() : "-");
     m.put("Shift", s != null && s.getShift() != null ? s.getShift().name() : "-");
     m.put("Type", s != null && s.getStoreType() != null ? StoreService.formatStoreType(s.getStoreType()) : "-");
     m.put("Address", a.getEffectiveAddressText() != null ? a.getEffectiveAddressText() : "-");

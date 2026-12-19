@@ -39,6 +39,7 @@ public class Store {
   private StockistType stockistType;
 
   private String address;
+  private String gstin;
 
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)

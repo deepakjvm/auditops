@@ -319,6 +319,7 @@ public class AuditImportService {
         "Brand*",
         "City*",
         "Metro/Non-Metro*",
+        "GSTIN*",
         "Phone",
         "Email",
         "Address",
@@ -450,6 +451,7 @@ public class AuditImportService {
       if (mapping.brandCol == -1) missingCols.add("Brand*");
       if (mapping.cityCol == -1) missingCols.add("City*");
       if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
+      if (mapping.gstinCol == -1) missingCols.add("GSTIN*");
 
       if (!missingCols.isEmpty()) {
         fileErrors.add("Missing required column(s): " + String.join(", ", missingCols));
@@ -514,6 +516,7 @@ public class AuditImportService {
                     "brand",
                     "city",
                     "isMetro",
+                    "gstin",
                     "phone",
                     "email",
                     "address",
@@ -541,6 +544,7 @@ public class AuditImportService {
                     "brand",
                     "city",
                     "isMetro",
+                    "gstin",
                     "phone",
                     "email",
                     "address",
@@ -1103,6 +1107,7 @@ public class AuditImportService {
         }
         String shiftStr = mapping.shiftCol != -1 ? getString(row.getCell(mapping.shiftCol)) : null;
         String metroRaw = mapping.metroCol != -1 ? getString(row.getCell(mapping.metroCol)) : null;
+        String gstinRaw = mapping.gstinCol != -1 ? getString(row.getCell(mapping.gstinCol)) : null;
         String storeName = mapping.storeCol != -1 ? getString(row.getCell(mapping.storeCol)) : "";
         String storeCode = mapping.storeCodeCol != -1 ? getString(row.getCell(mapping.storeCodeCol)) : null;
         String phone = mapping.phoneCol != -1 ? getString(row.getCell(mapping.phoneCol)) : "";
@@ -1360,6 +1365,14 @@ public class AuditImportService {
         rowData.put("brand", brandName != null ? brandName : "");
         rowData.put("city", cityName != null ? cityName : "");
         validateMetroField(metroRaw, dataRowIndex, displayRowNum, rowData, rowErrors, cellErrors);
+        String trimmedGstin = gstinRaw != null ? gstinRaw.trim().toUpperCase(Locale.ROOT) : "";
+        rowData.put("gstin", trimmedGstin);
+        if (trimmedGstin.isBlank()) {
+          String msg = "GSTIN is required";
+          rowErrors.put("gstin", msg);
+          cellErrors.add(
+              new AuditCellError(dataRowIndex, displayRowNum, "gstin", "GSTIN*", msg, ""));
+        }
         rowData.put("shift", shiftStr != null ? shiftStr : "");
         rowData.put("store", storeName != null ? storeName : "");
         rowData.put("storeCode", storeCode != null ? storeCode : "");
@@ -3022,6 +3035,7 @@ public class AuditImportService {
     if (mapping.brandCol == -1) missingCols.add("Brand*");
     if (mapping.cityCol == -1) missingCols.add("City*");
     if (mapping.metroCol == -1) missingCols.add("Metro/Non-Metro*");
+    if (mapping.gstinCol == -1) missingCols.add("GSTIN*");
     if (mapping.shiftCol == -1) missingCols.add("Shift*");
 
     if (!missingCols.isEmpty()) {
@@ -3209,11 +3223,18 @@ public class AuditImportService {
       }
     }
 
+    String gstinRaw = mapping.gstinCol != -1 ? getString(row.getCell(mapping.gstinCol)) : null;
+    if (gstinRaw == null || gstinRaw.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "GSTIN is required at row " + (rowNum + 1));
+    }
+
     Store store = new Store();
     store.setName(storeName != null && !storeName.isBlank() ? storeName.trim() : null);
     store.setCode(storeCode != null && !storeCode.isBlank() ? storeCode.trim() : null);
     store.setPhoneNum(phone != null && !phone.isBlank() ? phone.trim() : null);
     store.setEmail(email != null && !email.isBlank() ? email.trim() : null);
+    store.setGstin(gstinRaw.trim().toUpperCase(Locale.ROOT));
     store.setStockistType(stockistType);
     store.setStoreType(storeType);
     store.setShift(shift);
@@ -4784,6 +4805,7 @@ public class AuditImportService {
     int addressCol = -1;
     int cityCol = -1;
     int metroCol = -1;
+    int gstinCol = -1;
     int brandCol = -1;
     int sohCol = -1;
     int stockValueCol = -1;
@@ -4964,6 +4986,12 @@ public class AuditImportService {
           case "metroclassification":
           case "metrostatus":
             if (mapping.metroCol == -1) mapping.metroCol = i;
+            break;
+          case "gstin":
+          case "gstno":
+          case "gstnumber":
+          case "gst":
+            if (mapping.gstinCol == -1) mapping.gstinCol = i;
             break;
           case "brand":
             if (mapping.brandCol == -1) mapping.brandCol = i;

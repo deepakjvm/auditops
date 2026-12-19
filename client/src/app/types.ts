@@ -18,10 +18,14 @@ export interface Commercial {
   commercialAgreementUrl?: string;
   commercialType?: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
+  fixedPriceMetro?: number;
+  fixedPriceNonMetro?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
   perAuditorPrice?: number;
+  perAuditorPriceMetro?: number;
+  perAuditorPriceNonMetro?: number;
   commercialSlabs?: string;
   commercialCreatedAt?: string;
   createdByPm?: { id: number; name?: string; email?: string };
@@ -38,10 +42,14 @@ export interface Brand extends RaRecord {
   commercialNo?: string;
   commercialType?: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
+  fixedPriceMetro?: number;
+  fixedPriceNonMetro?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
   perAuditorPrice?: number;
+  perAuditorPriceMetro?: number;
+  perAuditorPriceNonMetro?: number;
   commercialSlabs?: string;
 }
 
@@ -65,6 +73,7 @@ export interface Store extends RaRecord {
   id: number;
   name: string;
   code?: string;
+  gstin?: string | null;
   address?: string;
   phoneNum?: string;
   email?: string;

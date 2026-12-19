@@ -11,8 +11,12 @@ public record BrandRequest(
     String commercialNo,
     String commercialType,
     Double fixedPrice,
+    Double fixedPriceMetro,
+    Double fixedPriceNonMetro,
     Double perPieceMetro,
     Double perPieceNonMetro,
     Integer stockThreshold,
     Double perAuditorPrice,
+    Double perAuditorPriceMetro,
+    Double perAuditorPriceNonMetro,
     JsonNode commercialSlabs) {}

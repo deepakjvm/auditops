@@ -104,6 +104,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
   const [stockistType, setStockistType] = React.useState("");
   const [cityName, setCityName] = React.useState("");
   const [metroType, setMetroType] = React.useState<"Metro" | "Non-Metro" | "">("");
+  const [gstin, setGstin] = React.useState("");
   const [address, setAddress] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -336,6 +337,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       setStockistType(audit.store?.stockistType || "");
       setCityName(audit.hotel?.address?.city?.name || audit.store?.city?.name || "");
       setMetroType(audit.isMetro ? "Metro" : "Non-Metro");
+      setGstin(audit.store?.gstin || "");
       setAddress(audit.hotel?.address?.fullAddress || audit.store?.address || "");
       setPhone(audit.hotel?.phone || audit.store?.phoneNum || "");
       setEmail(audit.store?.email || "");
@@ -574,6 +576,11 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
       return;
     }
 
+    if (!isOyoAudit && !gstin.trim()) {
+      setValidationError("GSTIN is required.");
+      return;
+    }
+
     if (endDate && !scheduledDate) {
       setValidationError("End date cannot be set without an Audit Date.");
       return;
@@ -631,6 +638,7 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
         stockistType: stockistType || null,
         city: cityName || null,
         isMetro: metroType === "Metro",
+        gstin: isOyoAudit ? null : (gstin.trim().toUpperCase() || null),
         address: address || null,
         phone: phone || null,
         email: email || null,
@@ -1080,6 +1088,21 @@ export const AuditUpdateSheet: React.FC<AuditUpdateSheetProps> = ({
                           </SelectContent>
                         </Select>
                       </div>
+
+                      {!isOyoAudit && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="gstin" className="text-xs font-medium">GSTIN *</Label>
+                          <Input
+                            id="gstin"
+                            type="text"
+                            placeholder="e.g. 27AABCU9603R1ZM"
+                            value={gstin}
+                            onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                            className="h-9 text-xs font-mono"
+                            required
+                          />
+                        </div>
+                      )}
 
                       {!isOyoAudit && (
                         <div className="space-y-1.5">

@@ -41,10 +41,14 @@ public class Commercial {
   private String commercialNo;
   private String commercialType;
   private Double fixedPrice;
+  private Double fixedPriceMetro;
+  private Double fixedPriceNonMetro;
   private Double perPieceMetro;
   private Double perPieceNonMetro;
   private Integer stockThreshold;
   private Double perAuditorPrice;
+  private Double perAuditorPriceMetro;
+  private Double perAuditorPriceNonMetro;
 
   @Column(name = "commercial_slabs", columnDefinition = "TEXT")
   private String commercialSlabs;

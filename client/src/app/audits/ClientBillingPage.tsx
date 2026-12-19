@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
+  CellStyle,
   ColDef,
   ICellRendererParams,
   ModuleRegistry,
@@ -13,10 +14,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Building2,
-  Calculator,
   Check,
-  ChevronDown,
-  ChevronUp,
   ChevronsUpDown,
   ExternalLink,
   FileSpreadsheet,
@@ -36,13 +34,7 @@ import { Breadcrumb } from "@/components/admin";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Command,
   CommandEmpty,
@@ -56,14 +48,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { apiUrl, httpClient } from "../dataProvider";
@@ -84,12 +68,17 @@ interface ClientBrandBillingRow {
   commercialSummary?: string | null;
   commercialAgreementUrl?: string | null;
   fixedPrice?: number | null;
+  fixedPriceMetro?: number | null;
+  fixedPriceNonMetro?: number | null;
   perPieceMetro?: number | null;
   perPieceNonMetro?: number | null;
   stockThreshold?: number | null;
   perAuditorPrice?: number | null;
+  perAuditorPriceMetro?: number | null;
+  perAuditorPriceNonMetro?: number | null;
   commercialCreatedAt?: string | null;
   completedAuditCount: number;
+  pendingAuditCount: number;
 }
 
 interface SlabBreakdownItem {
@@ -98,6 +87,8 @@ interface SlabBreakdownItem {
   rangeLabel: string;
   slabType: string;
   fixedPrice?: number | null;
+  fixedPriceMetro?: number | null;
+  fixedPriceNonMetro?: number | null;
   perPieceMetro?: number | null;
   perPieceNonMetro?: number | null;
   auditCount: number;
@@ -118,6 +109,7 @@ interface AuditBillingLineItem {
   storeCode?: string | null;
   storeName?: string | null;
   storeType?: string | null;
+  gstin?: string | null;
   cityName?: string | null;
   state?: string | null;
   zone?: string | null;
@@ -148,10 +140,14 @@ interface BrandBillingBreakdown {
   commercialConfigured: boolean;
   commercialSummary: string;
   fixedPrice?: number | null;
+  fixedPriceMetro?: number | null;
+  fixedPriceNonMetro?: number | null;
   perPieceMetro?: number | null;
   perPieceNonMetro?: number | null;
   stockThreshold?: number | null;
   perAuditorPrice?: number | null;
+  perAuditorPriceMetro?: number | null;
+  perAuditorPriceNonMetro?: number | null;
   auditCount: number;
   completedCount: number;
   ongoingCount: number;
@@ -193,6 +189,28 @@ interface ClientBillingCalculationResponse {
   brands: BrandBillingBreakdown[];
 }
 
+type BrandGridRow = {
+  rowKind: "intro" | "audit" | "total" | "gst" | "grandTotal";
+  auditId?: number | null;
+  description: string;
+  scanCount?: number | null;
+  agreedRate?: number | null;
+  amount?: number | null;
+  gstin?: string;
+  piNumber?: string;
+  formulaApplied?: string;
+  storeName?: string;
+  storeCode?: string;
+  cityName?: string;
+  metroLabel?: string;
+  auditDate?: string;
+};
+
+const isSupportedBillingCommercialType = (type?: string | null) => {
+  const normalized = (type || "").trim().toLowerCase();
+  return normalized === "fixed" || normalized === "per-piece" || normalized === "perpiece";
+};
+
 const formatInr = (val: number | null | undefined, fractionDigits = 2) => {
   if (val == null || Number.isNaN(val)) return "—";
   return new Intl.NumberFormat("en-IN", {
@@ -203,14 +221,24 @@ const formatInr = (val: number | null | undefined, fractionDigits = 2) => {
   }).format(val);
 };
 
+const formatNumber2 = (val: number | null | undefined) => {
+  if (val == null || Number.isNaN(val)) return "";
+  return new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+};
+
 const formatDateLabel = (val?: string | null) => {
-  if (!val) return "—";
+  if (!val) return "";
   try {
     return format(parseISO(val), "dd MMM yyyy");
   } catch {
     return val;
   }
 };
+
+const round2 = (val: number) => Math.round(val * 100) / 100;
 
 const CommercialTypeBadge = ({ type }: { type?: string | null }) => {
   if (!type) {
@@ -223,22 +251,264 @@ const CommercialTypeBadge = ({ type }: { type?: string | null }) => {
       </Badge>
     );
   }
-  const lower = type.toLowerCase();
-  const colorClass =
-    lower === "fixed"
-      ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800"
-      : lower === "min-fixed-per-piece"
-        ? "bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800"
-        : lower === "slab"
-          ? "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800"
-          : lower === "mandays"
-            ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800"
-            : "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800";
-
   return (
-    <Badge variant="outline" className={cn("text-[11px] font-medium", colorClass)}>
+    <Badge variant="outline" className="text-[11px] font-medium">
       {formatCommercialTypeLabel(type)}
     </Badge>
+  );
+};
+
+interface BrandBillingGridProps {
+  calc: ClientBillingCalculationResponse;
+  brand: BrandBillingBreakdown;
+  gridThemeClass: string;
+  onSelectAudit: (auditId: number) => void;
+}
+
+const BrandBillingGrid = ({
+  calc,
+  brand,
+  gridThemeClass,
+  onSelectAudit,
+}: BrandBillingGridProps) => {
+  const normalizedType = (brand.commercialType || "").trim().toLowerCase();
+  const isPerPiece = normalizedType === "per-piece" || normalizedType === "perpiece";
+
+  const rowData = useMemo<BrandGridRow[]>(() => {
+    const introRow: BrandGridRow = {
+      rowKind: "intro",
+      description: `${calc.clientName} (${brand.brandName}) Audit`,
+    };
+
+    const auditRows: BrandGridRow[] = (brand.audits || []).map((a) => ({
+      rowKind: "audit",
+      auditId: a.auditId,
+      description: a.storeName || "",
+      scanCount: a.physicalStockQty ?? a.quantityUsed ?? null,
+      agreedRate: a.appliedRate ?? null,
+      amount: a.amount ?? null,
+      gstin: a.gstin || "",
+      piNumber: a.proformaNumber || "",
+      formulaApplied: a.explanation || "",
+      storeName: a.storeName || "",
+      storeCode: a.storeCode || "",
+      cityName: a.cityName || "",
+      metroLabel: a.isMetro ? "Metro" : "Non-Metro",
+      auditDate: formatDateLabel(a.auditDate),
+    }));
+
+    const totalAmount = round2(
+      auditRows.reduce((sum, r) => sum + (typeof r.amount === "number" ? r.amount : 0), 0),
+    );
+    const gstAmount = round2(totalAmount * 0.18);
+    // Grand Total = Total - GST 18% (per explicit business rule)
+    const grandTotal = round2(totalAmount - gstAmount);
+
+    return [
+      introRow,
+      ...auditRows,
+      {
+        rowKind: "total",
+        description: "Total",
+        amount: totalAmount,
+      },
+      {
+        rowKind: "gst",
+        description: "GST 18%",
+        amount: gstAmount,
+      },
+      {
+        rowKind: "grandTotal",
+        description: "Grand Total",
+        amount: grandTotal,
+      },
+    ];
+  }, [calc, brand]);
+
+  const yellowCellStyle = useCallback(
+    (params: { data?: BrandGridRow }): CellStyle | null => {
+      if (params.data?.rowKind === "grandTotal") {
+        return {
+          backgroundColor: "#FFFF00",
+          color: "#000000",
+          fontWeight: "700",
+        };
+      }
+      if (params.data?.rowKind === "total" || params.data?.rowKind === "gst") {
+        return {
+          fontWeight: "600",
+        };
+      }
+      return null;
+    },
+    [],
+  );
+
+  const columnDefs = useMemo<ColDef<BrandGridRow>[]>(() => {
+    const leftCols: ColDef<BrandGridRow>[] = [
+      {
+        headerName: "Audit ID",
+        field: "auditId",
+        width: 95,
+        sortable: false,
+        cellRenderer: (params: ICellRendererParams<BrandGridRow>) => {
+          const id = params.data?.auditId;
+          if (!id) return null;
+          return (
+            <button
+              type="button"
+              className="font-mono text-xs text-primary hover:underline cursor-pointer"
+              onClick={() => onSelectAudit(id)}
+            >
+              {id}
+            </button>
+          );
+        },
+      },
+    ];
+
+    const mainCols: ColDef<BrandGridRow>[] = [
+      {
+        headerName: "Description",
+        field: "description",
+        minWidth: 260,
+        flex: 1.5,
+        sortable: false,
+        headerClass: "billing-yellow-header",
+        cellStyle: yellowCellStyle,
+      },
+    ];
+
+    if (isPerPiece) {
+      mainCols.push(
+        {
+          headerName: "Scan count",
+          field: "scanCount",
+          minWidth: 115,
+          sortable: false,
+          type: "numericColumn",
+          headerClass: "billing-yellow-header",
+          cellStyle: yellowCellStyle,
+          valueFormatter: (params) =>
+            params.value != null ? Number(params.value).toLocaleString("en-IN") : "",
+        },
+        {
+          headerName: "Agreed Rate",
+          field: "agreedRate",
+          minWidth: 120,
+          sortable: false,
+          type: "numericColumn",
+          headerClass: "billing-yellow-header",
+          cellStyle: yellowCellStyle,
+          valueFormatter: (params) =>
+            params.value != null ? formatNumber2(Number(params.value)) : "",
+        },
+      );
+    }
+
+    mainCols.push(
+      {
+        headerName: "Bill Amount",
+        field: "amount",
+        minWidth: 130,
+        sortable: false,
+        type: "numericColumn",
+        headerClass: "billing-yellow-header",
+        cellStyle: yellowCellStyle,
+        valueFormatter: (params) =>
+          params.value != null ? formatNumber2(Number(params.value)) : "",
+      },
+      {
+        headerName: "GSTIN",
+        field: "gstin",
+        minWidth: 165,
+        sortable: false,
+        headerClass: "billing-yellow-header",
+        cellStyle: yellowCellStyle,
+        cellClass: "font-mono text-xs",
+      },
+      {
+        headerName: "PI NUMBER",
+        field: "piNumber",
+        minWidth: 145,
+        sortable: false,
+        headerClass: "billing-yellow-header",
+        cellStyle: yellowCellStyle,
+        cellClass: "font-mono text-xs",
+      },
+    );
+
+    const rightCols: ColDef<BrandGridRow>[] = [
+      {
+        headerName: "Formula Applied",
+        field: "formulaApplied",
+        minWidth: 260,
+        flex: 1.5,
+        sortable: false,
+        cellClass: "text-xs text-muted-foreground",
+      },
+      {
+        headerName: "Store Name",
+        field: "storeName",
+        minWidth: 170,
+        sortable: false,
+      },
+      {
+        headerName: "Store Code",
+        field: "storeCode",
+        minWidth: 125,
+        sortable: false,
+        cellClass: "font-mono text-xs",
+      },
+      {
+        headerName: "City Name",
+        field: "cityName",
+        minWidth: 130,
+        sortable: false,
+      },
+      {
+        headerName: "Metro/Non-Metro",
+        field: "metroLabel",
+        minWidth: 140,
+        sortable: false,
+      },
+      {
+        headerName: "Audit Date",
+        field: "auditDate",
+        minWidth: 120,
+        sortable: false,
+      },
+    ];
+
+    return [...leftCols, ...mainCols, ...rightCols];
+  }, [isPerPiece, onSelectAudit, yellowCellStyle]);
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: false,
+      filter: false,
+      resizable: true,
+    }),
+    [],
+  );
+
+  const gridHeight = Math.min(560, 56 + rowData.length * 38);
+
+  return (
+    <div
+      className={cn("w-full rounded-lg border overflow-hidden", gridThemeClass)}
+      style={{ height: gridHeight }}
+    >
+      <AgGridReact<BrandGridRow>
+        rowData={rowData}
+        columnDefs={columnDefs}
+        defaultColDef={defaultColDef}
+        rowHeight={38}
+        headerHeight={40}
+        suppressCellFocus={true}
+        enableCellTextSelection={true}
+      />
+    </div>
   );
 };
 
@@ -277,7 +547,6 @@ export const ClientBillingPage = () => {
 
   const [clientComboOpen, setClientComboOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [expandedBrandIds, setExpandedBrandIds] = useState<Record<number, boolean>>({});
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
 
   const fromStr = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : undefined;
@@ -315,7 +584,6 @@ export const ClientBillingPage = () => {
   const handleSelectClient = useCallback(
     (clientId: number | null) => {
       setSelectedClientId(clientId);
-      setExpandedBrandIds({});
       updateUrlParams(clientId, dateRange);
     },
     [dateRange, updateUrlParams],
@@ -385,7 +653,15 @@ export const ClientBillingPage = () => {
     () => (calc ? calc.brands.filter((b) => !b.commercialConfigured) : []),
     [calc],
   );
+  const unsupportedCommercialBrands = useMemo(
+    () =>
+      calc
+        ? calc.brands.filter((b) => !isSupportedBillingCommercialType(b.commercialType))
+        : [],
+    [calc],
+  );
   const hasMissingCommercialBrands = missingCommercialBrands.length > 0;
+  const hasUnsupportedCommercialBrands = unsupportedCommercialBrands.length > 0;
   const hasNoCompletedAudits = Boolean(calc && calc.completedAudits === 0);
   const hasMissingPhysicalQtyAudits = Boolean(
     calc && calc.missingPhysicalQtyAudits > 0,
@@ -396,6 +672,7 @@ export const ClientBillingPage = () => {
     isDownloading ||
     calculationQry.isLoading ||
     hasMissingCommercialBrands ||
+    hasUnsupportedCommercialBrands ||
     hasNoCompletedAudits ||
     hasMissingPhysicalQtyAudits ||
     hasZeroAuditorAudits;
@@ -501,19 +778,6 @@ export const ClientBillingPage = () => {
           ),
       },
       {
-        headerName: "Commercial No.",
-        field: "commercialNo",
-        minWidth: 135,
-        flex: 0.9,
-        valueGetter: (params) => params.data?.commercialNo || "—",
-        cellRenderer: (params: ICellRendererParams<ClientBrandBillingRow>) =>
-          params.data?.commercialNo ? (
-            <span className="font-mono text-xs">{params.data.commercialNo}</span>
-          ) : (
-            <span className="text-muted-foreground italic text-xs">—</span>
-          ),
-      },
-      {
         headerName: "Commercial Type",
         field: "commercialType",
         minWidth: 145,
@@ -566,14 +830,6 @@ export const ClientBillingPage = () => {
         },
       },
       {
-        headerName: "Commercial Date",
-        field: "commercialCreatedAt",
-        minWidth: 130,
-        flex: 0.85,
-        valueGetter: (params) => formatDateLabel(params.data?.commercialCreatedAt),
-        cellClass: "text-xs text-muted-foreground",
-      },
-      {
         headerName: "Completed audits",
         field: "completedAuditCount",
         minWidth: 145,
@@ -582,38 +838,54 @@ export const ClientBillingPage = () => {
         valueFormatter: (params) =>
           params.value != null ? Number(params.value).toLocaleString("en-IN") : "0",
       },
+      {
+        headerName: "Pending audits",
+        field: "pendingAuditCount",
+        minWidth: 135,
+        flex: 0.75,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? Number(params.value).toLocaleString("en-IN") : "0",
+      },
     ],
     [],
   );
 
-  const toggleBrandExpand = (brandId: number) => {
-    setExpandedBrandIds((prev) => ({
-      ...prev,
-      [brandId]: !prev[brandId],
-    }));
-  };
-
   const rows = billingTableQry.data ?? [];
 
   const worksheetDisabledReason = !selectedClientId
-    ? "Select a client filter to enable Billing worksheet export"
+    ? "Select a client filter to enable worksheet download"
     : hasMissingCommercialBrands
-      ? "Configure commercial data for all brands of this client to generate the billing worksheet"
-      : hasNoCompletedAudits
-        ? "No completed audits found for this client in the selected duration"
-        : hasMissingPhysicalQtyAudits
-          ? "Physical stock quantity is missing for one or more quantity-based completed audits"
-          : hasZeroAuditorAudits
-            ? "One or more completed audits have 0 assigned auditors"
-            : "Download detailed Excel billing worksheet for selected client";
+      ? "Configure commercial data for all brands of this client to download the worksheet"
+      : hasUnsupportedCommercialBrands
+        ? "One or more brands use a commercial type not yet supported by the worksheet"
+        : hasNoCompletedAudits
+          ? "No completed audits found for this client in the selected duration"
+          : hasMissingPhysicalQtyAudits
+            ? "Physical stock quantity is missing for one or more quantity-based completed audits"
+            : hasZeroAuditorAudits
+              ? "One or more completed audits have 0 assigned auditors"
+              : "Download Excel billing worksheet for selected client";
 
   return (
     <div className="space-y-4 pb-12">
+      <style>{`
+        .ag-header-cell.billing-yellow-header {
+          background-color: #ffff00 !important;
+          color: #000000 !important;
+          font-weight: 700 !important;
+        }
+        .ag-header-cell.billing-yellow-header .ag-header-cell-text {
+          color: #000000 !important;
+          font-weight: 700 !important;
+        }
+      `}</style>
+
       <Breadcrumb>
         <Breadcrumb.PageItem>Client Billing</Breadcrumb.PageItem>
       </Breadcrumb>
 
-      {/* Page Header (without bottom horizontal rule) */}
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
@@ -623,7 +895,7 @@ export const ClientBillingPage = () => {
         </div>
       </div>
 
-      {/* Filters on Left, Billing Worksheet Button on Right (no border/card container) */}
+      {/* Filters on Left, Download Worksheet Button on Right */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Client Filter */}
@@ -718,7 +990,7 @@ export const ClientBillingPage = () => {
           />
         </div>
 
-        {/* Right Side: Billing Worksheet Button */}
+        {/* Right Side: Download Worksheet Button */}
         <div className="flex items-center justify-end">
           <Button
             type="button"
@@ -732,12 +1004,12 @@ export const ClientBillingPage = () => {
             ) : (
               <FileSpreadsheet className="h-4 w-4" />
             )}
-            <span>Billing worksheet</span>
+            <span>Download worksheet</span>
           </Button>
         </div>
       </div>
 
-      {/* Main Table: All Clients & Brands with Commercial Data & Completed Audits */}
+      {/* Main Table: All Clients & Brands with Commercial Data, Completed & Pending Audits */}
       <div
         className={cn("w-full rounded-lg border shadow-xs overflow-hidden", gridThemeClass)}
         style={{ height: Math.max(320, Math.min(580, 110 + Math.max(rows.length, 4) * 42)) }}
@@ -773,6 +1045,26 @@ export const ClientBillingPage = () => {
                     {missingCommercialBrands.map((b) => b.brandName).join(", ")}
                   </span>
                   ). Billing worksheet generation is disabled until commercial data is provided for all brands under this client.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {hasUnsupportedCommercialBrands && !hasMissingCommercialBrands && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50/90 dark:border-amber-800 dark:bg-amber-950/40 p-3.5 flex items-start gap-3 text-xs text-amber-950 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Worksheet export unavailable for unsupported commercial type(s)
+                </p>
+                <p className="text-amber-900/90 dark:text-amber-300/90">
+                  Only Fixed and Per-Piece commercial types are currently supported for worksheet download. Unsupported brand(s):{" "}
+                  <span className="font-semibold">
+                    {unsupportedCommercialBrands
+                      .map((b) => `${b.brandName} (${b.commercialType || "unconfigured"})`)
+                      .join(", ")}
+                  </span>
+                  .
                 </p>
               </div>
             </div>
@@ -833,36 +1125,17 @@ export const ClientBillingPage = () => {
           calculationQry.isError ||
           (calc != null && calc.completedAudits > 0)) && (
           <div className="space-y-4 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
-                  <Calculator className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold tracking-tight">
-                    How Billing Is Calculated
-                    {calc?.clientName ? ` — ${calc.clientName}` : ""}
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Brand-wise commercial rate application for completed audits in{" "}
-                    <span className="font-medium text-foreground">
-                      {calc?.durationLabel || (fromStr ? `${fromStr} – ${toStr}` : "All Time")}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              {calc && (
-                <Badge variant="secondary" className="w-fit text-xs font-medium">
-                  Duration: {calc.durationLabel}
-                </Badge>
-              )}
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight">
+                {calc?.clientName || selectedClient?.name || "Client"} billing
+              </h2>
             </div>
 
             {calculationQry.isLoading ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Skeleton className="h-20 w-full rounded-xl" />
-                  <Skeleton className="h-20 w-full rounded-xl" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                  <Skeleton className="h-16 w-full rounded-lg" />
+                  <Skeleton className="h-16 w-full rounded-lg" />
                 </div>
                 <Skeleton className="h-44 w-full rounded-xl" />
               </div>
@@ -875,40 +1148,34 @@ export const ClientBillingPage = () => {
               </Card>
             ) : calc ? (
               <>
-                {/* Top Summary KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Card className="border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent">
-                    <CardContent className="p-4">
-                      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground block">
+                {/* Compact KPI Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg">
+                  <Card>
+                    <CardContent className="px-3 py-2.5">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
                         Total Billable Amount
                       </span>
-                      <span className="text-2xl font-bold text-foreground mt-1 block">
+                      <span className="text-lg font-bold text-foreground mt-0.5 block leading-tight">
                         {calc.totalBillableAmount != null
                           ? formatInr(calc.totalBillableAmount)
                           : "Pending Requirements"}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                        Across {calc.brands.length} brand(s)
                       </span>
                     </CardContent>
                   </Card>
 
                   <Card>
-                    <CardContent className="p-4">
-                      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground block">
+                    <CardContent className="px-3 py-2.5">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
                         Completed Audits
                       </span>
-                      <span className="text-2xl font-bold text-foreground mt-1 block">
+                      <span className="text-lg font-bold text-foreground mt-0.5 block leading-tight">
                         {calc.completedAudits.toLocaleString("en-IN")}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground mt-0.5 block">
-                        Only approved completed audits are included in client billing
                       </span>
                     </CardContent>
                   </Card>
                 </div>
 
-                {/* Brand-by-Brand Formula Cards */}
+                {/* Brand-by-Brand Billing Grids (always visible) */}
                 {calc.brands.length === 0 ? (
                   <Card>
                     <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -916,212 +1183,46 @@ export const ClientBillingPage = () => {
                     </CardContent>
                   </Card>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-6 pt-1">
                     {calc.brands.map((b) => {
-                      const isExpanded = Boolean(expandedBrandIds[b.brandId]);
+                      const supported = isSupportedBillingCommercialType(b.commercialType);
                       return (
-                        <Card key={b.brandId} className="overflow-hidden">
-                          <CardHeader className="pb-3 bg-muted/20 border-b">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <CardTitle className="text-base font-semibold">
-                                  {b.brandName}
-                                </CardTitle>
-                                <CommercialTypeBadge type={b.commercialType} />
-                                {b.commercialNo && (
-                                  <Badge variant="outline" className="font-mono text-[11px]">
-                                    #{b.commercialNo}
-                                  </Badge>
-                                )}
-                                <Badge variant="secondary" className="text-[11px]">
-                                  {b.completedCount.toLocaleString("en-IN")} completed audit
-                                  {b.completedCount === 1 ? "" : "s"}
-                                </Badge>
-                              </div>
-                              <div className="text-left sm:text-right">
-                                <span className="text-[11px] uppercase tracking-wider text-muted-foreground block">
-                                  Brand Subtotal
-                                </span>
-                                <span className="text-lg font-bold text-foreground">
-                                  {b.totalAmount != null
-                                    ? formatInr(b.totalAmount)
-                                    : "Not Configured"}
-                                </span>
-                              </div>
+                        <div key={b.brandId} className="space-y-2.5">
+                          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-base font-semibold tracking-tight">
+                                {b.brandName}
+                              </h3>
+                              <CommercialTypeBadge type={b.commercialType} />
+                              <Badge variant="secondary" className="text-[11px]">
+                                {b.completedCount.toLocaleString("en-IN")} completed audit
+                                {b.completedCount === 1 ? "" : "s"}
+                              </Badge>
                             </div>
-                            <CardDescription className="text-xs mt-1">
-                              Current Commercial Rule:{" "}
+                            <div className="text-xs text-muted-foreground">
                               <span className="font-medium text-foreground">
                                 {b.commercialSummary}
                               </span>
-                            </CardDescription>
-                          </CardHeader>
-
-                          <CardContent className="pt-4 space-y-4">
-                            {/* Step-by-step calculation */}
-                            <div className="rounded-lg border bg-muted/20 p-3.5 space-y-1.5">
-                              <div className="text-xs font-semibold text-foreground mb-1">
-                                Calculation Breakdown
-                              </div>
-                              <ul className="space-y-1 text-xs text-muted-foreground">
-                                {b.formulaSteps.map((step, idx) => (
-                                  <li key={idx} className="flex items-start gap-2">
-                                    <span className="text-primary font-semibold mt-0.5">•</span>
-                                    <span className="text-foreground/90">{step}</span>
-                                  </li>
-                                ))}
-                              </ul>
                             </div>
+                          </div>
 
-                            {/* Slab summary table when commercial type is Slab */}
-                            {b.slabs && b.slabs.length > 0 && (
-                              <div className="rounded-md border overflow-hidden">
-                                <Table>
-                                  <TableHeader>
-                                    <TableRow className="bg-muted/40">
-                                      <TableHead className="text-xs">Slab Range</TableHead>
-                                      <TableHead className="text-xs">Pricing Rule</TableHead>
-                                      <TableHead className="text-xs text-right">Audits</TableHead>
-                                      <TableHead className="text-xs text-right">Metro Pcs</TableHead>
-                                      <TableHead className="text-xs text-right">Non-Metro Pcs</TableHead>
-                                      <TableHead className="text-xs text-right">Subtotal</TableHead>
-                                    </TableRow>
-                                  </TableHeader>
-                                  <TableBody>
-                                    {b.slabs.map((slab, idx) => (
-                                      <TableRow key={idx} className="text-xs">
-                                        <TableCell className="font-medium">{slab.rangeLabel}</TableCell>
-                                        <TableCell>
-                                          {slab.slabType === "fixed"
-                                            ? `Fixed ${formatInr(slab.fixedPrice)}`
-                                            : `${formatInr(slab.perPieceMetro)} Metro / ${formatInr(slab.perPieceNonMetro)} Non-Metro`}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                          {slab.auditCount.toLocaleString("en-IN")}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                          {slab.metroPieces.toLocaleString("en-IN")}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                          {slab.nonMetroPieces.toLocaleString("en-IN")}
-                                        </TableCell>
-                                        <TableCell className="text-right font-semibold">
-                                          {formatInr(slab.subtotalAmount)}
-                                        </TableCell>
-                                      </TableRow>
-                                    ))}
-                                  </TableBody>
-                                </Table>
-                              </div>
-                            )}
-
-                            {/* Expandable line-item audit table */}
-                            {b.audits && b.audits.length > 0 && (
-                              <div>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground gap-1.5 cursor-pointer"
-                                  onClick={() => toggleBrandExpand(b.brandId)}
-                                >
-                                  {isExpanded ? (
-                                    <ChevronUp className="h-3.5 w-3.5" />
-                                  ) : (
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                  )}
-                                  <span>
-                                    {isExpanded
-                                      ? `Hide audit-wise breakdown (${b.audits.length})`
-                                      : `Show audit-wise breakdown (${b.audits.length})`}
-                                  </span>
-                                </Button>
-
-                                {isExpanded && (
-                                  <div className="mt-2 rounded-md border overflow-x-auto">
-                                    <Table>
-                                      <TableHeader>
-                                        <TableRow className="bg-muted/40">
-                                          <TableHead className="text-xs">Audit ID</TableHead>
-                                          <TableHead className="text-xs">Commercial</TableHead>
-                                          <TableHead className="text-xs">Store</TableHead>
-                                          <TableHead className="text-xs">City / Tier</TableHead>
-                                          <TableHead className="text-xs">Audit Date</TableHead>
-                                          <TableHead className="text-xs">Physical Qty / Mandays</TableHead>
-                                          <TableHead className="text-xs text-right">Amount</TableHead>
-                                          <TableHead className="text-xs">Formula Applied</TableHead>
-                                        </TableRow>
-                                      </TableHeader>
-                                      <TableBody>
-                                        {b.audits.map((item) => (
-                                          <TableRow key={item.auditId} className="text-xs">
-                                            <TableCell className="font-mono">
-                                              <button
-                                                type="button"
-                                                className="text-primary hover:underline font-semibold cursor-pointer"
-                                                onClick={() => setSelectedAuditId(item.auditId)}
-                                              >
-                                                #{item.auditId}
-                                              </button>
-                                            </TableCell>
-                                            <TableCell>
-                                              <CommercialTypeBadge type={item.commercialType} />
-                                            </TableCell>
-                                            <TableCell>
-                                              <div className="font-medium">
-                                                {item.storeName || "—"}
-                                              </div>
-                                              {item.storeCode && (
-                                                <div className="text-[10px] text-muted-foreground font-mono">
-                                                  {item.storeCode}
-                                                </div>
-                                              )}
-                                            </TableCell>
-                                            <TableCell>
-                                              <div>{item.cityName || "—"}</div>
-                                              <div className="text-[10px] text-muted-foreground">
-                                                {item.isMetro ? "Metro" : "Non-Metro"}
-                                              </div>
-                                            </TableCell>
-                                            <TableCell>{formatDateLabel(item.auditDate)}</TableCell>
-                                            <TableCell>
-                                              <div className="flex flex-wrap items-center gap-1.5">
-                                                {item.missingPhysicalQty ? (
-                                                  <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                                                    Physical Qty Null
-                                                  </Badge>
-                                                ) : item.commercialType === "mandays" ? (
-                                                  <span>{item.mandays ?? 0} manday(s)</span>
-                                                ) : item.quantityUsed != null ? (
-                                                  <span>
-                                                    {item.quantityUsed.toLocaleString("en-IN")} pcs
-                                                  </span>
-                                                ) : (
-                                                  <span>—</span>
-                                                )}
-                                                {item.zeroAuditors && (
-                                                  <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                                                    0 Auditors
-                                                  </Badge>
-                                                )}
-                                              </div>
-                                            </TableCell>
-                                            <TableCell className="text-right font-semibold whitespace-nowrap">
-                                              {formatInr(item.amount)}
-                                            </TableCell>
-                                            <TableCell className="text-muted-foreground max-w-xs">
-                                              {item.explanation || "—"}
-                                            </TableCell>
-                                          </TableRow>
-                                        ))}
-                                      </TableBody>
-                                    </Table>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </CardContent>
-                        </Card>
+                          {!supported ? (
+                            <div className="rounded-lg border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">
+                              This page does not support the{" "}
+                              <span className="font-medium text-foreground">
+                                {b.commercialType || "unconfigured"}
+                              </span>{" "}
+                              commercial type yet.
+                            </div>
+                          ) : b.completedCount > 0 && (b.audits?.length ?? 0) > 0 ? (
+                            <BrandBillingGrid
+                              calc={calc}
+                              brand={b}
+                              gridThemeClass={gridThemeClass}
+                              onSelectAudit={setSelectedAuditId}
+                            />
+                          ) : null}
+                        </div>
                       );
                     })}
                   </div>

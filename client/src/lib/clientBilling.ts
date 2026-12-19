@@ -5,8 +5,48 @@ export interface CommercialSlabItem {
   maxQty?: number | string | null;
   slabType: "fixed" | "per-piece";
   fixedPrice?: number | string | null;
+  fixedPriceMetro?: number | string | null;
+  fixedPriceNonMetro?: number | string | null;
   perPieceMetro?: number | string | null;
   perPieceNonMetro?: number | string | null;
+}
+
+function resolveFixedPrice(
+  comm: {
+    fixedPrice?: number | null;
+    fixedPriceMetro?: number | null;
+    fixedPriceNonMetro?: number | null;
+  },
+  isMetro: boolean,
+): number | null {
+  const primary = isMetro ? comm.fixedPriceMetro : comm.fixedPriceNonMetro;
+  if (primary != null) return Number(primary);
+  if (comm.fixedPrice != null) return Number(comm.fixedPrice);
+  const fallback = isMetro ? comm.fixedPriceNonMetro : comm.fixedPriceMetro;
+  return fallback != null ? Number(fallback) : null;
+}
+
+function resolvePerAuditorPrice(
+  comm: {
+    perAuditorPrice?: number | null;
+    perAuditorPriceMetro?: number | null;
+    perAuditorPriceNonMetro?: number | null;
+  },
+  isMetro: boolean,
+): number | null {
+  const primary = isMetro ? comm.perAuditorPriceMetro : comm.perAuditorPriceNonMetro;
+  if (primary != null) return Number(primary);
+  if (comm.perAuditorPrice != null) return Number(comm.perAuditorPrice);
+  const fallback = isMetro ? comm.perAuditorPriceNonMetro : comm.perAuditorPriceMetro;
+  return fallback != null ? Number(fallback) : null;
+}
+
+function resolveSlabFixedPrice(slab: CommercialSlabItem, isMetro: boolean): number {
+  const primary = isMetro ? slab.fixedPriceMetro : slab.fixedPriceNonMetro;
+  if (primary != null && primary !== "") return Number(primary) || 0;
+  if (slab.fixedPrice != null && slab.fixedPrice !== "") return Number(slab.fixedPrice) || 0;
+  const fallback = isMetro ? slab.fixedPriceNonMetro : slab.fixedPriceMetro;
+  return fallback != null && fallback !== "" ? Number(fallback) || 0 : 0;
 }
 
 export interface ClientBillingCalculation {
@@ -103,7 +143,7 @@ export function calculateClientBilling(
 
   switch (commType) {
     case "fixed": {
-      const fixed = comm.fixedPrice != null ? Number(comm.fixedPrice) : null;
+      const fixed = resolveFixedPrice(comm, isMetro);
       if (fixed == null) {
         return {
           commercialType: "fixed",
@@ -126,9 +166,8 @@ export function calculateClientBilling(
         quantityType: "none",
         rate: fixed,
         isMetro,
-        formulaDescription: `Flat fixed price: ₹${fixed.toLocaleString("en-IN")}`,
-        explanation:
-          "Audit price is a flat fixed fee billed to the client regardless of piece count or location.",
+        formulaDescription: `Fixed price (${isMetro ? "Metro" : "Non-Metro"}): ₹${fixed.toLocaleString("en-IN")}`,
+        explanation: `Fixed fee billed to the client based on ${isMetro ? "Metro" : "Non-Metro"} classification.`,
       };
     }
 
@@ -173,8 +212,7 @@ export function calculateClientBilling(
 
       const threshold =
         comm.stockThreshold != null ? Number(comm.stockThreshold) : null;
-      const baseFixed =
-        comm.fixedPrice != null ? Number(comm.fixedPrice) : null;
+      const baseFixed = resolveFixedPrice(comm, isMetro);
 
       if (
         threshold != null &&
@@ -241,7 +279,7 @@ export function calculateClientBilling(
             "Physical stock quantity is required for min-fixed / per-piece commercial billing.",
         };
       }
-      const fixedMin = comm.fixedPrice != null ? Number(comm.fixedPrice) : null;
+      const fixedMin = resolveFixedPrice(comm, isMetro);
       const rate = isMetro
         ? comm.perPieceMetro != null
           ? Number(comm.perPieceMetro)
@@ -338,7 +376,7 @@ export function calculateClientBilling(
             : "above";
 
         if (matched.slabType === "fixed") {
-          const price = Number(matched.fixedPrice) || 0;
+          const price = resolveSlabFixedPrice(matched, isMetro);
           return {
             commercialType: "slab",
             isConfigured: true,
@@ -356,8 +394,8 @@ export function calculateClientBilling(
               slabType: "fixed",
               fixedPrice: price,
             },
-            formulaDescription: `Slab [${minQ} to ${maxQStr}]: Flat ₹${price.toLocaleString("en-IN")}`,
-            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from Physical Stock) falls in slab ${minQ} to ${maxQStr} with flat price.`,
+            formulaDescription: `Slab [${minQ} to ${maxQStr}]: Flat ₹${price.toLocaleString("en-IN")} (${isMetro ? "Metro" : "Non-Metro"})`,
+            explanation: `Quantity (${baseQuantity.toLocaleString("en-IN")} pcs from Physical Stock) falls in slab ${minQ} to ${maxQStr} with fixed ${isMetro ? "Metro" : "Non-Metro"} price.`,
           };
         } else {
           const rate = isMetro
@@ -402,8 +440,7 @@ export function calculateClientBilling(
     }
 
     case "mandays": {
-      const pricePerAuditor =
-        comm.perAuditorPrice != null ? Number(comm.perAuditorPrice) : null;
+      const pricePerAuditor = resolvePerAuditorPrice(comm, isMetro);
       if (pricePerAuditor == null) {
         return {
           commercialType: "mandays",
@@ -451,8 +488,8 @@ export function calculateClientBilling(
         rate: pricePerAuditor,
         isMetro,
         mandays: effectiveMandays,
-        formulaDescription: `${effectiveMandays} manday(s) × ₹${pricePerAuditor.toLocaleString("en-IN")} / auditor`,
-        explanation: `Calculated as ${effectiveMandays} manday(s) at agreed rate of ₹${pricePerAuditor.toLocaleString("en-IN")} per auditor.`,
+        formulaDescription: `${effectiveMandays} manday(s) × ₹${pricePerAuditor.toLocaleString("en-IN")} / auditor (${isMetro ? "Metro" : "Non-Metro"})`,
+        explanation: `Calculated as ${effectiveMandays} manday(s) at agreed ${isMetro ? "Metro" : "Non-Metro"} rate of ₹${pricePerAuditor.toLocaleString("en-IN")} per auditor.`,
       };
     }
 

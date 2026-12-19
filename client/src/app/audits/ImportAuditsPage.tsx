@@ -180,6 +180,12 @@ export const TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Audit billing & city classification: Metro or Non-Metro.",
   },
   {
+    header: "GSTIN*",
+    requirement: "required",
+    format: "Alphanumeric GSTIN",
+    description: "Store / party GST Identification Number (e.g. 27AABCU9603R1ZM).",
+  },
+  {
     header: "Phone",
     requirement: "optional",
     format: "Phone number",
@@ -1658,6 +1664,26 @@ export const ImportAuditsPage = () => {
             );
           }
           return <span className="truncate">{val}</span>;
+        },
+      },
+      {
+        headerName: "GSTIN*",
+        field: "gstin",
+        minWidth: 165,
+        cellRenderer: (params: ICellRendererParams) => {
+          const err = params.data?._errors?.gstin;
+          const val = params.value != null ? String(params.value) : "";
+          if (err) {
+            return (
+              <span
+                className="truncate text-destructive font-medium text-xs"
+                title={err}
+              >
+                {val || "Missing GSTIN"}
+              </span>
+            );
+          }
+          return <span className="truncate font-mono text-xs">{val}</span>;
         },
       },
       {

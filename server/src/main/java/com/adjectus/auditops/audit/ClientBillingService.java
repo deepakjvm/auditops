@@ -140,8 +140,62 @@ public class ClientBillingService {
       String rangeLabel,
       String slabType,
       Double fixedPrice,
+      Double fixedPriceMetro,
+      Double fixedPriceNonMetro,
       Double perPieceMetro,
       Double perPieceNonMetro) {}
+
+  public static Double resolveFixedPrice(Commercial comm, boolean isMetro) {
+    if (comm == null) {
+      return null;
+    }
+    Double primary = isMetro ? comm.getFixedPriceMetro() : comm.getFixedPriceNonMetro();
+    if (primary != null) {
+      return primary;
+    }
+    if (comm.getFixedPrice() != null) {
+      return comm.getFixedPrice();
+    }
+    return isMetro ? comm.getFixedPriceNonMetro() : comm.getFixedPriceMetro();
+  }
+
+  public static Double resolvePerAuditorPrice(Commercial comm, boolean isMetro) {
+    if (comm == null) {
+      return null;
+    }
+    Double primary = isMetro ? comm.getPerAuditorPriceMetro() : comm.getPerAuditorPriceNonMetro();
+    if (primary != null) {
+      return primary;
+    }
+    if (comm.getPerAuditorPrice() != null) {
+      return comm.getPerAuditorPrice();
+    }
+    return isMetro ? comm.getPerAuditorPriceNonMetro() : comm.getPerAuditorPriceMetro();
+  }
+
+  private static Double resolveSlabFixedPrice(ParsedSlab slab, boolean isMetro) {
+    if (slab == null) {
+      return null;
+    }
+    Double primary = isMetro ? slab.fixedPriceMetro() : slab.fixedPriceNonMetro();
+    if (primary != null) {
+      return primary;
+    }
+    if (slab.fixedPrice() != null) {
+      return slab.fixedPrice();
+    }
+    return isMetro ? slab.fixedPriceNonMetro() : slab.fixedPriceMetro();
+  }
+
+  public static boolean isWorksheetSupportedCommercialType(String commType) {
+    if (commType == null || commType.isBlank()) {
+      return false;
+    }
+    String normalized = commType.trim().toLowerCase(Locale.ROOT);
+    return "fixed".equals(normalized)
+        || "per-piece".equals(normalized)
+        || "perpiece".equals(normalized);
+  }
 
   private record DetailedCalculationResult(
       BillingCalculationResult base,
@@ -231,7 +285,7 @@ public class ClientBillingService {
 
     switch (commType) {
       case "fixed" -> {
-        Double fixed = commercial.getFixedPrice();
+        Double fixed = resolveFixedPrice(commercial, isMetro);
         if (fixed == null) {
           return new DetailedCalculationResult(
               new BillingCalculationResult(
@@ -249,7 +303,11 @@ public class ClientBillingService {
         return new DetailedCalculationResult(
             new BillingCalculationResult(
                 fixed,
-                String.format(Locale.ROOT, "Fixed price per audit: ₹%.2f", fixed),
+                String.format(
+                    Locale.ROOT,
+                    "Fixed price per audit (%s): ₹%.2f",
+                    isMetro ? "Metro" : "Non-Metro",
+                    fixed),
                 "fixed",
                 null,
                 null,
@@ -299,7 +357,7 @@ public class ClientBillingService {
         }
 
         Integer threshold = commercial.getStockThreshold();
-        Double baseFixed = commercial.getFixedPrice();
+        Double baseFixed = resolveFixedPrice(commercial, isMetro);
 
         if (threshold != null && threshold > 0 && baseFixed != null && baseFixed > 0) {
           double total;
@@ -378,7 +436,7 @@ public class ClientBillingService {
               actualMandays);
         }
         int effectiveQty = Math.max(0, physicalStockQty);
-        Double fixedMin = commercial.getFixedPrice();
+        Double fixedMin = resolveFixedPrice(commercial, isMetro);
         Double rate = isMetro ? commercial.getPerPieceMetro() : commercial.getPerPieceNonMetro();
         if (rate == null) {
           rate =
@@ -501,20 +559,22 @@ public class ClientBillingService {
         String maxQStr =
             matchedSlab.maxQty() != null ? String.valueOf(matchedSlab.maxQty()) : "unbounded";
         if ("fixed".equalsIgnoreCase(matchedSlab.slabType())) {
-          double price = matchedSlab.fixedPrice() != null ? matchedSlab.fixedPrice() : 0.0;
+          Double resolvedPrice = resolveSlabFixedPrice(matchedSlab, isMetro);
+          double price = resolvedPrice != null ? resolvedPrice : 0.0;
           String explanation =
               String.format(
                   Locale.ROOT,
-                  "Physical quantity %d pcs falls into slab (%d to %s pcs): Fixed price ₹%.2f",
+                  "Physical quantity %d pcs falls into slab (%d to %s pcs): Fixed price ₹%.2f (%s)",
                   effectiveQty,
                   matchedSlab.minQty(),
                   maxQStr,
-                  price);
+                  price,
+                  isMetro ? "Metro" : "Non-Metro");
           return new DetailedCalculationResult(
               new BillingCalculationResult(
                   price, explanation, "slab", effectiveQty, "PHYSICAL_STOCK", price, isMetro),
               matchedSlab.index(),
-              matchedSlab.rangeLabel() + " (Fixed)",
+              matchedSlab.rangeLabel() + " (Fixed - " + (isMetro ? "Metro" : "Non-Metro") + ")",
               actualMandays);
         } else {
           Double rateObj = isMetro ? matchedSlab.perPieceMetro() : matchedSlab.perPieceNonMetro();
@@ -550,7 +610,7 @@ public class ClientBillingService {
       }
 
       case "mandays" -> {
-        Double pricePerAuditor = commercial.getPerAuditorPrice();
+        Double pricePerAuditor = resolvePerAuditorPrice(commercial, isMetro);
         if (pricePerAuditor == null) {
           return new DetailedCalculationResult(
               new BillingCalculationResult(
@@ -583,9 +643,10 @@ public class ClientBillingService {
         String explanation =
             String.format(
                 Locale.ROOT,
-                "%d manday(s) × ₹%.2f per auditor = ₹%.2f",
+                "%d manday(s) × ₹%.2f per auditor (%s) = ₹%.2f",
                 actualMandays,
                 pricePerAuditor,
+                isMetro ? "Metro" : "Non-Metro",
                 total);
         return new DetailedCalculationResult(
             new BillingCalculationResult(
@@ -640,6 +701,16 @@ public class ClientBillingService {
             slabNode.hasNonNull("fixedPrice") && !slabNode.path("fixedPrice").asText("").isBlank()
                 ? slabNode.path("fixedPrice").asDouble()
                 : null;
+        Double fixedPriceMetro =
+            slabNode.hasNonNull("fixedPriceMetro")
+                    && !slabNode.path("fixedPriceMetro").asText("").isBlank()
+                ? Double.valueOf(slabNode.path("fixedPriceMetro").asDouble())
+                : fixedPrice;
+        Double fixedPriceNonMetro =
+            slabNode.hasNonNull("fixedPriceNonMetro")
+                    && !slabNode.path("fixedPriceNonMetro").asText("").isBlank()
+                ? Double.valueOf(slabNode.path("fixedPriceNonMetro").asDouble())
+                : fixedPrice;
         Double perPieceMetro =
             slabNode.hasNonNull("perPieceMetro")
                     && !slabNode.path("perPieceMetro").asText("").isBlank()
@@ -652,7 +723,16 @@ public class ClientBillingService {
                 : null;
         list.add(
             new ParsedSlab(
-                i, minQty, maxQty, rangeLabel, slabType, fixedPrice, perPieceMetro, perPieceNonMetro));
+                i,
+                minQty,
+                maxQty,
+                rangeLabel,
+                slabType,
+                fixedPrice,
+                fixedPriceMetro,
+                fixedPriceNonMetro,
+                perPieceMetro,
+                perPieceNonMetro));
       }
       return list;
     } catch (Exception e) {
@@ -693,7 +773,9 @@ public class ClientBillingService {
     }
 
     Map<Long, Long> completedCountsByBrandId =
-        queryCompletedAuditCountsByBrand(clientId, from, to, isPm, pmEmail);
+        queryAuditCountsByBrand(clientId, from, to, isPm, pmEmail, true);
+    Map<Long, Long> pendingCountsByBrandId =
+        queryAuditCountsByBrand(clientId, from, to, isPm, pmEmail, false);
 
     List<ClientBrandBillingRow> rows = new ArrayList<>();
     for (Client client : accessibleClients) {
@@ -716,12 +798,18 @@ public class ClientBillingService {
                 null,
                 null,
                 null,
+                null,
+                null,
+                null,
+                null,
+                0L,
                 0L));
         continue;
       }
 
       for (Brand brand : clientBrands) {
         long completedCount = completedCountsByBrandId.getOrDefault(brand.getId(), 0L);
+        long pendingCount = pendingCountsByBrandId.getOrDefault(brand.getId(), 0L);
         Commercial comm = brand.getCurrentCommercial();
         rows.add(
             new ClientBrandBillingRow(
@@ -735,12 +823,17 @@ public class ClientBillingService {
                 describeCommercial(comm),
                 resolveAgreementUrl(comm != null ? comm.getCommercialAgreementUrl() : null),
                 comm != null ? comm.getFixedPrice() : null,
+                comm != null ? comm.getFixedPriceMetro() : null,
+                comm != null ? comm.getFixedPriceNonMetro() : null,
                 comm != null ? comm.getPerPieceMetro() : null,
                 comm != null ? comm.getPerPieceNonMetro() : null,
                 comm != null ? comm.getStockThreshold() : null,
                 comm != null ? comm.getPerAuditorPrice() : null,
+                comm != null ? comm.getPerAuditorPriceMetro() : null,
+                comm != null ? comm.getPerAuditorPriceNonMetro() : null,
                 comm != null ? comm.getCommercialCreatedAt() : null,
-                completedCount));
+                completedCount,
+                pendingCount));
       }
     }
 
@@ -783,8 +876,8 @@ public class ClientBillingService {
     return clientRepo.findAll();
   }
 
-  private Map<Long, Long> queryCompletedAuditCountsByBrand(
-      Long clientId, LocalDate from, LocalDate to, boolean isPm, String pmEmail) {
+  private Map<Long, Long> queryAuditCountsByBrand(
+      Long clientId, LocalDate from, LocalDate to, boolean isPm, String pmEmail, boolean completed) {
     if (entityManager == null) {
       return Collections.emptyMap();
     }
@@ -795,15 +888,25 @@ public class ClientBillingService {
     Join<Audit, Store> storeJoin = root.join("store", JoinType.INNER);
     Join<Store, Brand> brandJoin = storeJoin.join("brand", JoinType.INNER);
     Join<Brand, Client> clientJoin = brandJoin.join("client", JoinType.INNER);
-    Join<Audit, Completed> completedJoin = root.join("completed", JoinType.INNER);
+    Join<Audit, Completed> completedJoin =
+        root.join("completed", completed ? JoinType.INNER : JoinType.LEFT);
     var proformaJoin = root.join("proforma", JoinType.LEFT);
     var pmJoin = proformaJoin.join("projectManager", JoinType.LEFT);
 
     List<Predicate> predicates = new ArrayList<>();
     predicates.add(cb.isNull(root.get("cancelled")));
     predicates.add(cb.isNull(root.get("hotel")));
-    predicates.add(cb.equal(completedJoin.get("status"), "APPROVED"));
-    predicates.add(cb.isNotNull(completedJoin.get("approvedAt")));
+    if (completed) {
+      predicates.add(cb.equal(completedJoin.get("status"), "APPROVED"));
+      predicates.add(cb.isNotNull(completedJoin.get("approvedAt")));
+    } else {
+      predicates.add(
+          cb.or(
+              cb.isNull(root.get("completed")),
+              cb.isNull(completedJoin.get("status")),
+              cb.notEqual(completedJoin.get("status"), "APPROVED"),
+              cb.isNull(completedJoin.get("approvedAt"))));
+    }
 
     if (isPm) {
       String normEmail = pmEmail != null ? pmEmail.trim().toLowerCase(Locale.ROOT) : "";
@@ -846,9 +949,9 @@ public class ClientBillingService {
     Map<Long, Long> map = new HashMap<>();
     for (Tuple tuple : tuples) {
       Long brandId = tuple.get(0, Long.class);
-      Long completed = tuple.get(1, Long.class);
+      Long count = tuple.get(1, Long.class);
       if (brandId != null) {
-        map.put(brandId, completed != null ? completed : 0L);
+        map.put(brandId, count != null ? count : 0L);
       }
     }
     return map;
@@ -888,6 +991,22 @@ public class ClientBillingService {
       Long clientId, LocalDate from, LocalDate to) {
     ClientBillingCalculationResponse calc = getClientBillingCalculation(clientId, from, to);
 
+    List<String> unsupportedBrands =
+        calc.brands().stream()
+            .filter(b -> !isWorksheetSupportedCommercialType(b.commercialType()))
+            .map(
+                b ->
+                    b.brandName()
+                        + " ("
+                        + (b.commercialType() != null ? b.commercialType() : "unconfigured")
+                        + ")")
+            .toList();
+    if (!unsupportedBrands.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Cannot generate billing worksheet: unsupported commercial type for brand(s): "
+              + String.join(", ", unsupportedBrands));
+    }
     if (calc.completedAudits() == 0) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
@@ -1209,6 +1328,7 @@ public class ClientBillingService {
               store != null ? store.getCode() : null,
               store != null ? store.getName() : null,
               store != null && store.getStoreType() != null ? store.getStoreType().name() : null,
+              store != null ? store.getGstin() : null,
               city != null ? city.getName() : null,
               city != null ? city.getState() : null,
               city != null ? city.getZone() : null,
@@ -1251,6 +1371,8 @@ public class ClientBillingService {
                 slab.rangeLabel(),
                 slab.slabType(),
                 slab.fixedPrice(),
+                slab.fixedPriceMetro(),
+                slab.fixedPriceNonMetro(),
                 slab.perPieceMetro(),
                 slab.perPieceNonMetro(),
                 stats[0],
@@ -1288,10 +1410,14 @@ public class ClientBillingService {
         configured,
         commercialSummary,
         brandCurrentComm != null ? brandCurrentComm.getFixedPrice() : null,
+        brandCurrentComm != null ? brandCurrentComm.getFixedPriceMetro() : null,
+        brandCurrentComm != null ? brandCurrentComm.getFixedPriceNonMetro() : null,
         brandCurrentComm != null ? brandCurrentComm.getPerPieceMetro() : null,
         brandCurrentComm != null ? brandCurrentComm.getPerPieceNonMetro() : null,
         brandCurrentComm != null ? brandCurrentComm.getStockThreshold() : null,
         brandCurrentComm != null ? brandCurrentComm.getPerAuditorPrice() : null,
+        brandCurrentComm != null ? brandCurrentComm.getPerAuditorPriceMetro() : null,
+        brandCurrentComm != null ? brandCurrentComm.getPerAuditorPriceNonMetro() : null,
         auditCount,
         completedCount,
         ongoingCount,
@@ -1407,8 +1533,8 @@ public class ClientBillingService {
         }
         if (comm.getStockThreshold() != null
             && comm.getStockThreshold() > 0
-            && comm.getFixedPrice() != null
-            && comm.getFixedPrice() > 0
+            && resolveFixedPrice(comm, li.isMetro()) != null
+            && resolveFixedPrice(comm, li.isMetro()) > 0
             && li.quantityUsed() != null) {
           if (li.quantityUsed() <= comm.getStockThreshold()) {
             withinThresh++;
@@ -1422,15 +1548,41 @@ public class ClientBillingService {
 
     switch (commType) {
       case "fixed" -> {
-        double fixed = comm.getFixedPrice() != null ? comm.getFixedPrice() : 0.0;
-        steps.add("Rate card: Fixed flat price of " + formatCurrency(fixed) + " per audit.");
-        long validAudits = brandAudits.size() - zeroAuditorCount;
-        steps.add(
-            formatInt(validAudits)
-                + " completed audit(s) × "
-                + formatCurrency(fixed)
-                + " = "
-                + formatCurrency(totalAmount != null ? totalAmount : validAudits * fixed));
+        Double metroRate = resolveFixedPrice(comm, true);
+        Double nonMetroRate = resolveFixedPrice(comm, false);
+        if (Objects.equals(metroRate, nonMetroRate)) {
+          double fixed = metroRate != null ? metroRate : 0.0;
+          steps.add("Rate card: Fixed flat price of " + formatCurrency(fixed) + " per audit.");
+          long validAudits = brandAudits.size() - zeroAuditorCount;
+          steps.add(
+              formatInt(validAudits)
+                  + " completed audit(s) × "
+                  + formatCurrency(fixed)
+                  + " = "
+                  + formatCurrency(totalAmount != null ? totalAmount : validAudits * fixed));
+        } else {
+          steps.add(
+              "Rate card: Fixed price "
+                  + formatCurrency(metroRate)
+                  + " (Metro), "
+                  + formatCurrency(nonMetroRate)
+                  + " (Non-Metro) per audit.");
+          if (metroAudits > 0) {
+            steps.add(
+                "Metro cities ("
+                    + formatInt(metroAudits)
+                    + " audit(s)): "
+                    + formatCurrency(metroAmt));
+          }
+          if (nonMetroAudits > 0) {
+            steps.add(
+                "Non-Metro cities ("
+                    + formatInt(nonMetroAudits)
+                    + " audit(s)): "
+                    + formatCurrency(nonMetroAmt));
+          }
+          steps.add("Brand Total = " + formatCurrency(totalAmount != null ? totalAmount : 0.0));
+        }
       }
       case "per-piece", "perpiece", "fixed+per-piece" -> {
         Integer threshold = comm.getStockThreshold();
@@ -1494,10 +1646,14 @@ public class ClientBillingService {
         steps.add("Brand Total = " + formatCurrency(totalAmount != null ? totalAmount : 0.0));
       }
       case "min-fixed-per-piece" -> {
+        Double minMetro = resolveFixedPrice(comm, true);
+        Double minNonMetro = resolveFixedPrice(comm, false);
         steps.add(
             "Rate card: Higher per audit of Minimum "
-                + formatCurrency(comm.getFixedPrice())
-                + " OR "
+                + formatCurrency(minMetro)
+                + " (Metro) / "
+                + formatCurrency(minNonMetro)
+                + " (Non-Metro) OR "
                 + formatCurrency(comm.getPerPieceMetro())
                 + "/pc (Metro) / "
                 + formatCurrency(comm.getPerPieceNonMetro())
@@ -1513,9 +1669,7 @@ public class ClientBillingService {
         if (minFloorCount > 0 || perPieceCount > 0) {
           steps.add(
               formatInt(minFloorCount)
-                  + " audit(s) billed at minimum "
-                  + formatCurrency(comm.getFixedPrice())
-                  + "; "
+                  + " audit(s) billed at minimum fixed; "
                   + formatInt(perPieceCount)
                   + " audit(s) billed at per-piece rate.");
         }
@@ -1545,12 +1699,16 @@ public class ClientBillingService {
         for (SlabBreakdownItem s : slabBreakdowns) {
           if (s.auditCount() == 0) continue;
           if ("fixed".equalsIgnoreCase(s.slabType())) {
+            Double fm = s.fixedPriceMetro() != null ? s.fixedPriceMetro() : s.fixedPrice();
+            Double fn = s.fixedPriceNonMetro() != null ? s.fixedPriceNonMetro() : s.fixedPrice();
             steps.add(
                 "Slab ["
                     + s.rangeLabel()
                     + " @ Fixed "
-                    + formatCurrency(s.fixedPrice())
-                    + "]: "
+                    + formatCurrency(fm)
+                    + " Metro / "
+                    + formatCurrency(fn)
+                    + " Non-Metro]: "
                     + formatInt(s.auditCount())
                     + " audit(s) ("
                     + formatInt(s.totalPieces())
@@ -1577,16 +1735,34 @@ public class ClientBillingService {
         steps.add("Brand Total = " + formatCurrency(totalAmount != null ? totalAmount : 0.0));
       }
       case "mandays" -> {
-        double perAuditor = comm.getPerAuditorPrice() != null ? comm.getPerAuditorPrice() : 0.0;
-        steps.add("Rate card: " + formatCurrency(perAuditor) + " per auditor-day (manday).");
-        steps.add(
-            formatInt(brandAudits.size() - zeroAuditorCount)
-                + " audit(s) totaling "
-                + formatInt(mandaysSum)
-                + " manday(s) × "
-                + formatCurrency(perAuditor)
-                + " = "
-                + formatCurrency(totalAmount != null ? totalAmount : mandaysSum * perAuditor));
+        Double metroRate = resolvePerAuditorPrice(comm, true);
+        Double nonMetroRate = resolvePerAuditorPrice(comm, false);
+        if (Objects.equals(metroRate, nonMetroRate)) {
+          double perAuditor = metroRate != null ? metroRate : 0.0;
+          steps.add("Rate card: " + formatCurrency(perAuditor) + " per auditor-day (manday).");
+          steps.add(
+              formatInt(brandAudits.size() - zeroAuditorCount)
+                  + " audit(s) totaling "
+                  + formatInt(mandaysSum)
+                  + " manday(s) × "
+                  + formatCurrency(perAuditor)
+                  + " = "
+                  + formatCurrency(totalAmount != null ? totalAmount : mandaysSum * perAuditor));
+        } else {
+          steps.add(
+              "Rate card: "
+                  + formatCurrency(metroRate)
+                  + " (Metro) / "
+                  + formatCurrency(nonMetroRate)
+                  + " (Non-Metro) per auditor-day (manday).");
+          if (metroAudits > 0) {
+            steps.add("Metro cities (" + formatInt(metroAudits) + " audit(s)): " + formatCurrency(metroAmt));
+          }
+          if (nonMetroAudits > 0) {
+            steps.add("Non-Metro cities (" + formatInt(nonMetroAudits) + " audit(s)): " + formatCurrency(nonMetroAmt));
+          }
+          steps.add("Brand Total = " + formatCurrency(totalAmount != null ? totalAmount : 0.0));
+        }
       }
       default -> steps.add("Unsupported commercial type: " + commType);
     }
@@ -1623,15 +1799,22 @@ public class ClientBillingService {
       return false;
     }
     String type = comm.getCommercialType().trim().toLowerCase(Locale.ROOT);
+    boolean hasFixed =
+        comm.getFixedPriceMetro() != null
+            || comm.getFixedPriceNonMetro() != null
+            || comm.getFixedPrice() != null;
+    boolean hasPerAuditor =
+        comm.getPerAuditorPriceMetro() != null
+            || comm.getPerAuditorPriceNonMetro() != null
+            || comm.getPerAuditorPrice() != null;
     return switch (type) {
-      case "fixed" -> comm.getFixedPrice() != null;
+      case "fixed" -> hasFixed;
       case "per-piece", "perpiece", "fixed+per-piece" ->
           comm.getPerPieceMetro() != null || comm.getPerPieceNonMetro() != null;
       case "min-fixed-per-piece" ->
-          comm.getFixedPrice() != null
-              && (comm.getPerPieceMetro() != null || comm.getPerPieceNonMetro() != null);
+          hasFixed && (comm.getPerPieceMetro() != null || comm.getPerPieceNonMetro() != null);
       case "slab" -> !parseSlabs(comm.getCommercialSlabs()).isEmpty();
-      case "mandays" -> comm.getPerAuditorPrice() != null;
+      case "mandays" -> hasPerAuditor;
       default -> false;
     };
   }
@@ -1642,17 +1825,27 @@ public class ClientBillingService {
     }
     String type = comm.getCommercialType().trim().toLowerCase(Locale.ROOT);
     return switch (type) {
-      case "fixed" ->
-          comm.getFixedPrice() != null
-              ? "Fixed: " + formatCurrency(comm.getFixedPrice()) + " / audit"
-              : "Fixed (price not set)";
+      case "fixed" -> {
+        Double fm = resolveFixedPrice(comm, true);
+        Double fn = resolveFixedPrice(comm, false);
+        if (fm == null && fn == null) {
+          yield "Fixed (price not set)";
+        }
+        if (Objects.equals(fm, fn)) {
+          yield "Fixed: " + formatCurrency(fm) + " / audit";
+        }
+        yield "Fixed: " + formatCurrency(fm) + " Metro | " + formatCurrency(fn) + " Non-Metro";
+      }
       case "per-piece", "perpiece", "fixed+per-piece" -> {
+        Double fm = resolveFixedPrice(comm, true);
+        Double fn = resolveFixedPrice(comm, false);
         if (comm.getStockThreshold() != null
             && comm.getStockThreshold() > 0
-            && comm.getFixedPrice() != null
-            && comm.getFixedPrice() > 0) {
+            && (fm != null && fm > 0 || fn != null && fn > 0)) {
           yield "Base "
-              + formatCurrency(comm.getFixedPrice())
+              + (Objects.equals(fm, fn)
+                  ? formatCurrency(fm)
+                  : formatCurrency(fm) + " M / " + formatCurrency(fn) + " NM")
               + " (≤ "
               + formatInt(comm.getStockThreshold())
               + " pcs) + Metro: "
@@ -1666,14 +1859,21 @@ public class ClientBillingService {
             + formatCurrency(comm.getPerPieceNonMetro())
             + "/pc";
       }
-      case "min-fixed-per-piece" ->
-          "Min Fixed: "
-              + formatCurrency(comm.getFixedPrice())
-              + " OR Metro: "
-              + formatCurrency(comm.getPerPieceMetro())
-              + "/pc | Non-Metro: "
-              + formatCurrency(comm.getPerPieceNonMetro())
-              + "/pc";
+      case "min-fixed-per-piece" -> {
+        Double fm = resolveFixedPrice(comm, true);
+        Double fn = resolveFixedPrice(comm, false);
+        String minLabel =
+            Objects.equals(fm, fn)
+                ? formatCurrency(fm)
+                : formatCurrency(fm) + " Metro / " + formatCurrency(fn) + " Non-Metro";
+        yield "Min Fixed: "
+            + minLabel
+            + " OR Metro: "
+            + formatCurrency(comm.getPerPieceMetro())
+            + "/pc | Non-Metro: "
+            + formatCurrency(comm.getPerPieceNonMetro())
+            + "/pc";
+      }
       case "slab" -> {
         List<ParsedSlab> slabs = parseSlabs(comm.getCommercialSlabs());
         if (slabs.isEmpty()) {
@@ -1685,7 +1885,17 @@ public class ClientBillingService {
           ParsedSlab s = slabs.get(i);
           sb.append(s.rangeLabel()).append(": ");
           if ("fixed".equalsIgnoreCase(s.slabType())) {
-            sb.append("Fixed ").append(formatCurrency(s.fixedPrice()));
+            Double fm = resolveSlabFixedPrice(s, true);
+            Double fn = resolveSlabFixedPrice(s, false);
+            if (Objects.equals(fm, fn)) {
+              sb.append("Fixed ").append(formatCurrency(fm));
+            } else {
+              sb.append("Fixed ")
+                  .append(formatCurrency(fm))
+                  .append(" Metro / ")
+                  .append(formatCurrency(fn))
+                  .append(" Non-Metro");
+            }
           } else {
             sb.append(formatCurrency(s.perPieceMetro()))
                 .append(" Metro / ")
@@ -1695,10 +1905,21 @@ public class ClientBillingService {
         }
         yield sb.toString();
       }
-      case "mandays" ->
-          comm.getPerAuditorPrice() != null
-              ? "Mandays: " + formatCurrency(comm.getPerAuditorPrice()) + " / auditor"
-              : "Mandays (rate not set)";
+      case "mandays" -> {
+        Double am = resolvePerAuditorPrice(comm, true);
+        Double an = resolvePerAuditorPrice(comm, false);
+        if (am == null && an == null) {
+          yield "Mandays (rate not set)";
+        }
+        if (Objects.equals(am, an)) {
+          yield "Mandays: " + formatCurrency(am) + " / auditor";
+        }
+        yield "Mandays: "
+            + formatCurrency(am)
+            + " Metro | "
+            + formatCurrency(an)
+            + " Non-Metro / auditor";
+      }
       default -> comm.getCommercialType();
     };
   }

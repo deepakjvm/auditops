@@ -207,6 +207,7 @@ public class AuditMultiDayStatusTest {
         "Brand*",
         "City*",
         "Metro/Non-Metro*",
+        "GSTIN*",
         "Type (Warehouse, Store, ...)*",
         "Internal Team"
       };
@@ -227,8 +228,9 @@ public class AuditMultiDayStatusTest {
       row.createCell(9).setCellValue(brand.getName());
       row.createCell(10).setCellValue("Delhi");
       row.createCell(11).setCellValue("Metro");
-      row.createCell(12).setCellValue("Store");
-      row.createCell(13).setCellValue(auditor.getName());
+      row.createCell(12).setCellValue("27AABCU9603R1ZM");
+      row.createCell(13).setCellValue("Store");
+      row.createCell(14).setCellValue(auditor.getName());
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -395,6 +397,7 @@ public class AuditMultiDayStatusTest {
         "Brand*",
         "City*",
         "Metro/Non-Metro*",
+        "GSTIN*",
         "Type (Warehouse, Store, ...)*",
         "Internal Team"
       };
@@ -415,8 +418,9 @@ public class AuditMultiDayStatusTest {
       row.createCell(9).setCellValue(brand.getName());
       row.createCell(10).setCellValue("Delhi");
       row.createCell(11).setCellValue("Metro");
-      row.createCell(12).setCellValue("Store");
-      row.createCell(13).setCellValue(auditor.getName());
+      row.createCell(12).setCellValue("27AABCU9603R1ZM");
+      row.createCell(13).setCellValue("Store");
+      row.createCell(14).setCellValue(auditor.getName());
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -657,6 +661,7 @@ public class AuditMultiDayStatusTest {
         "Brand*",
         "City*",
         "Metro/Non-Metro*",
+        "GSTIN*",
         "Type (Warehouse, Store, ...)*",
         "Internal Team"
       };
@@ -676,8 +681,9 @@ public class AuditMultiDayStatusTest {
       row.createCell(9).setCellValue(brand.getName());
       row.createCell(10).setCellValue(cityName);
       row.createCell(11).setCellValue("Metro");
-      row.createCell(12).setCellValue("Store");
-      row.createCell(13).setCellValue(emp.getName());
+      row.createCell(12).setCellValue("27AABCU9603R1ZM");
+      row.createCell(13).setCellValue("Store");
+      row.createCell(14).setCellValue(emp.getName());
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -728,6 +734,7 @@ public class AuditMultiDayStatusTest {
         "Brand*",
         "City*",
         "Metro/Non-Metro*",
+        "GSTIN*",
         "Type (Warehouse, Store, ...)*",
         "Internal Team"
       };
@@ -747,8 +754,9 @@ public class AuditMultiDayStatusTest {
       row1.createCell(9).setCellValue(brand.getName());
       row1.createCell(10).setCellValue(cityName);
       row1.createCell(11).setCellValue("Metro");
-      row1.createCell(12).setCellValue("Store");
-      row1.createCell(13).setCellValue(emp2.getName());
+      row1.createCell(12).setCellValue("27AABCU9603R1ZM");
+      row1.createCell(13).setCellValue("Store");
+      row1.createCell(14).setCellValue(emp2.getName());
 
       Row row2 = sheet.createRow(2);
       row2.createCell(0).setCellValue(piNumber2);
@@ -763,8 +771,9 @@ public class AuditMultiDayStatusTest {
       row2.createCell(9).setCellValue(brand.getName());
       row2.createCell(10).setCellValue(cityName);
       row2.createCell(11).setCellValue("Metro");
-      row2.createCell(12).setCellValue("Store");
-      row2.createCell(13).setCellValue(emp2.getName());
+      row2.createCell(12).setCellValue("27AABCU9603R1ZM");
+      row2.createCell(13).setCellValue("Store");
+      row2.createCell(14).setCellValue(emp2.getName());
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -797,6 +806,7 @@ public class AuditMultiDayStatusTest {
         "Brand*",
         "City*",
         "Metro/Non-Metro*",
+        "GSTIN*",
         "Internal Team",
         "Update note*"
       };
@@ -813,8 +823,9 @@ public class AuditMultiDayStatusTest {
       row.createCell(6).setCellValue(brand.getName());
       row.createCell(7).setCellValue(cityName);
       row.createCell(8).setCellValue("Metro");
-      row.createCell(9).setCellValue(emp.getName());
-      row.createCell(10).setCellValue("Trying excel overlap update");
+      row.createCell(9).setCellValue("27AABCU9603R1ZM");
+      row.createCell(10).setCellValue(emp.getName());
+      row.createCell(11).setCellValue("Trying excel overlap update");
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);

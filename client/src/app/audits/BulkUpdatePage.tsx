@@ -168,6 +168,12 @@ export const UPDATE_TEMPLATE_HEADERS_DOCS: HeaderDoc[] = [
     description: "Audit billing & city classification: Metro or Non-Metro.",
   },
   {
+    header: "GSTIN*",
+    requirement: "required",
+    format: "Alphanumeric GSTIN",
+    description: "Store / party GST Identification Number (e.g. 27AABCU9603R1ZM).",
+  },
+  {
     header: "Phone",
     requirement: "optional",
     format: "Phone number",
@@ -799,6 +805,7 @@ export const BulkUpdatePage = () => {
       else if (colKey === "totalRooms") displayName = "Total Rooms";
       else if (colKey === "city") displayName = "City*";
       else if (colKey === "isMetro") displayName = "Metro/Non-Metro*";
+      else if (colKey === "gstin") displayName = "GSTIN*";
       else if (colKey === "cluster") displayName = "Cluster";
       else if (colKey === "hub") displayName = "Hub*";
       else if (colKey === "landmark") displayName = "Landmark";

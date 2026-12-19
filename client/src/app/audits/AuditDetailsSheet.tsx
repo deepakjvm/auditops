@@ -947,6 +947,14 @@ export const AuditDetailsSheet: React.FC<AuditDetailsSheetProps> = ({
                                 </div>
                                 <div>
                                   <span className="text-xs text-muted-foreground block">
+                                    GSTIN
+                                  </span>
+                                  <span className="font-medium font-mono text-xs">
+                                    {audit.store?.gstin || "-"}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-xs text-muted-foreground block">
                                     Store Contact
                                   </span>
                                   <div className="space-y-0.5">

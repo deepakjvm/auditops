@@ -332,28 +332,32 @@ public class ClientBillingControllerTest {
     assertThat(xlsx.length).isGreaterThan(1000);
 
     try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(xlsx))) {
-      assertThat(wb.getNumberOfSheets()).isEqualTo(2);
-      Sheet summarySheet = wb.getSheet("Billing Summary");
-      Sheet detailSheet = wb.getSheet("Audit Details");
-      assertThat(summarySheet).isNotNull();
-      assertThat(detailSheet).isNotNull();
+      assertThat(wb.getNumberOfSheets()).isEqualTo(1);
+      Sheet sheet = wb.getSheet("Billing Worksheet");
+      assertThat(sheet).isNotNull();
 
-      // Summary sheet checks: "Completed Audits", no "Scope", no "SOH Fallback Audits"
-      assertThat(summarySheet.getRow(4).getCell(0).getStringCellValue())
-          .isEqualTo("Completed Audits");
-      assertThat(summarySheet.getRow(4).getCell(3)).isNull();
-      assertThat(summarySheet.getRow(5).getCell(3)).isNull();
+      // Verify first table header is bold and yellow
+      Row headerRow = sheet.getRow(0);
+      assertThat(headerRow.getCell(0).getStringCellValue()).isEqualTo("Description");
+      assertThat(wb.getFontAt(headerRow.getCell(0).getCellStyle().getFontIndex()).getBold()).isTrue();
 
-      // Detail sheet should not include "PI Date", "Qty Source", "Billing Basis", or "Physical Qty Used"
-      Row detailHeader = detailSheet.getRow(0);
-      for (int c = 0; c < detailHeader.getLastCellNum(); c++) {
-        String hdr = detailHeader.getCell(c).getStringCellValue();
-        assertThat(hdr).isNotIn("PI Date", "Qty Source", "Billing Basis", "Physical Qty Used");
+      // Verify tables contain Total, GST 18%, and Grand Total rows
+      boolean foundTotal = false;
+      boolean foundGst = false;
+      boolean foundGrandTotal = false;
+      for (Row r : sheet) {
+        if (r.getCell(0) == null) continue;
+        String desc = r.getCell(0).getStringCellValue();
+        if ("Total".equals(desc)) foundTotal = true;
+        if ("GST 18%".equals(desc)) foundGst = true;
+        if ("Grand Total".equals(desc)) {
+          foundGrandTotal = true;
+          assertThat(wb.getFontAt(r.getCell(0).getCellStyle().getFontIndex()).getBold()).isTrue();
+        }
       }
-      assertThat(detailSheet.getLastRowNum()).isEqualTo(3);
-      Row totalRow = detailSheet.getRow(3);
-      assertThat(totalRow.getCell(0).getStringCellValue()).isEqualTo("TOTAL");
-      assertThat(totalRow.getCell(25).getCellFormula()).isEqualTo("SUM(Z2:Z3)");
+      assertThat(foundTotal).isTrue();
+      assertThat(foundGst).isTrue();
+      assertThat(foundGrandTotal).isTrue();
     }
   }
 
@@ -778,26 +782,12 @@ public class ClientBillingControllerTest {
         .andExpect(jsonPath("$.brands[0].metroAmount").value(5000.0))
         .andExpect(jsonPath("$.brands[0].nonMetroAmount").value(5500.0));
 
-    MvcResult wsRes =
-        mockMvc
-            .perform(
-                get("/api/client-billing/worksheet")
-                    .param("clientId", String.valueOf(client.getId()))
-                    .header("Authorization", "Bearer " + bhToken))
-            .andExpect(status().isOk())
-            .andReturn();
-
-    try (Workbook wb = WorkbookFactory.create(new ByteArrayInputStream(wsRes.getResponse().getContentAsByteArray()))) {
-      Sheet summarySheet = wb.getSheetAt(0);
-      boolean foundLabel = false;
-      for (Row r : summarySheet) {
-        for (var cell : r) {
-          if ("Min Fixed / Per-Piece".equals(cell.toString())) {
-            foundLabel = true;
-          }
-        }
-      }
-      assertThat(foundLabel).isTrue();
-    }
+    // Worksheet download is disabled/rejected for unsupported commercial types like min-fixed-per-piece
+    mockMvc
+        .perform(
+            get("/api/client-billing/worksheet")
+                .param("clientId", String.valueOf(client.getId()))
+                .header("Authorization", "Bearer " + bhToken))
+        .andExpect(status().isBadRequest());
   }
 }

@@ -123,7 +123,7 @@ public class AuditsTemplateVendorImportTest {
         }
       }
 
-      assertThat(headers).contains("From Date*", "To Date", "From Time*", "To Time*", "Shift*", "Metro/Non-Metro*", "Vendor", "Freelancers", "Note");
+      assertThat(headers).contains("From Date*", "To Date", "From Time*", "To Time*", "Shift*", "Metro/Non-Metro*", "GSTIN*", "Vendor", "Freelancers", "Note");
       assertThat(headers).doesNotContain("Client*", "RBM", "RBM No.", "Commercial*");
     }
 
@@ -155,7 +155,7 @@ public class AuditsTemplateVendorImportTest {
           updateHeaders.add(cell.getStringCellValue());
         }
       }
-      assertThat(updateHeaders).contains("City*", "Metro/Non-Metro*", "Update note*");
+      assertThat(updateHeaders).contains("City*", "Metro/Non-Metro*", "GSTIN*", "Update note*");
     }
   }
 
@@ -202,7 +202,7 @@ public class AuditsTemplateVendorImportTest {
       Row header = sheet.createRow(0);
       String[] headers = {
         "PI No.*", "PI Amount", "Party Code", "Party Name", "From Date", "To Date", "From Time", "To Time",
-        "Shift*", "Brand*", "City*", "Metro/Non-Metro*", "Type (Warehouse, Store, ...)*"
+        "Shift*", "Brand*", "City*", "Metro/Non-Metro*", "GSTIN*", "Type (Warehouse, Store, ...)*"
       };
       for (int i = 0; i < headers.length; i++) {
         header.createCell(i).setCellValue(headers[i]);
@@ -216,7 +216,8 @@ public class AuditsTemplateVendorImportTest {
       row1.createCell(9).setCellValue("Test Brand");
       row1.createCell(10).setCellValue("Delhi");
       row1.createCell(11).setCellValue("Metro");
-      row1.createCell(12).setCellValue("Warehouse");
+      row1.createCell(12).setCellValue("27AABCU9603R1ZM");
+      row1.createCell(13).setCellValue("Warehouse");
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);
@@ -245,7 +246,7 @@ public class AuditsTemplateVendorImportTest {
       String[] headers = {
         "PI No.*", "PI Amount", "Party Code", "Party Name", "Location*",
         "Supervisor Name*", "Supervisor Contact*", "From Date*", "To Date*",
-        "From Time*", "To Time*", "Shift*", "Brand*", "City*", "Metro/Non-Metro*", "Store Code*",
+        "From Time*", "To Time*", "Shift*", "Brand*", "City*", "Metro/Non-Metro*", "GSTIN*", "Store Code*",
         "Store Name*", "Address*", "Type (Warehouse, Store, ...)*", "State*",
         "Store Contact Name*", "Store Contact Number*", "Store Contact Designation*",
         "Vendor", "Vendor Phone No.s", "Vendor Day Fee", "Vendor Night Fee",
@@ -279,24 +280,25 @@ public class AuditsTemplateVendorImportTest {
       row.createCell(12).setCellValue(brand.getName());
       row.createCell(13).setCellValue("Delhi");
       row.createCell(14).setCellValue("Metro");
-      row.createCell(15).setCellValue("STORE-VEND-01");
-      row.createCell(16).setCellValue("Store Vend 01");
-      row.createCell(17).setCellValue("Test Address");
-      row.createCell(18).setCellValue("Store");
-      row.createCell(19).setCellValue("Delhi");
-      row.createCell(20).setCellValue("Contact");
-      row.createCell(21).setCellValue("8888888888");
-      row.createCell(22).setCellValue("Manager");
-      row.createCell(23).setCellValue(uniqueVendorName);
-      row.createCell(24).setCellValue(uniqueVendorPhone);
-      row.createCell(25).setCellValue("1500");
-      row.createCell(26).setCellValue("2000");
-      row.createCell(27).setCellValue(uniqueAgentName);
-      row.createCell(28).setCellValue(uniqueAgentPhone);
-      row.createCell(29).setCellValue(uniqueFreelancerName);
-      row.createCell(30).setCellValue(uniqueFreelancerPhone);
-      row.createCell(31).setCellValue("1200");
-      row.createCell(32).setCellValue("Imported via test");
+      row.createCell(15).setCellValue("27AABCU9603R1ZM");
+      row.createCell(16).setCellValue("STORE-VEND-01");
+      row.createCell(17).setCellValue("Store Vend 01");
+      row.createCell(18).setCellValue("Test Address");
+      row.createCell(19).setCellValue("Store");
+      row.createCell(20).setCellValue("Delhi");
+      row.createCell(21).setCellValue("Contact");
+      row.createCell(22).setCellValue("8888888888");
+      row.createCell(23).setCellValue("Manager");
+      row.createCell(24).setCellValue(uniqueVendorName);
+      row.createCell(25).setCellValue(uniqueVendorPhone);
+      row.createCell(26).setCellValue("1500");
+      row.createCell(27).setCellValue("2000");
+      row.createCell(28).setCellValue(uniqueAgentName);
+      row.createCell(29).setCellValue(uniqueAgentPhone);
+      row.createCell(30).setCellValue(uniqueFreelancerName);
+      row.createCell(31).setCellValue(uniqueFreelancerPhone);
+      row.createCell(32).setCellValue("1200");
+      row.createCell(33).setCellValue("Imported via test");
 
       ByteArrayOutputStream baos = new ByteArrayOutputStream();
       workbook.write(baos);

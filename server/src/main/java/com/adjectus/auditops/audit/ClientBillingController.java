@@ -202,6 +202,8 @@ public class ClientBillingController {
               String.CASE_INSENSITIVE_ORDER);
       case "completedAuditCount", "completedAudits", "auditCount", "noOfAudits" ->
           Comparator.comparingLong(ClientBrandBillingRow::completedAuditCount);
+      case "pendingAuditCount", "pendingAudits" ->
+          Comparator.comparingLong(ClientBrandBillingRow::pendingAuditCount);
       default -> null;
     };
   }

@@ -13,10 +13,15 @@ public record ClientBrandBillingRow(
     String commercialSummary,
     String commercialAgreementUrl,
     Double fixedPrice,
+    Double fixedPriceMetro,
+    Double fixedPriceNonMetro,
     Double perPieceMetro,
     Double perPieceNonMetro,
     Integer stockThreshold,
     Double perAuditorPrice,
+    Double perAuditorPriceMetro,
+    Double perAuditorPriceNonMetro,
     LocalDateTime commercialCreatedAt,
-    long completedAuditCount
+    long completedAuditCount,
+    long pendingAuditCount
 ) {}

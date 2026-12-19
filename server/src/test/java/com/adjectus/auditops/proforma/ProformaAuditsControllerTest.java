@@ -95,7 +95,7 @@ public class ProformaAuditsControllerTest {
       String[] headers = {
         "Client*", "Regional Biz Mgr", "RBM No.", "PI No.*", "PI Amount", "Party name",
         "From Date*", "To Date*", "From Time*", "To Time*", "Shift*", "Brand*",
-        "City*", "Metro/Non-Metro*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
+        "City*", "Metro/Non-Metro*", "GSTIN*", "Store Code", "Phone", "Email", "Super/Sub-stockist (Warehouse)",
         "Type (Store, Distributor, Warehouse)*", "Address", "SOH", "Stock Value"
       };
       for (int i = 0; i < headers.length; i++) {
@@ -143,14 +143,15 @@ public class ProformaAuditsControllerTest {
         row.createCell(11).setCellValue(brandVal);
         row.createCell(12).setCellValue(String.valueOf(data.getOrDefault("city", "Delhi")));
         row.createCell(13).setCellValue(String.valueOf(data.getOrDefault("isMetro", "Metro")));
-        row.createCell(14).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
-        row.createCell(15).setCellValue("9123456780");
-        row.createCell(16).setCellValue("test@store.com");
-        row.createCell(17).setCellValue(String.valueOf(data.getOrDefault("stockistType", "")));
-        row.createCell(18).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
-        row.createCell(19).setCellValue("123 Street");
-        row.createCell(20).setCellValue(10);
-        row.createCell(21).setCellValue(5000);
+        row.createCell(14).setCellValue(String.valueOf(data.getOrDefault("gstin", "27AABCU9603R1ZM")));
+        row.createCell(15).setCellValue(String.valueOf(data.getOrDefault("storeCode", "CODE-" + r + "-" + System.currentTimeMillis())));
+        row.createCell(16).setCellValue("9123456780");
+        row.createCell(17).setCellValue("test@store.com");
+        row.createCell(18).setCellValue(String.valueOf(data.getOrDefault("stockistType", "")));
+        row.createCell(19).setCellValue(String.valueOf(data.getOrDefault("storeType", "Store")));
+        row.createCell(20).setCellValue("123 Street");
+        row.createCell(21).setCellValue(10);
+        row.createCell(22).setCellValue(5000);
       }
       wb.write(baos);
     }
@@ -385,7 +386,7 @@ public class ProformaAuditsControllerTest {
       Row header = sheet.createRow(0);
       String[] headers = {
         "PI No.*", "PI Amount", "From Date*", "From Time*", "To Time*", "Shift*", "Brand*", "City*",
-        "Metro/Non-Metro*", "Store Code", "Type (Store, Distributor, Warehouse)*"
+        "Metro/Non-Metro*", "GSTIN*", "Store Code", "Type (Store, Distributor, Warehouse)*"
       };
       for (int i = 0; i < headers.length; i++) header.createCell(i).setCellValue(headers[i]);
       Row r = sheet.createRow(1);
@@ -398,8 +399,9 @@ public class ProformaAuditsControllerTest {
       r.createCell(6).setCellValue(pm1OnlyBrandName);
       r.createCell(7).setCellValue("Delhi");
       r.createCell(8).setCellValue("Metro");
-      r.createCell(9).setCellValue("STR-PM2-" + ts);
-      r.createCell(10).setCellValue("Store");
+      r.createCell(9).setCellValue("27AABCU9603R1ZM");
+      r.createCell(10).setCellValue("STR-PM2-" + ts);
+      r.createCell(11).setCellValue("Store");
       wb.write(baos);
       pm2UsingPm1BrandExcel = baos.toByteArray();
     }

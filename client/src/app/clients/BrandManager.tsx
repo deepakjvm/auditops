@@ -54,6 +54,8 @@ export interface CommercialSlabItem {
   maxQty?: number | string | null;
   slabType: "fixed" | "per-piece";
   fixedPrice?: number | string;
+  fixedPriceMetro?: number | string;
+  fixedPriceNonMetro?: number | string;
   perPieceMetro?: number | string;
   perPieceNonMetro?: number | string;
 }
@@ -67,10 +69,14 @@ export interface BrandItem {
   commercialNo?: string;
   commercialType?: "fixed" | "per-piece" | "min-fixed-per-piece" | "slab" | "mandays" | string;
   fixedPrice?: number;
+  fixedPriceMetro?: number;
+  fixedPriceNonMetro?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
   perAuditorPrice?: number;
+  perAuditorPriceMetro?: number;
+  perAuditorPriceNonMetro?: number;
   commercialSlabs?: string;
   createdByPm?: { id: number; name?: string; email?: string };
   createdByBh?: { id: number; name?: string; email?: string };
@@ -83,10 +89,14 @@ export interface BrandCommercialHistoryItem {
   commercialType?: string;
   commercialAgreementUrl?: string;
   fixedPrice?: number;
+  fixedPriceMetro?: number;
+  fixedPriceNonMetro?: number;
   perPieceMetro?: number;
   perPieceNonMetro?: number;
   stockThreshold?: number;
   perAuditorPrice?: number;
+  perAuditorPriceMetro?: number;
+  perAuditorPriceNonMetro?: number;
   commercialSlabs?: string;
   createdByPm?: { id: number; name?: string; email?: string };
   createdByBh?: { id: number; name?: string; email?: string };
@@ -105,11 +115,13 @@ interface BrandFormData {
   agreementFile: File | null;
   hasExistingAgreement: boolean;
   agreementFileName: string;
-  fixedPrice: string;
+  fixedPriceMetro: string;
+  fixedPriceNonMetro: string;
   perPieceMetro: string;
   perPieceNonMetro: string;
   stockThreshold: string;
-  perAuditorPrice: string;
+  perAuditorPriceMetro: string;
+  perAuditorPriceNonMetro: string;
   commercialSlabs: CommercialSlabItem[];
 }
 
@@ -120,13 +132,23 @@ const initialFormData: BrandFormData = {
   agreementFile: null,
   hasExistingAgreement: false,
   agreementFileName: "",
-  fixedPrice: "",
+  fixedPriceMetro: "",
+  fixedPriceNonMetro: "",
   perPieceMetro: "",
   perPieceNonMetro: "",
   stockThreshold: "",
-  perAuditorPrice: "",
+  perAuditorPriceMetro: "",
+  perAuditorPriceNonMetro: "",
   commercialSlabs: [
-    { minQty: "0", maxQty: "1000", slabType: "fixed", fixedPrice: "", perPieceMetro: "", perPieceNonMetro: "" },
+    {
+      minQty: "0",
+      maxQty: "1000",
+      slabType: "fixed",
+      fixedPriceMetro: "",
+      fixedPriceNonMetro: "",
+      perPieceMetro: "",
+      perPieceNonMetro: "",
+    },
   ],
 };
 
@@ -139,7 +161,18 @@ const parseBrandSlabs = (slabsJson?: string): CommercialSlabItem[] => {
           minQty: s.minQty != null ? String(s.minQty) : "0",
           maxQty: s.maxQty != null ? String(s.maxQty) : "",
           slabType: s.slabType === "per-piece" ? "per-piece" : "fixed",
-          fixedPrice: s.fixedPrice != null ? String(s.fixedPrice) : "",
+          fixedPriceMetro:
+            s.fixedPriceMetro != null
+              ? String(s.fixedPriceMetro)
+              : s.fixedPrice != null
+                ? String(s.fixedPrice)
+                : "",
+          fixedPriceNonMetro:
+            s.fixedPriceNonMetro != null
+              ? String(s.fixedPriceNonMetro)
+              : s.fixedPrice != null
+                ? String(s.fixedPrice)
+                : "",
           perPieceMetro: s.perPieceMetro != null ? String(s.perPieceMetro) : "",
           perPieceNonMetro: s.perPieceNonMetro != null ? String(s.perPieceNonMetro) : "",
         }));
@@ -149,7 +182,15 @@ const parseBrandSlabs = (slabsJson?: string): CommercialSlabItem[] => {
     }
   }
   return [
-    { minQty: "0", maxQty: "1000", slabType: "fixed", fixedPrice: "", perPieceMetro: "", perPieceNonMetro: "" },
+    {
+      minQty: "0",
+      maxQty: "1000",
+      slabType: "fixed",
+      fixedPriceMetro: "",
+      fixedPriceNonMetro: "",
+      perPieceMetro: "",
+      perPieceNonMetro: "",
+    },
   ];
 };
 
@@ -197,11 +238,33 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       agreementFile: null,
       hasExistingAgreement: Boolean(comm.commercialAgreementUrl),
       agreementFileName: comm.commercialAgreementUrl ? "Current Agreement on file" : "",
-      fixedPrice: comm.fixedPrice != null ? String(comm.fixedPrice) : "",
+      fixedPriceMetro:
+        comm.fixedPriceMetro != null
+          ? String(comm.fixedPriceMetro)
+          : comm.fixedPrice != null
+            ? String(comm.fixedPrice)
+            : "",
+      fixedPriceNonMetro:
+        comm.fixedPriceNonMetro != null
+          ? String(comm.fixedPriceNonMetro)
+          : comm.fixedPrice != null
+            ? String(comm.fixedPrice)
+            : "",
       perPieceMetro: comm.perPieceMetro != null ? String(comm.perPieceMetro) : "",
       perPieceNonMetro: comm.perPieceNonMetro != null ? String(comm.perPieceNonMetro) : "",
       stockThreshold: comm.stockThreshold != null ? String(comm.stockThreshold) : "",
-      perAuditorPrice: comm.perAuditorPrice != null ? String(comm.perAuditorPrice) : "",
+      perAuditorPriceMetro:
+        comm.perAuditorPriceMetro != null
+          ? String(comm.perAuditorPriceMetro)
+          : comm.perAuditorPrice != null
+            ? String(comm.perAuditorPrice)
+            : "",
+      perAuditorPriceNonMetro:
+        comm.perAuditorPriceNonMetro != null
+          ? String(comm.perAuditorPriceNonMetro)
+          : comm.perAuditorPrice != null
+            ? String(comm.perAuditorPrice)
+            : "",
       commercialSlabs: parseBrandSlabs(comm.commercialSlabs),
     });
   };
@@ -218,11 +281,13 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       agreementFile: null,
       hasExistingAgreement: false,
       agreementFileName: "",
-      fixedPrice: "",
+      fixedPriceMetro: "",
+      fixedPriceNonMetro: "",
       perPieceMetro: "",
       perPieceNonMetro: "",
       stockThreshold: "",
-      perAuditorPrice: "",
+      perAuditorPriceMetro: "",
+      perAuditorPriceNonMetro: "",
       commercialSlabs: parseBrandSlabs(comm.commercialSlabs),
     });
   };
@@ -242,7 +307,8 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
             minQty: nextMin,
             maxQty: "",
             slabType: "fixed",
-            fixedPrice: "",
+            fixedPriceMetro: "",
+            fixedPriceNonMetro: "",
             perPieceMetro: "",
             perPieceNonMetro: "",
           },
@@ -317,11 +383,13 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
   };
 
   const validatePricing = (type: BrandFormData["commercialType"]) => {
-    let fixedPrice: number | undefined;
+    let fixedPriceMetro: number | undefined;
+    let fixedPriceNonMetro: number | undefined;
     let perPieceMetro: number | undefined;
     let perPieceNonMetro: number | undefined;
     let stockThreshold: number | undefined;
-    let perAuditorPrice: number | undefined;
+    let perAuditorPriceMetro: number | undefined;
+    let perAuditorPriceNonMetro: number | undefined;
     let commercialSlabs: string | undefined;
 
     if (type === "slab") {
@@ -348,9 +416,18 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
           }
         }
         if (slab.slabType === "fixed") {
-          const fp = parseFloat(String(slab.fixedPrice));
-          if (isNaN(fp) || fp <= 0) {
-            notify(`Slab #${num}: Fixed price must be a valid number greater than 0.`, { type: "warning" });
+          const fpm = parseFloat(String(slab.fixedPriceMetro));
+          if (isNaN(fpm) || fpm <= 0) {
+            notify(`Slab #${num}: Fixed Metro price must be a valid number greater than 0.`, {
+              type: "warning",
+            });
+            return null;
+          }
+          const fpnm = parseFloat(String(slab.fixedPriceNonMetro));
+          if (isNaN(fpnm) || fpnm <= 0) {
+            notify(`Slab #${num}: Fixed Non-metro price must be a valid number greater than 0.`, {
+              type: "warning",
+            });
             return null;
           }
         } else if (slab.slabType === "per-piece") {
@@ -421,7 +498,9 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
             ? parseInt(String(s.maxQty), 10)
             : null,
         slabType: s.slabType,
-        fixedPrice: s.slabType === "fixed" ? parseFloat(String(s.fixedPrice)) : null,
+        fixedPriceMetro: s.slabType === "fixed" ? parseFloat(String(s.fixedPriceMetro)) : null,
+        fixedPriceNonMetro:
+          s.slabType === "fixed" ? parseFloat(String(s.fixedPriceNonMetro)) : null,
         perPieceMetro: s.slabType === "per-piece" ? parseFloat(String(s.perPieceMetro)) : null,
         perPieceNonMetro: s.slabType === "per-piece" ? parseFloat(String(s.perPieceNonMetro)) : null,
       }));
@@ -429,21 +508,39 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
 
     if (type === "mandays") {
-      const pap = parseFloat(formData.perAuditorPrice);
-      if (isNaN(pap) || pap <= 0) {
-        notify("Per-auditor price must be a valid number greater than 0.", { type: "warning" });
+      const papm = parseFloat(formData.perAuditorPriceMetro);
+      if (isNaN(papm) || papm <= 0) {
+        notify("Per-auditor Metro price must be a valid number greater than 0.", {
+          type: "warning",
+        });
         return null;
       }
-      perAuditorPrice = pap;
+      perAuditorPriceMetro = papm;
+
+      const papnm = parseFloat(formData.perAuditorPriceNonMetro);
+      if (isNaN(papnm) || papnm <= 0) {
+        notify("Per-auditor Non-metro price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      perAuditorPriceNonMetro = papnm;
     }
 
     if (type === "fixed") {
-      const fp = parseFloat(formData.fixedPrice);
-      if (isNaN(fp) || fp <= 0) {
-        notify("Fixed Price must be a valid number greater than 0.", { type: "warning" });
+      const fpm = parseFloat(formData.fixedPriceMetro);
+      if (isNaN(fpm) || fpm <= 0) {
+        notify("Fixed Price Metro must be a valid number greater than 0.", { type: "warning" });
         return null;
       }
-      fixedPrice = fp;
+      fixedPriceMetro = fpm;
+
+      const fpnm = parseFloat(formData.fixedPriceNonMetro);
+      if (isNaN(fpnm) || fpnm <= 0) {
+        notify("Fixed Price Non-metro must be a valid number greater than 0.", { type: "warning" });
+        return null;
+      }
+      fixedPriceNonMetro = fpnm;
     }
 
     if (type === "per-piece") {
@@ -467,14 +564,23 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
     }
 
     if (type === "min-fixed-per-piece") {
-      const fp = parseFloat(formData.fixedPrice);
-      if (isNaN(fp) || fp <= 0) {
-        notify("Minimum Fixed Price must be a valid number greater than 0.", {
+      const fpm = parseFloat(formData.fixedPriceMetro);
+      if (isNaN(fpm) || fpm <= 0) {
+        notify("Minimum Fixed Metro Price must be a valid number greater than 0.", {
           type: "warning",
         });
         return null;
       }
-      fixedPrice = fp;
+      fixedPriceMetro = fpm;
+
+      const fpnm = parseFloat(formData.fixedPriceNonMetro);
+      if (isNaN(fpnm) || fpnm <= 0) {
+        notify("Minimum Fixed Non-metro Price must be a valid number greater than 0.", {
+          type: "warning",
+        });
+        return null;
+      }
+      fixedPriceNonMetro = fpnm;
 
       const ppm = parseFloat(formData.perPieceMetro);
       if (isNaN(ppm) || ppm <= 0) {
@@ -495,7 +601,16 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       perPieceNonMetro = ppnm;
     }
 
-    return { fixedPrice, perPieceMetro, perPieceNonMetro, stockThreshold, perAuditorPrice, commercialSlabs };
+    return {
+      fixedPriceMetro,
+      fixedPriceNonMetro,
+      perPieceMetro,
+      perPieceNonMetro,
+      stockThreshold,
+      perAuditorPriceMetro,
+      perAuditorPriceNonMetro,
+      commercialSlabs,
+    };
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -531,11 +646,13 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
         clientId: numericClientId,
         commercialNo: trimmedCommercialNo,
         commercialType: type,
-        fixedPrice: pricing.fixedPrice,
+        fixedPriceMetro: pricing.fixedPriceMetro,
+        fixedPriceNonMetro: pricing.fixedPriceNonMetro,
         perPieceMetro: pricing.perPieceMetro,
         perPieceNonMetro: pricing.perPieceNonMetro,
         stockThreshold: pricing.stockThreshold,
-        perAuditorPrice: pricing.perAuditorPrice,
+        perAuditorPriceMetro: pricing.perAuditorPriceMetro,
+        perAuditorPriceNonMetro: pricing.perAuditorPriceNonMetro,
         commercialSlabs: pricing.commercialSlabs,
       };
 
@@ -591,11 +708,13 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       const payload = {
         commercialNo: trimmedCommercialNo,
         commercialType: type,
-        fixedPrice: pricing.fixedPrice,
+        fixedPriceMetro: pricing.fixedPriceMetro,
+        fixedPriceNonMetro: pricing.fixedPriceNonMetro,
         perPieceMetro: pricing.perPieceMetro,
         perPieceNonMetro: pricing.perPieceNonMetro,
         stockThreshold: pricing.stockThreshold,
-        perAuditorPrice: pricing.perAuditorPrice,
+        perAuditorPriceMetro: pricing.perAuditorPriceMetro,
+        perAuditorPriceNonMetro: pricing.perAuditorPriceNonMetro,
         commercialSlabs: pricing.commercialSlabs,
       };
 
@@ -639,10 +758,14 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
   const formatCommercialPricing = (target: BrandItem | BrandCommercialHistoryItem) => {
     const brand = ("currentCommercial" in target && target.currentCommercial) ? target.currentCommercial : target;
     const type = brand.commercialType?.toLowerCase();
+    const fm = brand.fixedPriceMetro ?? brand.fixedPrice;
+    const fn = brand.fixedPriceNonMetro ?? brand.fixedPrice;
+    const am = brand.perAuditorPriceMetro ?? brand.perAuditorPrice;
+    const an = brand.perAuditorPriceNonMetro ?? brand.perAuditorPrice;
     if (type === "fixed") {
-      return brand.fixedPrice != null
-        ? `Fixed Price: ₹${brand.fixedPrice.toLocaleString("en-IN")}`
-        : "Fixed Price";
+      if (fm == null && fn == null) return "Fixed Price";
+      if (fm === fn) return `Fixed Price: ₹${Number(fm).toLocaleString("en-IN")}`;
+      return `Fixed: ₹${fm != null ? Number(fm).toLocaleString("en-IN") : "-"} Metro | ₹${fn != null ? Number(fn).toLocaleString("en-IN") : "-"} Non-metro`;
     }
     if (type === "slab") {
       if (brand.commercialSlabs) {
@@ -657,10 +780,14 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                     ? Number(s.maxQty).toLocaleString("en-IN")
                     : null;
                 const rangeStr = maxQ ? `${minQ}-${maxQ} pcs` : `> ${minQ} pcs`;
+                const sfm = s.fixedPriceMetro ?? s.fixedPrice;
+                const sfn = s.fixedPriceNonMetro ?? s.fixedPrice;
                 const rateStr =
                   s.slabType === "per-piece"
                     ? `₹${s.perPieceMetro ?? "-"} Metro / ₹${s.perPieceNonMetro ?? "-"} Non-metro`
-                    : `Fixed ₹${s.fixedPrice != null ? Number(s.fixedPrice).toLocaleString("en-IN") : "-"}`;
+                    : sfm === sfn
+                      ? `Fixed ₹${sfm != null ? Number(sfm).toLocaleString("en-IN") : "-"}`
+                      : `Fixed ₹${sfm != null ? Number(sfm).toLocaleString("en-IN") : "-"} Metro / ₹${sfn != null ? Number(sfn).toLocaleString("en-IN") : "-"} Non-metro`;
                 return `${rangeStr} (${rateStr})`;
               })
               .join("; ");
@@ -675,18 +802,28 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
       return `Metro: ₹${brand.perPieceMetro ?? "-"} | Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
     }
     if (type === "fixed+per-piece") {
-      const fixedStr = brand.fixedPrice != null ? `Fixed: ₹${brand.fixedPrice.toLocaleString("en-IN")}` : "Fixed";
+      const fixedStr =
+        fm != null || fn != null
+          ? fm === fn
+            ? `Fixed: ₹${Number(fm).toLocaleString("en-IN")}`
+            : `Fixed: ₹${fm != null ? Number(fm).toLocaleString("en-IN") : "-"} M / ₹${fn != null ? Number(fn).toLocaleString("en-IN") : "-"} NM`
+          : "Fixed";
       const threshStr = brand.stockThreshold != null ? ` (≤ ${brand.stockThreshold.toLocaleString("en-IN")} pcs)` : "";
       return `${fixedStr}${threshStr} + Metro: ₹${brand.perPieceMetro ?? "-"} / Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
     }
     if (type === "min-fixed-per-piece") {
-      const minStr = brand.fixedPrice != null ? `Min Fixed: ₹${brand.fixedPrice.toLocaleString("en-IN")}` : "Min Fixed";
+      const minStr =
+        fm != null || fn != null
+          ? fm === fn
+            ? `Min Fixed: ₹${Number(fm).toLocaleString("en-IN")}`
+            : `Min Fixed: ₹${fm != null ? Number(fm).toLocaleString("en-IN") : "-"} Metro / ₹${fn != null ? Number(fn).toLocaleString("en-IN") : "-"} Non-metro`
+          : "Min Fixed";
       return `${minStr} OR Metro: ₹${brand.perPieceMetro ?? "-"} / Non-metro: ₹${brand.perPieceNonMetro ?? "-"}`;
     }
     if (type === "mandays") {
-      return brand.perAuditorPrice != null
-        ? `Mandays: ₹${brand.perAuditorPrice.toLocaleString("en-IN")}/auditor`
-        : "Mandays";
+      if (am == null && an == null) return "Mandays";
+      if (am === an) return `Mandays: ₹${Number(am).toLocaleString("en-IN")}/auditor`;
+      return `Mandays: ₹${am != null ? Number(am).toLocaleString("en-IN") : "-"} Metro | ₹${an != null ? Number(an).toLocaleString("en-IN") : "-"} Non-metro / auditor`;
     }
     return brand.commercialType || "N/A";
   };
@@ -694,22 +831,39 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
   const renderMinFixedPerPieceFields = (idPrefix: string) => (
     <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
       <p className="text-xs font-medium text-foreground">
-        Enter a guaranteed minimum amount and per-piece rates. During billing, the higher of the minimum amount or piece-count total is charged per audit.
+        Enter guaranteed minimum amounts and per-piece rates for Metro and Non-metro audits. During billing, the higher of the minimum amount or piece-count total is charged per audit.
       </p>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-min-fixed-price`} className="text-xs font-semibold">
-          Minimum Fixed Amount (₹) <span className="text-destructive">*</span>
-        </Label>
-        <Input
-          id={`${idPrefix}-min-fixed-price`}
-          type="number"
-          step="0.01"
-          min="0.01"
-          placeholder="e.g. 5000"
-          value={formData.fixedPrice}
-          onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
-          required
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-min-fixed-metro`} className="text-xs font-semibold">
+            Min Fixed Metro (₹) <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id={`${idPrefix}-min-fixed-metro`}
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="e.g. 5000"
+            value={formData.fixedPriceMetro}
+            onChange={(e) => setFormData({ ...formData, fixedPriceMetro: e.target.value })}
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${idPrefix}-min-fixed-non-metro`} className="text-xs font-semibold">
+            Min Fixed Non-metro (₹) <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id={`${idPrefix}-min-fixed-non-metro`}
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="e.g. 6000"
+            value={formData.fixedPriceNonMetro}
+            onChange={(e) => setFormData({ ...formData, fixedPriceNonMetro: e.target.value })}
+            required
+          />
+        </div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
@@ -855,24 +1009,39 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
 
             {/* Pricing fields for this slab */}
             {slab.slabType === "fixed" ? (
-              <div className="space-y-1 pt-1">
-                <Label htmlFor={`${idPrefix}-slab-price-${idx}`} className="text-[11px] font-semibold">
-                  Fixed Price (₹) <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id={`${idPrefix}-slab-price-${idx}`}
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  placeholder="e.g. 5000"
-                  value={slab.fixedPrice ?? ""}
-                  onChange={(e) => handleUpdateSlab(idx, { fixedPrice: e.target.value })}
-                  required
-                  className="h-8 text-xs max-w-sm"
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  Flat price charged if physical stock quantity falls in this slab.
-                </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <div className="space-y-1">
+                  <Label htmlFor={`${idPrefix}-slab-fixed-metro-${idx}`} className="text-[11px] font-semibold">
+                    Fixed Metro Price (₹) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id={`${idPrefix}-slab-fixed-metro-${idx}`}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 5000"
+                    value={slab.fixedPriceMetro ?? ""}
+                    onChange={(e) => handleUpdateSlab(idx, { fixedPriceMetro: e.target.value })}
+                    required
+                    className="h-8 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`${idPrefix}-slab-fixed-non-metro-${idx}`} className="text-[11px] font-semibold">
+                    Fixed Non-Metro Price (₹) <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id={`${idPrefix}-slab-fixed-non-metro-${idx}`}
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="e.g. 6000"
+                    value={slab.fixedPriceNonMetro ?? ""}
+                    onChange={(e) => handleUpdateSlab(idx, { fixedPriceNonMetro: e.target.value })}
+                    required
+                    className="h-8 text-xs"
+                  />
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -1168,23 +1337,44 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
 
               {/* Dynamic Pricing Fields Based on Commercial Type */}
               {formData.commercialType === "fixed" && (
-                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
-                  <Label htmlFor="fixed-price" className="text-xs font-semibold">
-                    Fixed Price (₹) <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="fixed-price"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="e.g. 15000"
-                    value={formData.fixedPrice}
-                    onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
-                    required
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    A flat fixed price amount charged per audit for this brand.
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+                  <p className="text-xs font-medium text-foreground">
+                    Enter flat fixed price per audit for Metro and Non-metro locations.
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fixed-price-metro" className="text-xs font-semibold">
+                        Fixed Price Metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="fixed-price-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 15000"
+                        value={formData.fixedPriceMetro}
+                        onChange={(e) => setFormData({ ...formData, fixedPriceMetro: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fixed-price-non-metro" className="text-xs font-semibold">
+                        Fixed Price Non-metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="fixed-price-non-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 18000"
+                        value={formData.fixedPriceNonMetro}
+                        onChange={(e) =>
+                          setFormData({ ...formData, fixedPriceNonMetro: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1234,23 +1424,46 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
               {formData.commercialType === "slab" && renderSlabBuilder("create")}
 
               {formData.commercialType === "mandays" && (
-                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
-                  <Label htmlFor="per-auditor-price" className="text-xs font-semibold">
-                    Per-auditor price (₹) <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="per-auditor-price"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="e.g. 1500"
-                    value={formData.perAuditorPrice}
-                    onChange={(e) => setFormData({ ...formData, perAuditorPrice: e.target.value })}
-                    required
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    Billing rate charged per auditor per day for audits of this brand.
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+                  <p className="text-xs font-medium text-foreground">
+                    Billing rate charged per auditor per day for Metro and Non-metro audits.
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="per-auditor-price-metro" className="text-xs font-semibold">
+                        Per-auditor Metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="per-auditor-price-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 1500"
+                        value={formData.perAuditorPriceMetro}
+                        onChange={(e) =>
+                          setFormData({ ...formData, perAuditorPriceMetro: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="per-auditor-price-non-metro" className="text-xs font-semibold">
+                        Per-auditor Non-metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="per-auditor-price-non-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 1800"
+                        value={formData.perAuditorPriceNonMetro}
+                        onChange={(e) =>
+                          setFormData({ ...formData, perAuditorPriceNonMetro: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1399,23 +1612,44 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
 
               {/* Dynamic Pricing Fields */}
               {formData.commercialType === "fixed" && (
-                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
-                  <Label htmlFor="renew-fixed-price" className="text-xs font-semibold">
-                    Fixed Price (₹) <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="renew-fixed-price"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="e.g. 15000"
-                    value={formData.fixedPrice}
-                    onChange={(e) => setFormData({ ...formData, fixedPrice: e.target.value })}
-                    required
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    A flat fixed price amount charged per audit for this brand.
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+                  <p className="text-xs font-medium text-foreground">
+                    Enter new flat fixed price per audit for Metro and Non-metro locations.
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-fixed-price-metro" className="text-xs font-semibold">
+                        Fixed Price Metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-fixed-price-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 15000"
+                        value={formData.fixedPriceMetro}
+                        onChange={(e) => setFormData({ ...formData, fixedPriceMetro: e.target.value })}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-fixed-price-non-metro" className="text-xs font-semibold">
+                        Fixed Price Non-metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-fixed-price-non-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 18000"
+                        value={formData.fixedPriceNonMetro}
+                        onChange={(e) =>
+                          setFormData({ ...formData, fixedPriceNonMetro: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -1465,23 +1699,46 @@ export const BrandManager = ({ clientId, clientName }: BrandManagerProps) => {
                 renderMinFixedPerPieceFields("renew")}
 
               {formData.commercialType === "mandays" && (
-                <div className="p-3 bg-secondary/30 rounded-lg space-y-1.5 border">
-                  <Label htmlFor="renew-per-auditor-price" className="text-xs font-semibold">
-                    Per-auditor price (₹) <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="renew-per-auditor-price"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="e.g. 1500"
-                    value={formData.perAuditorPrice}
-                    onChange={(e) => setFormData({ ...formData, perAuditorPrice: e.target.value })}
-                    required
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    New billing rate charged per auditor per day for audits of this brand.
+                <div className="p-3 bg-secondary/30 rounded-lg space-y-3 border">
+                  <p className="text-xs font-medium text-foreground">
+                    New billing rate charged per auditor per day for Metro and Non-metro audits.
                   </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-per-auditor-price-metro" className="text-xs font-semibold">
+                        Per-auditor Metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-per-auditor-price-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 1500"
+                        value={formData.perAuditorPriceMetro}
+                        onChange={(e) =>
+                          setFormData({ ...formData, perAuditorPriceMetro: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="renew-per-auditor-price-non-metro" className="text-xs font-semibold">
+                        Per-auditor Non-metro (₹) <span className="text-destructive">*</span>
+                      </Label>
+                      <Input
+                        id="renew-per-auditor-price-non-metro"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        placeholder="e.g. 1800"
+                        value={formData.perAuditorPriceNonMetro}
+                        onChange={(e) =>
+                          setFormData({ ...formData, perAuditorPriceNonMetro: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 

@@ -8,5 +8,7 @@ public record CommercialSlab(
     Integer maxQty,
     String slabType,
     Double fixedPrice,
+    Double fixedPriceMetro,
+    Double fixedPriceNonMetro,
     Double perPieceMetro,
     Double perPieceNonMetro) {}

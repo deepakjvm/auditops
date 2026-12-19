@@ -261,13 +261,37 @@ public class BrandController {
     }
   }
 
+  private Double resolveFixedMetro(BrandRequest req) {
+    return req.fixedPriceMetro() != null ? req.fixedPriceMetro() : req.fixedPrice();
+  }
+
+  private Double resolveFixedNonMetro(BrandRequest req) {
+    return req.fixedPriceNonMetro() != null ? req.fixedPriceNonMetro() : req.fixedPrice();
+  }
+
+  private Double resolveAuditorMetro(BrandRequest req) {
+    return req.perAuditorPriceMetro() != null ? req.perAuditorPriceMetro() : req.perAuditorPrice();
+  }
+
+  private Double resolveAuditorNonMetro(BrandRequest req) {
+    return req.perAuditorPriceNonMetro() != null
+        ? req.perAuditorPriceNonMetro()
+        : req.perAuditorPrice();
+  }
+
   private void validateCommercialTypeFields(BrandRequest req) {
     String type = req.commercialType().trim().toLowerCase();
     switch (type) {
       case "fixed" -> {
-        if (req.fixedPrice() == null || req.fixedPrice() <= 0) {
+        Double metro = resolveFixedMetro(req);
+        Double nonMetro = resolveFixedNonMetro(req);
+        if (metro == null || metro <= 0) {
           throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Fixed price must be greater than 0");
+              HttpStatus.BAD_REQUEST, "Fixed metro price must be greater than 0");
+        }
+        if (nonMetro == null || nonMetro <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Fixed non-metro price must be greater than 0");
         }
       }
       case "slab" -> {
@@ -301,9 +325,17 @@ public class BrandController {
             }
             String slabType = slab.slabType().trim().toLowerCase();
             if ("fixed".equals(slabType)) {
-              if (slab.fixedPrice() == null || slab.fixedPrice() <= 0) {
+              Double slabMetro =
+                  slab.fixedPriceMetro() != null ? slab.fixedPriceMetro() : slab.fixedPrice();
+              Double slabNonMetro =
+                  slab.fixedPriceNonMetro() != null ? slab.fixedPriceNonMetro() : slab.fixedPrice();
+              if (slabMetro == null || slabMetro <= 0) {
                 throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": fixed price must be greater than 0");
+                    HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": fixed metro price must be greater than 0");
+              }
+              if (slabNonMetro == null || slabNonMetro <= 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Slab #" + slabNum + ": fixed non-metro price must be greater than 0");
               }
             } else if ("per-piece".equals(slabType)) {
               if (slab.perPieceMetro() == null || slab.perPieceMetro() <= 0) {
@@ -365,9 +397,15 @@ public class BrandController {
         }
       }
       case "min-fixed-per-piece" -> {
-        if (req.fixedPrice() == null || req.fixedPrice() <= 0) {
+        Double metro = resolveFixedMetro(req);
+        Double nonMetro = resolveFixedNonMetro(req);
+        if (metro == null || metro <= 0) {
           throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Minimum fixed price must be greater than 0");
+              HttpStatus.BAD_REQUEST, "Minimum fixed metro price must be greater than 0");
+        }
+        if (nonMetro == null || nonMetro <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Minimum fixed non-metro price must be greater than 0");
         }
         if (req.perPieceMetro() == null || req.perPieceMetro() <= 0) {
           throw new ResponseStatusException(
@@ -379,9 +417,15 @@ public class BrandController {
         }
       }
       case "mandays" -> {
-        if (req.perAuditorPrice() == null || req.perAuditorPrice() <= 0) {
+        Double metro = resolveAuditorMetro(req);
+        Double nonMetro = resolveAuditorNonMetro(req);
+        if (metro == null || metro <= 0) {
           throw new ResponseStatusException(
-              HttpStatus.BAD_REQUEST, "Per-auditor price must be greater than 0");
+              HttpStatus.BAD_REQUEST, "Per-auditor metro price must be greater than 0");
+        }
+        if (nonMetro == null || nonMetro <= 0) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Per-auditor non-metro price must be greater than 0");
         }
       }
       default -> throw new ResponseStatusException(
@@ -478,11 +522,16 @@ public class BrandController {
           .commercialAgreementUrl(agreementUrl)
           .commercialNo(req.commercialNo() != null ? req.commercialNo().trim() : null)
           .commercialType(req.commercialType() != null ? req.commercialType().trim().toLowerCase() : null)
-          .fixedPrice(req.fixedPrice())
+          .fixedPrice(req.fixedPrice() != null ? req.fixedPrice() : resolveFixedMetro(req))
+          .fixedPriceMetro(resolveFixedMetro(req))
+          .fixedPriceNonMetro(resolveFixedNonMetro(req))
           .perPieceMetro(req.perPieceMetro())
           .perPieceNonMetro(req.perPieceNonMetro())
           .stockThreshold(req.stockThreshold())
-          .perAuditorPrice(req.perAuditorPrice())
+          .perAuditorPrice(
+              req.perAuditorPrice() != null ? req.perAuditorPrice() : resolveAuditorMetro(req))
+          .perAuditorPriceMetro(resolveAuditorMetro(req))
+          .perAuditorPriceNonMetro(resolveAuditorNonMetro(req))
           .commercialSlabs(extractCommercialSlabs(req.commercialSlabs()))
           .commercialCreatedAt(java.time.LocalDateTime.now())
           .build();
@@ -596,10 +645,14 @@ public class BrandController {
             || req.commercialNo() != null
             || req.commercialType() != null
             || req.fixedPrice() != null
+            || req.fixedPriceMetro() != null
+            || req.fixedPriceNonMetro() != null
             || req.perPieceMetro() != null
             || req.perPieceNonMetro() != null
             || req.stockThreshold() != null
             || req.perAuditorPrice() != null
+            || req.perAuditorPriceMetro() != null
+            || req.perAuditorPriceNonMetro() != null
             || req.commercialSlabs() != null;
 
     if (hasCommercialFields) {
@@ -641,6 +694,12 @@ public class BrandController {
       if (req.fixedPrice() != null) {
         comm.setFixedPrice(req.fixedPrice());
       }
+      if (resolveFixedMetro(req) != null) {
+        comm.setFixedPriceMetro(resolveFixedMetro(req));
+      }
+      if (resolveFixedNonMetro(req) != null) {
+        comm.setFixedPriceNonMetro(resolveFixedNonMetro(req));
+      }
       if (req.perPieceMetro() != null) {
         comm.setPerPieceMetro(req.perPieceMetro());
       }
@@ -652,6 +711,12 @@ public class BrandController {
       }
       if (req.perAuditorPrice() != null) {
         comm.setPerAuditorPrice(req.perAuditorPrice());
+      }
+      if (resolveAuditorMetro(req) != null) {
+        comm.setPerAuditorPriceMetro(resolveAuditorMetro(req));
+      }
+      if (resolveAuditorNonMetro(req) != null) {
+        comm.setPerAuditorPriceNonMetro(resolveAuditorNonMetro(req));
       }
       if (req.commercialSlabs() != null) {
         comm.setCommercialSlabs(extractCommercialSlabs(req.commercialSlabs()));
@@ -792,11 +857,16 @@ public class BrandController {
         .commercialAgreementUrl(agreementUrl)
         .commercialNo(req.commercialNo().trim())
         .commercialType(req.commercialType().trim().toLowerCase())
-        .fixedPrice(req.fixedPrice())
+        .fixedPrice(req.fixedPrice() != null ? req.fixedPrice() : resolveFixedMetro(req))
+        .fixedPriceMetro(resolveFixedMetro(req))
+        .fixedPriceNonMetro(resolveFixedNonMetro(req))
         .perPieceMetro(req.perPieceMetro())
         .perPieceNonMetro(req.perPieceNonMetro())
         .stockThreshold(req.stockThreshold())
-        .perAuditorPrice(req.perAuditorPrice())
+        .perAuditorPrice(
+            req.perAuditorPrice() != null ? req.perAuditorPrice() : resolveAuditorMetro(req))
+        .perAuditorPriceMetro(resolveAuditorMetro(req))
+        .perAuditorPriceNonMetro(resolveAuditorNonMetro(req))
         .commercialSlabs(extractCommercialSlabs(req.commercialSlabs()))
         .commercialCreatedAt(java.time.LocalDateTime.now())
         .build();
