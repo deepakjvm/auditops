@@ -240,6 +240,15 @@ const formatDateLabel = (val?: string | null) => {
 
 const round2 = (val: number) => Math.round(val * 100) / 100;
 
+const computeBrandTotals = (audits: { amount?: number | null }[]) => {
+  const totalAmount = round2(
+    audits.reduce((sum, a) => sum + (typeof a.amount === "number" ? a.amount : 0), 0),
+  );
+  const gstAmount = round2(totalAmount * 0.18);
+  const grandTotal = round2(totalAmount + gstAmount);
+  return { totalAmount, gstAmount, grandTotal };
+};
+
 const CommercialTypeBadge = ({ type }: { type?: string | null }) => {
   if (!type) {
     return (
@@ -297,12 +306,7 @@ const BrandBillingGrid = ({
       auditDate: formatDateLabel(a.auditDate),
     }));
 
-    const totalAmount = round2(
-      auditRows.reduce((sum, r) => sum + (typeof r.amount === "number" ? r.amount : 0), 0),
-    );
-    const gstAmount = round2(totalAmount * 0.18);
-    // Grand Total = Total - GST 18% (per explicit business rule)
-    const grandTotal = round2(totalAmount - gstAmount);
+    const { totalAmount, gstAmount, grandTotal } = computeBrandTotals(auditRows);
 
     return [
       introRow,
@@ -667,6 +671,15 @@ export const ClientBillingPage = () => {
     calc && calc.missingPhysicalQtyAudits > 0,
   );
   const hasZeroAuditorAudits = Boolean(calc && calc.zeroAuditorAudits > 0);
+  const totalBillableWithGst = useMemo(() => {
+    if (!calc || calc.totalBillableAmount == null) return null;
+    return round2(
+      calc.brands.reduce((sum, b) => {
+        if (!b.audits || b.audits.length === 0) return sum;
+        return sum + computeBrandTotals(b.audits).grandTotal;
+      }, 0),
+    );
+  }, [calc]);
   const isWorksheetDisabled =
     !selectedClientId ||
     isDownloading ||
@@ -1156,8 +1169,8 @@ export const ClientBillingPage = () => {
                         Total Billable Amount
                       </span>
                       <span className="text-lg font-bold text-foreground mt-0.5 block leading-tight">
-                        {calc.totalBillableAmount != null
-                          ? formatInr(calc.totalBillableAmount)
+                        {totalBillableWithGst != null
+                          ? formatInr(totalBillableWithGst)
                           : "Pending Requirements"}
                       </span>
                     </CardContent>

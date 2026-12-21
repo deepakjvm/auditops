@@ -353,6 +353,8 @@ public class ClientBillingControllerTest {
         if ("Grand Total".equals(desc)) {
           foundGrandTotal = true;
           assertThat(wb.getFontAt(r.getCell(0).getCellStyle().getFontIndex()).getBold()).isTrue();
+          int amountCol = r.getLastCellNum() == 6 ? 3 : 1;
+          assertThat(r.getCell(amountCol).getCellFormula()).contains("+");
         }
       }
       assertThat(foundTotal).isTrue();

@@ -239,7 +239,7 @@ public class ClientBillingWorksheetService {
         }
       }
 
-      // Summary Row 3: Grand Total (Total - GST 18%), bold + yellow background
+      // Summary Row 3: Grand Total (Total + GST 18%), bold + yellow background
       Row grandTotalRow = sheet.createRow(rowIdx++);
       grandTotalRow.setHeightInPoints(22);
       for (int col = 0; col < headers.length; col++) {
@@ -248,7 +248,7 @@ public class ClientBillingWorksheetService {
           cell.setCellValue("Grand Total");
           cell.setCellStyle(styles.yellowTotalLabel);
         } else if (col == amountCol) {
-          cell.setCellFormula(amtColLetter + totalExcelRowNum + "-" + amtColLetter + gstExcelRowNum);
+          cell.setCellFormula(amtColLetter + totalExcelRowNum + "+" + amtColLetter + gstExcelRowNum);
           cell.setCellStyle(styles.yellowTotalAmount);
         } else {
           cell.setCellValue("");
