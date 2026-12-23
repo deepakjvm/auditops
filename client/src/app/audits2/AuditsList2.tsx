@@ -7,6 +7,7 @@ import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
   ColDef,
+  FilterChangedEvent,
   GridApi,
   GridReadyEvent,
   ModuleRegistry,
@@ -78,14 +79,13 @@ import { AuditDetailsSheet } from "../audits/AuditDetailsSheet";
 import { AuditUpdateSheet } from "../audits/AuditUpdateSheet";
 import { AuditFieldActivitySheet } from "../audits/AuditFieldActivitySheet";
 import { DeleteAuditDialog } from "../audits/DeleteAuditDialog";
-import { getScheduledDaysDiff, isTomorrowOrDayAfter } from "../audits/scheduledUtils";
+import { isTomorrowOrDayAfter } from "../audits/scheduledUtils";
 import { CardWithIcon } from "../dashboard/CardWithIcon";
 import { apiUrl, httpClient } from "../dataProvider";
 import { formatStoreType } from "@/lib/formatters";
 import type { Audit } from "../types";
 import {
   useAuditColumnDefs,
-  hasAuditAssignee,
   isMissedAudit,
   downloadUpdateTemplate,
 } from "./useAuditColumnDefs";
@@ -93,49 +93,13 @@ import {
   areDateModelsEquivalent,
   areTextModelsEquivalent,
   getDesiredScheduledDateGridFilter,
-  getDesiredStatusGridFilter,
   normalizeStatusKeyForGrid,
   resolveDateRangeFromGridModel,
   resolveEntityIdFromTextModel,
-  resolveStatusFromGridModel,
 } from "./auditGridFilterSync";
 
 // Register AG Grid Community Modules
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const isAuditUnassigned = (a: Audit): boolean => {
-  const s = a.status?.toLowerCase();
-  if (
-    s === "completed" ||
-    s === "cancelled" ||
-    s === "in_review" ||
-    s === "in-review"
-  ) {
-    return false;
-  }
-  return !hasAuditAssignee(a);
-};
-
-const isAuditToday = (a: Audit, todayStr: string): boolean => {
-  const s = a.status?.toLowerCase();
-  if (s === "cancelled" || s === "completed") return false;
-  return a.scheduledDate === todayStr;
-};
-
-const isDueAudit = (audit: Audit): boolean => {
-  const s = audit.status?.toLowerCase();
-  if (
-    !hasAuditAssignee(audit) ||
-    s === "completed" ||
-    s === "cancelled" ||
-    s === "in_review" ||
-    s === "in-review"
-  ) {
-    return false;
-  }
-  const diff = getScheduledDaysDiff(audit.scheduledDate);
-  return diff != null && diff <= 0;
-};
 
 const isDeletableAudit = (
   audit?: Audit | { status?: string | null; completed?: any } | null
@@ -199,9 +163,9 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   // Selection state
   const [selectedAudits, setSelectedAudits] = useState<Audit[]>([]);
   const [gridApi, setGridApi] = useState<GridApi<Audit> | null>(null);
-  const [displayedRows, setDisplayedRows] = useState<Audit[] | null>(null);
   const [hasGridAuditorFilter, setHasGridAuditorFilter] = useState(false);
-  const isSyncingToGridRef = useRef(false);
+  const syncToGridDepthRef = useRef(0);
+  const lastGridStatusModelRef = useRef<any>(null);
   const { gridFilters, syncGridFilters, resetGridFilters } = useServerGridFilters({
     debounceMs: 200,
   });
@@ -665,24 +629,30 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   );
 
   const handleFilterChanged = useCallback(
-    (event: { api: GridApi<Audit> }) => {
+    (event: FilterChangedEvent<Audit>) => {
       const api = event.api;
+      const isUserColumnFilter = event.source === "columnFilter";
 
-      // Skip writing AG Grid models back to URL when updates originated from top filter -> grid sync
-      if (!isSyncingToGridRef.current) {
+      // Only sync AG Grid models back to URL for user-driven column filter edits
+      if (isUserColumnFilter && syncToGridDepthRef.current === 0) {
         const idFilterModel = api.getColumnFilterModel("id") as { filter?: number | string } | null;
         const auditorFilterModel = api.getColumnFilterModel("auditor");
         setHasGridAuditorFilter(Boolean(auditorFilterModel));
 
         const statusModel = api.getColumnFilterModel("status");
+        const gridStatusChanged = !areTextModelsEquivalent(
+          statusModel,
+          lastGridStatusModelRef.current
+        );
+        lastGridStatusModelRef.current = statusModel ?? null;
+        const shouldClearTopStatus =
+          gridStatusChanged &&
+          statusModel != null &&
+          rawNeedsAttention !== "unscheduled7Days";
+
         const clientModel = !isOyo ? api.getColumnFilterModel("store.brand.client.name") : undefined;
         const pmModel = isBusinessHead ? api.getColumnFilterModel("pm") : undefined;
         const schedModel = api.getColumnFilterModel("scheduledDate");
-
-        const resolvedStatus =
-          rawNeedsAttention === "unscheduled7Days" && !activeStatusKey
-            ? undefined
-            : resolveStatusFromGridModel(statusModel);
 
         const clientList = visibleClients?.length ? visibleClients : clientsData;
         const resolvedClientId = !isOyo
@@ -766,28 +736,21 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
               changed = true;
             }
 
-            // Sync Status column filter
-            const currentTopStatus = normalizeStatusKeyForGrid(
-              next.get("status") || next.get("tab") || filterObj.status
-            );
-            if (resolvedStatus === null) {
-              if (currentTopStatus && getDesiredStatusGridFilter(currentTopStatus) !== null) {
+            // Clear external status filter when the user sets an AG Grid status column filter
+            if (shouldClearTopStatus) {
+              if (next.has("status")) {
                 next.delete("status");
-                next.delete("tab");
-                if (filterObj.status !== undefined) {
-                  delete filterObj.status;
-                  filterObjChanged = true;
-                }
                 changed = true;
               }
-            } else if (resolvedStatus && resolvedStatus !== currentTopStatus) {
-              next.set("status", resolvedStatus);
-              next.delete("tab");
-              if (filterObj.status !== undefined) {
-                filterObj.status = resolvedStatus;
-                filterObjChanged = true;
+              if (next.has("tab")) {
+                next.delete("tab");
+                changed = true;
               }
-              changed = true;
+              if (filterObj.status !== undefined) {
+                delete filterObj.status;
+                filterObjChanged = true;
+                changed = true;
+              }
             }
 
             // Sync Client column filter (!isOyo)
@@ -922,18 +885,13 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       }
 
       if (!api.isAnyFilterPresent()) {
-        setDisplayedRows(null);
         setSelectedAudits(api.getSelectedRows());
         return;
       }
-      const rows: Audit[] = [];
       const visibleIds = new Set<number | string>();
       api.forEachNodeAfterFilterAndSort((node) => {
-        if (node.data) {
-          rows.push(node.data);
-          if (node.data.id != null) {
-            visibleIds.add(node.data.id);
-          }
+        if (node.data?.id != null) {
+          visibleIds.add(node.data.id);
         }
       });
 
@@ -942,13 +900,6 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
         if (node.isSelected() && node.data?.id != null && !visibleIds.has(node.data.id)) {
           node.setSelected(false);
         }
-      });
-
-      setDisplayedRows((prev) => {
-        if (prev && prev.length === rows.length && prev.every((r, i) => r.id === rows[i].id)) {
-          return prev;
-        }
-        return rows;
       });
 
       const visibleSelected: Audit[] = [];
@@ -992,7 +943,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             filter: 0,
           },
         });
-        params.api.onFilterChanged();
+        params.api.onFilterChanged("api");
       } else if (rawNeedsAttention === "unscheduled7Days") {
         const now = new Date();
         const pendingTo = format(subDays(now, 7), "yyyy-MM-dd");
@@ -1008,7 +959,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             dateFrom: pendingTo,
           },
         });
-        params.api.onFilterChanged();
+        params.api.onFilterChanged("api");
       } else if (targetAuditId != null) {
         params.api
           .setColumnFilterModel("id", {
@@ -1017,7 +968,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             filter: targetAuditId,
           })
           .then(() => {
-            params.api.onFilterChanged();
+            params.api.onFilterChanged("api");
           });
       }
     },
@@ -1037,14 +988,14 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             filter: targetAuditId,
           })
           .then(() => {
-            gridApi.onFilterChanged();
+            gridApi.onFilterChanged("api");
           });
       }
     } else {
       const currentModel = gridApi.getColumnFilterModel("id");
       if (currentModel && !rawIdParam && !urlFilter?.id && !urlFilter?.auditId) {
         gridApi.setColumnFilterModel("id", null).then(() => {
-          gridApi.onFilterChanged();
+          gridApi.onFilterChanged("api");
         });
       }
     }
@@ -1081,7 +1032,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             filter: 0,
           },
         });
-        gridApi.onFilterChanged();
+        gridApi.onFilterChanged("api");
       }
     } else if (rawNeedsAttention === "unscheduled7Days") {
       const now = new Date();
@@ -1108,7 +1059,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
             dateFrom: pendingTo,
           },
         });
-        gridApi.onFilterChanged();
+        gridApi.onFilterChanged("api");
       }
     }
   }, [gridApi, rawNeedsAttention, data]);
@@ -1121,7 +1072,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   // Resolve lazy-loaded AG Grid Internal Auditor filter once internalAuditorsData finishes fetching
   useEffect(() => {
     if (
-      isSyncingToGridRef.current ||
+      syncToGridDepthRef.current > 0 ||
       !gridApi ||
       !hasGridAuditorFilter ||
       internalAuditorsData.length === 0 ||
@@ -1150,25 +1101,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       tasks.push(Promise.resolve(gridApi.setColumnFilterModel(colId, model)));
     };
 
-    // 1. Status column (leave untouched while unscheduled7Days attention preset owns it)
-    if (!(rawNeedsAttention === "unscheduled7Days" && !activeStatusKey)) {
-      const desiredStatus = getDesiredStatusGridFilter(activeStatusKey);
-      const currentStatus = gridApi.getColumnFilterModel("status");
-      const resolvedStatus = resolveStatusFromGridModel(currentStatus);
-      const normalizedActive = normalizeStatusKeyForGrid(activeStatusKey);
-      if (desiredStatus != null) {
-        if (
-          resolvedStatus !== normalizedActive &&
-          !areTextModelsEquivalent(currentStatus, desiredStatus)
-        ) {
-          queueColFilter("status", desiredStatus);
-        }
-      } else if (currentStatus != null && resolvedStatus != null) {
-        queueColFilter("status", null);
-      }
-    }
-
-    // 2. Client, PM, Internal Auditor entity columns
+    // 1. Client, PM, Internal Auditor entity columns
     const clientItems = visibleClients?.length ? visibleClients : clientsData;
     const entitySyncSpecs: Array<{
       enabled: boolean;
@@ -1257,14 +1190,14 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
 
     let cancelled = false;
     const applyGridSync = async () => {
-      isSyncingToGridRef.current = true;
+      syncToGridDepthRef.current += 1;
       try {
         await Promise.all(tasks);
         if (!cancelled) {
-          gridApi.onFilterChanged();
+          gridApi.onFilterChanged("api");
         }
       } finally {
-        isSyncingToGridRef.current = false;
+        syncToGridDepthRef.current = Math.max(0, syncToGridDepthRef.current - 1);
         if (!cancelled) {
           syncGridFilters(gridApi, true);
         }
@@ -1274,7 +1207,6 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
 
     return () => {
       cancelled = true;
-      isSyncingToGridRef.current = false;
     };
   }, [
     gridApi,
@@ -1321,160 +1253,8 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
     [openAuditDetails]
   );
 
-  // Scope-filtered dataset (respects Proforma ID, PM, Date Ranges, but NOT status & NOT pagination)
-  const scopeFilteredData = useMemo(() => {
-    if (!data) return [];
-    if (targetAuditId != null) return data;
-    let list = data;
-
-    // Filter by Proforma ID
-    const targetProformaId = rawProformaId
-      ? Number(rawProformaId)
-      : urlFilter?.proformaId
-        ? Number(urlFilter.proformaId)
-        : null;
-    if (targetProformaId) {
-      list = list.filter((a) => a.proforma?.id === targetProformaId);
-    }
-
-    // Filter by PM ID
-    const targetPmId = rawPmId ? Number(rawPmId) : urlFilter?.pmId ? Number(urlFilter.pmId) : null;
-    if (targetPmId) {
-      list = list.filter((a) => a.proforma?.projectManager?.id === targetPmId);
-    }
-
-    // Filter by Scheduled Date Range
-    const schedRange = urlFilter?.scheduledDateRange || urlFilter?.dateRange;
-    if (schedRange && (schedRange.from || schedRange.to)) {
-      const activeStatus = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
-      list = list.filter((a) => {
-        if (!a.scheduledDate) return false;
-        if (activeStatus === "today") return true;
-        if (schedRange.from && a.scheduledDate < schedRange.from) return false;
-        if (schedRange.to && a.scheduledDate > schedRange.to) return false;
-        return true;
-      });
-    }
-
-    // Filter by Created Date Range
-    const createdRange = urlFilter?.createdDateRange;
-    if (createdRange && (createdRange.from || createdRange.to)) {
-      list = list.filter((a) => {
-        const creationDate = a.proforma?.creationDate;
-        if (!creationDate) return false;
-        if (createdRange.from && creationDate < createdRange.from) return false;
-        if (createdRange.to && creationDate > createdRange.to) return false;
-        return true;
-      });
-    }
-
-    // Filter by Client ID
-    const targetClientId = rawClientId
-      ? Number(rawClientId)
-      : urlFilter?.clientId
-        ? Number(urlFilter.clientId)
-        : null;
-    if (targetClientId) {
-      list = list.filter((a) => {
-        const clientA = a.proforma?.client?.id;
-        const clientB = a.store?.brand?.client?.id;
-        return clientA === targetClientId || clientB === targetClientId;
-      });
-    }
-
-    // Filter by Zone
-    const targetZone = urlFilter?.zone ? String(urlFilter.zone).trim().toLowerCase() : null;
-    if (targetZone) {
-      list = list.filter((a) => {
-        const z = getAuditCity(a)?.zone?.trim().toLowerCase();
-        return z === targetZone;
-      });
-    }
-
-    // Filter by Internal Auditor (employeeId)
-    const targetEmployeeId = urlFilter?.employeeId ? Number(urlFilter.employeeId) : null;
-    if (targetEmployeeId) {
-      list = list.filter((a) => {
-        if (a.completed?.employee?.id === targetEmployeeId) return true;
-        if (a.completed?.internalAuditor?.id === targetEmployeeId) return true;
-        if (a.assignedEmps?.some((ae: any) => (ae.employee?.id ?? ae.id) === targetEmployeeId)) return true;
-        if (a.internalEmployees?.some((ie: any) => ie.id === targetEmployeeId)) return true;
-        return false;
-      });
-    }
-
-    // Filter by Store Type
-    const targetStoreType = !isOyo && urlFilter?.storeType ? String(urlFilter.storeType).trim().toLowerCase() : null;
-    if (targetStoreType) {
-      list = list.filter((a) => {
-        const st = a.store?.storeType ? String(a.store.storeType).trim().toLowerCase() : "";
-        return st === targetStoreType;
-      });
-    }
-
-    return list;
-  }, [data, rawProformaId, rawPmId, rawClientId, rawStatus, urlFilter, targetAuditId]);
-
-  // Filtered dataset for grid (further filtered by status tab, if active)
-  const filteredData = useMemo(() => {
-    if (targetAuditId != null) return scopeFilteredData;
-
-    const sParam = (rawStatus || urlFilter?.status || "").toLowerCase().trim();
-    if (!sParam || sParam === "all") return scopeFilteredData;
-
-    const targetStatus =
-      sParam === "inreview" || sParam === "in_review"
-        ? "in-review"
-        : sParam;
-
-    const todayStr = format(new Date(), "yyyy-MM-dd");
-    const tomorrowStr = format(addDays(new Date(), 1), "yyyy-MM-dd");
-    const schedRange = urlFilter?.scheduledDateRange || urlFilter?.dateRange;
-
-    return scopeFilteredData.filter((a) => {
-      const s = a.status?.toLowerCase();
-      if (targetStatus === "running") return s === "running";
-      if (targetStatus === "pending") {
-        return s !== "completed" && s !== "cancelled";
-      }
-      if (targetStatus === "unscheduled") {
-        return s === "unscheduled" || (!a.scheduledDate && s !== "cancelled" && s !== "completed");
-      }
-      if (targetStatus === "unassigned") {
-        return isAuditUnassigned(a);
-      }
-      if (targetStatus === "today") {
-        return isAuditToday(a, todayStr);
-      }
-      if (targetStatus === "rescheduled") {
-        return Boolean(a.isRescheduled || (a.rescheduledCount && a.rescheduledCount > 0));
-      }
-      if (targetStatus === "tomorrow") {
-        return a.scheduledDate === tomorrowStr && s !== "cancelled" && s !== "completed";
-      }
-      if (targetStatus === "due") {
-        if (schedRange?.from && schedRange?.to && schedRange.from === todayStr && schedRange.to === todayStr) {
-          return (
-            hasAuditAssignee(a) &&
-            s !== "completed" &&
-            s !== "cancelled" &&
-            s !== "in_review" &&
-            s !== "in-review" &&
-            a.scheduledDate === todayStr
-          );
-        }
-        return isDueAudit(a);
-      }
-      if (targetStatus === "in-review")
-        return s === "in_review" || s === "in-review" || s === "inreview";
-      if (targetStatus === "completed") return s === "completed";
-      if (targetStatus === "cancelled") return s === "cancelled";
-      if (targetStatus === "missed") return isMissedAudit(a) || s === "missed";
-      return true;
-    });
-  }, [scopeFilteredData, rawStatus, urlFilter, targetAuditId]);
-
-  const activeRows = displayedRows ?? filteredData;
+  // Server executes all external, KPI, and AG Grid filters alongside pagination.
+  const activeRows = useMemo(() => data ?? [], [data]);
 
   const exportCsv = useCallback(async () => {
     const rowsToExport: Audit[] = [];
@@ -1520,41 +1300,67 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   const tomorrowCount = kpisData?.tomorrowCount ?? 0;
   const completedCount = kpisData?.completedCount ?? 0;
 
+  const clearGridStatusFilter = useCallback(async () => {
+    if (!gridApi) return;
+    if (
+      !gridApi.getColumnFilterModel("status") &&
+      lastGridStatusModelRef.current == null
+    ) {
+      return;
+    }
+    syncToGridDepthRef.current += 1;
+    lastGridStatusModelRef.current = null;
+    try {
+      await gridApi.setColumnFilterModel("status", null);
+      gridApi.onFilterChanged("api");
+    } finally {
+      syncToGridDepthRef.current = Math.max(0, syncToGridDepthRef.current - 1);
+      syncGridFilters(gridApi, true);
+    }
+  }, [gridApi, syncGridFilters]);
+
   const handleCardClick = useCallback(
     (statusKey: string) => {
-      const next = new URLSearchParams(searchParams);
-      const current = (
-        searchParams.get("status") ||
-        searchParams.get("tab") ||
-        urlFilter?.status ||
-        ""
-      )
-        .toLowerCase()
-        .trim();
-      if (current === statusKey.toLowerCase()) {
-        // Toggle off
-        next.delete("status");
-        next.delete("tab");
-        if (urlFilter?.status) {
-          const updated = { ...urlFilter };
-          delete updated.status;
-          if (Object.keys(updated).length > 0) {
-            next.set("filter", JSON.stringify(updated));
-          } else {
-            next.delete("filter");
+      void clearGridStatusFilter();
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        let filterObj: Record<string, any> | null = null;
+        try {
+          const rawF = next.get("filter");
+          if (rawF) filterObj = JSON.parse(rawF);
+        } catch {}
+        const current = (
+          next.get("status") ||
+          next.get("tab") ||
+          filterObj?.status ||
+          ""
+        )
+          .toLowerCase()
+          .trim();
+        if (current === statusKey.toLowerCase()) {
+          // Toggle off
+          next.delete("status");
+          next.delete("tab");
+          if (filterObj?.status !== undefined) {
+            delete filterObj.status;
+            if (Object.keys(filterObj).length > 0) {
+              next.set("filter", JSON.stringify(filterObj));
+            } else {
+              next.delete("filter");
+            }
+          }
+        } else {
+          next.set("status", statusKey);
+          next.delete("tab");
+          if (filterObj?.status !== undefined) {
+            filterObj.status = statusKey;
+            next.set("filter", JSON.stringify(filterObj));
           }
         }
-      } else {
-        next.set("status", statusKey);
-        next.delete("tab");
-        if (urlFilter?.status) {
-          const updated = { ...urlFilter, status: statusKey };
-          next.set("filter", JSON.stringify(updated));
-        }
-      }
-      setSearchParams(next);
+        return next;
+      });
     },
-    [searchParams, setSearchParams, urlFilter]
+    [setSearchParams, clearGridStatusFilter]
   );
 
   const dropdownStatusValue = useMemo(() => {
@@ -1572,30 +1378,37 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
 
   const handleStatusDropdownChange = useCallback(
     (val: string) => {
-      const next = new URLSearchParams(searchParams);
-      if (val === "all") {
-        next.delete("status");
-        next.delete("tab");
-        if (urlFilter?.status) {
-          const updated = { ...urlFilter };
-          delete updated.status;
-          if (Object.keys(updated).length > 0) {
-            next.set("filter", JSON.stringify(updated));
-          } else {
-            next.delete("filter");
+      void clearGridStatusFilter();
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        let filterObj: Record<string, any> | null = null;
+        try {
+          const rawF = next.get("filter");
+          if (rawF) filterObj = JSON.parse(rawF);
+        } catch {}
+        if (val === "all") {
+          next.delete("status");
+          next.delete("tab");
+          if (filterObj?.status !== undefined) {
+            delete filterObj.status;
+            if (Object.keys(filterObj).length > 0) {
+              next.set("filter", JSON.stringify(filterObj));
+            } else {
+              next.delete("filter");
+            }
+          }
+        } else {
+          next.set("status", val);
+          next.delete("tab");
+          if (filterObj?.status !== undefined) {
+            filterObj.status = val;
+            next.set("filter", JSON.stringify(filterObj));
           }
         }
-      } else {
-        next.set("status", val);
-        next.delete("tab");
-        if (urlFilter?.status) {
-          const updated = { ...urlFilter, status: val };
-          next.set("filter", JSON.stringify(updated));
-        }
-      }
-      setSearchParams(next);
+        return next;
+      });
     },
-    [searchParams, setSearchParams, urlFilter]
+    [setSearchParams, clearGridStatusFilter]
   );
 
   const dropdownPmValue = useMemo(() => {
@@ -1668,14 +1481,15 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
   }, [data, rawProformaId, urlFilter?.proformaId]);
 
   const clearAllFilters = useCallback(() => {
-    isSyncingToGridRef.current = true;
+    syncToGridDepthRef.current += 1;
     try {
       gridApi?.setFilterModel(null);
-      gridApi?.onFilterChanged();
+      gridApi?.onFilterChanged("api");
     } finally {
-      isSyncingToGridRef.current = false;
+      syncToGridDepthRef.current = Math.max(0, syncToGridDepthRef.current - 1);
     }
     resetGridFilters();
+    lastGridStatusModelRef.current = null;
     setHasGridAuditorFilter(false);
     setDisplayedDynamicFilters({});
     if (forceIsOyo === undefined && isBusinessHead && isOyo) {
@@ -1758,7 +1572,8 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
       { replace: true }
     );
     if (gridApi) {
-      isSyncingToGridRef.current = true;
+      syncToGridDepthRef.current += 1;
+      lastGridStatusModelRef.current = null;
       Promise.all([
         gridApi.setColumnFilterModel("scheduledDate", null),
         gridApi.setColumnFilterModel("mandays", null),
@@ -1766,10 +1581,10 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
         gridApi.setColumnFilterModel("status", null),
       ])
         .then(() => {
-          gridApi.onFilterChanged();
+          gridApi.onFilterChanged("api");
         })
         .finally(() => {
-          isSyncingToGridRef.current = false;
+          syncToGridDepthRef.current = Math.max(0, syncToGridDepthRef.current - 1);
           syncGridFilters(gridApi, true);
         });
     }
@@ -1935,7 +1750,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
                   className="w-3 h-3 cursor-pointer hover:text-foreground"
                   onClick={() => {
                     gridApi?.setColumnFilterModel("id", null).then(() => {
-                      gridApi?.onFilterChanged();
+                      gridApi?.onFilterChanged("api");
                     });
                     setSearchParams(
                       (prev) => {
@@ -2037,10 +1852,6 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
                 <X className="w-3 h-3 cursor-pointer hover:text-foreground" onClick={() => removeDynamicFilter("storeType")} />
               </Badge>
             )}
-
-            <span className="text-muted-foreground ml-1">
-              Showing {activeRows.length} of {total ?? data?.length ?? 0} audit(s)
-            </span>
           </div>
 
           <Button
@@ -2456,7 +2267,7 @@ export const AuditsList2 = ({ forceIsOyo }: AuditsList2Props) => {
           <div>
             <div className={`w-full h-[620px] rounded-t-md border shadow-xs ${gridThemeClass}`}>
               <AgGridReact<Audit>
-                rowData={filteredData}
+                rowData={activeRows}
                 columnDefs={columnDefs}
                 defaultColDef={defaultColDef}
                 suppressCellFocus={true}

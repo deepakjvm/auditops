@@ -199,7 +199,6 @@ type BrandGridRow = {
   gstin?: string;
   piNumber?: string;
   formulaApplied?: string;
-  storeName?: string;
   storeCode?: string;
   cityName?: string;
   metroLabel?: string;
@@ -299,7 +298,6 @@ const BrandBillingGrid = ({
       gstin: a.gstin || "",
       piNumber: a.proformaNumber || "",
       formulaApplied: a.explanation || "",
-      storeName: a.storeName || "",
       storeCode: a.storeCode || "",
       cityName: a.cityName || "",
       metroLabel: a.isMetro ? "Metro" : "Non-Metro",
@@ -450,12 +448,6 @@ const BrandBillingGrid = ({
         flex: 1.5,
         sortable: false,
         cellClass: "text-xs text-muted-foreground",
-      },
-      {
-        headerName: "Store Name",
-        field: "storeName",
-        minWidth: 170,
-        sortable: false,
       },
       {
         headerName: "Store Code",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -18,9 +18,15 @@ import { cn } from "@/lib/utils";
 export function useServerPagination(defaultPerPage: number, resetKey?: string) {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(defaultPerPage);
+  const prevResetKeyRef = useRef(resetKey);
+
+  const effectivePage = prevResetKeyRef.current !== resetKey ? 1 : page;
 
   useEffect(() => {
-    setPage(1);
+    if (prevResetKeyRef.current !== resetKey) {
+      prevResetKeyRef.current = resetKey;
+      setPage(1);
+    }
   }, [resetKey]);
 
   const handlePerPageChange = useCallback((nextPerPage: number) => {
@@ -29,7 +35,7 @@ export function useServerPagination(defaultPerPage: number, resetKey?: string) {
   }, []);
 
   return {
-    page,
+    page: effectivePage,
     perPage,
     setPage,
     handlePerPageChange,

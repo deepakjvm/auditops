@@ -259,7 +259,7 @@ public class AuditController {
       }
 
       DateRange dateRange = parseDateRangeFilter(filter);
-      if (dateRange != null && !node.has("createdDateRange")) {
+      if (dateRange != null) {
         spec = spec.and(AuditSpecifications.hasAuditDateBetween(dateRange));
       }
 
