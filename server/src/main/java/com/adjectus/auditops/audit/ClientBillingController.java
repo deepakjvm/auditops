@@ -144,11 +144,18 @@ public class ClientBillingController {
   public ResponseEntity<byte[]> downloadBillingWorksheet(
       @RequestParam Long clientId,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to)
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @RequestParam(required = false, defaultValue = "finance") String type)
       throws IOException {
+    boolean isClientWorksheet = "client".equalsIgnoreCase(type != null ? type.trim() : "");
     ClientBillingCalculationResponse data =
-        clientBillingService.getClientBillingCalculationForWorksheet(clientId, from, to);
-    byte[] xlsxBytes = worksheetService.generateWorksheet(data);
+        isClientWorksheet
+            ? clientBillingService.getClientBillingCalculationForClientWorksheet(clientId, from, to)
+            : clientBillingService.getClientBillingCalculationForWorksheet(clientId, from, to);
+    byte[] xlsxBytes =
+        isClientWorksheet
+            ? worksheetService.generateClientWorksheet(data)
+            : worksheetService.generateWorksheet(data);
 
     String clientSlug =
         (data.clientName() != null ? data.clientName() : "client-" + clientId)
@@ -168,7 +175,8 @@ public class ClientBillingController {
       durationPart = "all-time";
     }
 
-    String filename = "billing-worksheet-" + clientSlug + "-" + durationPart + ".xlsx";
+    String prefix = isClientWorksheet ? "billing-for-client-" : "billing-worksheet-";
+    String filename = prefix + clientSlug + "-" + durationPart + ".xlsx";
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
         .contentType(

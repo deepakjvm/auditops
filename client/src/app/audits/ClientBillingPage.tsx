@@ -49,6 +49,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { apiUrl, httpClient } from "../dataProvider";
 import DateRangeFilter from "../dashboard/DateRangeFilter";
@@ -125,6 +126,10 @@ interface AuditBillingLineItem {
   quantityUsed?: number | null;
   mandays?: number | null;
   appliedRate?: number | null;
+  minimumFixed?: number | null;
+  perPieceRate?: number | null;
+  fixedRate?: number | null;
+  slabRange?: string | null;
   slabApplied?: string | null;
   amount?: number | null;
   explanation?: string | null;
@@ -508,6 +513,426 @@ const BrandBillingGrid = ({
   );
 };
 
+const isSupportedClientApprovalType = (type?: string | null) => {
+  const normalized = (type || "").trim().toLowerCase();
+  return (
+    normalized === "fixed" ||
+    normalized === "per-piece" ||
+    normalized === "perpiece" ||
+    normalized === "fixed+per-piece" ||
+    normalized === "min-fixed-per-piece" ||
+    normalized === "slab" ||
+    normalized === "mandays"
+  );
+};
+
+interface ClientApprovalGridRow {
+  rowKind: "audit" | "total";
+  auditId?: number | null;
+  partyCode?: string;
+  partyName?: string;
+  state?: string;
+  city?: string;
+  stockQty?: number | null;
+  auditDate?: string;
+  status?: string;
+  metroLabel?: string;
+  mandays?: number | null;
+  slabRange?: string;
+  minimumFixed?: number | null;
+  fixedRate?: number | null;
+  perPieceRate?: number | null;
+  stockQtyTimesRate?: number | null;
+  baseAmount?: number | null;
+  gst?: string;
+  amountAfterGst?: number | null;
+  formulaApplied?: string;
+}
+
+interface ClientApprovalBillingGridProps {
+  brand: BrandBillingBreakdown;
+  gridThemeClass: string;
+  onSelectAudit: (auditId: number) => void;
+}
+
+const ClientApprovalBillingGrid = ({
+  brand,
+  gridThemeClass,
+  onSelectAudit,
+}: ClientApprovalBillingGridProps) => {
+  const normalizedType = (brand.commercialType || "").trim().toLowerCase();
+  const isFixed = normalizedType === "fixed";
+  const isMinFixed = normalizedType === "min-fixed-per-piece";
+  const isSlab = normalizedType === "slab";
+  const isMandays = normalizedType === "mandays";
+  const isPerPiece =
+    normalizedType === "per-piece" ||
+    normalizedType === "perpiece" ||
+    normalizedType === "fixed+per-piece";
+
+  const rowData = useMemo<ClientApprovalGridRow[]>(() => {
+    const auditRows: ClientApprovalGridRow[] = (brand.audits || []).map((a) => {
+      const stockQty = a.physicalStockQty ?? a.quantityUsed ?? null;
+      const resolvedPerPieceRate = isMinFixed
+        ? a.perPieceRate ?? null
+        : isSlab
+          ? a.perPieceRate ?? null
+          : isPerPiece
+            ? a.perPieceRate ?? a.appliedRate ?? null
+            : null;
+      const resolvedFixedRate = isMandays
+        ? a.fixedRate ?? a.appliedRate ?? null
+        : isSlab
+          ? a.fixedRate ?? null
+          : null;
+      const stockQtyTimesRate =
+        isMinFixed && stockQty != null && resolvedPerPieceRate != null
+          ? round2(stockQty * resolvedPerPieceRate)
+          : null;
+      const baseAmount = a.amount ?? null;
+      const amountAfterGst =
+        baseAmount != null ? round2(baseAmount * 1.18) : null;
+
+      return {
+        rowKind: "audit",
+        auditId: a.auditId,
+        partyCode: a.storeCode || "",
+        partyName: a.storeName || "",
+        state: a.state || "",
+        city: a.cityName || "",
+        stockQty,
+        auditDate: formatDateLabel(a.auditDate),
+        status: "Complete",
+        metroLabel: a.isMetro ? "Metro" : "Non-Metro",
+        mandays: a.mandays ?? null,
+        slabRange: a.slabRange || "",
+        minimumFixed: isMinFixed ? a.minimumFixed ?? null : null,
+        fixedRate: resolvedFixedRate,
+        perPieceRate: resolvedPerPieceRate,
+        stockQtyTimesRate,
+        baseAmount,
+        gst: "18%",
+        amountAfterGst,
+        formulaApplied: a.explanation || "",
+      };
+    });
+
+    if (isFixed) {
+      return auditRows;
+    }
+
+    const totalBase = round2(
+      auditRows.reduce(
+        (sum, r) => sum + (typeof r.baseAmount === "number" ? r.baseAmount : 0),
+        0,
+      ),
+    );
+    const totalAfterGst = round2(
+      auditRows.reduce(
+        (sum, r) =>
+          sum + (typeof r.amountAfterGst === "number" ? r.amountAfterGst : 0),
+        0,
+      ),
+    );
+
+    return [
+      ...auditRows,
+      {
+        rowKind: "total",
+        baseAmount: totalBase,
+        amountAfterGst: totalAfterGst,
+      },
+    ];
+  }, [brand, isFixed, isMinFixed, isSlab, isMandays, isPerPiece]);
+
+  const totalBoldStyle = useCallback(
+    (params: { data?: ClientApprovalGridRow }): CellStyle | null =>
+      params.data?.rowKind === "total" ? { fontWeight: "700" } : null,
+    [],
+  );
+
+  const columnDefs = useMemo<ColDef<ClientApprovalGridRow>[]>(() => {
+    const totalLabelField: keyof ClientApprovalGridRow = isMinFixed
+      ? "minimumFixed"
+      : isSlab
+        ? "slabRange"
+        : "status";
+
+    const withTotalLabel = (
+      col: ColDef<ClientApprovalGridRow>,
+    ): ColDef<ClientApprovalGridRow> => {
+      if (isFixed || col.field !== totalLabelField) {
+        return col;
+      }
+      const origValueFormatter = col.valueFormatter;
+      return {
+        ...col,
+        colSpan: (params) => (params.data?.rowKind === "total" ? 3 : 1),
+        cellStyle: (params): CellStyle | null =>
+          params.data?.rowKind === "total"
+            ? { fontWeight: "700", textAlign: "right" }
+            : null,
+        valueGetter: (params) =>
+          params.data?.rowKind === "total"
+            ? "Total"
+            : params.data?.[totalLabelField],
+        valueFormatter: (params) =>
+          params.data?.rowKind === "total"
+            ? "Total"
+            : typeof origValueFormatter === "function"
+              ? origValueFormatter(params)
+              : params.value != null
+                ? String(params.value)
+                : "",
+      };
+    };
+
+    const cols: ColDef<ClientApprovalGridRow>[] = [
+      {
+        headerName: "Audit ID",
+        field: "auditId",
+        width: 90,
+        sortable: false,
+        cellRenderer: (params: ICellRendererParams<ClientApprovalGridRow>) => {
+          const id = params.data?.auditId;
+          if (!id) return null;
+          return (
+            <button
+              type="button"
+              className="font-mono text-xs text-primary hover:underline cursor-pointer"
+              onClick={() => onSelectAudit(id)}
+            >
+              {id}
+            </button>
+          );
+        },
+      },
+      {
+        headerName: "Party code",
+        field: "partyCode",
+        minWidth: 115,
+        sortable: false,
+        cellClass: "font-mono text-xs",
+      },
+      {
+        headerName: "Party name",
+        field: "partyName",
+        minWidth: 200,
+        flex: 1.2,
+        sortable: false,
+      },
+      {
+        headerName: "State",
+        field: "state",
+        minWidth: 120,
+        sortable: false,
+      },
+      {
+        headerName: "City",
+        field: "city",
+        minWidth: 120,
+        sortable: false,
+      },
+    ];
+
+    if (!isMandays) {
+      cols.push({
+        headerName: "Stock quantity",
+        field: "stockQty",
+        minWidth: 125,
+        sortable: false,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? Number(params.value).toLocaleString("en-IN") : "",
+      });
+    }
+
+    cols.push(
+      {
+        headerName: "Audit date",
+        field: "auditDate",
+        minWidth: 115,
+        sortable: false,
+      },
+      withTotalLabel({
+        headerName: "Status",
+        field: "status",
+        minWidth: 95,
+        sortable: false,
+      }),
+    );
+
+    if (isMandays) {
+      cols.push(
+        {
+          headerName: "Fixed rate",
+          field: "fixedRate",
+          minWidth: 115,
+          sortable: false,
+          type: "numericColumn",
+          valueFormatter: (params) =>
+            params.value != null ? formatNumber2(Number(params.value)) : "",
+        },
+        {
+          headerName: "Mandays",
+          field: "mandays",
+          minWidth: 95,
+          sortable: false,
+          type: "numericColumn",
+          valueFormatter: (params) =>
+            params.value != null ? Number(params.value).toLocaleString("en-IN") : "",
+        },
+      );
+    } else {
+      cols.push({
+        headerName: "Metro",
+        field: "metroLabel",
+        minWidth: 105,
+        sortable: false,
+      });
+
+      if (isMinFixed) {
+        cols.push(
+          withTotalLabel({
+            headerName: "Minimum fixed",
+            field: "minimumFixed",
+            minWidth: 130,
+            sortable: false,
+            type: "numericColumn",
+            valueFormatter: (params) =>
+              params.value != null ? formatNumber2(Number(params.value)) : "",
+          }),
+          {
+            headerName: "Per-piece rate",
+            field: "perPieceRate",
+            minWidth: 125,
+            sortable: false,
+            type: "numericColumn",
+            valueFormatter: (params) =>
+              params.value != null ? formatNumber2(Number(params.value)) : "",
+          },
+          {
+            headerName: "Stock qty * Rate",
+            field: "stockQtyTimesRate",
+            minWidth: 135,
+            sortable: false,
+            type: "numericColumn",
+            valueFormatter: (params) =>
+              params.value != null ? formatNumber2(Number(params.value)) : "",
+          },
+        );
+      } else if (isSlab) {
+        cols.push(
+          withTotalLabel({
+            headerName: "Stock qty range",
+            field: "slabRange",
+            minWidth: 145,
+            sortable: false,
+          }),
+          {
+            headerName: "Fixed rate",
+            field: "fixedRate",
+            minWidth: 115,
+            sortable: false,
+            type: "numericColumn",
+            valueFormatter: (params) =>
+              params.value != null ? formatNumber2(Number(params.value)) : "",
+          },
+          {
+            headerName: "Per-piece rate",
+            field: "perPieceRate",
+            minWidth: 125,
+            sortable: false,
+            type: "numericColumn",
+            valueFormatter: (params) =>
+              params.value != null ? formatNumber2(Number(params.value)) : "",
+          },
+        );
+      } else if (isPerPiece) {
+        cols.push({
+          headerName: "Per-piece rate",
+          field: "perPieceRate",
+          minWidth: 125,
+          sortable: false,
+          type: "numericColumn",
+          valueFormatter: (params) =>
+            params.value != null ? formatNumber2(Number(params.value)) : "",
+        });
+      }
+    }
+
+    if (!isFixed) {
+      cols.push(
+        {
+          headerName: "Base amount",
+          field: "baseAmount",
+          minWidth: 130,
+          sortable: false,
+          type: "numericColumn",
+          cellStyle: totalBoldStyle,
+          valueFormatter: (params) =>
+            params.value != null ? formatNumber2(Number(params.value)) : "",
+        },
+        {
+          headerName: "GST",
+          field: "gst",
+          minWidth: 75,
+          sortable: false,
+        },
+        {
+          headerName: "Amount after GST",
+          field: "amountAfterGst",
+          minWidth: 145,
+          sortable: false,
+          type: "numericColumn",
+          cellStyle: totalBoldStyle,
+          valueFormatter: (params) =>
+            params.value != null ? formatNumber2(Number(params.value)) : "",
+        },
+      );
+    }
+
+    cols.push({
+      headerName: "Formula applied",
+      field: "formulaApplied",
+      minWidth: 260,
+      flex: 1.5,
+      sortable: false,
+      cellClass: "text-xs text-muted-foreground",
+    });
+
+    return cols;
+  }, [isFixed, isMandays, isMinFixed, isPerPiece, isSlab, onSelectAudit, totalBoldStyle]);
+
+  const defaultColDef = useMemo<ColDef>(
+    () => ({
+      sortable: false,
+      filter: false,
+      resizable: true,
+    }),
+    [],
+  );
+
+  const gridHeight = Math.min(560, 56 + rowData.length * 38);
+
+  return (
+    <div
+      className={cn("w-full rounded-lg border overflow-hidden", gridThemeClass)}
+      style={{ height: gridHeight }}
+    >
+      <AgGridReact<ClientApprovalGridRow>
+        rowData={rowData}
+        columnDefs={columnDefs}
+        defaultColDef={defaultColDef}
+        rowHeight={38}
+        headerHeight={40}
+        suppressCellFocus={true}
+        enableCellTextSelection={true}
+      />
+    </div>
+  );
+};
+
 export const ClientBillingPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { theme } = useTheme();
@@ -543,6 +968,7 @@ export const ClientBillingPage = () => {
 
   const [clientComboOpen, setClientComboOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [activeTab, setActiveTab] = useState<"client" | "finance">("client");
   const [selectedAuditId, setSelectedAuditId] = useState<number | null>(null);
 
   const fromStr = dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : undefined;
@@ -657,19 +1083,26 @@ export const ClientBillingPage = () => {
     [calc],
   );
   const hasMissingCommercialBrands = missingCommercialBrands.length > 0;
-  const hasUnsupportedCommercialBrands = unsupportedCommercialBrands.length > 0;
+  const hasUnsupportedFinanceBrands = unsupportedCommercialBrands.length > 0;
+  const hasUnsupportedCommercialBrands =
+    activeTab === "finance" && hasUnsupportedFinanceBrands;
   const hasNoCompletedAudits = Boolean(calc && calc.completedAudits === 0);
   const hasMissingPhysicalQtyAudits = Boolean(
     calc && calc.missingPhysicalQtyAudits > 0,
   );
   const hasZeroAuditorAudits = Boolean(calc && calc.zeroAuditorAudits > 0);
-  const totalBillableWithGst = useMemo(() => {
+  const billingTotals = useMemo(() => {
     if (!calc || calc.totalBillableAmount == null) return null;
-    return round2(
-      calc.brands.reduce((sum, b) => {
-        if (!b.audits || b.audits.length === 0) return sum;
-        return sum + computeBrandTotals(b.audits).grandTotal;
-      }, 0),
+    return calc.brands.reduce(
+      (acc, b) => {
+        if (!b.audits || b.audits.length === 0) return acc;
+        const { totalAmount, grandTotal } = computeBrandTotals(b.audits);
+        return {
+          totalBase: round2(acc.totalBase + totalAmount),
+          totalAfterGst: round2(acc.totalAfterGst + grandTotal),
+        };
+      },
+      { totalBase: 0, totalAfterGst: 0 },
     );
   }, [calc]);
   const isWorksheetDisabled =
@@ -693,6 +1126,7 @@ export const ClientBillingPage = () => {
       }
       const params = new URLSearchParams({
         clientId: String(selectedClientId),
+        type: activeTab,
       });
       if (fromStr) params.set("from", fromStr);
       if (toStr) params.set("to", toStr);
@@ -726,7 +1160,8 @@ export const ClientBillingPage = () => {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/(^-|-$)/g, "");
       const durationSlug = fromStr ? `${fromStr}_to_${toStr || fromStr}` : "all-time";
-      let filename = `billing-worksheet-${clientSlug || `client-${selectedClientId}`}-${durationSlug}.xlsx`;
+      const filePrefix = activeTab === "client" ? "billing-for-client" : "billing-worksheet";
+      let filename = `${filePrefix}-${clientSlug || `client-${selectedClientId}`}-${durationSlug}.xlsx`;
 
       const disposition = res.headers.get("content-disposition");
       if (disposition) {
@@ -994,24 +1429,6 @@ export const ClientBillingPage = () => {
             showPresets={true}
           />
         </div>
-
-        {/* Right Side: Download Worksheet Button */}
-        <div className="flex items-center justify-end">
-          <Button
-            type="button"
-            onClick={handleDownloadWorksheet}
-            disabled={isWorksheetDisabled}
-            className="gap-2 cursor-pointer"
-            title={worksheetDisabledReason}
-          >
-            {isDownloading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <FileSpreadsheet className="h-4 w-4" />
-            )}
-            <span>Download worksheet</span>
-          </Button>
-        </div>
       </div>
 
       {/* Main Table: All Clients & Brands with Commercial Data, Completed & Pending Audits */}
@@ -1031,6 +1448,38 @@ export const ClientBillingPage = () => {
           paginationPageSizeSelector={[25, 50, 100, 200]}
           overlayNoRowsTemplate="<span class='text-sm text-muted-foreground'>No client billing records match the selected filters.</span>"
         />
+      </div>
+
+      {/* Tabs + Download Worksheet Button below the first table */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as "client" | "finance")}
+        >
+          <TabsList>
+            <TabsTrigger value="client" className="cursor-pointer">
+              Billing for client
+            </TabsTrigger>
+            <TabsTrigger value="finance" className="cursor-pointer">
+              Billing for finance
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <Button
+          type="button"
+          onClick={handleDownloadWorksheet}
+          disabled={isWorksheetDisabled}
+          className="gap-2 cursor-pointer"
+          title={worksheetDisabledReason}
+        >
+          {isDownloading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <FileSpreadsheet className="h-4 w-4" />
+          )}
+          <span>Download worksheet</span>
+        </Button>
       </div>
 
       {/* Notices & Calculation Blockers when a client is filtered */}
@@ -1132,13 +1581,15 @@ export const ClientBillingPage = () => {
           <div className="space-y-4 pt-2">
             <div>
               <h2 className="text-lg font-semibold tracking-tight">
-                {calc?.clientName || selectedClient?.name || "Client"} billing
+                {calc?.clientName || selectedClient?.name || "Client"} —{" "}
+                {activeTab === "client" ? "Billing for client" : "Billing for finance"}
               </h2>
             </div>
 
             {calculationQry.isLoading ? (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl">
+                  <Skeleton className="h-16 w-full rounded-lg" />
                   <Skeleton className="h-16 w-full rounded-lg" />
                   <Skeleton className="h-16 w-full rounded-lg" />
                 </div>
@@ -1154,15 +1605,28 @@ export const ClientBillingPage = () => {
             ) : calc ? (
               <>
                 {/* Compact KPI Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-2xl">
                   <Card>
                     <CardContent className="px-3 py-2.5">
                       <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
-                        Total Billable Amount
+                        Total base amt
                       </span>
                       <span className="text-lg font-bold text-foreground mt-0.5 block leading-tight">
-                        {totalBillableWithGst != null
-                          ? formatInr(totalBillableWithGst)
+                        {billingTotals != null
+                          ? formatInr(billingTotals.totalBase)
+                          : "Pending Requirements"}
+                      </span>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardContent className="px-3 py-2.5">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
+                        Amount after GST
+                      </span>
+                      <span className="text-lg font-bold text-foreground mt-0.5 block leading-tight">
+                        {billingTotals != null
+                          ? formatInr(billingTotals.totalAfterGst)
                           : "Pending Requirements"}
                       </span>
                     </CardContent>
@@ -1190,7 +1654,10 @@ export const ClientBillingPage = () => {
                 ) : (
                   <div className="space-y-6 pt-1">
                     {calc.brands.map((b) => {
-                      const supported = isSupportedBillingCommercialType(b.commercialType);
+                      const supported =
+                        activeTab === "client"
+                          ? isSupportedClientApprovalType(b.commercialType)
+                          : isSupportedBillingCommercialType(b.commercialType);
                       return (
                         <div key={b.brandId} className="space-y-2.5">
                           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
@@ -1220,12 +1687,20 @@ export const ClientBillingPage = () => {
                               commercial type yet.
                             </div>
                           ) : b.completedCount > 0 && (b.audits?.length ?? 0) > 0 ? (
-                            <BrandBillingGrid
-                              calc={calc}
-                              brand={b}
-                              gridThemeClass={gridThemeClass}
-                              onSelectAudit={setSelectedAuditId}
-                            />
+                            activeTab === "client" ? (
+                              <ClientApprovalBillingGrid
+                                brand={b}
+                                gridThemeClass={gridThemeClass}
+                                onSelectAudit={setSelectedAuditId}
+                              />
+                            ) : (
+                              <BrandBillingGrid
+                                calc={calc}
+                                brand={b}
+                                gridThemeClass={gridThemeClass}
+                                onSelectAudit={setSelectedAuditId}
+                              />
+                            )
                           ) : null}
                         </div>
                       );

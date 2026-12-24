@@ -5,6 +5,7 @@ import com.adjectus.auditops.audit.dto.ClientBillingCalculationResponse.AuditBil
 import com.adjectus.auditops.audit.dto.ClientBillingCalculationResponse.BrandBillingBreakdown;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import org.apache.poi.ss.usermodel.BorderStyle;
@@ -18,6 +19,7 @@ import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFCellStyle;
 import org.apache.poi.xssf.usermodel.XSSFColor;
@@ -26,6 +28,9 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class ClientBillingWorksheetService {
+
+  private static final DateTimeFormatter AUDIT_DATE_FMT =
+      DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 
   private static final String[] FIXED_HEADERS = {
       "Description",
@@ -50,6 +55,289 @@ public class ClientBillingWorksheetService {
       buildWorksheet(workbook, data, styles);
       workbook.write(out);
       return out.toByteArray();
+    }
+  }
+
+  public byte[] generateClientWorksheet(ClientBillingCalculationResponse data) throws IOException {
+    try (XSSFWorkbook workbook = new XSSFWorkbook();
+        ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      WorksheetStyles styles = new WorksheetStyles(workbook);
+      buildClientWorksheet(workbook, data, styles);
+      workbook.write(out);
+      return out.toByteArray();
+    }
+  }
+
+  private void buildClientWorksheet(
+      XSSFWorkbook workbook, ClientBillingCalculationResponse data, WorksheetStyles styles) {
+    Sheet sheet = workbook.createSheet("Billing for client");
+    sheet.setDisplayGridlines(true);
+
+    int maxCols = 14;
+    int[] maxChars = new int[maxCols];
+    for (int i = 0; i < maxCols; i++) {
+      maxChars[i] = 12;
+    }
+
+    List<BrandBillingBreakdown> brands = data.brands() != null ? data.brands() : List.of();
+    int rowIdx = 0;
+    boolean firstTable = true;
+
+    for (BrandBillingBreakdown brand : brands) {
+      List<AuditBillingLineItem> audits = brand.audits() != null ? brand.audits() : List.of();
+      if (audits.isEmpty()) {
+        continue;
+      }
+
+      String commType = normalizeCommercialType(brand.commercialType());
+      boolean isFixed = "fixed".equals(commType);
+      boolean isMinFixed = "min-fixed-per-piece".equals(commType);
+      boolean isSlab = "slab".equals(commType);
+      boolean isMandays = "mandays".equals(commType);
+      boolean isPerPiece =
+          "per-piece".equals(commType)
+              || "perpiece".equals(commType)
+              || "fixed+per-piece".equals(commType);
+
+      if (!isFixed && !isMinFixed && !isSlab && !isMandays && !isPerPiece) {
+        throw new IllegalArgumentException(
+            "Unsupported commercial type for client billing worksheet: " + brand.commercialType());
+      }
+
+      if (!firstTable) {
+        rowIdx += 2;
+      }
+      firstTable = false;
+
+      String[] headers;
+      if (isFixed) {
+        headers =
+            new String[] {
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Stock quantity",
+              "Audit date",
+              "Status",
+              "Metro"
+            };
+      } else if (isMinFixed) {
+        headers =
+            new String[] {
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Stock quantity",
+              "Audit date",
+              "Status",
+              "Metro",
+              "Minimum fixed",
+              "Per-piece rate",
+              "Base amount",
+              "GST",
+              "Amount after GST"
+            };
+      } else if (isSlab) {
+        headers =
+            new String[] {
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Stock quantity",
+              "Audit date",
+              "Status",
+              "Metro",
+              "Stock qty range",
+              "Fixed rate",
+              "Per-piece rate",
+              "Base amount",
+              "GST",
+              "Amount after GST"
+            };
+      } else if (isMandays) {
+        headers =
+            new String[] {
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Audit date",
+              "Status",
+              "Fixed rate",
+              "Mandays",
+              "Base amount",
+              "GST",
+              "Amount after GST"
+            };
+      } else {
+        headers =
+            new String[] {
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Stock quantity",
+              "Audit date",
+              "Status",
+              "Metro",
+              "Per-piece rate",
+              "Base amount",
+              "GST",
+              "Amount after GST"
+            };
+      }
+
+      // Header row (bold, no background fill)
+      Row headerRow = sheet.createRow(rowIdx++);
+      headerRow.setHeightInPoints(22);
+      for (int col = 0; col < headers.length; col++) {
+        Cell cell = headerRow.createCell(col);
+        cell.setCellValue(headers[col]);
+        cell.setCellStyle(styles.boldTextCell);
+        updateMaxChars(maxChars, col, headers[col]);
+      }
+
+      int firstDataRowNum = rowIdx + 1; // 1-based for Excel formula
+      int baseAmountCol = -1;
+      int afterGstCol = -1;
+
+      for (AuditBillingLineItem audit : audits) {
+        Row row = sheet.createRow(rowIdx++);
+        int excelRowNum = rowIdx;
+        int col = 0;
+
+        setText(row, col++, audit.storeCode(), styles.textCell, maxChars);
+        setText(row, col++, audit.storeName(), styles.textCell, maxChars);
+        setText(row, col++, audit.state(), styles.textCell, maxChars);
+        setText(row, col++, audit.cityName(), styles.textCell, maxChars);
+
+        if (!isMandays) {
+          Integer stockQty =
+              audit.physicalStockQty() != null ? audit.physicalStockQty() : audit.quantityUsed();
+          setInt(row, col++, stockQty, styles.intCell, maxChars);
+        }
+
+        String dateStr = audit.auditDate() != null ? audit.auditDate().format(AUDIT_DATE_FMT) : "";
+        setText(row, col++, dateStr, styles.textCell, maxChars);
+        setText(row, col++, "Complete", styles.textCell, maxChars);
+
+        if (isMandays) {
+          Double fixedRate = audit.fixedRate() != null ? audit.fixedRate() : audit.appliedRate();
+          setAmount(row, col++, fixedRate, styles.rateCell, maxChars);
+          setInt(row, col++, audit.mandays(), styles.intCell, maxChars);
+        } else {
+          setText(row, col++, audit.isMetro() ? "Metro" : "Non-Metro", styles.textCell, maxChars);
+          if (isMinFixed) {
+            setAmount(row, col++, audit.minimumFixed(), styles.rateCell, maxChars);
+            setAmount(row, col++, audit.perPieceRate(), styles.rateCell, maxChars);
+          } else if (isSlab) {
+            setText(row, col++, audit.slabRange(), styles.textCell, maxChars);
+            setAmount(row, col++, audit.fixedRate(), styles.rateCell, maxChars);
+            setAmount(row, col++, audit.perPieceRate(), styles.rateCell, maxChars);
+          } else if (isPerPiece) {
+            Double rate = audit.perPieceRate() != null ? audit.perPieceRate() : audit.appliedRate();
+            setAmount(row, col++, rate, styles.rateCell, maxChars);
+          }
+        }
+
+        if (!isFixed) {
+          baseAmountCol = col;
+          setAmount(row, col++, audit.amount(), styles.amountCell, maxChars);
+          setText(row, col++, "18%", styles.textCell, maxChars);
+          afterGstCol = col;
+          Cell afterGstCell = row.createCell(col++);
+          if (audit.amount() != null) {
+            String baseColLetter = CellReference.convertNumToColString(baseAmountCol);
+            afterGstCell.setCellFormula("ROUND(" + baseColLetter + excelRowNum + "*1.18,2)");
+            afterGstCell.setCellStyle(styles.amountCell);
+            double withGst = Math.round(audit.amount() * 1.18 * 100.0) / 100.0;
+            updateMaxChars(maxChars, afterGstCol, String.format(Locale.ROOT, "%.2f", withGst));
+          } else {
+            afterGstCell.setCellValue("");
+            afterGstCell.setCellStyle(styles.textCell);
+          }
+        }
+      }
+
+      if (!isFixed && baseAmountCol >= 0 && afterGstCol >= 0) {
+        int lastDataRowNum = rowIdx;
+        int totalRowIdx = rowIdx++;
+        Row totalRow = sheet.createRow(totalRowIdx);
+        totalRow.setHeightInPoints(22);
+
+        int labelStartCol = Math.max(0, baseAmountCol - 3);
+        int labelEndCol = baseAmountCol - 1;
+        for (int col = 0; col < headers.length; col++) {
+          Cell cell = totalRow.createCell(col);
+          if (col == labelStartCol) {
+            cell.setCellValue("Total");
+            cell.setCellStyle(styles.boldRightTextCell);
+          } else if (col > labelStartCol && col <= labelEndCol) {
+            cell.setCellValue("");
+            cell.setCellStyle(styles.boldRightTextCell);
+          } else if (col == baseAmountCol) {
+            String baseColLetter = CellReference.convertNumToColString(baseAmountCol);
+            cell.setCellFormula(
+                "SUM(" + baseColLetter + firstDataRowNum + ":" + baseColLetter + lastDataRowNum + ")");
+            cell.setCellStyle(styles.boldAmountCell);
+          } else if (col == afterGstCol) {
+            String gstColLetter = CellReference.convertNumToColString(afterGstCol);
+            cell.setCellFormula(
+                "SUM(" + gstColLetter + firstDataRowNum + ":" + gstColLetter + lastDataRowNum + ")");
+            cell.setCellStyle(styles.boldAmountCell);
+          } else {
+            cell.setCellValue("");
+            cell.setCellStyle(styles.textCell);
+          }
+        }
+        if (labelEndCol > labelStartCol) {
+          sheet.addMergedRegion(
+              new CellRangeAddress(totalRowIdx, totalRowIdx, labelStartCol, labelEndCol));
+        }
+      }
+    }
+
+    for (int col = 0; col < maxCols; col++) {
+      int widthChars = Math.min(Math.max(maxChars[col] + 4, 12), 56);
+      sheet.setColumnWidth(col, widthChars * 256);
+    }
+  }
+
+  private static void setText(
+      Row row, int col, String value, CellStyle style, int[] maxChars) {
+    String text = value != null ? value : "";
+    Cell cell = row.createCell(col);
+    cell.setCellValue(text);
+    cell.setCellStyle(style);
+    updateMaxChars(maxChars, col, text);
+  }
+
+  private static void setInt(
+      Row row, int col, Integer value, CellStyle style, int[] maxChars) {
+    Cell cell = row.createCell(col);
+    if (value != null) {
+      cell.setCellValue(value);
+      cell.setCellStyle(style);
+      updateMaxChars(maxChars, col, String.valueOf(value));
+    } else {
+      cell.setCellValue("");
+      cell.setCellStyle(style);
+    }
+  }
+
+  private static void setAmount(
+      Row row, int col, Double value, CellStyle style, int[] maxChars) {
+    Cell cell = row.createCell(col);
+    if (value != null) {
+      cell.setCellValue(value);
+      cell.setCellStyle(style);
+      updateMaxChars(maxChars, col, String.format(Locale.ROOT, "%.2f", value));
+    } else {
+      cell.setCellValue("");
+      cell.setCellStyle(style);
     }
   }
 
@@ -277,6 +565,7 @@ public class ClientBillingWorksheetService {
     final CellStyle yellowHeader;
     final CellStyle textCell;
     final CellStyle boldTextCell;
+    final CellStyle boldRightTextCell;
     final CellStyle intCell;
     final CellStyle rateCell;
     final CellStyle amountCell;
@@ -323,6 +612,12 @@ public class ClientBillingWorksheetService {
       this.boldTextCell.setAlignment(HorizontalAlignment.LEFT);
       this.boldTextCell.setVerticalAlignment(VerticalAlignment.CENTER);
       applyThinBorders(this.boldTextCell);
+
+      this.boldRightTextCell = wb.createCellStyle();
+      this.boldRightTextCell.setFont(boldFont);
+      this.boldRightTextCell.setAlignment(HorizontalAlignment.RIGHT);
+      this.boldRightTextCell.setVerticalAlignment(VerticalAlignment.CENTER);
+      applyThinBorders(this.boldRightTextCell);
 
       this.intCell = wb.createCellStyle();
       this.intCell.setFont(regularFont);

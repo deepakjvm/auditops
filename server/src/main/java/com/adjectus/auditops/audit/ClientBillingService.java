@@ -201,7 +201,19 @@ public class ClientBillingService {
       BillingCalculationResult base,
       Integer matchedSlabIndex,
       String matchedSlabLabel,
-      int effectiveMandays) {}
+      int effectiveMandays,
+      Double minimumFixed,
+      Double perPieceRate,
+      Double fixedRate,
+      String slabRange) {
+    DetailedCalculationResult(
+        BillingCalculationResult base,
+        Integer matchedSlabIndex,
+        String matchedSlabLabel,
+        int effectiveMandays) {
+      this(base, matchedSlabIndex, matchedSlabLabel, effectiveMandays, null, null, null, null);
+    }
+  }
 
   public BillingCalculationResult calculateBilling(Audit audit) {
     if (audit == null) {
@@ -417,7 +429,11 @@ public class ClientBillingService {
                 total, explanation, commType, effectiveQty, "PHYSICAL_STOCK", rate, isMetro),
             null,
             null,
-            actualMandays);
+            actualMandays,
+            null,
+            rate,
+            null,
+            null);
       }
 
       case "min-fixed-per-piece" -> {
@@ -493,7 +509,11 @@ public class ClientBillingService {
                 total, explanation, commType, effectiveQty, "PHYSICAL_STOCK", appliedRate, isMetro),
             null,
             basisNote,
-            actualMandays);
+            actualMandays,
+            roundedMin,
+            rate,
+            null,
+            null);
       }
 
       case "slab" -> {
@@ -575,7 +595,11 @@ public class ClientBillingService {
                   price, explanation, "slab", effectiveQty, "PHYSICAL_STOCK", price, isMetro),
               matchedSlab.index(),
               matchedSlab.rangeLabel() + " (Fixed - " + (isMetro ? "Metro" : "Non-Metro") + ")",
-              actualMandays);
+              actualMandays,
+              null,
+              null,
+              price,
+              matchedSlab.rangeLabel());
         } else {
           Double rateObj = isMetro ? matchedSlab.perPieceMetro() : matchedSlab.perPieceNonMetro();
           double rate = rateObj != null ? rateObj : 0.0;
@@ -605,7 +629,11 @@ public class ClientBillingService {
                   total, explanation, "slab", effectiveQty, "PHYSICAL_STOCK", rate, isMetro),
               matchedSlab.index(),
               matchedSlab.rangeLabel() + " (" + (isMetro ? "Metro" : "Non-Metro") + ")",
-              actualMandays);
+              actualMandays,
+              null,
+              rate,
+              null,
+              matchedSlab.rangeLabel());
         }
       }
 
@@ -653,7 +681,11 @@ public class ClientBillingService {
                 total, explanation, "mandays", actualMandays, "MANDAYS", pricePerAuditor, isMetro),
             null,
             null,
-            actualMandays);
+            actualMandays,
+            null,
+            null,
+            pricePerAuditor,
+            null);
       }
 
       default -> {
@@ -989,23 +1021,36 @@ public class ClientBillingService {
   @Transactional(readOnly = true)
   public ClientBillingCalculationResponse getClientBillingCalculationForWorksheet(
       Long clientId, LocalDate from, LocalDate to) {
+    return getClientBillingCalculationForWorksheet(clientId, from, to, true);
+  }
+
+  @Transactional(readOnly = true)
+  public ClientBillingCalculationResponse getClientBillingCalculationForClientWorksheet(
+      Long clientId, LocalDate from, LocalDate to) {
+    return getClientBillingCalculationForWorksheet(clientId, from, to, false);
+  }
+
+  private ClientBillingCalculationResponse getClientBillingCalculationForWorksheet(
+      Long clientId, LocalDate from, LocalDate to, boolean financeOnly) {
     ClientBillingCalculationResponse calc = getClientBillingCalculation(clientId, from, to);
 
-    List<String> unsupportedBrands =
-        calc.brands().stream()
-            .filter(b -> !isWorksheetSupportedCommercialType(b.commercialType()))
-            .map(
-                b ->
-                    b.brandName()
-                        + " ("
-                        + (b.commercialType() != null ? b.commercialType() : "unconfigured")
-                        + ")")
-            .toList();
-    if (!unsupportedBrands.isEmpty()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Cannot generate billing worksheet: unsupported commercial type for brand(s): "
-              + String.join(", ", unsupportedBrands));
+    if (financeOnly) {
+      List<String> unsupportedBrands =
+          calc.brands().stream()
+              .filter(b -> !isWorksheetSupportedCommercialType(b.commercialType()))
+              .map(
+                  b ->
+                      b.brandName()
+                          + " ("
+                          + (b.commercialType() != null ? b.commercialType() : "unconfigured")
+                          + ")")
+              .toList();
+      if (!unsupportedBrands.isEmpty()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Cannot generate billing worksheet: unsupported commercial type for brand(s): "
+                + String.join(", ", unsupportedBrands));
+      }
     }
     if (calc.completedAudits() == 0) {
       throw new ResponseStatusException(
@@ -1350,6 +1395,10 @@ public class ClientBillingService {
               calc.quantityUsed(),
               assignedAuditors,
               calc.rateApplied(),
+              detailed.minimumFixed(),
+              detailed.perPieceRate(),
+              detailed.fixedRate(),
+              detailed.slabRange(),
               detailed.matchedSlabLabel(),
               lineAmount != null ? round2(lineAmount) : null,
               lineExplanation,

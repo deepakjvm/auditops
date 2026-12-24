@@ -784,12 +784,56 @@ public class ClientBillingControllerTest {
         .andExpect(jsonPath("$.brands[0].metroAmount").value(5000.0))
         .andExpect(jsonPath("$.brands[0].nonMetroAmount").value(5500.0));
 
-    // Worksheet download is disabled/rejected for unsupported commercial types like min-fixed-per-piece
+    // Finance worksheet download is disabled/rejected for unsupported commercial types like min-fixed-per-piece
     mockMvc
         .perform(
             get("/api/client-billing/worksheet")
                 .param("clientId", String.valueOf(client.getId()))
                 .header("Authorization", "Bearer " + bhToken))
         .andExpect(status().isBadRequest());
+
+    // Client approval worksheet (type=client) supports min-fixed-per-piece and omits UI-only columns
+    MvcResult clientWsRes =
+        mockMvc
+            .perform(
+                get("/api/client-billing/worksheet")
+                    .param("clientId", String.valueOf(client.getId()))
+                    .param("type", "client")
+                    .header("Authorization", "Bearer " + bhToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    try (Workbook wb =
+        WorkbookFactory.create(new ByteArrayInputStream(clientWsRes.getResponse().getContentAsByteArray()))) {
+      assertThat(wb.getNumberOfSheets()).isEqualTo(1);
+      Sheet sheet = wb.getSheet("Billing for client");
+      assertThat(sheet).isNotNull();
+      Row headerRow = sheet.getRow(0);
+      java.util.List<String> headers = new java.util.ArrayList<>();
+      for (int c = 0; c < headerRow.getLastCellNum(); c++) {
+        headers.add(headerRow.getCell(c).getStringCellValue());
+      }
+      assertThat(headers)
+          .containsExactly(
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Stock quantity",
+              "Audit date",
+              "Status",
+              "Metro",
+              "Minimum fixed",
+              "Per-piece rate",
+              "Base amount",
+              "GST",
+              "Amount after GST");
+      assertThat(sheet.getNumMergedRegions()).isEqualTo(1);
+      var region = sheet.getMergedRegion(0);
+      assertThat(region.getFirstColumn()).isEqualTo(7);
+      assertThat(region.getLastColumn()).isEqualTo(9);
+      assertThat(sheet.getRow(region.getFirstRow()).getCell(7).getStringCellValue())
+          .isEqualTo("Total");
+    }
   }
 }
