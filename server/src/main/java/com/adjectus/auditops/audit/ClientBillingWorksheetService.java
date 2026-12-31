@@ -73,7 +73,7 @@ public class ClientBillingWorksheetService {
     Sheet sheet = workbook.createSheet("Billing for client");
     sheet.setDisplayGridlines(true);
 
-    int maxCols = 14;
+    int maxCols = 19;
     int[] maxChars = new int[maxCols];
     for (int i = 0; i < maxCols; i++) {
       maxChars[i] = 12;
@@ -117,7 +117,12 @@ public class ClientBillingWorksheetService {
               "Party name",
               "State",
               "City",
-              "Stock quantity",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
               "Audit date",
               "Status",
               "Metro"
@@ -129,7 +134,12 @@ public class ClientBillingWorksheetService {
               "Party name",
               "State",
               "City",
-              "Stock quantity",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
               "Audit date",
               "Status",
               "Metro",
@@ -146,7 +156,12 @@ public class ClientBillingWorksheetService {
               "Party name",
               "State",
               "City",
-              "Stock quantity",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
               "Audit date",
               "Status",
               "Metro",
@@ -164,6 +179,12 @@ public class ClientBillingWorksheetService {
               "Party name",
               "State",
               "City",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
               "Audit date",
               "Status",
               "Fixed rate",
@@ -179,7 +200,12 @@ public class ClientBillingWorksheetService {
               "Party name",
               "State",
               "City",
-              "Stock quantity",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
               "Audit date",
               "Status",
               "Metro",
@@ -214,10 +240,48 @@ public class ClientBillingWorksheetService {
         setText(row, col++, audit.state(), styles.textCell, maxChars);
         setText(row, col++, audit.cityName(), styles.textCell, maxChars);
 
-        if (!isMandays) {
-          Integer stockQty =
-              audit.physicalStockQty() != null ? audit.physicalStockQty() : audit.quantityUsed();
-          setInt(row, col++, stockQty, styles.intCell, maxChars);
+        Integer bookQty = audit.stockQty();
+        Double bookValue = audit.stockValue() != null ? audit.stockValue().doubleValue() : null;
+        Integer physicalQty =
+            isMandays || isFixed
+                ? audit.physicalStockQty()
+                : (audit.physicalStockQty() != null ? audit.physicalStockQty() : audit.quantityUsed());
+        Double physicalValue = audit.physicalStockValue();
+
+        int bookQtyCol = col;
+        setInt(row, col++, bookQty, styles.intCell, maxChars);
+        int bookValCol = col;
+        setAmount(row, col++, bookValue, styles.amountCell, maxChars);
+        int physQtyCol = col;
+        setInt(row, col++, physicalQty, styles.intCell, maxChars);
+        int physValCol = col;
+        setAmount(row, col++, physicalValue, styles.amountCell, maxChars);
+
+        int diffQtyCol = col;
+        Cell diffQtyCell = row.createCell(col++);
+        if (physicalQty != null && bookQty != null) {
+          String pCol = CellReference.convertNumToColString(physQtyCol);
+          String bCol = CellReference.convertNumToColString(bookQtyCol);
+          diffQtyCell.setCellFormula(pCol + excelRowNum + "-" + bCol + excelRowNum);
+          diffQtyCell.setCellStyle(styles.intCell);
+          updateMaxChars(maxChars, diffQtyCol, String.valueOf(physicalQty - bookQty));
+        } else {
+          diffQtyCell.setCellValue("");
+          diffQtyCell.setCellStyle(styles.textCell);
+        }
+
+        int diffValCol = col;
+        Cell diffValCell = row.createCell(col++);
+        if (physicalValue != null && bookValue != null) {
+          String pCol = CellReference.convertNumToColString(physValCol);
+          String bCol = CellReference.convertNumToColString(bookValCol);
+          diffValCell.setCellFormula(pCol + excelRowNum + "-" + bCol + excelRowNum);
+          diffValCell.setCellStyle(styles.amountCell);
+          double diffVal = Math.round((physicalValue - bookValue) * 100.0) / 100.0;
+          updateMaxChars(maxChars, diffValCol, String.format(Locale.ROOT, "%.2f", diffVal));
+        } else {
+          diffValCell.setCellValue("");
+          diffValCell.setCellStyle(styles.textCell);
         }
 
         String dateStr = audit.auditDate() != null ? audit.auditDate().format(AUDIT_DATE_FMT) : "";

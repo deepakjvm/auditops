@@ -9,6 +9,7 @@ import { ResetPasswordPage } from "./auth/ResetPasswordPage";
 import { ForgotPasswordPage } from "./auth/ForgotPasswordPage";
 import { ExternalAuditPage } from "./external/ExternalAuditPage";
 
+import { proformas } from "./proformas";
 import { audits } from "./audits2";
 import { oyoAudits } from "./oyo-audits";
 import { projectManagers } from "./project-managers";
@@ -27,13 +28,14 @@ import { InternalAuditorsSchedulePage } from "./internal-auditors/InternalAudito
 import { AuditorAssignmentRemoved } from "./auditor/AuditorAssignmentRemoved";
 import {
   AuditorDashboard,
-  auditorDue,
-  AuditorDueShow,
+  auditorRunning,
   auditorUpcoming,
   AuditorUpcomingShow,
   auditorInReview,
   AuditorInReviewShow,
   auditorBilling,
+  auditorInReviewBilling,
+  auditorCompletedBilling,
   AuditorBillingShow,
   BillingRequestPage,
   auditorCompleted,
@@ -84,6 +86,7 @@ function App() {
         if (permissions === "ROLE_BUSINESS_HEAD") {
           return (
             <>
+              <Resource {...proformas} />
               <Resource {...audits} options={{ label: "Retail Audits" }}>
                 <Route path="rescheduled" element={<RescheduledAuditsPage />} />
                 <Route path="changes-after-schedule" element={<ChangesAfterSchedule />} />
@@ -115,11 +118,7 @@ function App() {
                   element={<AuditorUpcomingShow />}
                 />
               </Resource>
-              <Resource {...auditorDue}>
-                <Route
-                  path="forClient/:clientId"
-                  element={<AuditorDueShow />}
-                />
+              <Resource {...auditorRunning}>
                 <Route path=":id/selfies" element={<AuditorSelfiePage />} />
                 <Route path=":id/qc-media" element={<AuditorQcMediaPage />} />
               </Resource>
@@ -134,6 +133,17 @@ function App() {
                   path="forClient/:clientId"
                   element={<AuditorBillingShow />}
                 />
+                <Route path="requests/:billingId" element={<BillingRequestPage />} />
+                <Route path=":id" element={<BillingRequestPage />} />
+                <Route path=":id/request" element={<BillingRequestPage />} />
+              </Resource>
+              <Resource {...auditorInReviewBilling}>
+                <Route path="requests/:billingId" element={<BillingRequestPage />} />
+                <Route path=":id" element={<BillingRequestPage />} />
+                <Route path=":id/request" element={<BillingRequestPage />} />
+              </Resource>
+              <Resource {...auditorCompletedBilling}>
+                <Route path="requests/:billingId" element={<BillingRequestPage />} />
                 <Route path=":id" element={<BillingRequestPage />} />
                 <Route path=":id/request" element={<BillingRequestPage />} />
               </Resource>
@@ -152,6 +162,7 @@ function App() {
 
         return (
           <>
+            <Resource {...proformas} />
             <Resource {...audits}>
               <Route path="import" element={<ImportAuditsPage />} />
               <Route path="update" element={<BulkUpdatePage />} />

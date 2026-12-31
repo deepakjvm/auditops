@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useGetList } from "ra-core";
 import { useTheme } from "@/components/admin/use-theme";
 import { Button } from "@/components/ui/button";
-import { Eye, Mail } from "lucide-react";
+import { Eye } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -50,7 +50,7 @@ const AuditorUpcomingGrid = ({
   const columnDefs = useMemo<ColDef<any>[]>(
     () => [
       {
-        headerName: "Audit #",
+        headerName: "Audit ID",
         field: "id",
         minWidth: 95,
         width: 100,
@@ -58,7 +58,7 @@ const AuditorUpcomingGrid = ({
         filter: "agNumberColumnFilter",
         pinned: "left",
         cellRenderer: (params: ICellRendererParams) => (
-          <span className="font-mono text-xs">#{params.value}</span>
+          <span className="font-mono text-xs">{params.value}</span>
         ),
       },
       {
@@ -100,7 +100,7 @@ const AuditorUpcomingGrid = ({
         },
       },
       {
-        headerName: "Store",
+        headerName: "Party name",
         field: "store.name",
         minWidth: 160,
         flex: 1.2,
@@ -144,25 +144,6 @@ const AuditorUpcomingGrid = ({
         flex: 1.0,
         filter: "agTextColumnFilter",
         valueGetter: (params) => params.data?.projectManager?.name || "-",
-        cellRenderer: (params: ICellRendererParams) => {
-          const pm = params.data?.projectManager;
-          if (!pm?.name) return <span className="text-muted-foreground">—</span>;
-          return (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground truncate h-full">
-              <span className="truncate">{pm.name}</span>
-              {pm.email && (
-                <a
-                  href={`mailto:${pm.email}`}
-                  className="text-primary hover:underline inline-flex items-center shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                  title={pm.email}
-                >
-                  <Mail className="size-3" />
-                </a>
-              )}
-            </span>
-          );
-        },
       },
       {
         headerName: "Actions",

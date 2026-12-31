@@ -4,7 +4,7 @@ import { useGetList } from "ra-core";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Activity, Clock, Eye, RotateCcw, XCircle } from "lucide-react";
+import { Activity, Eye, RotateCcw } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
@@ -75,7 +75,7 @@ const AuditorInReviewGrid = ({
   const columnDefs = useMemo<ColDef<any>[]>(
     () => [
       {
-        headerName: "Audit #",
+        headerName: "Audit ID",
         field: "id",
         minWidth: 95,
         width: 100,
@@ -83,11 +83,11 @@ const AuditorInReviewGrid = ({
         filter: "agNumberColumnFilter",
         pinned: "left",
         cellRenderer: (params: ICellRendererParams) => (
-          <span className="font-mono text-xs">#{params.value}</span>
+          <span className="font-mono text-xs">{params.value}</span>
         ),
       },
       {
-        headerName: "Store",
+        headerName: "Party name",
         field: "store.name",
         minWidth: 160,
         flex: 1.2,
@@ -98,7 +98,7 @@ const AuditorInReviewGrid = ({
         ),
       },
       {
-        headerName: "Code",
+        headerName: "Party Code",
         field: "store.code",
         minWidth: 110,
         flex: 0.8,
@@ -159,9 +159,8 @@ const AuditorInReviewGrid = ({
             return (
               <Badge
                 variant="outline"
-                className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 gap-1.5 font-medium"
+                className="bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/40 dark:text-rose-400 font-medium"
               >
-                <XCircle className="h-3.5 w-3.5" />
                 Rejected
               </Badge>
             );
@@ -169,9 +168,8 @@ const AuditorInReviewGrid = ({
           return (
             <Badge
               variant="outline"
-              className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 gap-1.5 font-medium"
+              className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 font-medium"
             >
-              <Clock className="h-3.5 w-3.5" />
               Awaiting Approval
             </Badge>
           );

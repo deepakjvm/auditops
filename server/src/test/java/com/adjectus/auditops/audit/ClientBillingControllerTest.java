@@ -747,7 +747,10 @@ public class ClientBillingControllerTest {
     a1.setCommercial(comm);
     a1.setProforma(pi);
     a1.setScheduledDate(LocalDate.of(2026, 6, 2));
+    a1.setStockQty(4200);
+    a1.setStockValue(84000);
     a1.setPhysicalStockQty(4000);
+    a1.setPhysicalStockValue(80500.5);
     a1.setCompleted(makeApprovedCompleted(LocalDate.of(2026, 6, 2)));
     a1 = auditRepo.save(a1);
     assignDefaultAuditor(a1);
@@ -819,7 +822,12 @@ public class ClientBillingControllerTest {
               "Party name",
               "State",
               "City",
-              "Stock quantity",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
               "Audit date",
               "Status",
               "Metro",
@@ -828,12 +836,127 @@ public class ClientBillingControllerTest {
               "Base amount",
               "GST",
               "Amount after GST");
+      Row firstDataRow = sheet.getRow(1);
+      assertThat(firstDataRow.getCell(4).getNumericCellValue()).isEqualTo(4200.0);
+      assertThat(firstDataRow.getCell(5).getNumericCellValue()).isEqualTo(84000.0);
+      assertThat(firstDataRow.getCell(6).getNumericCellValue()).isEqualTo(4000.0);
+      assertThat(firstDataRow.getCell(7).getNumericCellValue()).isEqualTo(80500.5);
+      assertThat(firstDataRow.getCell(8).getCellFormula()).isEqualTo("G2-E2");
+      assertThat(firstDataRow.getCell(9).getCellFormula()).isEqualTo("H2-F2");
       assertThat(sheet.getNumMergedRegions()).isEqualTo(1);
       var region = sheet.getMergedRegion(0);
-      assertThat(region.getFirstColumn()).isEqualTo(7);
-      assertThat(region.getLastColumn()).isEqualTo(9);
-      assertThat(sheet.getRow(region.getFirstRow()).getCell(7).getStringCellValue())
+      assertThat(region.getFirstColumn()).isEqualTo(12);
+      assertThat(region.getLastColumn()).isEqualTo(14);
+      assertThat(sheet.getRow(region.getFirstRow()).getCell(12).getStringCellValue())
           .isEqualTo("Total");
+    }
+  }
+
+  @Test
+  void mandaysClientWorksheetIncludesStockColumnsWithoutUsingMandaysAsPhysicalQty()
+      throws Exception {
+    ProjectManager retailPm =
+        pmRepo.findByEmailIgnoreCase("deepak.pm@adjectus.com").orElseThrow();
+
+    City city = new City();
+    city.setName("MandaysCity_" + System.currentTimeMillis());
+    city.setState("Maharashtra");
+    city.setZone("West");
+    city = cityRepo.save(city);
+
+    Client client = new Client();
+    client.setName("MandaysStockCo_" + System.currentTimeMillis());
+    client.setRegionalBizMgr("RBM Test");
+    client.setRbmNum("9999999999");
+    client.setCreatedByPm(retailPm);
+    client = clientRepo.save(client);
+
+    Brand brand = new Brand();
+    brand.setName("MandaysBrand");
+    brand.setClient(client);
+    brand = brandRepo.save(brand);
+
+    Commercial comm = new Commercial();
+    comm.setBrand(brand);
+    comm.setCommercialNo("COMM-MD-" + System.currentTimeMillis());
+    comm.setCommercialType("mandays");
+    comm.setPerAuditorPrice(2000.0);
+    comm = commercialRepo.save(comm);
+    brand.setCurrentCommercial(comm);
+    brand = brandRepo.save(brand);
+
+    Store store = new Store();
+    store.setName("Mandays Store");
+    store.setCode("MD1");
+    store.setBrand(brand);
+    store.setCity(city);
+    store.setStoreType(StoreType.STORE);
+    store = storeRepo.save(store);
+
+    ProformaInvoice pi = new ProformaInvoice();
+    pi.setNumber("PI-MD-001");
+    pi.setCreationDate(LocalDate.of(2026, 7, 1));
+    pi.setProjectManager(retailPm);
+    pi = proformaRepo.save(pi);
+
+    Audit a1 = new Audit();
+    a1.setStore(store);
+    a1.setIsMetro(true);
+    a1.setCommercial(comm);
+    a1.setProforma(pi);
+    a1.setScheduledDate(LocalDate.of(2026, 7, 2));
+    a1.setStockQty(100);
+    a1.setStockValue(5000);
+    a1.setCompleted(makeApprovedCompleted(LocalDate.of(2026, 7, 2)));
+    a1 = auditRepo.save(a1);
+    assignDefaultAuditor(a1);
+
+    String bhToken = login("deepak.bh@adjectus.com");
+    MvcResult res =
+        mockMvc
+            .perform(
+                get("/api/client-billing/worksheet")
+                    .param("clientId", String.valueOf(client.getId()))
+                    .param("type", "client")
+                    .header("Authorization", "Bearer " + bhToken))
+            .andExpect(status().isOk())
+            .andReturn();
+
+    try (Workbook wb =
+        WorkbookFactory.create(new ByteArrayInputStream(res.getResponse().getContentAsByteArray()))) {
+      Sheet sheet = wb.getSheet("Billing for client");
+      Row headerRow = sheet.getRow(0);
+      java.util.List<String> headers = new java.util.ArrayList<>();
+      for (int c = 0; c < headerRow.getLastCellNum(); c++) {
+        headers.add(headerRow.getCell(c).getStringCellValue());
+      }
+      assertThat(headers)
+          .containsExactly(
+              "Party code",
+              "Party name",
+              "State",
+              "City",
+              "Book qty",
+              "Book value",
+              "Physical qty",
+              "Physical value",
+              "Diff. in qty",
+              "Diff. in value",
+              "Audit date",
+              "Status",
+              "Fixed rate",
+              "Mandays",
+              "Base amount",
+              "GST",
+              "Amount after GST");
+      Row dataRow = sheet.getRow(1);
+      assertThat(dataRow.getCell(4).getNumericCellValue()).isEqualTo(100.0);
+      assertThat(dataRow.getCell(5).getNumericCellValue()).isEqualTo(5000.0);
+      assertThat(dataRow.getCell(6).getStringCellValue()).isEmpty();
+      assertThat(dataRow.getCell(7).getStringCellValue()).isEmpty();
+      assertThat(dataRow.getCell(8).getStringCellValue()).isEmpty();
+      assertThat(dataRow.getCell(9).getStringCellValue()).isEmpty();
+      assertThat(dataRow.getCell(13).getNumericCellValue()).isEqualTo(1.0);
     }
   }
 }

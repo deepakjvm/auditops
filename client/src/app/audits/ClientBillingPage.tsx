@@ -533,7 +533,12 @@ interface ClientApprovalGridRow {
   partyName?: string;
   state?: string;
   city?: string;
-  stockQty?: number | null;
+  bookQty?: number | null;
+  bookValue?: number | null;
+  physicalQty?: number | null;
+  physicalValue?: number | null;
+  diffQty?: number | null;
+  diffValue?: number | null;
   auditDate?: string;
   status?: string;
   metroLabel?: string;
@@ -572,7 +577,19 @@ const ClientApprovalBillingGrid = ({
 
   const rowData = useMemo<ClientApprovalGridRow[]>(() => {
     const auditRows: ClientApprovalGridRow[] = (brand.audits || []).map((a) => {
-      const stockQty = a.physicalStockQty ?? a.quantityUsed ?? null;
+      const bookQty = a.stockQty ?? null;
+      const bookValue = a.stockValue ?? null;
+      const physicalQty =
+        isMandays || isFixed
+          ? a.physicalStockQty ?? null
+          : a.physicalStockQty ?? a.quantityUsed ?? null;
+      const physicalValue = a.physicalStockValue ?? null;
+      const diffQty =
+        physicalQty != null && bookQty != null ? physicalQty - bookQty : null;
+      const diffValue =
+        physicalValue != null && bookValue != null
+          ? round2(physicalValue - bookValue)
+          : null;
       const resolvedPerPieceRate = isMinFixed
         ? a.perPieceRate ?? null
         : isSlab
@@ -586,8 +603,8 @@ const ClientApprovalBillingGrid = ({
           ? a.fixedRate ?? null
           : null;
       const stockQtyTimesRate =
-        isMinFixed && stockQty != null && resolvedPerPieceRate != null
-          ? round2(stockQty * resolvedPerPieceRate)
+        isMinFixed && physicalQty != null && resolvedPerPieceRate != null
+          ? round2(physicalQty * resolvedPerPieceRate)
           : null;
       const baseAmount = a.amount ?? null;
       const amountAfterGst =
@@ -600,7 +617,12 @@ const ClientApprovalBillingGrid = ({
         partyName: a.storeName || "",
         state: a.state || "",
         city: a.cityName || "",
-        stockQty,
+        bookQty,
+        bookValue,
+        physicalQty,
+        physicalValue,
+        diffQty,
+        diffValue,
         auditDate: formatDateLabel(a.auditDate),
         status: "Complete",
         metroLabel: a.isMetro ? "Metro" : "Non-Metro",
@@ -691,7 +713,8 @@ const ClientApprovalBillingGrid = ({
       {
         headerName: "Audit ID",
         field: "auditId",
-        width: 90,
+        width: 100,
+        minWidth: 88,
         sortable: false,
         cellRenderer: (params: ICellRendererParams<ClientApprovalGridRow>) => {
           const id = params.data?.auditId;
@@ -710,54 +733,111 @@ const ClientApprovalBillingGrid = ({
       {
         headerName: "Party code",
         field: "partyCode",
-        minWidth: 115,
+        width: 116,
+        minWidth: 100,
         sortable: false,
         cellClass: "font-mono text-xs",
       },
       {
         headerName: "Party name",
         field: "partyName",
-        minWidth: 200,
-        flex: 1.2,
+        width: 170,
+        minWidth: 120,
+        tooltipField: "partyName",
         sortable: false,
       },
       {
         headerName: "State",
         field: "state",
-        minWidth: 120,
+        width: 105,
+        minWidth: 80,
         sortable: false,
       },
       {
         headerName: "City",
         field: "city",
-        minWidth: 120,
+        width: 105,
+        minWidth: 80,
         sortable: false,
       },
     ];
 
-    if (!isMandays) {
-      cols.push({
-        headerName: "Stock quantity",
-        field: "stockQty",
-        minWidth: 125,
+    cols.push(
+      {
+        headerName: "Book qty",
+        field: "bookQty",
+        width: 92,
+        minWidth: 72,
         sortable: false,
         type: "numericColumn",
         valueFormatter: (params) =>
           params.value != null ? Number(params.value).toLocaleString("en-IN") : "",
-      });
-    }
+      },
+      {
+        headerName: "Book value",
+        field: "bookValue",
+        width: 108,
+        minWidth: 82,
+        sortable: false,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? formatNumber2(Number(params.value)) : "",
+      },
+      {
+        headerName: "Physical qty",
+        field: "physicalQty",
+        width: 106,
+        minWidth: 78,
+        sortable: false,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? Number(params.value).toLocaleString("en-IN") : "",
+      },
+      {
+        headerName: "Physical value",
+        field: "physicalValue",
+        width: 118,
+        minWidth: 86,
+        sortable: false,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? formatNumber2(Number(params.value)) : "",
+      },
+      {
+        headerName: "Diff. in qty",
+        field: "diffQty",
+        width: 96,
+        minWidth: 74,
+        sortable: false,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? Number(params.value).toLocaleString("en-IN") : "",
+      },
+      {
+        headerName: "Diff. in value",
+        field: "diffValue",
+        width: 108,
+        minWidth: 82,
+        sortable: false,
+        type: "numericColumn",
+        valueFormatter: (params) =>
+          params.value != null ? formatNumber2(Number(params.value)) : "",
+      },
+    );
 
     cols.push(
       {
         headerName: "Audit date",
         field: "auditDate",
-        minWidth: 115,
+        width: 98,
+        minWidth: 86,
         sortable: false,
       },
       withTotalLabel({
         headerName: "Status",
         field: "status",
-        minWidth: 95,
+        width: 84,
+        minWidth: 70,
         sortable: false,
       }),
     );
@@ -767,7 +847,8 @@ const ClientApprovalBillingGrid = ({
         {
           headerName: "Fixed rate",
           field: "fixedRate",
-          minWidth: 115,
+          width: 90,
+          minWidth: 74,
           sortable: false,
           type: "numericColumn",
           valueFormatter: (params) =>
@@ -776,7 +857,8 @@ const ClientApprovalBillingGrid = ({
         {
           headerName: "Mandays",
           field: "mandays",
-          minWidth: 95,
+          width: 78,
+          minWidth: 66,
           sortable: false,
           type: "numericColumn",
           valueFormatter: (params) =>
@@ -787,7 +869,8 @@ const ClientApprovalBillingGrid = ({
       cols.push({
         headerName: "Metro",
         field: "metroLabel",
-        minWidth: 105,
+        width: 88,
+        minWidth: 74,
         sortable: false,
       });
 
@@ -796,7 +879,8 @@ const ClientApprovalBillingGrid = ({
           withTotalLabel({
             headerName: "Minimum fixed",
             field: "minimumFixed",
-            minWidth: 130,
+            width: 118,
+            minWidth: 84,
             sortable: false,
             type: "numericColumn",
             valueFormatter: (params) =>
@@ -805,7 +889,8 @@ const ClientApprovalBillingGrid = ({
           {
             headerName: "Per-piece rate",
             field: "perPieceRate",
-            minWidth: 125,
+            width: 114,
+            minWidth: 82,
             sortable: false,
             type: "numericColumn",
             valueFormatter: (params) =>
@@ -814,7 +899,8 @@ const ClientApprovalBillingGrid = ({
           {
             headerName: "Stock qty * Rate",
             field: "stockQtyTimesRate",
-            minWidth: 135,
+            width: 122,
+            minWidth: 88,
             sortable: false,
             type: "numericColumn",
             valueFormatter: (params) =>
@@ -826,13 +912,15 @@ const ClientApprovalBillingGrid = ({
           withTotalLabel({
             headerName: "Stock qty range",
             field: "slabRange",
-            minWidth: 145,
+            width: 126,
+            minWidth: 96,
             sortable: false,
           }),
           {
             headerName: "Fixed rate",
             field: "fixedRate",
-            minWidth: 115,
+            width: 96,
+            minWidth: 76,
             sortable: false,
             type: "numericColumn",
             valueFormatter: (params) =>
@@ -841,7 +929,8 @@ const ClientApprovalBillingGrid = ({
           {
             headerName: "Per-piece rate",
             field: "perPieceRate",
-            minWidth: 125,
+            width: 114,
+            minWidth: 82,
             sortable: false,
             type: "numericColumn",
             valueFormatter: (params) =>
@@ -852,7 +941,8 @@ const ClientApprovalBillingGrid = ({
         cols.push({
           headerName: "Per-piece rate",
           field: "perPieceRate",
-          minWidth: 125,
+          width: 114,
+          minWidth: 82,
           sortable: false,
           type: "numericColumn",
           valueFormatter: (params) =>
@@ -866,7 +956,8 @@ const ClientApprovalBillingGrid = ({
         {
           headerName: "Base amount",
           field: "baseAmount",
-          minWidth: 130,
+          width: 114,
+          minWidth: 86,
           sortable: false,
           type: "numericColumn",
           cellStyle: totalBoldStyle,
@@ -876,13 +967,15 @@ const ClientApprovalBillingGrid = ({
         {
           headerName: "GST",
           field: "gst",
-          minWidth: 75,
+          width: 58,
+          minWidth: 50,
           sortable: false,
         },
         {
           headerName: "Amount after GST",
           field: "amountAfterGst",
-          minWidth: 145,
+          width: 132,
+          minWidth: 96,
           sortable: false,
           type: "numericColumn",
           cellStyle: totalBoldStyle,
@@ -895,8 +988,10 @@ const ClientApprovalBillingGrid = ({
     cols.push({
       headerName: "Formula applied",
       field: "formulaApplied",
-      minWidth: 260,
-      flex: 1.5,
+      width: 240,
+      minWidth: 180,
+      flex: 1,
+      tooltipField: "formulaApplied",
       sortable: false,
       cellClass: "text-xs text-muted-foreground",
     });
@@ -913,7 +1008,7 @@ const ClientApprovalBillingGrid = ({
     [],
   );
 
-  const gridHeight = Math.min(560, 56 + rowData.length * 38);
+  const gridHeight = Math.min(560, 56 + rowData.length * 36);
 
   return (
     <div
@@ -924,8 +1019,9 @@ const ClientApprovalBillingGrid = ({
         rowData={rowData}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
-        rowHeight={38}
+        rowHeight={36}
         headerHeight={40}
+        tooltipShowDelay={300}
         suppressCellFocus={true}
         enableCellTextSelection={true}
       />

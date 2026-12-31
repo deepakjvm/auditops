@@ -36,10 +36,11 @@ import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.AuditorAuditItem;
 import com.adjectus.auditops.audit.dto.AuditorCompleteRequest;
 import com.adjectus.auditops.audit.dto.AuditorCompletedAggregates;
-import com.adjectus.auditops.audit.dto.AuditorDueAggregates;
+import com.adjectus.auditops.audit.dto.AuditorRunningAggregates;
 import com.adjectus.auditops.audit.dto.AuditorProfileResponse;
 import com.adjectus.auditops.audit.dto.AuditorUpcomingAggregates;
 import com.adjectus.auditops.billing.dto.BillingRequestDto;
+import com.adjectus.auditops.billing.dto.CreateDraftBillingRequest;
 import com.adjectus.auditops.billing.dto.SubmitBillingRequest;
 import com.adjectus.auditops.client.dto.ClientListItem;
 import com.adjectus.auditops.common.dto.DateRange;
@@ -456,10 +457,10 @@ public class AuditorController {
     return getAuditById(authentication, id);
   }
 
-  // --- DUE AUDITS RESOURCE ---
+  // --- RUNNING AUDITS RESOURCE ---
 
-  @GetMapping("/due")
-  public ResponseEntity<List<AuditorAuditItem>> getDueAudits(
+  @GetMapping("/running")
+  public ResponseEntity<List<AuditorAuditItem>> getRunningAudits(
       Authentication authentication,
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
@@ -483,7 +484,7 @@ public class AuditorController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<AuditorAuditItem> page =
-        auditorService.getDueAudits(
+        auditorService.getRunningAudits(
             email,
             fp.clientId(),
             fp.cityId(),
@@ -497,13 +498,13 @@ public class AuditorController {
     long start = rangeValues[0];
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
-        "Content-Range", "dueAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "Content-Range", "runningAudits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/due/aggregates")
-  public ResponseEntity<AuditorDueAggregates> getDueAggregates(
+  @GetMapping("/running/aggregates")
+  public ResponseEntity<AuditorRunningAggregates> getRunningAggregates(
       Authentication authentication, @RequestParam(required = false) String filter) {
     if (authentication == null || !authentication.isAuthenticated()) {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -511,12 +512,12 @@ public class AuditorController {
     String email = authentication.getName();
     FilterParams fp = parseFilter(filter);
     return ResponseEntity.ok(
-        auditorService.getDueAggregates(
+        auditorService.getRunningAggregates(
             email, fp.clientId(), fp.cityId(), fp.brandId(), fp.q(), fp.dateRange()));
   }
 
-  @GetMapping("/due/groupedByClient")
-  public ResponseEntity<List<ClientListItem>> getDueGroupedByClient(
+  @GetMapping("/running/groupedByClient")
+  public ResponseEntity<List<ClientListItem>> getRunningGroupedByClient(
       Authentication authentication,
       @RequestParam(required = false) String range,
       @RequestParam(required = false) String sort,
@@ -537,20 +538,20 @@ public class AuditorController {
 
     Pageable pageable = PageRequest.of((int) (offset / limit), limit);
 
-    Page<ClientListItem> page = auditorService.getDueGroupedByClient(email, fp.q(), pageable);
+    Page<ClientListItem> page = auditorService.getRunningGroupedByClient(email, fp.q(), pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
-        "clientsWithDueAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "clientsWithRunningAudits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping({"/due/forClient", "/due/forClient/{clientId}"})
-  public ResponseEntity<List<AuditorAuditItem>> getDueForClient(
+  @GetMapping({"/running/forClient", "/running/forClient/{clientId}"})
+  public ResponseEntity<List<AuditorAuditItem>> getRunningForClient(
       Authentication authentication,
       @PathVariable(required = false) Long clientId,
       @RequestParam(required = false) String range,
@@ -576,7 +577,7 @@ public class AuditorController {
     Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
 
     Page<AuditorAuditItem> page =
-        auditorService.getDueAudits(
+        auditorService.getRunningAudits(
             email,
             targetClientId,
             fp.cityId(),
@@ -591,13 +592,13 @@ public class AuditorController {
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
-        "clientDueAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "clientRunningAudits " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/due/{id}")
-  public ResponseEntity<AuditorAuditItem> getDueAuditById(
+  @GetMapping("/running/{id}")
+  public ResponseEntity<AuditorAuditItem> getRunningAuditById(
       Authentication authentication, @PathVariable Long id) {
     return getAuditById(authentication, id);
   }
@@ -806,52 +807,62 @@ public class AuditorController {
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
 
-  @GetMapping("/billing/disputed")
-  public ResponseEntity<List<AuditorAuditItem>> getDisputedBillingAudits(
+  @GetMapping("/in-review-billing")
+  public ResponseEntity<List<BillingRequestDto>> getInReviewBillingRequests(
       Authentication authentication,
-      @RequestParam(required = false) String range,
-      @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String filter)
+      @RequestParam(required = false) String range)
       throws Exception {
     if (authentication == null || !authentication.isAuthenticated()) {
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
     String email = authentication.getName();
-    FilterParams fp = parseFilter(filter);
 
     long[] rangeValues =
         (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
-
-    Sort sorting;
-    if (sort != null && !sort.isBlank() && !sort.equals("[\"scheduledDate\", \"DESC\"]")) {
-      sorting = parseSafeSort(sort, "billingRequest.lastInteractionAt", true);
-    } else {
-      sorting = parseSafeSort(null, "billingRequest.lastInteractionAt", true);
-    }
 
     long offset = rangeValues[0];
     int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
     if (limit <= 0) limit = 25;
 
-    Pageable pageable = PageRequest.of((int) (offset / limit), limit, sorting);
-
-    Page<AuditorAuditItem> page =
-        auditorService.getCompletedAudits(
-            email,
-            fp.clientId(),
-            fp.cityId(),
-            fp.brandId(),
-            fp.q(),
-            fp.dateRange(),
-            "DISPUTED",
-            pageable);
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit);
+    Page<BillingRequestDto> page = auditorService.getInReviewBillingRequests(email, pageable);
 
     HttpHeaders headers = new HttpHeaders();
     long start = rangeValues[0];
     long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
     headers.add(
         "Content-Range",
-        "disputedBillingAudits " + start + "-" + end + "/" + page.getTotalElements());
+        "inReviewBillingRequests " + start + "-" + end + "/" + page.getTotalElements());
+
+    return ResponseEntity.ok().headers(headers).body(page.getContent());
+  }
+
+  @GetMapping("/completed-billing")
+  public ResponseEntity<List<BillingRequestDto>> getCompletedBillingRequests(
+      Authentication authentication,
+      @RequestParam(required = false) String range)
+      throws Exception {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+
+    long[] rangeValues =
+        (range != null && !range.isBlank()) ? RaQueryParser.parseRange(range) : new long[] {0, 24};
+
+    long offset = rangeValues[0];
+    int limit = (int) (rangeValues[1] - rangeValues[0] + 1);
+    if (limit <= 0) limit = 25;
+
+    Pageable pageable = PageRequest.of((int) (offset / limit), limit);
+    Page<BillingRequestDto> page = auditorService.getCompletedBillingRequests(email, pageable);
+
+    HttpHeaders headers = new HttpHeaders();
+    long start = rangeValues[0];
+    long end = page.getNumberOfElements() > 0 ? (start + page.getNumberOfElements() - 1) : start;
+    headers.add(
+        "Content-Range",
+        "completedBillingRequests " + start + "-" + end + "/" + page.getTotalElements());
 
     return ResponseEntity.ok().headers(headers).body(page.getContent());
   }
@@ -1129,6 +1140,74 @@ public class AuditorController {
         Map.of(
             "url", url,
             "fileName", file.getOriginalFilename() != null ? file.getOriginalFilename() : "receipt"));
+  }
+
+  @PostMapping(value = {"/billing/draft"}, consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<BillingRequestDto> createDraftBilling(
+      Authentication authentication, @RequestBody CreateDraftBillingRequest request)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(
+        auditorService.createDraftBillingRequest(
+            email, request.auditIds(), request.notes(), request.items()));
+  }
+
+  @GetMapping("/billing/requests/{billingId}")
+  public ResponseEntity<BillingRequestDto> getBillingRequestById(
+      Authentication authentication, @PathVariable Long billingId) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(auditorService.getBillingRequestById(email, billingId));
+  }
+
+  @PutMapping(
+      value = "/billing/requests/{billingId}/draft",
+      consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<BillingRequestDto> saveDraftBilling(
+      Authentication authentication,
+      @PathVariable Long billingId,
+      @RequestBody SubmitBillingRequest request)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(
+        auditorService.saveDraftBillingRequest(
+            email, billingId, request.notes(), request.items()));
+  }
+
+  @PostMapping(
+      value = "/billing/requests/{billingId}/submit",
+      consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<BillingRequestDto> submitBillingById(
+      Authentication authentication,
+      @PathVariable Long billingId,
+      @RequestBody SubmitBillingRequest request)
+      throws IOException {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    return ResponseEntity.ok(
+        auditorService.submitBillingRequestById(
+            email, billingId, request.notes(), request.items()));
+  }
+
+  @DeleteMapping("/billing/requests/{billingId}")
+  public ResponseEntity<Void> discardDraftBilling(
+      Authentication authentication, @PathVariable Long billingId) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    String email = authentication.getName();
+    auditorService.discardDraftBillingRequest(email, billingId);
+    return ResponseEntity.noContent().build();
   }
 
   @GetMapping({"/billing/{id}/request", "/completed/{id}/billing"})

@@ -81,7 +81,7 @@ public class NotificationSeeder {
     aud1.setTitle("Dispute Returned for Revision");
     aud1.setMessage("Project Manager requested revised ticket receipts on your claim. Please update amounts.");
     aud1.setType("BILLING");
-    aud1.setLink("/auditor/billing?tab=disputed");
+    aud1.setLink("/auditor/in-review-billing");
     aud1.setIsRead(false);
     aud1.setCreatedAt(now.minusHours(3));
     list.add(aud1);
@@ -91,7 +91,7 @@ public class NotificationSeeder {
     aud2.setTitle("Physical Audit Due Today");
     aud2.setMessage("Physical inventory audit is scheduled for today at More Supermarket Koramangala.");
     aud2.setType("AUDIT");
-    aud2.setLink("/auditor/due");
+    aud2.setLink("/auditor/running");
     aud2.setIsRead(false);
     aud2.setCreatedAt(now.minusHours(6));
     list.add(aud2);

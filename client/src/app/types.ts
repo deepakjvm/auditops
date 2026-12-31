@@ -426,8 +426,6 @@ export interface BillingItem {
   pmAmount?: number;
   pmNotes?: string;
   auditorNotes?: string;
-  isDiscarded?: boolean;
-  reAmounted?: boolean;
   billDate?: string;
   billNumber?: string;
   description?: string;

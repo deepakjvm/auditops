@@ -12,7 +12,6 @@ import {
   Eye,
   FileCheck,
   FileText,
-  History,
   IndianRupee,
   Loader2,
   MapPin,
@@ -41,12 +40,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import { apiUrl, httpClient } from "../dataProvider";
 import { AuditDetailResponse, BillingItem, BillingRequest } from "../types";
 
@@ -222,8 +215,7 @@ export const PmBillingReviewPage: React.FC = () => {
   const isDisputedResponded = isDisputed && disputeStatus === "RESPONDED_BY_AUDITOR";
 
   // Compute total approved / verified amount based on current reviews
-  const activeItems = billing?.items?.filter((i: BillingItem) => !i.isDiscarded) || [];
-  const historyItems = billing?.items?.filter((i: BillingItem) => i.isDiscarded || i.reAmounted) || [];
+  const activeItems = billing?.items || [];
 
   const allBillsMarkedValid =
     activeItems.length > 0 &&
@@ -936,71 +928,6 @@ export const PmBillingReviewPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Collapsed Dispute & Adjustment History Section */}
-      {historyItems.length > 0 && (
-        <Card className="border shadow-xs">
-          <Accordion type="single" collapsible className="w-full">
-            <AccordionItem value="dispute-history" className="border-none">
-              <AccordionTrigger className="px-4 py-3 hover:no-underline">
-                <div className="flex items-center gap-2.5 text-left">
-                  <div className="p-1.5 rounded-md bg-muted text-foreground">
-                    <History className="size-4" />
-                  </div>
-                  <div>
-                    <span className="font-bold text-sm tracking-tight block">
-                      Dispute & Revision History ({historyItems.length} item{historyItems.length !== 1 ? "s" : ""})
-                    </span>
-                    <span className="text-[11px] text-muted-foreground block font-normal">
-                      Bills previously discarded or re-amounted during past dispute rounds
-                    </span>
-                  </div>
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="px-4 pb-4 pt-1 space-y-3">
-                {historyItems.map((hItem: BillingItem, hIdx: number) => (
-                  <div key={hItem.id ?? hIdx} className="border rounded-lg p-3 bg-muted/20 space-y-2 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-foreground">History Item #{hIdx + 1}</span>
-                        {hItem.isDiscarded ? (
-                          <Badge variant="destructive" className="text-[10px] bg-rose-600 text-white gap-1">
-                            <Trash2 className="size-3" />
-                            Discarded by Auditor
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-[10px] bg-amber-100 text-amber-900 border-amber-300 gap-1 font-semibold">
-                            <Check className="size-3" />
-                            Re-amounted: {formatCurrency(hItem.originalAmount)} ➔ {formatCurrency(hItem.amount)}
-                          </Badge>
-                        )}
-                        <span className="text-muted-foreground font-mono">{formatCurrency(hItem.amount)}</span>
-                      </div>
-                      {hItem.fileUrl && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 px-2 text-xs text-primary gap-1"
-                          onClick={() => setPreviewImageUrl({ url: hItem.fileUrl!, title: `History Bill Proof - ${hItem.fileName || "Proof"}` })}
-                        >
-                          <Eye className="size-3" />
-                          View Proof
-                        </Button>
-                      )}
-                    </div>
-                    {hItem.pmNotes && (
-                      <p className="text-[11px] text-rose-800 dark:text-rose-300 italic">
-                        PM Remark: "{hItem.pmNotes}"
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        </Card>
-      )}
 
       {/* Overall Remarks / Dispute Reason (When Not Approved) */}
       {!isApproved && !isDisputedSent && !isNotSubmitted && (

@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
@@ -71,6 +73,7 @@ public class BillingRequest {
   private String status;
   private Integer totalAmount;
   private Integer travelAmount;
+  private Integer foodAmount;
   private Integer accommodationAmount;
   private Integer otherAmount;
   private String notes;
@@ -85,6 +88,30 @@ public class BillingRequest {
   @OneToMany(mappedBy = "billingRequest", cascade = CascadeType.ALL, orphanRemoval = true)
   @JsonIgnoreProperties("billingRequest")
   private List<BillingItem> items = new ArrayList<>();
+
+  @ManyToMany(fetch = FetchType.LAZY)
+  @JoinTable(
+      name = "billing_request_audits",
+      joinColumns = @JoinColumn(name = "billing_request_id"),
+      inverseJoinColumns = @JoinColumn(name = "audit_id"))
+  @JsonIgnoreProperties({"billingRequest", "hibernateLazyInitializer", "handler"})
+  private List<Audit> audits = new ArrayList<>();
+
+  @OneToMany(mappedBy = "billingRequest", cascade = CascadeType.ALL, orphanRemoval = true)
+  @JsonIgnoreProperties("billingRequest")
+  private List<BillingRequestApproval> approvals = new ArrayList<>();
+
+  public void addAudit(Audit a) {
+    if (a == null) return;
+    if (audits.stream().noneMatch(existing -> existing.getId() != null && existing.getId().equals(a.getId()))) {
+      audits.add(a);
+    }
+  }
+
+  public void addApproval(BillingRequestApproval approval) {
+    approvals.add(approval);
+    approval.setBillingRequest(this);
+  }
 
   public void addItem(BillingItem item) {
     items.add(item);

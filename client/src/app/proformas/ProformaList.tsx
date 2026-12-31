@@ -69,7 +69,7 @@ const formatCurrency = (val: number | null | undefined) => {
 
 
 
-export const ProformaList2 = () => {
+export const ProformaList = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [gridApi, setGridApi] = useState<GridApi<ProformaItem> | null>(null);

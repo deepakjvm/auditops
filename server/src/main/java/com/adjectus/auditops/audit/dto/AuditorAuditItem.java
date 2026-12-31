@@ -352,7 +352,7 @@ public record AuditorAuditItem(
         0);
   }
 
-  public record PmSummary(Long id, String name, String email) {}
+  public record PmSummary(Long id, String name, String email, String phoneNum) {}
 
   public record CoAuditorSummary(
       Long id,

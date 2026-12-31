@@ -1,13 +1,11 @@
 import { ResourceProps } from "ra-core";
 import { FileSpreadsheet } from "lucide-react";
 
-import { ProformaList2 } from "./ProformaList2";
+import { ProformaList } from "./ProformaList";
 
 export const proformas: ResourceProps = {
   name: "proformas",
-  list: ProformaList2,
+  list: ProformaList,
   icon: FileSpreadsheet,
   options: { label: "Proforma invoices" },
 };
-
-export const proformas2 = proformas;

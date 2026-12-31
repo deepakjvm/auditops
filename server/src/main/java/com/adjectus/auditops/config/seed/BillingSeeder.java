@@ -184,28 +184,6 @@ public class BillingSeeder {
         otherAmt += fAmount;
       }
 
-      // 5. Seed a discarded item for dispute history in some disputed audits
-      if (isDisputed && i % 2 == 1) {
-        BillingItem discardedItem = new BillingItem();
-        discardedItem.setBillingRequest(br);
-        discardedItem.setCategory("OTHER");
-        discardedItem.setExpenseType("FOOD");
-        discardedItem.setAmount(320);
-        discardedItem.setOriginalAmount(320);
-        discardedItem.setPmStatus("INVALID");
-        discardedItem.setPmAmount(0);
-        discardedItem.setPmNotes("Personal snacks & beverage not reimbursable under audit travel policy.");
-        discardedItem.setAuditorNotes("Accepted invalidation. Removed from claim.");
-        discardedItem.setIsDiscarded(true);
-        discardedItem.setBillDate(LocalDate.now().minusDays((i % 15) + 3));
-        discardedItem.setBillNumber("CAFE-" + faker.number().numberBetween(100, 999));
-        discardedItem.setDescription("Airport cafe receipt");
-        discardedItem.setFileUrl("http://127.0.0.1:9000/proforma-invoices/sign-offs/sample-sign-off-1.pdf");
-        discardedItem.setFileName("cafe-receipt.pdf");
-        discardedItem.setCreatedAt(br.getCreatedAt().minusDays(1));
-        items.add(discardedItem);
-      }
-
       br.setItems(items);
       br.setTravelAmount(travelAmt);
       br.setAccommodationAmount(stayAmt);

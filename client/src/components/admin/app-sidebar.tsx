@@ -26,6 +26,8 @@ import {
   CircleCheck,
   ClipboardCheck,
   Clock,
+  FileCheck,
+  FileClock,
   FileEdit,
   FileSpreadsheet,
   History,
@@ -64,7 +66,7 @@ export function AppSidebar() {
   const roleLabel = isBusinessHead
     ? "Business Head"
     : isAuditor
-      ? "Auditor"
+      ? "Internal auditor"
       : "Project Manager";
 
   const handleClick = () => {
@@ -104,7 +106,7 @@ export function AppSidebar() {
     !isRescheduledActive &&
     !isClientBillingActive &&
     !isOyoAuditsActive;
-  const isProformasActive = pathname.startsWith("/proformas2");
+  const isProformasActive = pathname.startsWith("/proformas");
   const isAuditorScheduleActive = pathname.startsWith(
     "/auditors-schedule"
   );
@@ -121,10 +123,18 @@ export function AppSidebar() {
   const isCitiesActive = pathname.startsWith("/cities");
 
   // Auditor routes
-  const isDueActive = pathname.startsWith("/auditor/due");
+  const isRunningActive = pathname.startsWith("/auditor/running");
   const isUpcomingActive = pathname.startsWith("/auditor/upcoming");
-  const isInReviewActive = pathname.startsWith("/auditor/in-review");
-  const isCompletedActive = pathname.startsWith("/auditor/completed");
+  const isAuditorInReviewBillingActive = pathname.startsWith(
+    "/auditor/in-review-billing"
+  );
+  const isAuditorCompletedBillingActive = pathname.startsWith(
+    "/auditor/completed-billing"
+  );
+  const isInReviewActive =
+    pathname.startsWith("/auditor/in-review") && !isAuditorInReviewBillingActive;
+  const isCompletedActive =
+    pathname.startsWith("/auditor/completed") && !isAuditorCompletedBillingActive;
   const isAuditorBillingActive = pathname.startsWith("/auditor/billing");
   const isAssignmentRemovedActive =
     pathname.startsWith("/auditor/assignment-removed");
@@ -140,7 +150,7 @@ export function AppSidebar() {
               asChild
               className="hover:bg-sidebar-accent/50 transition-colors"
             >
-              <Link to={isAuditor ? "/auditor/due" : "/"} onClick={handleClick}>
+              <Link to={isAuditor ? "/auditor/running" : "/"} onClick={handleClick}>
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
                   <ShieldCheck className="size-4" />
                 </div>
@@ -190,7 +200,7 @@ export function AppSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={isUpcomingActive}
-                      tooltip="Upcoming Audits"
+                      tooltip="Upcoming audits"
                     >
                       <Link
                         to="/auditor/upcoming"
@@ -198,7 +208,7 @@ export function AppSidebar() {
                         onClick={handleClick}
                       >
                         <CalendarClock />
-                        <span>Upcoming Audits</span>
+                        <span>Upcoming audits</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -206,16 +216,16 @@ export function AppSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
-                      isActive={isDueActive}
-                      tooltip="Running Audits"
+                      isActive={isRunningActive}
+                      tooltip="Running audits"
                     >
                       <Link
-                        to="/auditor/due"
+                        to="/auditor/running"
                         state={{ _scrollToTop: true }}
                         onClick={handleClick}
                       >
                         <Clock />
-                        <span>Running Audits</span>
+                        <span>Running audits</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -224,7 +234,7 @@ export function AppSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={isInReviewActive}
-                      tooltip="In-Review Audits"
+                      tooltip="In-review audits"
                     >
                       <Link
                         to="/auditor/in-review"
@@ -232,7 +242,7 @@ export function AppSidebar() {
                         onClick={handleClick}
                       >
                         <ClipboardCheck />
-                        <span>In-Review Audits</span>
+                        <span>In-review audits</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -241,7 +251,7 @@ export function AppSidebar() {
                     <SidebarMenuButton
                       asChild
                       isActive={isCompletedActive}
-                      tooltip="Completed Audits"
+                      tooltip="Completed audits"
                     >
                       <Link
                         to="/auditor/completed"
@@ -249,11 +259,35 @@ export function AppSidebar() {
                         onClick={handleClick}
                       >
                         <CircleCheck />
-                        <span>Completed Audits</span>
+                        <span>Completed audits</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
 
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isAssignmentRemovedActive}
+                      tooltip="Assignment removed"
+                    >
+                      <Link
+                        to="/auditor/assignment-removed"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <UserX />
+                        <span>Assignment removed</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+
+            <SidebarGroup>
+              <SidebarGroupLabel>Billing</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
@@ -274,16 +308,33 @@ export function AppSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
-                      isActive={isAssignmentRemovedActive}
-                      tooltip="Assignment removed"
+                      isActive={isAuditorInReviewBillingActive}
+                      tooltip="In-review billing"
                     >
                       <Link
-                        to="/auditor/assignment-removed"
+                        to="/auditor/in-review-billing"
                         state={{ _scrollToTop: true }}
                         onClick={handleClick}
                       >
-                        <UserX />
-                        <span>Assignment removed</span>
+                        <FileClock />
+                        <span>In-review billing</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={isAuditorCompletedBillingActive}
+                      tooltip="Completed billing"
+                    >
+                      <Link
+                        to="/auditor/completed-billing"
+                        state={{ _scrollToTop: true }}
+                        onClick={handleClick}
+                      >
+                        <FileCheck />
+                        <span>Completed billing</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -437,7 +488,7 @@ export function AppSidebar() {
                       tooltip="Proforma Invoices"
                     >
                       <Link
-                        to="/proformas2"
+                        to="/proformas"
                         state={{ _scrollToTop: true }}
                         onClick={handleClick}
                       >

@@ -1,27 +1,21 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useGetList } from "ra-core";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "@/components/admin/use-theme";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Eye,
-  FilePlus2,
-  Mail,
-} from "lucide-react";
+import { FilePenLine, FilePlus2, Loader2, ReceiptText } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import { AgGridReact } from "ag-grid-react";
 import {
   AllCommunityModule,
   ColDef,
   ICellRendererParams,
   ModuleRegistry,
+  SelectionChangedEvent,
 } from "ag-grid-community";
 
-import { AuditorFilterBar } from "../AuditorFilterBar";
 import { agDateFilterParams } from "@/lib/agGridDateFilter";
 import {
   getAuditBrandName,
@@ -30,18 +24,9 @@ import {
   getAuditLocationCode,
   getAuditLocationName,
 } from "@/lib/auditLocation";
-import { AuditorBillingAggregates } from "./AuditorBillingAggregates";
+import { apiUrl, httpClient } from "../../dataProvider";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
-
-const formatCurrency = (val: number | null | undefined) => {
-  if (val === null || val === undefined) return "—";
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(val);
-};
 
 const formatDateDisplay = (val: string | undefined | null) => {
   if (!val) return "—";
@@ -55,9 +40,11 @@ const formatDateDisplay = (val: string | undefined | null) => {
 const AuditorBillingGrid = ({
   data,
   isPending,
+  onSelectionChange,
 }: {
   data: any[];
   isPending: boolean;
+  onSelectionChange: (rows: any[]) => void;
 }) => {
   const navigate = useNavigate();
   const { theme } = useTheme();
@@ -77,10 +64,22 @@ const AuditorBillingGrid = ({
     []
   );
 
+  const openBillingForRow = useCallback(
+    (record: any) => {
+      if (!record) return;
+      if (record.billing?.id) {
+        navigate(`/auditor/billing/requests/${record.billing.id}`);
+      } else {
+        navigate(`/auditor/billing/${record.id}`);
+      }
+    },
+    [navigate]
+  );
+
   const columnDefs = useMemo<ColDef<any>[]>(
     () => [
       {
-        headerName: "Audit #",
+        headerName: "Audit ID",
         field: "id",
         minWidth: 95,
         width: 100,
@@ -88,81 +87,36 @@ const AuditorBillingGrid = ({
         filter: "agNumberColumnFilter",
         pinned: "left",
         cellRenderer: (params: ICellRendererParams) => (
-          <span className="font-mono text-xs">#{params.value}</span>
+          <span className="font-mono text-xs">{params.value}</span>
         ),
       },
       {
-        headerName: "Billing Status",
-        field: "billing.status",
-        minWidth: 160,
-        flex: 1.1,
-        filter: "agTextColumnFilter",
-        valueGetter: (params) => {
-          const billing = params.data?.billing;
-          if (!billing || billing.status === "NOT_SUBMITTED") return "Not Submitted";
-          if (billing.status === "APPROVED") return "Approved";
-          if (billing.status === "REJECTED") return "Revision Needed";
-          return "Pending PM";
-        },
-        cellRenderer: (params: ICellRendererParams) => {
-          const billing = params.data?.billing;
-          if (!billing || billing.status === "NOT_SUBMITTED") {
-            return (
-              <Badge
-                variant="outline"
-                className="bg-amber-50 text-amber-700 border-amber-300 font-medium"
-              >
-                <FilePlus2 className="size-3 mr-1 inline" />
-                Not Submitted
-              </Badge>
-            );
-          }
-          if (billing.status === "APPROVED") {
-            return (
-              <Badge
-                variant="outline"
-                className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium"
-              >
-                <CheckCircle2 className="size-3 mr-1 inline" />
-                Approved ({formatCurrency(billing.totalAmount)})
-              </Badge>
-            );
-          }
-          if (billing.status === "REJECTED") {
-            return (
-              <Badge
-                variant="outline"
-                className="bg-rose-50 text-rose-700 border-rose-300 font-medium"
-              >
-                <AlertCircle className="size-3 mr-1 inline" />
-                Revision Needed
-              </Badge>
-            );
-          }
-          return (
-            <Badge
-              variant="outline"
-              className="bg-blue-50 text-blue-700 border-blue-300 font-medium"
-            >
-              <Clock className="size-3 mr-1 inline" />
-              Pending PM ({formatCurrency(billing.totalAmount)})
-            </Badge>
-          );
-        },
+        headerName: "Billing ID",
+        field: "billing.id",
+        minWidth: 105,
+        width: 110,
+        type: "numericColumn",
+        filter: "agNumberColumnFilter",
+        valueGetter: (params) => params.data?.billing?.id ?? null,
+        cellRenderer: (params: ICellRendererParams) =>
+          params.value != null ? (
+            <span className="font-mono text-xs">{params.value}</span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
       },
       {
-        headerName: "Completed date",
-        field: "completed.approvedAt",
+        headerName: "Audit date",
+        field: "scheduledDate",
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
-        valueGetter: (params) =>
-          params.data?.completed?.approvedAt || params.data?.completed?.submittedAt || null,
+        valueGetter: (params) => params.data?.scheduledDate || null,
         valueFormatter: (params) => formatDateDisplay(params.value),
       },
       {
-        headerName: "Store",
+        headerName: "Party name",
         field: "store.name",
         minWidth: 160,
         flex: 1.2,
@@ -211,25 +165,6 @@ const AuditorBillingGrid = ({
         flex: 1.0,
         filter: "agTextColumnFilter",
         valueGetter: (params) => params.data?.projectManager?.name || "-",
-        cellRenderer: (params: ICellRendererParams) => {
-          const pm = params.data?.projectManager;
-          if (!pm?.name) return <span className="text-muted-foreground">—</span>;
-          return (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground truncate h-full">
-              <span className="truncate">{pm.name}</span>
-              {pm.email && (
-                <a
-                  href={`mailto:${pm.email}`}
-                  className="text-primary hover:underline inline-flex items-center shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                  title={pm.email}
-                >
-                  <Mail className="size-3" />
-                </a>
-              )}
-            </span>
-          );
-        },
       },
       {
         headerName: "Actions",
@@ -241,6 +176,15 @@ const AuditorBillingGrid = ({
         cellRenderer: (params: ICellRendererParams) => {
           const record = params.data;
           if (!record) return null;
+          const billingId = record.billing?.id;
+          const isDraft =
+            billingId != null &&
+            String(record.billing?.status || "").toUpperCase() === "DRAFT";
+          const label = isDraft
+            ? "Open draft billing"
+            : billingId != null
+              ? "Open billing"
+              : "Create billing";
           return (
             <div
               className="flex items-center justify-center h-full"
@@ -250,18 +194,31 @@ const AuditorBillingGrid = ({
                 size="sm"
                 variant="outline"
                 className="h-7 w-7 p-0 cursor-pointer text-muted-foreground hover:text-foreground"
-                onClick={() => navigate(`/auditor/billing/${record.id}`)}
-                title="View / Submit Billing"
-                aria-label="View / Submit Billing"
+                onClick={() => openBillingForRow(record)}
+                title={label}
+                aria-label={label}
               >
-                <Eye className="size-3.5" />
+                {isDraft ? (
+                  <FilePenLine className="size-3.5" />
+                ) : billingId != null ? (
+                  <ReceiptText className="size-3.5" />
+                ) : (
+                  <FilePlus2 className="size-3.5" />
+                )}
               </Button>
             </div>
           );
         },
       },
     ],
-    [navigate]
+    [openBillingForRow]
+  );
+
+  const handleSelectionChanged = useCallback(
+    (event: SelectionChangedEvent<any>) => {
+      onSelectionChange(event.api.getSelectedRows());
+    },
+    [onSelectionChange]
   );
 
   return (
@@ -273,6 +230,22 @@ const AuditorBillingGrid = ({
         rowData={data}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
+        rowSelection={{
+          mode: "multiRow",
+          headerCheckbox: true,
+          checkboxes: true,
+          enableClickSelection: false,
+        }}
+        selectionColumnDef={{
+          width: 48,
+          maxWidth: 48,
+          pinned: "left",
+          sortable: false,
+          resizable: false,
+          suppressHeaderMenuButton: true,
+        }}
+        getRowId={(params) => String(params.data.id)}
+        onSelectionChanged={handleSelectionChanged}
         suppressCellFocus={true}
         pagination={true}
         paginationPageSize={25}
@@ -281,7 +254,7 @@ const AuditorBillingGrid = ({
         animateRows={true}
         loading={isPending}
         onRowDoubleClicked={(e) => {
-          if (e.data?.id) navigate(`/auditor/billing/${e.data.id}`);
+          if (e.data) openBillingForRow(e.data);
         }}
       />
     </div>
@@ -289,25 +262,97 @@ const AuditorBillingGrid = ({
 };
 
 export const AuditorBillingOverview = () => {
-  const [filterValues, setFilterValues] = useState<Record<string, any>>({});
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [selectedRows, setSelectedRows] = useState<any[]>([]);
+  const [isCreating, setIsCreating] = useState(false);
 
   const { data = [], isPending } = useGetList<any>("auditor/billing", {
     pagination: { page: 1, perPage: 500 },
     sort: { field: "scheduledDate", order: "DESC" },
-    filter: { ...filterValues, billingStatus: "NON_DISPUTED" },
+    filter: { billingStatus: "NON_IN_REVIEW" },
   });
+
+  const hasDraftSelected = useMemo(
+    () =>
+      selectedRows.some(
+        (r) =>
+          r?.billing?.id != null &&
+          String(r.billing.status || "").toUpperCase() === "DRAFT"
+      ),
+    [selectedRows]
+  );
+
+  const hasExistingNonDraftSelected = useMemo(
+    () =>
+      selectedRows.some(
+        (r) =>
+          r?.billing?.id != null &&
+          String(r.billing.status || "").toUpperCase() !== "DRAFT"
+      ),
+    [selectedRows]
+  );
+
+  const isBulkDisabled =
+    selectedRows.length === 0 ||
+    hasDraftSelected ||
+    hasExistingNonDraftSelected ||
+    isCreating;
+
+  const bulkTooltip = hasDraftSelected
+    ? "An audit has draft billing data"
+    : hasExistingNonDraftSelected
+      ? "An audit already has submitted billing data"
+      : undefined;
+
+  const handleBulkSubmitBilling = async () => {
+    if (isBulkDisabled) return;
+    setIsCreating(true);
+    try {
+      const { json } = await httpClient(`${apiUrl}/auditor/billing/draft`, {
+        method: "POST",
+        body: JSON.stringify({
+          auditIds: selectedRows.map((r) => r.id),
+        }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["auditor/billing"] });
+      navigate(`/auditor/billing/requests/${json.id}`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create billing request.");
+    } finally {
+      setIsCreating(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
-      <h2 className="text-2xl font-bold tracking-tight my-2">Billing</h2>
-      <AuditorFilterBar
-        filterValues={filterValues}
-        onChange={setFilterValues}
-        showClientFilter
-        searchPlaceholder="Search store, code, client, city..."
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold tracking-tight my-2">Billing</h2>
+        {selectedRows.length > 0 && (
+          <span title={bulkTooltip} className="inline-flex">
+            <Button
+              type="button"
+              onClick={handleBulkSubmitBilling}
+              disabled={isBulkDisabled}
+              className="gap-2 cursor-pointer"
+            >
+              {isCreating ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <ReceiptText className="size-4" />
+              )}
+              <span>
+                Submit billing ({selectedRows.length})
+              </span>
+            </Button>
+          </span>
+        )}
+      </div>
+      <AuditorBillingGrid
+        data={data}
+        isPending={isPending}
+        onSelectionChange={setSelectedRows}
       />
-      <AuditorBillingAggregates filterValues={filterValues} />
-      <AuditorBillingGrid data={data} isPending={isPending} />
     </div>
   );
 };

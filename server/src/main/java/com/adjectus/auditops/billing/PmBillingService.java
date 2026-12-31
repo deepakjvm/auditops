@@ -302,9 +302,6 @@ public class PmBillingService {
 
     if (billing.getItems() != null) {
       for (BillingItem item : billing.getItems()) {
-        if (Boolean.TRUE.equals(item.getIsDiscarded())) {
-          continue;
-        }
         if (item.getPmStatus() == null || "APPROVED".equalsIgnoreCase(item.getPmStatus())) {
           item.setPmStatus("APPROVED");
           if (item.getPmAmount() == null) {
@@ -458,8 +455,7 @@ public class PmBillingService {
               billingRequest.getItems().stream()
                   .filter(
                       i ->
-                          !Boolean.TRUE.equals(i.getIsDiscarded())
-                              && i.getPmStatus() != null
+                          i.getPmStatus() != null
                               && ("INVALID".equalsIgnoreCase(i.getPmStatus())
                                   || "AMOUNT_DISPUTED".equalsIgnoreCase(i.getPmStatus())))
                   .count();

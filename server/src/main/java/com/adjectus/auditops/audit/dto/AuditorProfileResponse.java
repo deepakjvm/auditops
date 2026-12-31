@@ -19,7 +19,7 @@ public record AuditorProfileResponse(
       long completedCount,
       long totalStockCounted,
       long totalStockValueCounted,
-      long dueCount,
+      long runningCount,
       long billingCount) {
 
     public AuditorStats(
@@ -29,7 +29,7 @@ public record AuditorProfileResponse(
         long completedCount,
         long totalStockCounted,
         long totalStockValueCounted,
-        long dueCount) {
+        long runningCount) {
       this(
           assignedCount,
           todayCount,
@@ -37,7 +37,7 @@ public record AuditorProfileResponse(
           completedCount,
           totalStockCounted,
           totalStockValueCounted,
-          dueCount,
+          runningCount,
           0);
     }
 

@@ -53,7 +53,7 @@ export const isCriticalOverdue = (
 /**
  * Returns true if the audit is scheduled to start today.
  */
-export const isDueToday = (
+export const isScheduledToday = (
   scheduledDate?: string | null,
   status?: string | null,
 ): boolean => {

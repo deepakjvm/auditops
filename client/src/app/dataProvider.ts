@@ -88,7 +88,6 @@ const createFormData = async (data: Record<string, any>): Promise<FormData> => {
 };
 
 const normalizeResource = (resource: string): string => {
-  if (resource === "proformas2") return "proformas";
   if (resource === "audits2") return "audits";
   if (resource === "billing") return "audits/billing";
   return resource;

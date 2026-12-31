@@ -1,5 +1,6 @@
 package com.adjectus.auditops.billing.dto;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -10,6 +11,7 @@ public record BillingRequestDto(
     String disputeStatus,
     Integer totalAmount,
     Integer travelAmount,
+    Integer foodAmount,
     Integer accommodationAmount,
     Integer otherAmount,
     String notes,
@@ -25,7 +27,84 @@ public record BillingRequestDto(
     String storeCode,
     String clientName,
     String brandName,
-    String cityName) {
+    String cityName,
+    List<AuditSummary> audits,
+    List<PmApprovalSummary> pmApprovals,
+    List<AuditorSummary> assignedInternalAuditors) {
+
+  public record AuditSummary(
+      Long auditId,
+      String storeName,
+      String storeCode,
+      String clientName,
+      String brandName,
+      String cityName,
+      String state,
+      String address,
+      LocalDate scheduledDate,
+      String projectManagerName,
+      String projectManagerPhone) {}
+
+  public record PmApprovalSummary(
+      Long projectManagerId,
+      String projectManagerName,
+      String projectManagerPhone,
+      String status,
+      LocalDateTime approvedAt) {}
+
+  public record AuditorSummary(Long id, String name, String email) {}
+
+  public BillingRequestDto(
+      Long id,
+      Long auditId,
+      String status,
+      String disputeStatus,
+      Integer totalAmount,
+      Integer travelAmount,
+      Integer accommodationAmount,
+      Integer otherAmount,
+      String notes,
+      String rejectionReason,
+      LocalDateTime submittedAt,
+      LocalDateTime approvedAt,
+      LocalDateTime disputedAt,
+      LocalDateTime lastInteractionAt,
+      List<BillingItemDto> items,
+      String auditorName,
+      String projectManagerName,
+      String storeName,
+      String storeCode,
+      String clientName,
+      String brandName,
+      String cityName) {
+    this(
+        id,
+        auditId,
+        status,
+        disputeStatus,
+        totalAmount,
+        travelAmount,
+        0,
+        accommodationAmount,
+        otherAmount,
+        notes,
+        rejectionReason,
+        submittedAt,
+        approvedAt,
+        disputedAt,
+        lastInteractionAt,
+        items,
+        auditorName,
+        projectManagerName,
+        storeName,
+        storeCode,
+        clientName,
+        brandName,
+        cityName,
+        List.of(),
+        List.of(),
+        List.of());
+  }
 
   public BillingRequestDto(
       Long id,
@@ -56,6 +135,7 @@ public record BillingRequestDto(
         disputeStatus,
         totalAmount,
         travelAmount,
+        0,
         accommodationAmount,
         otherAmount,
         notes,
@@ -71,6 +151,9 @@ public record BillingRequestDto(
         storeCode,
         clientName,
         brandName,
-        cityName);
+        cityName,
+        List.of(),
+        List.of(),
+        List.of());
   }
 }

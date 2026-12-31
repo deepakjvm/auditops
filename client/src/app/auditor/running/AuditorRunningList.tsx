@@ -1,8 +1,8 @@
 import { Breadcrumb } from "@/components/admin";
-import { AuditorDueOverview } from "./AuditorDueOverview";
+import { AuditorRunningOverview } from "./AuditorRunningOverview";
 import { Link } from "react-router";
 
-export const AuditorDueList = () => {
+export const AuditorRunningList = () => {
   return (
     <div>
       <Breadcrumb>
@@ -13,7 +13,7 @@ export const AuditorDueList = () => {
           <Breadcrumb.PageItem>Running audits</Breadcrumb.PageItem>
         </Breadcrumb.Item>
       </Breadcrumb>
-      <AuditorDueOverview />
+      <AuditorRunningOverview />
     </div>
   );
 };

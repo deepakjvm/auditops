@@ -16,7 +16,7 @@ export const Dashboard = () => {
   }
 
   if (permissions === "ROLE_AUDITOR") {
-    return <Navigate to="/auditor/due" replace />;
+    return <Navigate to="/auditor/running" replace />;
   }
 
   return (

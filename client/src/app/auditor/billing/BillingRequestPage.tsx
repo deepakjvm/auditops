@@ -1,41 +1,42 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router";
+import { useGetIdentity } from "ra-core";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowLeft,
-  Building,
-  Calendar,
   Check,
   CheckCircle2,
   Clock,
   ExternalLink,
   Eye,
   FileCheck,
-  FileText,
-  History,
-  IndianRupee,
   Info,
   Loader2,
-  Mail,
-  MapPin,
   Plus,
   Receipt,
-  RotateCcw,
+  Save,
   Trash2,
   Upload,
-  UserCheck,
-  AlertCircle,
-  AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { apiUrl, httpClient } from "../../dataProvider";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Breadcrumb } from "@/components/admin";
 import { isPdfFile } from "@/lib/imageCompression";
@@ -47,78 +48,217 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+  AuditorOption,
+  FOOD_TYPE_OPTIONS,
+  SharedAuditorsMultiSelect,
+  VehicleCombobox,
+} from "./BillingItemControls";
+
+export type BillingSectionCategory = "TRAVEL" | "FOOD" | "ACCOMMODATION" | "OTHER";
 
 export interface BillItem {
+  localKey: string;
   id?: number;
-  category?: string;
+  category: BillingSectionCategory;
   expenseType?: string;
   amount: number | string;
   originalAmount?: number | string;
+  advanceAmount: number | string;
+  billProvided: boolean;
+  sharedWithOthers: boolean;
+  sharedAuditorIds: number[];
+  travelFrom: string;
+  travelTo: string;
+  vehicle: string;
+  foodType: string;
+  accommodationName: string;
+  accommodationAddress: string;
+  productService: string;
   pmStatus?: "INVALID" | "AMOUNT_DISPUTED" | "VALID" | string | null;
   pmAmount?: number | null;
   pmNotes?: string | null;
   auditorNotes?: string;
-  isDiscarded?: boolean;
-  reAmounted?: boolean;
-  description: string;
   fileUrl?: string;
   fileName?: string;
-  billDate?: string | null;
+  billDate: string;
   billNumber?: string;
   isUploading?: boolean;
 }
 
-const createEmptyItem = (): BillItem => ({
+const SECTION_CONFIG: Array<{
+  category: BillingSectionCategory;
+  label: string;
+  addLabel: string;
+  emptyText: string;
+}> = [
+  {
+    category: "TRAVEL",
+    label: "Travel",
+    addLabel: "Add travel bill",
+    emptyText: "No travel bills added yet.",
+  },
+  {
+    category: "FOOD",
+    label: "Food",
+    addLabel: "Add food bill",
+    emptyText: "No food bills added yet.",
+  },
+  {
+    category: "ACCOMMODATION",
+    label: "Accommodation",
+    addLabel: "Add accommodation bill",
+    emptyText: "No accommodation bills added yet.",
+  },
+  {
+    category: "OTHER",
+    label: "Other",
+    addLabel: "Add other bill",
+    emptyText: "No other bills added yet.",
+  },
+];
+
+const SECTION_ORDER: Record<BillingSectionCategory, number> = {
+  TRAVEL: 0,
+  FOOD: 1,
+  ACCOMMODATION: 2,
+  OTHER: 3,
+};
+
+let nextLocalKeySeq = 1;
+const generateLocalKey = (prefix = "new") => `${prefix}-${nextLocalKeySeq++}`;
+
+const normalizeCategory = (
+  category?: string | null,
+  expenseType?: string | null
+): BillingSectionCategory => {
+  const cat = (category || "OTHER").toUpperCase().trim();
+  if (cat === "OTHER" && (expenseType || "").toUpperCase().trim() === "FOOD") {
+    return "FOOD";
+  }
+  if (cat === "TRAVEL" || cat === "FOOD" || cat === "ACCOMMODATION" || cat === "OTHER") {
+    return cat;
+  }
+  return "OTHER";
+};
+
+const sortItemsBySectionAndDate = (items: BillItem[]): BillItem[] => {
+  return [...items].sort((a, b) => {
+    const sectionDiff = SECTION_ORDER[a.category] - SECTION_ORDER[b.category];
+    if (sectionDiff !== 0) return sectionDiff;
+    const dateA = a.billDate || "";
+    const dateB = b.billDate || "";
+    if (!dateA && !dateB) return 0;
+    if (!dateA) return 1;
+    if (!dateB) return -1;
+    return dateA.localeCompare(dateB);
+  });
+};
+
+const createEmptyItem = (category: BillingSectionCategory): BillItem => ({
+  localKey: generateLocalKey(category.toLowerCase()),
+  category,
+  expenseType: category,
   amount: "",
-  description: "",
+  advanceAmount: "",
+  billProvided: true,
+  sharedWithOthers: false,
+  sharedAuditorIds: [],
+  travelFrom: "",
+  travelTo: "",
+  vehicle: "",
+  foodType: "",
+  accommodationName: "",
+  accommodationAddress: "",
+  productService: "",
   fileUrl: "",
   fileName: "",
+  billDate: "",
   auditorNotes: "",
-  isDiscarded: false,
-  reAmounted: false,
   isUploading: false,
 });
 
+const formatCurrency = (val: number | string | null | undefined) => {
+  const num = Number(val);
+  if (val === null || val === undefined || isNaN(num)) return "₹0";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(num);
+};
+
 export const BillingRequestPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id, billingId } = useParams<{ id?: string; billingId?: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { data: identity } = useGetIdentity();
 
   const [notes, setNotes] = useState<string>("");
   const [activeItems, setActiveItems] = useState<BillItem[]>([]);
-  const [historyItems, setHistoryItems] = useState<BillItem[]>([]);
   const [formInitialized, setFormInitialized] = useState<boolean>(false);
-  const [previewImageUrl, setPreviewImageUrl] = useState<{ url: string; title: string } | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<{ url: string; title: string } | null>(
+    null
+  );
   const [noClaimDialogOpen, setNoClaimDialogOpen] = useState<boolean>(false);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState<boolean>(false);
   const [noClaimNotes, setNoClaimNotes] = useState<string>("");
 
-  // 1. Fetch audit details
+  // 1. Fetch audit details (single-audit route only)
   const auditQuery = useQuery({
     queryKey: ["auditorAudit", id],
     queryFn: async () => {
       const { json } = await httpClient(`${apiUrl}/auditor/audits/${id}`);
       return json;
     },
-    enabled: !!id,
+    enabled: !!id && !billingId,
   });
 
-  // 2. Fetch existing billing request
+  // 2. Fetch existing billing request (by billingId or by audit id)
   const billingQuery = useQuery({
-    queryKey: ["auditorBillingRequest", id],
+    queryKey: billingId
+      ? ["auditorBillingRequestById", billingId]
+      : ["auditorBillingRequest", id],
     queryFn: async () => {
-      const { json } = await httpClient(`${apiUrl}/auditor/billing/${id}/request`);
+      const url = billingId
+        ? `${apiUrl}/auditor/billing/requests/${billingId}`
+        : `${apiUrl}/auditor/billing/${id}/request`;
+      const { json } = await httpClient(url);
       return json;
     },
-    enabled: !!id,
+    enabled: !!billingId || !!id,
   });
 
   const audit = auditQuery.data;
   const existingBilling = billingQuery.data;
+  const resolvedBillingId: number | null = billingId
+    ? Number(billingId)
+    : existingBilling?.id ?? null;
+  const primaryAuditId: number | null = id
+    ? Number(id)
+    : existingBilling?.auditId ?? existingBilling?.audits?.[0]?.auditId ?? null;
+
+  // Fellow internal auditors assigned to the audit(s)
+  const fellowAssignedAuditors: AuditorOption[] = useMemo(() => {
+    const raw: any[] = Array.isArray(existingBilling?.assignedInternalAuditors)
+      ? existingBilling.assignedInternalAuditors
+      : [];
+    const currentEmail = (identity?.email || "").toLowerCase().trim();
+    const seen = new Set<number>();
+    const result: AuditorOption[] = [];
+    for (const ia of raw) {
+      if (!ia || ia.id == null || seen.has(ia.id)) continue;
+      if (currentEmail && ia.email && ia.email.toLowerCase().trim() === currentEmail) {
+        continue;
+      }
+      seen.add(ia.id);
+      result.push({
+        id: Number(ia.id),
+        name: ia.name || `Auditor ${ia.id}`,
+        email: ia.email || null,
+      });
+    }
+    return result;
+  }, [existingBilling?.assignedInternalAuditors, identity?.email]);
 
   // Initialize form state when existing data is loaded
   useEffect(() => {
@@ -127,51 +267,65 @@ export const BillingRequestPage: React.FC = () => {
         setNotes(existingBilling.notes);
       }
       if (existingBilling.items && existingBilling.items.length > 0) {
-        const rawItems: BillItem[] = existingBilling.items.map((item: any) => ({
-          id: item.id,
-          category: item.category ?? "EXPENSE",
-          expenseType: item.expenseType ?? "EXPENSE",
-          amount: item.amount ?? "",
-          originalAmount: item.originalAmount ?? item.amount ?? "",
-          pmStatus: item.pmStatus ?? null,
-          pmAmount: item.pmAmount ?? null,
-          pmNotes: item.pmNotes ?? null,
-          auditorNotes: item.auditorNotes ?? "",
-          isDiscarded: Boolean(item.isDiscarded),
-          reAmounted: Boolean(item.reAmounted),
-          description: item.description ?? "",
-          fileUrl: item.fileUrl ?? "",
-          fileName: item.fileName ?? "",
-          billDate: item.billDate ?? null,
-          billNumber: item.billNumber ?? "",
-          isUploading: false,
-        }));
+        const rawItems: BillItem[] = existingBilling.items.map((item: any) => {
+          const cat = normalizeCategory(item.category, item.expenseType);
+          const sharedIds: number[] = Array.isArray(item.sharedAuditorIds)
+            ? item.sharedAuditorIds.map((v: any) => Number(v)).filter((v: number) => !isNaN(v))
+            : Array.isArray(item.sharedAuditors)
+              ? item.sharedAuditors
+                  .map((s: any) => Number(s?.id))
+                  .filter((v: number) => !isNaN(v))
+              : [];
+          return {
+            localKey: item.id ? `db-${item.id}` : generateLocalKey(cat.toLowerCase()),
+            id: item.id,
+            category: cat,
+            expenseType: item.expenseType ?? cat,
+            amount: item.amount ?? "",
+            originalAmount: item.originalAmount ?? item.amount ?? "",
+            advanceAmount: item.advanceAmount ?? "",
+            billProvided: item.billProvided !== false,
+            sharedWithOthers: Boolean(item.sharedWithOthers),
+            sharedAuditorIds: sharedIds,
+            travelFrom: item.travelFrom ?? "",
+            travelTo: item.travelTo ?? "",
+            vehicle: item.vehicle ?? "",
+            foodType: item.foodType ?? "",
+            accommodationName: item.accommodationName ?? "",
+            accommodationAddress: item.accommodationAddress ?? "",
+            productService: item.productService ?? "",
+            pmStatus: item.pmStatus ?? null,
+            pmAmount: item.pmAmount ?? null,
+            pmNotes: item.pmNotes ?? null,
+            auditorNotes: item.auditorNotes ?? "",
+            fileUrl: item.fileUrl ?? "",
+            fileName: item.fileName ?? "",
+            billDate: item.billDate ?? "",
+            billNumber: item.billNumber ?? "",
+            isUploading: false,
+          };
+        });
 
-        const active = rawItems.filter((i) => !i.isDiscarded);
-        setActiveItems(active);
-
-        const history = rawItems.filter((i) => i.isDiscarded || i.reAmounted);
-        setHistoryItems(history);
+        setActiveItems(sortItemsBySectionAndDate(rawItems));
       } else {
         setActiveItems([]);
-        setHistoryItems([]);
       }
       setFormInitialized(true);
     }
   }, [existingBilling, formInitialized]);
 
   // Upload file directly to MinIO
-  const handleUploadFile = async (index: number, file: File) => {
+  const handleUploadFile = async (localKey: string, file: File) => {
     if (!isPdfFile(file)) {
-      toast.warning(`File "${file.name}" is not a PDF. Only PDF documents are allowed for bill receipts.`);
+      toast.warning(
+        `File "${file.name}" is not a PDF. Only PDF documents are allowed for bill receipts.`
+      );
       return;
     }
 
-    setActiveItems((prev) => {
-      const copy = [...prev];
-      copy[index] = { ...copy[index], isUploading: true };
-      return copy;
-    });
+    setActiveItems((prev) =>
+      prev.map((item) => (item.localKey === localKey ? { ...item, isUploading: true } : item))
+    );
 
     try {
       const formData = new FormData();
@@ -195,171 +349,156 @@ export const BillingRequestPage: React.FC = () => {
       }
 
       const resData = await response.json();
-      setActiveItems((prev) => {
-        const copy = [...prev];
-        copy[index] = {
-          ...copy[index],
-          fileUrl: resData.url,
-          fileName: resData.fileName || file.name,
-          isUploading: false,
-        };
-        return copy;
-      });
+      setActiveItems((prev) =>
+        prev.map((item) =>
+          item.localKey === localKey
+            ? {
+                ...item,
+                fileUrl: resData.url,
+                fileName: resData.fileName || file.name,
+                isUploading: false,
+              }
+            : item
+        )
+      );
 
-      toast.success(`Bill proof "${file.name}" uploaded successfully to MinIO.`);
+      toast.success(`Bill proof "${file.name}" uploaded successfully.`);
     } catch (err: any) {
-      setActiveItems((prev) => {
-        const copy = [...prev];
-        copy[index] = { ...copy[index], isUploading: false };
-        return copy;
-      });
-      toast.error(err.message || "Failed to upload file to MinIO.");
+      setActiveItems((prev) =>
+        prev.map((item) => (item.localKey === localKey ? { ...item, isUploading: false } : item))
+      );
+      toast.error(err.message || "Failed to upload file.");
     }
   };
 
-  const handleAddBill = () => {
-    setActiveItems((prev) => [...prev, createEmptyItem()]);
+  const handleAddBill = (category: BillingSectionCategory) => {
+    setActiveItems((prev) => [...prev, createEmptyItem(category)]);
   };
 
-  const handleRemoveBill = (index: number) => {
-    setActiveItems((prev) => prev.filter((_, i) => i !== index));
+  const handleRemoveBill = (localKey: string) => {
+    setActiveItems((prev) => prev.filter((item) => item.localKey !== localKey));
   };
 
-  const handleItemChange = (index: number, field: keyof BillItem, value: any) => {
-    setActiveItems((prev) => {
-      const copy = [...prev];
-      const item = { ...copy[index], [field]: value };
-      if (field === "amount" && item.originalAmount && Number(value) !== Number(item.originalAmount)) {
-        item.reAmounted = true;
-      }
-      copy[index] = item;
-      return copy;
-    });
+  const handleItemChange = (localKey: string, field: keyof BillItem, value: any) => {
+    setActiveItems((prev) =>
+      prev.map((item) => (item.localKey === localKey ? { ...item, [field]: value } : item))
+    );
   };
 
-  // 1. Accept Invalidation: Bill is discarded and moved to history
-  const handleAcceptInvalidation = (index: number) => {
-    const itemToDiscard = activeItems[index];
-    const discarded: BillItem = {
-      ...itemToDiscard,
-      isDiscarded: true,
-      pmStatus: "INVALID",
-      auditorNotes: itemToDiscard.auditorNotes || "Invalidation accepted by auditor.",
-    };
-
-    setActiveItems((prev) => prev.filter((_, i) => i !== index));
-    setHistoryItems((prev) => [discarded, ...prev.filter((h) => h.id !== itemToDiscard.id)]);
-    toast.success("Bill invalidation accepted. The bill has been moved to dispute history.");
+  // 1. Accept Invalidation: Remove the bill from the claim
+  const handleAcceptInvalidation = (localKey: string) => {
+    setActiveItems((prev) => prev.filter((item) => item.localKey !== localKey));
+    toast.success("Bill invalidation accepted and bill removed from claim.");
   };
 
   // 2. Accept Re-amounting: Bill amount is adjusted to PM verified amount
-  const handleAcceptReAmounting = (index: number) => {
-    const item = activeItems[index];
-    if (item.pmAmount === undefined || item.pmAmount === null) return;
-    const original = item.originalAmount || item.amount;
-    const updated: BillItem = {
-      ...item,
-      amount: item.pmAmount,
-      originalAmount: original,
-      reAmounted: true,
-      pmStatus: null, // PM verified amount accepted, dispute resolved for this item
-      auditorNotes: item.auditorNotes || `Accepted PM verified amount of ₹${item.pmAmount}.`,
-    };
-
-    setActiveItems((prev) => {
-      const copy = [...prev];
-      copy[index] = updated;
-      return copy;
-    });
-
-    setHistoryItems((prev) => {
-      const filtered = prev.filter((h) => h.id !== item.id);
-      return [updated, ...filtered];
-    });
-
-    toast.success(`Accepted PM verified amount of ₹${item.pmAmount}. Claim amount updated.`);
+  const handleAcceptReAmounting = (localKey: string) => {
+    setActiveItems((prev) =>
+      prev.map((item) => {
+        if (item.localKey !== localKey) return item;
+        if (item.pmAmount === undefined || item.pmAmount === null) return item;
+        const original = item.originalAmount || item.amount;
+        toast.success(`Accepted PM verified amount of ₹${item.pmAmount}. Claim amount updated.`);
+        return {
+          ...item,
+          amount: item.pmAmount,
+          originalAmount: original,
+          pmStatus: null,
+          auditorNotes: item.auditorNotes || `Accepted PM verified amount of ₹${item.pmAmount}.`,
+        };
+      })
+    );
   };
 
-  // 3. Restore a discarded bill back to active bills
-  const handleRestoreBill = (historyIndex: number) => {
-    const itemToRestore = historyItems[historyIndex];
-    if (!itemToRestore.isDiscarded) return;
-
-    const restored: BillItem = {
-      ...itemToRestore,
-      isDiscarded: false,
-    };
-
-    setHistoryItems((prev) => prev.filter((_, i) => i !== historyIndex));
-    setActiveItems((prev) => [...prev, restored]);
-    toast.info("Bill restored to active reimbursement claim.");
-  };
+  const serializeItem = (item: BillItem, forDraft: boolean) => ({
+    id: item.id,
+    category: item.category,
+    expenseType: item.expenseType || item.category,
+    amount:
+      item.amount !== "" && item.amount != null
+        ? Math.round(Number(item.amount))
+        : forDraft
+          ? 0
+          : Math.round(Number(item.amount)),
+    originalAmount:
+      item.originalAmount !== "" && item.originalAmount != null
+        ? Math.round(Number(item.originalAmount))
+        : item.amount !== "" && item.amount != null
+          ? Math.round(Number(item.amount))
+          : 0,
+    advanceAmount:
+      item.advanceAmount !== "" && item.advanceAmount != null
+        ? Math.max(0, Math.round(Number(item.advanceAmount)))
+        : null,
+    billProvided: item.billProvided,
+    sharedWithOthers: item.sharedWithOthers,
+    sharedAuditorIds: item.sharedWithOthers ? item.sharedAuditorIds : [],
+    travelFrom: item.category === "TRAVEL" ? item.travelFrom.trim() || null : null,
+    travelTo: item.category === "TRAVEL" ? item.travelTo.trim() || null : null,
+    vehicle: item.category === "TRAVEL" ? item.vehicle.trim() || null : null,
+    foodType: item.category === "FOOD" ? item.foodType.trim() || null : null,
+    accommodationName:
+      item.category === "ACCOMMODATION" ? item.accommodationName.trim() || null : null,
+    accommodationAddress:
+      item.category === "ACCOMMODATION" ? item.accommodationAddress.trim() || null : null,
+    productService: item.category === "OTHER" ? item.productService.trim() || null : null,
+    pmStatus: item.pmStatus,
+    pmAmount: item.pmAmount,
+    pmNotes: item.pmNotes,
+    auditorNotes: item.auditorNotes ? item.auditorNotes.trim() : null,
+    fileUrl: item.billProvided ? item.fileUrl || null : null,
+    fileName: item.billProvided ? item.fileName || null : null,
+    billDate: item.billDate || null,
+    billNumber: item.billNumber || null,
+  });
 
   // Mutation to submit the billing request
   const submitMutation = useMutation({
     mutationFn: async () => {
       if (activeItems.length === 0) {
-        throw new Error("Please add at least one active bill to submit claim.");
+        throw new Error("Please add at least one bill to submit claim.");
       }
 
-      for (let i = 0; i < activeItems.length; i++) {
-        const item = activeItems[i];
-        if (item.isUploading) {
-          throw new Error(`Bill #${i + 1} is still uploading. Please wait.`);
-        }
-        if (!item.amount || Number(item.amount) <= 0) {
-          throw new Error(`Please enter a valid amount for Bill #${i + 1}.`);
-        }
-        if (!item.fileUrl) {
-          throw new Error(`Please upload a proof photo or receipt for Bill #${i + 1}.`);
+      const sortedItems = sortItemsBySectionAndDate(activeItems);
+
+      for (const section of SECTION_CONFIG) {
+        const sectionItems = sortedItems.filter((i) => i.category === section.category);
+        for (let i = 0; i < sectionItems.length; i++) {
+          const item = sectionItems[i];
+          const label = `${section.label} bill #${i + 1}`;
+          if (item.isUploading) {
+            throw new Error(`${label} is still uploading. Please wait.`);
+          }
+          if (!item.billDate) {
+            throw new Error(`Please select a date for ${label}.`);
+          }
+          if (!item.amount || Number(item.amount) <= 0) {
+            throw new Error(`Please enter a valid amount for ${label}.`);
+          }
+          if (item.category === "TRAVEL") {
+            if (!item.travelFrom.trim()) {
+              throw new Error(`Please enter From location for ${label}.`);
+            }
+            if (!item.travelTo.trim()) {
+              throw new Error(`Please enter To location for ${label}.`);
+            }
+            if (!item.vehicle.trim()) {
+              throw new Error(`Please select or enter Vehicle for ${label}.`);
+            }
+          }
+          if (item.billProvided && !item.fileUrl) {
+            throw new Error(
+              `Please attach the bill document for ${label} or select "No" for Bill provided.`
+            );
+          }
         }
       }
 
-      // Combine active items and discarded history items for persistent tracking
-      const allItemsToSubmit = [
-        ...activeItems.map((item) => ({
-          id: item.id,
-          category: item.category || "EXPENSE",
-          expenseType: item.expenseType || "EXPENSE",
-          amount: Math.round(Number(item.amount)),
-          originalAmount: Math.round(Number(item.originalAmount || item.amount)),
-          pmStatus: item.pmStatus,
-          pmAmount: item.pmAmount,
-          pmNotes: item.pmNotes,
-          auditorNotes: item.auditorNotes ? item.auditorNotes.trim() : null,
-          isDiscarded: false,
-          reAmounted: Boolean(item.reAmounted),
-          description: item.description ? item.description.trim() : null,
-          fileUrl: item.fileUrl,
-          fileName: item.fileName || "receipt",
-          billDate: item.billDate,
-          billNumber: item.billNumber,
-        })),
-        ...historyItems
-          .filter((h) => h.isDiscarded)
-          .map((item) => ({
-            id: item.id,
-            category: item.category || "EXPENSE",
-            expenseType: item.expenseType || "EXPENSE",
-            amount: Math.round(Number(item.amount || item.originalAmount || 0)),
-            originalAmount: Math.round(Number(item.originalAmount || item.amount || 0)),
-            pmStatus: "INVALID",
-            pmAmount: 0,
-            pmNotes: item.pmNotes,
-            auditorNotes: item.auditorNotes ? item.auditorNotes.trim() : null,
-            isDiscarded: true,
-            reAmounted: Boolean(item.reAmounted),
-            description: item.description ? item.description.trim() : null,
-            fileUrl: item.fileUrl,
-            fileName: item.fileName || "receipt",
-            billDate: item.billDate,
-            billNumber: item.billNumber,
-          })),
-      ];
+      setActiveItems(sortedItems);
 
       const payload = {
         notes,
-        items: allItemsToSubmit,
+        items: sortedItems.map((item) => serializeItem(item, false)),
       };
 
       const token = localStorage.getItem("token");
@@ -370,7 +509,11 @@ export const BillingRequestPage: React.FC = () => {
         headers["Authorization"] = `Bearer ${token}`;
       }
 
-      const response = await fetch(`${apiUrl}/auditor/billing/${id}/request`, {
+      const submitUrl = resolvedBillingId
+        ? `${apiUrl}/auditor/billing/requests/${resolvedBillingId}/submit`
+        : `${apiUrl}/auditor/billing/${primaryAuditId}/request`;
+
+      const response = await fetch(submitUrl, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),
@@ -385,19 +528,163 @@ export const BillingRequestPage: React.FC = () => {
     },
     onSuccess: () => {
       toast.success(
-        isDisputed
-          ? "Dispute resolved and revised bills submitted to Project Manager! Audit moved back to non-disputed tabs (Pending PM)."
+        isInReview
+          ? "Revised bills submitted to Project Manager for review."
           : "Billing request submitted successfully to Project Manager for approval!"
       );
-      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequest", id] });
-      queryClient.invalidateQueries({ queryKey: ["auditorAudit", id] });
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequest"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequestById"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorAudit"] });
+      queryClient.invalidateQueries({ queryKey: ["auditor/billing"] });
       queryClient.invalidateQueries({ queryKey: ["auditor", "billing"] });
+      queryClient.invalidateQueries({ queryKey: ["auditor/in-review-billing"] });
       queryClient.invalidateQueries({ queryKey: ["auditorAudits"] });
-      // Redirect to non-disputed tabs
-      navigate("/auditor/billing?tab=overview");
+      navigate("/auditor/in-review-billing");
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to submit billing request.");
+    },
+  });
+
+  // Compute whether user provided any remark or bill data for saving a draft
+  const hasDraftContent =
+    notes.trim().length > 0 ||
+    activeItems.some((item) => {
+      const hasAmount = item.amount !== "" && item.amount != null && Number(item.amount) > 0;
+      const hasAdvance =
+        item.advanceAmount !== "" &&
+        item.advanceAmount != null &&
+        Number(item.advanceAmount) > 0;
+      const hasFile = Boolean(item.fileUrl && item.fileUrl.trim().length > 0);
+      const hasBillNum = Boolean(item.billNumber && item.billNumber.trim().length > 0);
+      const hasBillDate = Boolean(item.billDate);
+      const hasNotes = Boolean(item.auditorNotes && item.auditorNotes.trim().length > 0);
+      const hasTravel =
+        Boolean(item.travelFrom.trim()) ||
+        Boolean(item.travelTo.trim()) ||
+        Boolean(item.vehicle.trim());
+      const hasFood = Boolean(item.foodType.trim());
+      const hasStay =
+        Boolean(item.accommodationName.trim()) || Boolean(item.accommodationAddress.trim());
+      const hasOther = Boolean(item.productService.trim());
+      return (
+        hasAmount ||
+        hasAdvance ||
+        hasFile ||
+        hasBillNum ||
+        hasBillDate ||
+        hasNotes ||
+        hasTravel ||
+        hasFood ||
+        hasStay ||
+        hasOther ||
+        item.sharedWithOthers
+      );
+    });
+
+  // Mutation to save draft billing request (allows partial items / no receipts yet)
+  const saveDraftMutation = useMutation({
+    mutationFn: async () => {
+      if (!hasDraftContent) {
+        throw new Error("Add at least one bill or remark before saving a draft.");
+      }
+      if (activeItems.some((i) => i.isUploading)) {
+        throw new Error("Please wait for uploads to finish before saving draft.");
+      }
+
+      const sortedItems = sortItemsBySectionAndDate(activeItems);
+      setActiveItems(sortedItems);
+      const draftItems = sortedItems.map((item) => serializeItem(item, true));
+
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
+      if (resolvedBillingId) {
+        const response = await fetch(
+          `${apiUrl}/auditor/billing/requests/${resolvedBillingId}/draft`,
+          {
+            method: "PUT",
+            headers,
+            body: JSON.stringify({ notes, items: draftItems }),
+          }
+        );
+        if (!response.ok) {
+          const err = await response.json().catch(() => null);
+          throw new Error(err?.message || "Failed to save draft");
+        }
+        return response.json();
+      }
+
+      if (!primaryAuditId) {
+        throw new Error("Audit ID is missing.");
+      }
+
+      const response = await fetch(`${apiUrl}/auditor/billing/draft`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          auditIds: [primaryAuditId],
+          notes,
+          items: draftItems,
+        }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.message || "Failed to create draft");
+      }
+      return response.json();
+    },
+    onSuccess: (saved) => {
+      toast.success("Draft saved.");
+      queryClient.invalidateQueries({ queryKey: ["auditor/billing"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequest"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequestById"] });
+      if (!billingId && saved?.id) {
+        navigate(`/auditor/billing/requests/${saved.id}`, { replace: true });
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to save draft.");
+    },
+  });
+
+  // Mutation to discard a draft billing request
+  const discardDraftMutation = useMutation({
+    mutationFn: async () => {
+      if (!resolvedBillingId) {
+        throw new Error("No draft billing request to discard.");
+      }
+      const token = localStorage.getItem("token");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const response = await fetch(`${apiUrl}/auditor/billing/requests/${resolvedBillingId}`, {
+        method: "DELETE",
+        headers,
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.message || "Failed to discard draft");
+      }
+    },
+    onSuccess: () => {
+      toast.success("Draft billing request discarded.");
+      setDiscardDialogOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["auditor/billing"] });
+      queryClient.invalidateQueries({ queryKey: ["auditor", "billing"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequest"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorBillingRequestById"] });
+      queryClient.invalidateQueries({ queryKey: ["auditorAudits"] });
+      navigate("/auditor/billing");
+    },
+    onError: (err: any) => {
+      toast.error(err.message || "Failed to discard draft.");
     },
   });
 
@@ -416,7 +703,7 @@ export const BillingRequestPage: React.FC = () => {
         notes: (customNotes || notes || "").trim() || "No reimbursements claimed by auditor",
       };
 
-      const response = await fetch(`${apiUrl}/auditor/billing/${id}/no-claim`, {
+      const response = await fetch(`${apiUrl}/auditor/billing/${primaryAuditId}/no-claim`, {
         method: "POST",
         headers,
         body: JSON.stringify(payload),
@@ -437,42 +724,76 @@ export const BillingRequestPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["auditorAudit", id] });
       queryClient.invalidateQueries({ queryKey: ["auditor", "billing"] });
       queryClient.invalidateQueries({ queryKey: ["auditor", "completed"] });
+      queryClient.invalidateQueries({ queryKey: ["auditor/completed-billing"] });
       queryClient.invalidateQueries({ queryKey: ["auditorAudits"] });
       queryClient.invalidateQueries({ queryKey: ["audits/billing"] });
       queryClient.invalidateQueries({ queryKey: ["audits/completed-billing"] });
       queryClient.invalidateQueries({ queryKey: ["pm", "billing"] });
-      navigate("/auditor/completed");
+      navigate("/auditor/completed-billing");
     },
     onError: (err: any) => {
       toast.error(err.message || "Failed to submit no-claim billing request.");
     },
   });
 
-  const totalAmount = activeItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-
-  const formatCurrency = (val: number | null | undefined) => {
-    if (val === null || val === undefined) return "₹0";
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
+  const billedAmount = activeItems.reduce(
+    (sum, item) => sum + (item.billProvided ? Number(item.amount) || 0 : 0),
+    0
+  );
+  const unbilledAmount = activeItems.reduce(
+    (sum, item) => sum + (!item.billProvided ? Number(item.amount) || 0 : 0),
+    0
+  );
+  const totalAmount = billedAmount + unbilledAmount;
 
   const currentStatus = existingBilling?.status || "NOT_SUBMITTED";
+  const isDraft = currentStatus === "DRAFT";
+  const canSaveDraft = isDraft || currentStatus === "NOT_SUBMITTED";
   const isApproved = currentStatus === "APPROVED";
   const isPending = currentStatus === "PENDING_APPROVAL";
-  const isDisputed = currentStatus === "DISPUTED";
+  const isInReview = currentStatus === "DISPUTED";
+  const isDisputed = isInReview;
   const isRejected = currentStatus === "REJECTED";
   const isDisputedResponded =
     isDisputed && existingBilling?.disputeStatus === "RESPONDED_BY_AUDITOR";
+  const isInReviewTab = isPending || isInReview || isRejected;
   const isLocked = isApproved || isPending || isDisputedResponded;
   const isNoClaim =
     isApproved &&
     (existingBilling?.totalAmount === 0 || !existingBilling?.totalAmount) &&
     (!existingBilling?.items || existingBilling.items.length === 0);
 
-  if (auditQuery.isLoading || billingQuery.isLoading) {
+  const linkedAudits: any[] =
+    existingBilling?.audits && existingBilling.audits.length > 0
+      ? existingBilling.audits
+      : audit
+        ? [
+            {
+              auditId: audit.id ?? primaryAuditId,
+              storeName:
+                audit?.hotel?.oyoName || audit?.hotel?.name || audit?.store?.name || "—",
+              storeCode: audit?.hotel?.code || audit?.store?.code || "—",
+              clientName: audit?.hotel ? "Oyo" : audit?.store?.brand?.client?.name || "—",
+              brandName: audit?.hotel ? null : audit?.store?.brand?.name || null,
+              cityName:
+                audit?.hotel?.address?.city?.name || audit?.store?.city?.name || "—",
+              state:
+                audit?.hotel?.address?.city?.state || audit?.store?.city?.state || null,
+              address:
+                audit?.hotel?.address?.fullAddress || audit?.store?.address || "—",
+              scheduledDate: audit?.scheduledDate || null,
+              projectManagerName:
+                audit?.projectManager?.name ||
+                existingBilling?.projectManagerName ||
+                "Adjectus Operations",
+              projectManagerPhone: audit?.projectManager?.phoneNum || null,
+            },
+          ]
+        : [];
+  const isMultiAudit = linkedAudits.length > 1;
+  const pmApprovals: any[] = existingBilling?.pmApprovals || [];
+
+  if ((!billingId && auditQuery.isLoading) || billingQuery.isLoading) {
     return (
       <div className="flex h-96 items-center justify-center space-x-2">
         <Loader2 className="size-6 animate-spin text-primary" />
@@ -493,18 +814,24 @@ export const BillingRequestPage: React.FC = () => {
             <Link
               to={
                 isApproved
-                  ? "/auditor/completed"
-                  : isDisputed
-                    ? "/auditor/billing?tab=disputed"
+                  ? "/auditor/completed-billing"
+                  : isInReviewTab
+                    ? "/auditor/in-review-billing"
                     : "/auditor/billing"
               }
             >
-              {isApproved ? "Completed Audits" : "Billing"}
+              {isApproved
+                ? "Completed billing"
+                : isInReviewTab
+                  ? "In-review billing"
+                  : "Billing"}
             </Link>
           </Breadcrumb.Item>
           <Breadcrumb.Item>
             <Breadcrumb.PageItem>
-              Audit #{id} - {audit?.store?.name || "Store"}
+              {resolvedBillingId
+                ? `Billing ID ${resolvedBillingId}`
+                : `Audit ID ${primaryAuditId ?? ""}`}
             </Breadcrumb.PageItem>
           </Breadcrumb.Item>
         </Breadcrumb>
@@ -518,51 +845,46 @@ export const BillingRequestPage: React.FC = () => {
               onClick={() =>
                 navigate(
                   isApproved
-                    ? "/auditor/completed"
-                    : isDisputed
-                      ? "/auditor/billing?tab=disputed"
+                    ? "/auditor/completed-billing"
+                    : isInReviewTab
+                      ? "/auditor/in-review-billing"
                       : "/auditor/billing"
                 )
               }
             >
               <ArrowLeft className="size-4" />
-              <span>{isApproved ? "Back to Completed Audits" : "Back to Billing"}</span>
+              <span>
+                {isApproved
+                  ? "Back to Completed billing"
+                  : isInReviewTab
+                    ? "Back to In-review billing"
+                    : "Back to Billing"}
+              </span>
             </Button>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-                <Receipt className="size-6 text-primary" />
-                Billing Request
-              </h1>
-              <p className="text-xs text-muted-foreground">
-                Upload and manage bills for travel and accommodation expenses for Audit #{id}
-              </p>
+              <h1 className="text-2xl font-bold tracking-tight">Billing Request</h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {!isLocked && activeItems.length === 0 && (
-              <Button
-                type="button"
+            {isDraft && (
+              <Badge
                 variant="outline"
-                size="sm"
-                onClick={() => setNoClaimDialogOpen(true)}
-                disabled={noClaimMutation.isPending}
-                className="gap-1.5 border-emerald-400/80 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-medium cursor-pointer"
+                className="bg-muted text-foreground font-medium px-3 py-1 text-xs"
               >
-                <CheckCircle2 className="size-3.5 text-emerald-600" />
-                <span>Don't claim reimbursements</span>
-              </Button>
+                Draft
+              </Badge>
             )}
             {isDisputed && !isDisputedResponded && (
               <Badge className="bg-rose-600 text-white font-medium px-3 py-1 text-xs gap-1.5 shadow-xs">
                 <AlertCircle className="size-3.5" />
-                Disputed by PM
+                In-review
               </Badge>
             )}
             {isDisputedResponded && (
               <Badge className="bg-amber-600 text-white font-medium px-3 py-1 text-xs gap-1.5 shadow-xs">
                 <Clock className="size-3.5" />
-                Dispute Responded (Pending PM)
+                Under PM Review
               </Badge>
             )}
             {isApproved && (
@@ -615,7 +937,7 @@ export const BillingRequestPage: React.FC = () => {
               <p className="font-bold text-sm flex items-center gap-2">
                 {isDisputedResponded
                   ? "Revised Claim Submitted — Awaiting PM Review"
-                  : "Billing Claims Disputed by Project Manager"}
+                  : "Billing Claim In-review"}
               </p>
               <p
                 className={
@@ -626,7 +948,7 @@ export const BillingRequestPage: React.FC = () => {
               >
                 {isDisputedResponded
                   ? "You have submitted your revised bills and responses to the PM dispute. The billing request is pending project manager review and cannot be modified."
-                  : "The project manager has raised discrepancies on specific bills below. You can accept PM invalidations or verified amounts, edit amounts, leave notes on problematic bills, add new bills, and re-submit."}
+                  : "The project manager has raised discrepancies on specific bills below. You can accept PM invalidations or verified amounts, edit amounts, leave remarks on problematic bills, add new bills, and re-submit."}
               </p>
             </div>
 
@@ -635,7 +957,9 @@ export const BillingRequestPage: React.FC = () => {
                 <span className="font-semibold block text-[11px] uppercase tracking-wider text-rose-600">
                   Project Manager Remarks:
                 </span>
-                <p className="italic text-xs mt-0.5 font-medium">"{existingBilling.rejectionReason}"</p>
+                <p className="italic text-xs mt-0.5 font-medium">
+                  &quot;{existingBilling.rejectionReason}&quot;
+                </p>
               </div>
             )}
           </div>
@@ -649,7 +973,7 @@ export const BillingRequestPage: React.FC = () => {
           <div className="text-sm">
             <p className="font-semibold">Revision Requested by Project Manager</p>
             <p className="text-xs text-rose-700 dark:text-rose-300 mt-1 bg-white/70 dark:bg-black/30 p-2 rounded border border-rose-200">
-              "{existingBilling.rejectionReason}"
+              &quot;{existingBilling.rejectionReason}&quot;
             </p>
             <p className="text-xs text-rose-700 dark:text-rose-300 mt-1">
               Please update the amounts or attach clearer bill receipts below and re-submit.
@@ -668,7 +992,8 @@ export const BillingRequestPage: React.FC = () => {
               {existingBilling?.submittedAt
                 ? format(new Date(existingBilling.submittedAt), "dd MMM yyyy, hh:mm a")
                 : "recently"}{" "}
-              for a total of <span className="font-bold">{formatCurrency(existingBilling?.totalAmount)}</span>.
+              for a total of{" "}
+              <span className="font-bold">{formatCurrency(existingBilling?.totalAmount)}</span>.
               This claim is under review and cannot be edited while pending PM approval.
             </p>
           </div>
@@ -686,7 +1011,7 @@ export const BillingRequestPage: React.FC = () => {
             </p>
             <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
               {isNoClaim ? (
-                "You opted not to claim any travel or accommodation expenses for this audit. The billing was completed with ₹0 and is finalized in Completed Audits."
+                "You opted not to claim any travel or accommodation expenses for this audit. The billing was completed with ₹0 and is finalized in Completed billing."
               ) : (
                 <>
                   Verified and approved for{" "}
@@ -701,311 +1026,221 @@ export const BillingRequestPage: React.FC = () => {
         </div>
       )}
 
-      {/* Audit & PM Context Overview */}
-      <Card className="border bg-card/60">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center justify-between">
-            <span className="flex items-center gap-2">
-              <Building className="size-4 text-primary" />
-              Audit Details
+      {/* Audits Details */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center justify-between gap-2">
+            <span>{isMultiAudit ? `Audits (${linkedAudits.length})` : "Audit details"}</span>
+            <span className="text-xs font-mono font-normal text-muted-foreground">
+              {resolvedBillingId
+                ? `Billing ID ${resolvedBillingId}`
+                : primaryAuditId
+                  ? `Audit ID ${primaryAuditId}`
+                  : ""}
             </span>
-            <Badge variant="outline" className="text-xs font-mono">
-              Audit #{id}
-            </Badge>
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-            <div className="space-y-1">
-              <span className="text-muted-foreground block">Store & Client</span>
-              <p className="font-semibold text-sm text-foreground">
-                {audit?.hotel?.oyoName || audit?.hotel?.name || audit?.store?.name || "—"}
-              </p>
-              <p className="text-muted-foreground">
-                Party Code: {audit?.hotel?.code || audit?.store?.code || "—"}
-              </p>
-              <p className="text-primary font-medium">
-                {audit?.hotel ? "Oyo" : audit?.store?.brand?.client?.name} (
-                {audit?.hotel ? "Oyo" : audit?.store?.brand?.name})
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-muted-foreground block">Store Location</span>
-              <p className="font-medium flex items-center gap-1 text-foreground">
-                <MapPin className="size-3 text-muted-foreground" />
-                {audit?.hotel?.address?.city?.name || audit?.store?.city?.name},{" "}
-                {audit?.hotel?.address?.city?.state || audit?.store?.city?.state}
-              </p>
-              <p
-                className="text-muted-foreground line-clamp-2"
-                title={audit?.hotel?.address?.fullAddress || audit?.store?.address}
-              >
-                {audit?.hotel?.address?.fullAddress || audit?.store?.address || "—"}
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-muted-foreground block">Completed Date & Stock</span>
-              <p className="flex items-center gap-1 font-medium">
-                <Calendar className="size-3 text-muted-foreground" />
-                {(audit?.completed?.approvedAt || audit?.completed?.submittedAt)?.split("T")[0] ||
-                  audit?.scheduledDate ||
-                  "—"}
-              </p>
-            </div>
-
-            <div className="space-y-1 bg-muted/40 p-2.5 rounded-md border">
-              <span className="text-muted-foreground block flex items-center gap-1 font-medium">
-                <UserCheck className="size-3 text-primary" />
-                Approving Project Manager
-              </span>
-              <p className="font-semibold text-foreground">
-                {audit?.projectManager?.name ||
-                  existingBilling?.projectManagerName ||
-                  "Adjectus Operations"}
-              </p>
-              {audit?.projectManager?.email && (
-                <p className="text-muted-foreground flex items-center gap-1">
-                  <Mail className="size-3" />
-                  {audit.projectManager.email}
+        <CardContent className="space-y-3">
+          {linkedAudits.map((a, idx) => (
+            <div
+              key={a.auditId ?? idx}
+              className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs ${
+                idx > 0 ? "pt-3 border-t" : ""
+              }`}
+            >
+              <div className="space-y-0.5">
+                <span className="text-muted-foreground block">
+                  Party{" "}
+                  {isMultiAudit && <span className="font-mono">· Audit ID {a.auditId}</span>}
+                </span>
+                <p className="font-medium text-sm text-foreground">{a.storeName || "—"}</p>
+                <p className="text-muted-foreground">{a.storeCode || "—"}</p>
+                <p className="text-muted-foreground">
+                  {a.brandName
+                    ? `${a.clientName || "—"} · ${a.brandName}`
+                    : a.clientName || "—"}
                 </p>
-              )}
+              </div>
+
+              <div className="space-y-0.5">
+                <span className="text-muted-foreground block">Location</span>
+                <p className="font-medium text-foreground">
+                  {[a.cityName, a.state].filter(Boolean).join(", ") || "—"}
+                </p>
+                <p className="text-muted-foreground line-clamp-2" title={a.address || undefined}>
+                  {a.address || "—"}
+                </p>
+              </div>
+
+              <div className="space-y-0.5">
+                <span className="text-muted-foreground block">Audit date</span>
+                <p className="font-medium text-foreground">{a.scheduledDate || "—"}</p>
+              </div>
+
+              <div className="space-y-0.5">
+                <span className="text-muted-foreground block">Project manager</span>
+                <p className="font-medium text-foreground">
+                  {a.projectManagerName || "Adjectus Operations"}
+                </p>
+                {a.projectManagerPhone && (
+                  <p className="text-muted-foreground">{a.projectManagerPhone}</p>
+                )}
+              </div>
             </div>
-          </div>
+          ))}
+
+          {pmApprovals.length > 1 && (
+            <div className="pt-3 border-t space-y-1.5 text-xs">
+              <span className="text-muted-foreground font-medium block">
+                PM approvals required ({pmApprovals.length})
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {pmApprovals.map((ap) => (
+                  <Badge
+                    key={ap.projectManagerId}
+                    variant="outline"
+                    className={
+                      ap.status === "APPROVED"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-300 font-medium"
+                        : "font-normal"
+                    }
+                  >
+                    {ap.projectManagerName || `PM ${ap.projectManagerId}`} —{" "}
+                    {ap.status === "APPROVED" ? "Approved" : "Pending"}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Grand Total Summary Callout */}
-      <div className="bg-primary/5 border-2 border-primary/20 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-primary/10 text-primary">
-            <IndianRupee className="size-6" />
-          </div>
-          <div>
-            <span className="text-xs font-medium text-muted-foreground block uppercase tracking-wider">
-              Active Claim Reimbursement Amount
-            </span>
-            <div className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
-              {formatCurrency(totalAmount)}
-            </div>
-          </div>
-        </div>
+      {/* 4 Expense Sections: Travel, Food, Accommodation, Other */}
+      <div className="space-y-6">
+        {SECTION_CONFIG.map((section) => {
+          const sectionItems = activeItems.filter((item) => item.category === section.category);
+          const sectionTotal = sectionItems.reduce(
+            (sum, item) => sum + (Number(item.amount) || 0),
+            0
+          );
+          const distinctDates = new Set(
+            sectionItems.map((item) => item.billDate).filter((d) => Boolean(d))
+          ).size;
 
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-xs text-muted-foreground font-medium bg-background px-3 py-1.5 rounded-md border">
-            {activeItems.length} active bill{activeItems.length !== 1 ? "s" : ""}
-          </span>
-          {historyItems.length > 0 && (
-            <span className="text-xs text-muted-foreground font-medium bg-background px-3 py-1.5 rounded-md border">
-              {historyItems.filter((h) => h.isDiscarded).length} discarded in history
-            </span>
-          )}
-          {!isLocked && (
-            <Button
-              type="button"
-              onClick={handleAddBill}
-              variant="outline"
-              size="sm"
-              className="gap-1.5 border-dashed"
-            >
-              <Plus className="size-4" />
-              <span>{activeItems.length === 0 ? "Add Bill" : "Add More Bills"}</span>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Bill List Form (Active Bills) */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between border-b pb-2">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight flex items-center gap-2">
-              <Receipt className="size-5 text-primary" />
-              Active Bills & Proofs
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Review and adjust amounts, reply to PM remarks, attach bill proofs, or add additional bills.
-            </p>
-          </div>
-        </div>
-
-        {activeItems.length === 0 ? (
-          <div className="p-10 border-2 border-dashed rounded-xl text-center space-y-3 bg-muted/20">
-            <Receipt className="size-10 mx-auto text-muted-foreground/50" />
-            <div className="space-y-1">
-              <p className="font-semibold text-base">
-                {isNoClaim
-                  ? "No reimbursement expenses claimed for this audit"
-                  : isApproved
-                    ? "No bills recorded for this audit"
-                    : isPending
-                      ? "No active bills recorded"
-                      : "No bills selected"}
-              </p>
-              <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                {isNoClaim
-                  ? "The billing for this audit was finalized with ₹0 reimbursement claim."
-                  : isApproved
-                    ? "This audit was approved and closed without any active reimbursement claim bills."
-                    : isPending
-                      ? "This billing request was submitted without active reimbursement bills."
-                      : "No bills have been added for this audit. You can add bills to claim expenses, or choose not to claim reimbursements."}
-              </p>
-            </div>
-            {!isLocked && (
-              <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
-                <Button
-                  type="button"
-                  onClick={handleAddBill}
-                  className="gap-1.5 cursor-pointer"
-                >
-                  <Plus className="size-4" />
-                  Add Bill
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setNoClaimDialogOpen(true)}
-                  disabled={noClaimMutation.isPending}
-                  className="gap-1.5 border-emerald-400/80 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-medium cursor-pointer"
-                >
-                  <CheckCircle2 className="size-4 text-emerald-600" />
-                  <span>Don't claim reimbursements</span>
-                </Button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {activeItems.map((item, idx) => (
-              <BillItemCard
-                key={item.id ?? idx}
-                index={idx}
-                item={item}
-                canDelete={!isLocked}
-                readOnly={isLocked}
-                onChange={(field, value) => handleItemChange(idx, field, value)}
-                onUploadFile={(file) => handleUploadFile(idx, file)}
-                onRemove={() => handleRemoveBill(idx)}
-                onAcceptInvalidation={() => handleAcceptInvalidation(idx)}
-                onAcceptReAmounting={() => handleAcceptReAmounting(idx)}
-                onPreview={(url, title) => setPreviewImageUrl({ url, title })}
-              />
-            ))}
-
-            {!isLocked && (
-              <div className="flex justify-center pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleAddBill}
-                  className="gap-2 border-dashed w-full sm:w-auto px-8"
-                >
-                  <Plus className="size-4" />
-                  <span>Add Another Bill Receipt</span>
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Collapsed Dispute & Adjustment History Section */}
-      <Card className="border shadow-xs">
-        <Accordion type="single" collapsible className="w-full">
-          <AccordionItem value="dispute-history" className="border-none">
-            <AccordionTrigger className="px-4 py-3 hover:no-underline">
-              <div className="flex items-center gap-2.5 text-left">
-                <div className="p-1.5 rounded-md bg-muted text-foreground">
-                  <History className="size-4" />
+          return (
+            <section key={section.category} className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className="text-lg font-bold tracking-tight">{section.label}</h2>
+                  <Badge variant="secondary" className="font-mono text-xs font-semibold">
+                    {formatCurrency(sectionTotal)}
+                  </Badge>
+                  <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
+                    {distinctDates} date{distinctDates === 1 ? "" : "s"} covered
+                  </Badge>
                 </div>
-                <div>
-                  <span className="font-bold text-sm tracking-tight block">
-                    Dispute & Revision History
-                    {historyItems.length > 0 && (
-                      <span className="ml-2 font-normal text-xs text-muted-foreground">
-                        ({historyItems.length} item{historyItems.length !== 1 ? "s" : ""})
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground block font-normal">
-                    Bills discarded or re-amounted after previous disputes with the Project Manager
-                  </span>
-                </div>
+
+                {!isLocked && (
+                  <Button
+                    type="button"
+                    onClick={() => handleAddBill(section.category)}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 border-dashed cursor-pointer self-start sm:self-auto"
+                  >
+                    <Plus className="size-4" />
+                    <span>{section.addLabel}</span>
+                  </Button>
+                )}
               </div>
-            </AccordionTrigger>
-            <AccordionContent className="px-4 pb-4 pt-1 space-y-3">
-              {historyItems.length === 0 ? (
-                <div className="text-center py-6 text-xs text-muted-foreground border rounded-lg bg-muted/10">
-                  <History className="size-8 mx-auto text-muted-foreground/40 mb-1" />
-                  <p>No discarded or re-amounted bills in history yet.</p>
+
+              {sectionItems.length === 0 ? (
+                <div className="p-6 border border-dashed rounded-lg text-center bg-muted/15 space-y-2">
+                  <p className="text-xs text-muted-foreground">{section.emptyText}</p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {historyItems.map((hItem, hIdx) => (
-                    <HistoryItemCard
-                      key={hItem.id ?? hIdx}
-                      item={hItem}
-                      index={hIdx}
+                <div className="space-y-4">
+                  {sectionItems.map((item, idx) => (
+                    <BillItemCard
+                      key={item.localKey}
+                      index={idx}
+                      sectionLabel={section.label}
+                      item={item}
+                      fellowAuditors={fellowAssignedAuditors}
+                      canDelete={!isLocked}
                       readOnly={isLocked}
-                      onRestore={() => handleRestoreBill(hIdx)}
+                      onChange={(field, value) =>
+                        handleItemChange(item.localKey, field, value)
+                      }
+                      onUploadFile={(file) => handleUploadFile(item.localKey, file)}
+                      onRemove={() => handleRemoveBill(item.localKey)}
+                      onAcceptInvalidation={() => handleAcceptInvalidation(item.localKey)}
+                      onAcceptReAmounting={() => handleAcceptReAmounting(item.localKey)}
                       onPreview={(url, title) => setPreviewImageUrl({ url, title })}
                     />
                   ))}
                 </div>
               )}
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      </Card>
+            </section>
+          );
+        })}
+      </div>
 
-      {/* General Notes for Project Manager */}
+      {/* Remarks */}
       <Card className="border">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold flex items-center gap-2">
-            <FileText className="size-4 text-primary" />
-            Notes for Project Manager
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Any comments, explanations, or special remarks regarding travel, stay, or dispute resolution for this audit
-          </CardDescription>
+        <CardHeader>
+          <CardTitle className="text-sm font-semibold">Remarks</CardTitle>
         </CardHeader>
         <CardContent>
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             disabled={isLocked}
-            placeholder={
-              isLocked
-                ? "No additional remarks submitted."
-                : "Add any additional remarks or overall dispute clarification for the project manager..."
-            }
+            placeholder={isLocked ? "No additional remarks submitted." : "Any remarks."}
             rows={3}
             className="text-xs"
           />
         </CardContent>
       </Card>
 
-      {/* Halved compact clearance */}
-      <div className="h-10 sm:h-8" aria-hidden="true" />
+      {/* Clearance for sticky footer */}
+      <div className="h-12 sm:h-10" aria-hidden="true" />
 
       {/* Bottom Sticky Action Bar */}
       <div className="fixed bottom-0 right-0 left-0 md:left-[var(--sidebar-width,16rem)] peer-data-[state=collapsed]:md:left-[calc(var(--sidebar-width-icon,3rem)+1rem)] z-20 bg-background/95 backdrop-blur-md border-t p-3 sm:p-4 shadow-lg transition-[left] duration-200 ease-linear">
         <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-            <span>Total Claim:</span>
-            <span className="text-lg font-bold text-foreground">
-              {formatCurrency(totalAmount)}
-            </span>
-            <span>({activeItems.length} active bill{activeItems.length !== 1 ? "s" : ""})</span>
+          <div className="text-xs text-muted-foreground flex items-center gap-x-4 gap-y-1 flex-wrap">
+            <div className="flex items-center gap-1.5">
+              <span>Total claim:</span>
+              <span className="text-base font-bold text-foreground">
+                {formatCurrency(totalAmount)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span>Billed claim:</span>
+              <span className="text-sm font-semibold text-foreground">
+                {formatCurrency(billedAmount)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span>Unbilled claim:</span>
+              <span className="text-sm font-semibold text-foreground">
+                {formatCurrency(unbilledAmount)}
+              </span>
+            </div>
             {isDisputed && !isDisputedResponded && (
-              <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-300 text-[10px]">
+              <Badge
+                variant="outline"
+                className="bg-rose-50 text-rose-700 border-rose-300 text-[10px]"
+              >
                 Resolving Dispute
               </Badge>
             )}
             {isDisputedResponded && (
-              <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px]">
+              <Badge
+                variant="outline"
+                className="bg-amber-50 text-amber-800 border-amber-300 text-[10px]"
+              >
                 Revised Claim Under PM Review
               </Badge>
             )}
@@ -1023,28 +1258,79 @@ export const BillingRequestPage: React.FC = () => {
             )}
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                navigate(
-                  isApproved
-                    ? "/auditor/completed"
-                    : isDisputed
-                      ? "/auditor/billing?tab=disputed"
-                      : "/auditor/billing"
-                )
-              }
-              className="flex-1 sm:flex-initial gap-1.5"
-            >
-              <ArrowLeft className="size-4" />
-              <span>{isLocked ? (isApproved ? "Back to Completed Audits" : "Back to Billing") : "Cancel"}</span>
-            </Button>
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+            {isLocked && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  navigate(
+                    isApproved
+                      ? "/auditor/completed-billing"
+                      : isInReviewTab
+                        ? "/auditor/in-review-billing"
+                        : "/auditor/billing"
+                  )
+                }
+                className="flex-1 sm:flex-initial gap-1.5"
+              >
+                <ArrowLeft className="size-4" />
+                <span>
+                  {isApproved
+                    ? "Back to Completed billing"
+                    : isInReviewTab
+                      ? "Back to In-review billing"
+                      : "Back to Billing"}
+                </span>
+              </Button>
+            )}
+
+            {isDraft && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDiscardDialogOpen(true)}
+                disabled={discardDraftMutation.isPending}
+                className="gap-1.5 text-destructive border-destructive/40 hover:bg-destructive/10 cursor-pointer"
+              >
+                <Trash2 className="size-4" />
+                <span>Discard</span>
+              </Button>
+            )}
+
+            {!isLocked && canSaveDraft && (
+              <span
+                title={
+                  !hasDraftContent
+                    ? "Add at least one bill or remark before saving a draft"
+                    : undefined
+                }
+                className="inline-flex"
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => saveDraftMutation.mutate()}
+                  disabled={
+                    !hasDraftContent ||
+                    saveDraftMutation.isPending ||
+                    activeItems.some((i) => i.isUploading)
+                  }
+                  className="gap-1.5 cursor-pointer"
+                >
+                  {saveDraftMutation.isPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Save className="size-4" />
+                  )}
+                  <span>Save draft</span>
+                </Button>
+              </span>
+            )}
 
             {!isLocked && (
               <>
-                {activeItems.length === 0 ? (
+                {activeItems.length === 0 && !isMultiAudit && (
                   <Button
                     type="button"
                     variant="outline"
@@ -1053,37 +1339,40 @@ export const BillingRequestPage: React.FC = () => {
                     className="flex-1 sm:flex-initial gap-1.5 border-emerald-400/80 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-medium cursor-pointer"
                   >
                     <CheckCircle2 className="size-4 text-emerald-600" />
-                    <span>Don't claim reimbursements</span>
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    disabled={submitMutation.isPending || activeItems.some((i) => i.isUploading)}
-                    onClick={() => submitMutation.mutate()}
-                    className={`flex-1 sm:flex-initial gap-2 px-6 font-semibold shadow-xs cursor-pointer ${
-                      isDisputed
-                        ? "bg-rose-600 hover:bg-rose-700 text-white"
-                        : "bg-primary hover:bg-primary/90 text-primary-foreground"
-                    }`}
-                  >
-                    {submitMutation.isPending ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        <span>Submitting Claim...</span>
-                      </>
-                    ) : isDisputed ? (
-                      <>
-                        <Receipt className="size-4" />
-                        <span>Re-submit Revised Bills for Approval</span>
-                      </>
-                    ) : (
-                      <>
-                        <Receipt className="size-4" />
-                        <span>Submit Billing for Approval</span>
-                      </>
-                    )}
+                    <span>Don&apos;t claim reimbursements</span>
                   </Button>
                 )}
+                <Button
+                  type="button"
+                  disabled={
+                    activeItems.length === 0 ||
+                    submitMutation.isPending ||
+                    activeItems.some((i) => i.isUploading)
+                  }
+                  onClick={() => submitMutation.mutate()}
+                  className={`flex-1 sm:flex-initial gap-2 px-6 font-semibold shadow-xs cursor-pointer ${
+                    isDisputed
+                      ? "bg-rose-600 hover:bg-rose-700 text-white"
+                      : "bg-primary hover:bg-primary/90 text-primary-foreground"
+                  }`}
+                >
+                  {submitMutation.isPending ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      <span>Submitting Claim...</span>
+                    </>
+                  ) : isDisputed ? (
+                    <>
+                      <Receipt className="size-4" />
+                      <span>Re-submit Revised Bills for Approval</span>
+                    </>
+                  ) : (
+                    <>
+                      <Receipt className="size-4" />
+                      <span>Submit for Approval</span>
+                    </>
+                  )}
+                </Button>
               </>
             )}
           </div>
@@ -1131,70 +1420,81 @@ export const BillingRequestPage: React.FC = () => {
       <Dialog open={noClaimDialogOpen} onOpenChange={setNoClaimDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
+            <DialogTitle>Confirmation dialog</DialogTitle>
+          </DialogHeader>
+          <div className="py-2 space-y-1.5">
+            <Label htmlFor="no-claim-notes" className="text-xs">
+              Reason <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id="no-claim-notes"
+              placeholder="e.g., Local audit, no travel or stay expenses incurred"
+              value={noClaimNotes}
+              onChange={(e) => setNoClaimNotes(e.target.value)}
+              rows={2}
+              required
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              className="bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90 cursor-pointer"
+              disabled={noClaimMutation.isPending || !noClaimNotes.trim()}
+              onClick={() => {
+                const reason = noClaimNotes.trim();
+                if (!reason) return;
+                noClaimMutation.mutate(reason);
+                setNoClaimDialogOpen(false);
+              }}
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog for discarding a draft billing request */}
+      <Dialog open={discardDialogOpen} onOpenChange={setDiscardDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="size-5 text-emerald-600" />
-              Confirm: Don't Claim Reimbursements
+              <Trash2 className="size-5 text-destructive" />
+              Discard draft billing?
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 py-2 text-sm text-muted-foreground">
-            <p>
-              Are you sure you want to proceed without claiming any reimbursements for{" "}
-              <span className="font-semibold text-foreground">Audit #{id}</span>?
-            </p>
-            <div className="bg-muted/50 p-3 rounded-lg border text-xs space-y-1.5">
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                <Check className="size-3.5 text-emerald-600" />
-                <span>Total reimbursement claim amount will be ₹0</span>
-              </div>
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                <Check className="size-3.5 text-emerald-600" />
-                <span>Audit will immediately move to your Completed Audits</span>
-              </div>
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                <Check className="size-3.5 text-emerald-600" />
-                <span>Audit will immediately appear in the Project Manager's Completed Billing</span>
-              </div>
-            </div>
-            <div className="space-y-1.5 pt-1">
-              <Label htmlFor="no-claim-notes" className="text-xs">
-                Notes / Remarks (Optional)
-              </Label>
-              <Textarea
-                id="no-claim-notes"
-                placeholder="e.g., Local audit, no travel or stay expenses incurred"
-                value={noClaimNotes}
-                onChange={(e) => setNoClaimNotes(e.target.value)}
-                rows={2}
-              />
-            </div>
-          </div>
+          <p className="text-sm text-muted-foreground py-1">
+            This will permanently remove draft{" "}
+            <span className="font-semibold text-foreground">
+              Billing ID {resolvedBillingId}
+            </span>{" "}
+            and all saved bills, freeing its {linkedAudits.length} audit
+            {linkedAudits.length === 1 ? "" : "s"} to be included in a new billing request.
+          </p>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               type="button"
               variant="outline"
-              onClick={() => setNoClaimDialogOpen(false)}
-              disabled={noClaimMutation.isPending}
+              onClick={() => setDiscardDialogOpen(false)}
+              disabled={discardDraftMutation.isPending}
             >
-              Back
+              Cancel
             </Button>
             <Button
               type="button"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1.5 cursor-pointer"
-              disabled={noClaimMutation.isPending}
-              onClick={() => {
-                noClaimMutation.mutate(noClaimNotes);
-                setNoClaimDialogOpen(false);
-              }}
+              variant="destructive"
+              disabled={discardDraftMutation.isPending}
+              onClick={() => discardDraftMutation.mutate()}
+              className="gap-1.5 cursor-pointer"
             >
-              {noClaimMutation.isPending ? (
+              {discardDraftMutation.isPending ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  <span>Processing...</span>
+                  <span>Discarding...</span>
                 </>
               ) : (
                 <>
-                  <Check className="size-4" />
-                  <span>Confirm (No Reimbursements)</span>
+                  <Trash2 className="size-4" />
+                  <span>Discard</span>
                 </>
               )}
             </Button>
@@ -1207,7 +1507,9 @@ export const BillingRequestPage: React.FC = () => {
 
 interface BillItemCardProps {
   index: number;
+  sectionLabel: string;
   item: BillItem;
+  fellowAuditors: AuditorOption[];
   canDelete: boolean;
   readOnly?: boolean;
   onChange: (field: keyof BillItem, value: any) => void;
@@ -1220,7 +1522,9 @@ interface BillItemCardProps {
 
 const BillItemCard: React.FC<BillItemCardProps> = ({
   index,
+  sectionLabel,
   item,
+  fellowAuditors,
   canDelete,
   readOnly = false,
   onChange,
@@ -1231,16 +1535,6 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
   onPreview,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const formatCurrency = (val: number | string | null | undefined) => {
-    const num = Number(val);
-    if (!num || isNaN(num)) return "₹0";
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(num);
-  };
 
   const isPdf =
     item.fileUrl?.toLowerCase().endsWith(".pdf") || item.fileName?.toLowerCase().endsWith(".pdf");
@@ -1270,24 +1564,19 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
         }`}
       >
         <div className="flex items-center gap-2 flex-wrap">
-          <div
-            className={`p-1 rounded ${
-              isInvalidDisputed
-                ? "bg-rose-200/60 text-rose-700"
-                : isAmountDisputed
-                  ? "bg-amber-200/60 text-amber-800"
-                  : "bg-primary/10 text-primary"
-            }`}
-          >
-            <Receipt className="size-4" />
-          </div>
           <span className="font-semibold text-xs tracking-tight">
-            Bill #{index + 1}
+            {sectionLabel} Bill #{index + 1}
           </span>
 
-          {item.amount && Number(item.amount) > 0 && (
+          {item.amount !== "" && Number(item.amount) > 0 && (
             <Badge variant="secondary" className="text-xs font-mono font-bold text-foreground">
               {formatCurrency(item.amount)}
+            </Badge>
+          )}
+
+          {!item.billProvided && (
+            <Badge variant="outline" className="text-[10px] font-medium text-muted-foreground">
+              Unbilled
             </Badge>
           )}
 
@@ -1312,17 +1601,7 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
             </Badge>
           )}
 
-          {item.reAmounted && !isAmountDisputed && (
-            <Badge
-              variant="outline"
-              className="text-[10px] bg-amber-50 text-amber-800 border-amber-300 gap-1"
-            >
-              <Check className="size-3" />
-              Re-amounted (Original: {formatCurrency(item.originalAmount)})
-            </Badge>
-          )}
-
-          {item.fileUrl && !isProblematic && (
+          {item.billProvided && item.fileUrl && !isProblematic && (
             <Badge
               variant="outline"
               className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-300 gap-1"
@@ -1338,7 +1617,7 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive cursor-pointer"
             onClick={onRemove}
             title="Remove this bill"
           >
@@ -1356,14 +1635,17 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
               <div>
                 <span className="font-bold">Project Manager Flagged this Bill as Invalid:</span>
                 <p className="mt-0.5 italic text-rose-800 dark:text-rose-300">
-                  "{item.pmNotes || "Bill does not meet expense guidelines or proof is invalid."}"
+                  &quot;
+                  {item.pmNotes || "Bill does not meet expense guidelines or proof is invalid."}
+                  &quot;
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-rose-200/60 dark:border-rose-900/60">
               <span className="text-[11px] text-rose-700 dark:text-rose-400">
-                You can accept the invalidation to discard this bill, or clarify with notes / updated proof below.
+                You can accept the invalidation to discard this bill, or clarify with remarks /
+                updated proof below.
               </span>
               <Button
                 type="button"
@@ -1394,14 +1676,17 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
                   </span>
                 </div>
                 <p className="italic text-amber-900 dark:text-amber-300">
-                  "{item.pmNotes || "Amount written on bill differs from claimed reimbursement."}"
+                  &quot;
+                  {item.pmNotes ||
+                    "Amount written on bill differs from claimed reimbursement."}
+                  &quot;
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-amber-200/60 dark:border-amber-900/60">
               <span className="text-[11px] text-amber-800 dark:text-amber-400">
-                Click below to accept the PM's verified amount, or adjust the amount manually.
+                Click below to accept the PM&apos;s verified amount, or adjust the amount manually.
               </span>
               <Button
                 type="button"
@@ -1418,132 +1703,185 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          {/* Bill Proof Upload Box (Col 1-4) */}
-          <div className="md:col-span-4 space-y-1.5">
-            <Label className="text-xs font-medium flex items-center justify-between">
-              <span>
-                Bill Photo / Proof <span className="text-destructive">*</span>
-              </span>
-              {!readOnly && item.fileUrl && (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-[11px] text-primary hover:underline"
-                >
-                  Change Proof
-                </button>
-              )}
-            </Label>
-
-            <input
-              type="file"
-              ref={fileInputRef}
-              accept=".pdf,application/pdf"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  onUploadFile(file);
-                }
-              }}
-            />
-
-            {item.isUploading ? (
-              <div className="h-32 border-2 border-dashed rounded-lg flex flex-col items-center justify-center p-3 text-center bg-muted/20">
-                <Loader2 className="size-6 animate-spin text-primary mb-2" />
-                <span className="text-xs font-medium">Uploading to MinIO...</span>
-                <span className="text-[10px] text-muted-foreground mt-0.5">Please wait</span>
-              </div>
-            ) : item.fileUrl ? (
-              <div className="relative group border rounded-lg overflow-hidden bg-muted/20 h-32 flex flex-col">
-                <div
-                  className="flex-1 w-full flex items-center justify-center cursor-pointer overflow-hidden p-1"
-                  onClick={() =>
-                    onPreview(item.fileUrl!, `Bill #${index + 1} - ${item.fileName || "Receipt"}`)
-                  }
-                >
-                  {isPdf ? (
-                    <div className="flex flex-col items-center justify-center text-muted-foreground p-2">
-                      <FileCheck className="size-8 text-primary mb-1" />
-                      <span className="text-[11px] font-medium line-clamp-1 max-w-[180px]">
-                        {item.fileName || "PDF Document"}
-                      </span>
-                    </div>
-                  ) : (
-                    <img
-                      src={item.fileUrl}
-                      alt={item.fileName || "Bill Receipt"}
-                      className="h-full w-full object-cover rounded"
-                    />
-                  )}
-                </div>
-
-                <div className="bg-background/90 border-t px-2 py-1 flex items-center justify-between text-[11px]">
-                  <span
-                    className="truncate max-w-[150px] font-mono text-muted-foreground"
-                    title={item.fileName}
+          {/* Bill Provided Radio + Document Upload Box (Col 1-4) */}
+          <div className="md:col-span-4 space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Bill provided</Label>
+              <RadioGroup
+                value={item.billProvided ? "yes" : "no"}
+                disabled={readOnly}
+                onValueChange={(val) => onChange("billProvided", val === "yes")}
+                className="flex items-center gap-4"
+              >
+                <div className="flex items-center gap-1.5">
+                  <RadioGroupItem
+                    value="yes"
+                    id={`${item.localKey}-bill-provided-yes`}
+                  />
+                  <Label
+                    htmlFor={`${item.localKey}-bill-provided-yes`}
+                    className="text-xs font-normal cursor-pointer"
                   >
-                    {item.fileName || "receipt"}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button
+                    Yes
+                  </Label>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <RadioGroupItem
+                    value="no"
+                    id={`${item.localKey}-bill-provided-no`}
+                  />
+                  <Label
+                    htmlFor={`${item.localKey}-bill-provided-no`}
+                    className="text-xs font-normal cursor-pointer"
+                  >
+                    No
+                  </Label>
+                </div>
+              </RadioGroup>
+            </div>
+
+            {item.billProvided ? (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium flex items-center justify-between">
+                  <span>Bill Photo / Proof</span>
+                  {!readOnly && item.fileUrl && (
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 w-6 p-0"
-                      title="View Proof"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="text-[11px] text-primary hover:underline cursor-pointer"
+                    >
+                      Change Proof
+                    </button>
+                  )}
+                </Label>
+
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  accept=".pdf,application/pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      onUploadFile(file);
+                    }
+                  }}
+                />
+
+                {item.isUploading ? (
+                  <div className="h-32 border-2 border-dashed rounded-lg flex flex-col items-center justify-center p-3 text-center bg-muted/20">
+                    <Loader2 className="size-6 animate-spin text-primary mb-2" />
+                    <span className="text-xs font-medium">Uploading...</span>
+                    <span className="text-[10px] text-muted-foreground mt-0.5">Please wait</span>
+                  </div>
+                ) : item.fileUrl ? (
+                  <div className="relative group border rounded-lg overflow-hidden bg-muted/20 h-32 flex flex-col">
+                    <div
+                      className="flex-1 w-full flex items-center justify-center cursor-pointer overflow-hidden p-1"
                       onClick={() =>
                         onPreview(
                           item.fileUrl!,
-                          `Bill #${index + 1} - ${item.fileName || "Receipt"}`
+                          `${sectionLabel} Bill #${index + 1} - ${item.fileName || "Receipt"}`
                         )
                       }
                     >
-                      <Eye className="size-3.5" />
-                    </Button>
-                    <a
-                      href={item.fileUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1 text-muted-foreground hover:text-primary"
-                      title="Open Original"
-                    >
-                      <ExternalLink className="size-3" />
-                    </a>
+                      {isPdf ? (
+                        <div className="flex flex-col items-center justify-center text-muted-foreground p-2">
+                          <FileCheck className="size-8 text-primary mb-1" />
+                          <span className="text-[11px] font-medium line-clamp-1 max-w-[180px]">
+                            {item.fileName || "PDF Document"}
+                          </span>
+                        </div>
+                      ) : (
+                        <img
+                          src={item.fileUrl}
+                          alt={item.fileName || "Bill Receipt"}
+                          className="h-full w-full object-cover rounded"
+                        />
+                      )}
+                    </div>
+
+                    <div className="bg-background/90 border-t px-2 py-1 flex items-center justify-between text-[11px]">
+                      <span
+                        className="truncate max-w-[150px] font-mono text-muted-foreground"
+                        title={item.fileName}
+                      >
+                        {item.fileName || "receipt"}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 w-6 p-0"
+                          title="View Proof"
+                          onClick={() =>
+                            onPreview(
+                              item.fileUrl!,
+                              `${sectionLabel} Bill #${index + 1} - ${item.fileName || "Receipt"}`
+                            )
+                          }
+                        >
+                          <Eye className="size-3.5" />
+                        </Button>
+                        <a
+                          href={item.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1 text-muted-foreground hover:text-primary"
+                          title="Open Original"
+                        >
+                          <ExternalLink className="size-3" />
+                        </a>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-            ) : readOnly ? (
-              <div className="h-32 border-2 border-dashed border-muted-foreground/20 rounded-lg flex flex-col items-center justify-center p-3 text-center bg-muted/10 text-muted-foreground">
-                <Receipt className="size-6 text-muted-foreground/40 mb-1" />
-                <span className="text-xs font-medium">No Proof Attached</span>
+                ) : readOnly ? (
+                  <div className="h-32 border-2 border-dashed border-muted-foreground/20 rounded-lg flex flex-col items-center justify-center p-3 text-center bg-muted/10 text-muted-foreground">
+                    <Receipt className="size-6 text-muted-foreground/40 mb-1" />
+                    <span className="text-xs font-medium">No Proof Attached</span>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-32 border-2 border-dashed border-muted-foreground/30 hover:border-primary/60 rounded-lg flex flex-col items-center justify-center p-3 text-center cursor-pointer transition-colors bg-muted/10 hover:bg-primary/5"
+                  >
+                    <Upload className="size-6 text-muted-foreground/70 mb-1" />
+                    <span className="text-xs font-semibold text-foreground">
+                      Click to upload bill proof
+                    </span>
+                    <span className="text-[10px] text-muted-foreground mt-0.5">PDF document</span>
+                  </div>
+                )}
               </div>
             ) : (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="h-32 border-2 border-dashed border-muted-foreground/30 hover:border-primary/60 rounded-lg flex flex-col items-center justify-center p-3 text-center cursor-pointer transition-colors bg-muted/10 hover:bg-primary/5"
-              >
-                <Upload className="size-6 text-muted-foreground/70 mb-1" />
-                <span className="text-xs font-semibold text-foreground">Click to upload bill proof</span>
-                <span className="text-[10px] text-muted-foreground mt-0.5">JPG, PNG, WEBP or PDF</span>
+              <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-[11px] text-muted-foreground">
+                No bill document required (unbilled claim).
               </div>
             )}
           </div>
 
           {/* Bill Details Inputs (Col 5-12) */}
           <div className="md:col-span-8 space-y-3">
+            {/* Row 1: Date + Amount */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Amount on Bill */}
               <div className="space-y-1">
-                <Label className="text-xs font-medium flex items-center justify-between">
-                  <span>
-                    Amount on Bill (₹) <span className="text-destructive">*</span>
-                  </span>
-                  {item.reAmounted && (
-                    <span className="text-[10px] text-amber-700 font-medium">
-                      Revised from {formatCurrency(item.originalAmount)}
-                    </span>
-                  )}
+                <Label className="text-xs font-medium">
+                  Date <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  type="date"
+                  value={item.billDate}
+                  disabled={readOnly}
+                  required
+                  onChange={(e) => onChange("billDate", e.target.value)}
+                  className="text-xs h-9"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-medium">
+                  Amount (₹) <span className="text-destructive">*</span>
                 </Label>
                 <div className="relative">
                   <span className="absolute left-2.5 top-2.5 text-xs text-muted-foreground font-semibold">
@@ -1557,37 +1895,202 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
                     value={item.amount}
                     disabled={readOnly}
                     onChange={(e) => onChange("amount", e.target.value)}
-                    className="pl-7 text-sm font-semibold h-9"
+                    className="pl-7 text-sm h-9"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Category-Specific Fields */}
+            {item.category === "TRAVEL" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">
+                    From <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    type="text"
+                    placeholder="Origin"
+                    value={item.travelFrom}
+                    disabled={readOnly}
+                    required
+                    onChange={(e) => onChange("travelFrom", e.target.value)}
+                    className="text-xs h-9"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">
+                    To <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    type="text"
+                    placeholder="Destination"
+                    value={item.travelTo}
+                    disabled={readOnly}
+                    required
+                    onChange={(e) => onChange("travelTo", e.target.value)}
+                    className="text-xs h-9"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">
+                    Vehicle <span className="text-destructive">*</span>
+                  </Label>
+                  <VehicleCombobox
+                    value={item.vehicle}
+                    disabled={readOnly}
+                    onChange={(val) => onChange("vehicle", val)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {item.category === "FOOD" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Type of food</Label>
+                  <Select
+                    value={item.foodType || undefined}
+                    disabled={readOnly}
+                    onValueChange={(val) => onChange("foodType", val)}
+                  >
+                    <SelectTrigger className="w-full h-9 text-xs">
+                      <SelectValue placeholder="Select type of food" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FOOD_TYPE_OPTIONS.map((option) => (
+                        <SelectItem key={option} value={option} className="text-xs">
+                          {option}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
+
+            {item.category === "ACCOMMODATION" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Accommodation place name</Label>
+                  <Input
+                    type="text"
+                    placeholder="e.g. Hotel / Lodge name"
+                    value={item.accommodationName}
+                    disabled={readOnly}
+                    onChange={(e) => onChange("accommodationName", e.target.value)}
+                    className="text-xs h-9"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Address</Label>
+                  <Input
+                    type="text"
+                    placeholder="Accommodation address"
+                    value={item.accommodationAddress}
+                    disabled={readOnly}
+                    onChange={(e) => onChange("accommodationAddress", e.target.value)}
+                    className="text-xs h-9"
+                  />
+                </div>
+              </div>
+            )}
+
+            {item.category === "OTHER" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium">Product/service</Label>
+                  <Input
+                    type="text"
+                    placeholder="e.g. Printing, courier, stationery"
+                    value={item.productService}
+                    disabled={readOnly}
+                    onChange={(e) => onChange("productService", e.target.value)}
+                    className="text-xs h-9"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Advance amt received + Shared with other auditor(s) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+              <div className="space-y-1">
+                <Label className="text-xs font-medium">
+                  Advance amt received (if applicable)
+                </Label>
+                <div className="relative">
+                  <span className="absolute left-2.5 top-2.5 text-xs text-muted-foreground font-semibold">
+                    ₹
+                  </span>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="0"
+                    value={item.advanceAmount}
+                    disabled={readOnly}
+                    onChange={(e) => onChange("advanceAmount", e.target.value)}
+                    className="pl-7 text-xs h-9"
                   />
                 </div>
               </div>
 
-              {/* Description / Remarks Line */}
-              <div className="space-y-1">
-                <Label className="text-xs font-medium">Description / Item Type</Label>
-                <Input
-                  type="text"
-                  placeholder="e.g. Train ticket, Hotel stay, Rapido ride, etc."
-                  value={item.description}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Shared with other auditor(s)</Label>
+                <RadioGroup
+                  value={item.sharedWithOthers ? "yes" : "no"}
                   disabled={readOnly}
-                  onChange={(e) => onChange("description", e.target.value)}
-                  className="text-xs h-9"
-                />
+                  onValueChange={(val) => onChange("sharedWithOthers", val === "yes")}
+                  className="flex items-center gap-4 h-9"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <RadioGroupItem
+                      value="yes"
+                      id={`${item.localKey}-shared-yes`}
+                    />
+                    <Label
+                      htmlFor={`${item.localKey}-shared-yes`}
+                      className="text-xs font-normal cursor-pointer"
+                    >
+                      Yes
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <RadioGroupItem
+                      value="no"
+                      id={`${item.localKey}-shared-no`}
+                    />
+                    <Label
+                      htmlFor={`${item.localKey}-shared-no`}
+                      className="text-xs font-normal cursor-pointer"
+                    >
+                      No
+                    </Label>
+                  </div>
+                </RadioGroup>
               </div>
             </div>
 
-            {/* Auditor Notes with Problematic Bill */}
+            {item.sharedWithOthers && (
+              <div className="space-y-1">
+                <Label className="text-xs font-medium">Fellow internal auditor(s)</Label>
+                <SharedAuditorsMultiSelect
+                  options={fellowAuditors}
+                  selectedIds={item.sharedAuditorIds}
+                  disabled={readOnly}
+                  onChange={(ids) => onChange("sharedAuditorIds", ids)}
+                />
+              </div>
+            )}
+
+            {/* Remarks */}
             <div className="space-y-1">
-              <Label className="text-xs font-medium flex items-center justify-between">
-                <span>Auditor Notes / Clarification</span>
-                {isProblematic && (
-                  <span className="text-[10px] text-rose-600 font-medium">
-                    Explain discrepancy or clarify with PM
-                  </span>
-                )}
-              </Label>
+              <Label className="text-xs font-medium">Remarks</Label>
               <Textarea
-                placeholder="Leave explanation, note on problematic bill, or clarification for project manager..."
+                placeholder="Any remarks."
                 value={item.auditorNotes || ""}
                 disabled={readOnly}
                 onChange={(e) => onChange("auditorNotes", e.target.value)}
@@ -1599,110 +2102,5 @@ const BillItemCard: React.FC<BillItemCardProps> = ({
         </div>
       </CardContent>
     </Card>
-  );
-};
-
-interface HistoryItemCardProps {
-  item: BillItem;
-  index: number;
-  readOnly?: boolean;
-  onRestore: () => void;
-  onPreview: (url: string, title: string) => void;
-}
-
-const HistoryItemCard: React.FC<HistoryItemCardProps> = ({
-  item,
-  index,
-  readOnly = false,
-  onRestore,
-  onPreview,
-}) => {
-  const formatCurrency = (val: number | string | null | undefined) => {
-    const num = Number(val);
-    if (!num || isNaN(num)) return "₹0";
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 0,
-    }).format(num);
-  };
-
-  return (
-    <div className="border rounded-lg p-3 bg-muted/20 space-y-2 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-semibold text-foreground">History Item #{index + 1}</span>
-
-          {item.isDiscarded ? (
-            <Badge
-              variant="destructive"
-              className="text-[10px] bg-rose-600 text-white gap-1"
-            >
-              <Trash2 className="size-3" />
-              Discarded (Invalidation Accepted)
-            </Badge>
-          ) : (
-            <Badge
-              variant="outline"
-              className="text-[10px] bg-amber-100 text-amber-900 border-amber-300 gap-1 font-semibold"
-            >
-              <Check className="size-3" />
-              Re-amounted: {formatCurrency(item.originalAmount)} ➔ {formatCurrency(item.amount)}
-            </Badge>
-          )}
-
-          <span className="text-muted-foreground font-mono">
-            {formatCurrency(item.amount || item.originalAmount)}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {item.fileUrl && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-primary gap-1"
-              onClick={() => onPreview(item.fileUrl!, `History Bill Proof - ${item.fileName || "Proof"}`)}
-            >
-              <Eye className="size-3" />
-              View Proof
-            </Button>
-          )}
-
-          {item.isDiscarded && !readOnly && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-6 px-2 text-xs gap-1 border-muted-foreground/30 hover:border-primary"
-              onClick={onRestore}
-              title="Restore to active claims"
-            >
-              <RotateCcw className="size-3" />
-              Restore
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-        {item.pmNotes && (
-          <div className="bg-rose-50/70 dark:bg-rose-950/30 p-2 rounded border border-rose-200/50 dark:border-rose-900/50">
-            <span className="font-semibold text-rose-700 dark:text-rose-400 block">
-              PM Dispute Remark:
-            </span>
-            <p className="italic text-rose-900 dark:text-rose-200 mt-0.5">"{item.pmNotes}"</p>
-          </div>
-        )}
-
-        {item.auditorNotes && (
-          <div className="bg-background p-2 rounded border">
-            <span className="font-semibold text-muted-foreground block">Auditor Note:</span>
-            <p className="text-foreground mt-0.5">"{item.auditorNotes}"</p>
-          </div>
-        )}
-      </div>
-    </div>
   );
 };

@@ -19,10 +19,12 @@ export const invalidateAuditorQueries = async (
     auditIdStr
       ? queryClient.invalidateQueries({ queryKey: ["auditorAudit", auditIdStr] })
       : Promise.resolve(),
-    queryClient.invalidateQueries({ queryKey: ["auditor/due"] }),
+    queryClient.invalidateQueries({ queryKey: ["auditor/running"] }),
     queryClient.invalidateQueries({ queryKey: ["auditor/upcoming"] }),
     queryClient.invalidateQueries({ queryKey: ["auditor/in-review"] }),
     queryClient.invalidateQueries({ queryKey: ["auditor/billing"] }),
+    queryClient.invalidateQueries({ queryKey: ["auditor/in-review-billing"] }),
+    queryClient.invalidateQueries({ queryKey: ["auditor/completed-billing"] }),
     queryClient.invalidateQueries({ queryKey: ["auditor/completed"] }),
     queryClient.invalidateQueries({ queryKey: ["auditorAudits"] }),
     queryClient.invalidateQueries({ queryKey: ["auditorProfile"] }),

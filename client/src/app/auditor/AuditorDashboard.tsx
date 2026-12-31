@@ -41,7 +41,7 @@ export const AuditorDashboard = () => {
     <>
       <Breadcrumb>
         <Breadcrumb.Item>
-          <Link to="/auditor/due">Home</Link>
+          <Link to="/auditor/running">Home</Link>
         </Breadcrumb.Item>
         <Breadcrumb.Item>
           <Breadcrumb.PageItem>
@@ -63,10 +63,10 @@ export const AuditorDashboard = () => {
           borderAccentClass="hover:border-indigo-400 dark:hover:border-indigo-600 border-t-2 border-t-indigo-500"
         />
         <CardWithIcon
-          to="/auditor/due"
+          to="/auditor/running"
           icon={Clock}
           title="Running audits"
-          subtitle={stats?.dueCount ?? stats?.todayCount ?? 0}
+          subtitle={stats?.runningCount ?? stats?.todayCount ?? 0}
           iconBgClass="bg-amber-100 dark:bg-amber-950/60"
           iconColorClass="text-amber-600 dark:text-amber-400"
           borderAccentClass="hover:border-amber-400 dark:hover:border-amber-600 border-t-2 border-t-amber-500"

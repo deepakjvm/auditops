@@ -798,19 +798,42 @@ public class AuditSpecifications {
             cb.equal(brJoin.get("status"), "DISPUTED"),
             cb.equal(brJoin.get("disputeStatus"), "RESPONDED_BY_AUDITOR"));
       }
-      if ("DISPUTED".equalsIgnoreCase(billingStatus)) {
-        jakarta.persistence.criteria.Join<Audit, com.adjectus.auditops.billing.BillingRequest> brJoin =
-            root.join("billingRequest", jakarta.persistence.criteria.JoinType.INNER);
-        return cb.equal(brJoin.get("status"), "DISPUTED");
+      if ("DISPUTED".equalsIgnoreCase(billingStatus)
+          || "IN_REVIEW".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Subquery<Long> sub = query.subquery(Long.class);
+        jakarta.persistence.criteria.Root<com.adjectus.auditops.billing.BillingRequest> br =
+            sub.from(com.adjectus.auditops.billing.BillingRequest.class);
+        jakarta.persistence.criteria.Join<com.adjectus.auditops.billing.BillingRequest, Audit> brAudits =
+            br.join("audits", jakarta.persistence.criteria.JoinType.LEFT);
+        sub.select(br.get("id"))
+            .where(
+                cb.or(cb.equal(br.get("audit"), root), cb.equal(brAudits, root)),
+                cb.equal(br.get("status"), "DISPUTED"));
+        return cb.exists(sub);
+      }
+      if ("NON_IN_REVIEW".equalsIgnoreCase(billingStatus)) {
+        jakarta.persistence.criteria.Subquery<Long> sub = query.subquery(Long.class);
+        jakarta.persistence.criteria.Root<com.adjectus.auditops.billing.BillingRequest> br =
+            sub.from(com.adjectus.auditops.billing.BillingRequest.class);
+        jakarta.persistence.criteria.Join<com.adjectus.auditops.billing.BillingRequest, Audit> brAudits =
+            br.join("audits", jakarta.persistence.criteria.JoinType.LEFT);
+        sub.select(br.get("id"))
+            .where(
+                cb.or(cb.equal(br.get("audit"), root), cb.equal(brAudits, root)),
+                br.get("status").in("PENDING_APPROVAL", "DISPUTED", "REJECTED", "APPROVED"));
+        return cb.not(cb.exists(sub));
       }
       if ("NON_DISPUTED".equalsIgnoreCase(billingStatus)) {
-        jakarta.persistence.criteria.Join<Audit, com.adjectus.auditops.billing.BillingRequest> brJoin =
-            root.join("billingRequest", jakarta.persistence.criteria.JoinType.LEFT);
-        return cb.or(
-            cb.isNull(brJoin.get("id")),
-            cb.and(
-                cb.notEqual(brJoin.get("status"), "DISPUTED"),
-                cb.notEqual(brJoin.get("status"), "APPROVED")));
+        jakarta.persistence.criteria.Subquery<Long> sub = query.subquery(Long.class);
+        jakarta.persistence.criteria.Root<com.adjectus.auditops.billing.BillingRequest> br =
+            sub.from(com.adjectus.auditops.billing.BillingRequest.class);
+        jakarta.persistence.criteria.Join<com.adjectus.auditops.billing.BillingRequest, Audit> brAudits =
+            br.join("audits", jakarta.persistence.criteria.JoinType.LEFT);
+        sub.select(br.get("id"))
+            .where(
+                cb.or(cb.equal(br.get("audit"), root), cb.equal(brAudits, root)),
+                br.get("status").in("DISPUTED", "APPROVED"));
+        return cb.not(cb.exists(sub));
       }
       if ("NOT_APPROVED".equalsIgnoreCase(billingStatus) || "BILLING_ACTIVE".equalsIgnoreCase(billingStatus)) {
         jakarta.persistence.criteria.Join<Audit, com.adjectus.auditops.billing.BillingRequest> brJoin =

@@ -112,9 +112,11 @@ export const authProvider: AuthProvider = {
           return true;
         }
         if (
-          resource === "auditor/due" ||
+          resource === "auditor/running" ||
           resource === "auditor/upcoming" ||
           resource === "auditor/billing" ||
+          resource === "auditor/in-review-billing" ||
+          resource === "auditor/completed-billing" ||
           resource === "auditor/completed" ||
           resource?.startsWith("auditor") ||
           resource === "my-audits" ||

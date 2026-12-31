@@ -4,7 +4,7 @@ import { useGetList } from "ra-core";
 import { useTheme } from "@/components/admin/use-theme";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Activity, CheckCircle2, Eye, FileText, Mail } from "lucide-react";
+import { Activity, Eye, FileText } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useSearchParams } from "react-router";
 import { AgGridReact } from "ag-grid-react";
@@ -81,7 +81,7 @@ const AuditorCompletedGrid = ({
   const columnDefs = useMemo<ColDef<any>[]>(
     () => [
       {
-        headerName: "Audit #",
+        headerName: "Audit ID",
         field: "id",
         minWidth: 95,
         width: 100,
@@ -89,7 +89,7 @@ const AuditorCompletedGrid = ({
         filter: "agNumberColumnFilter",
         pinned: "left",
         cellRenderer: (params: ICellRendererParams) => (
-          <span className="font-mono text-xs">#{params.value}</span>
+          <span className="font-mono text-xs">{params.value}</span>
         ),
       },
       {
@@ -103,24 +103,22 @@ const AuditorCompletedGrid = ({
             variant="outline"
             className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium"
           >
-            <CheckCircle2 className="size-3 mr-1 inline" />
             Completed
           </Badge>
         ),
       },
       {
-        headerName: "Completed date",
-        field: "completed.approvedAt",
+        headerName: "Audit date",
+        field: "scheduledDate",
         minWidth: 130,
         flex: 0.9,
         filter: "agDateColumnFilter",
         filterParams: agDateFilterParams,
-        valueGetter: (params) =>
-          params.data?.completed?.approvedAt || params.data?.completed?.submittedAt || null,
+        valueGetter: (params) => params.data?.scheduledDate || null,
         valueFormatter: (params) => formatDateDisplay(params.value),
       },
       {
-        headerName: "Store",
+        headerName: "Party name",
         field: "store.name",
         minWidth: 160,
         flex: 1.2,
@@ -199,7 +197,6 @@ const AuditorCompletedGrid = ({
               variant="outline"
               className="bg-emerald-50 text-emerald-700 border-emerald-300 font-medium text-xs whitespace-nowrap"
             >
-              <CheckCircle2 className="size-3 mr-1 inline" />
               {billing.totalAmount === 0
                 ? "No Claim (₹0)"
                 : `Approved (${formatCurrency(billing.totalAmount)})`}
@@ -214,25 +211,6 @@ const AuditorCompletedGrid = ({
         flex: 1.0,
         filter: "agTextColumnFilter",
         valueGetter: (params) => params.data?.projectManager?.name || "-",
-        cellRenderer: (params: ICellRendererParams) => {
-          const pm = params.data?.projectManager;
-          if (!pm?.name) return <span className="text-muted-foreground">—</span>;
-          return (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground truncate h-full">
-              <span className="truncate">{pm.name}</span>
-              {pm.email && (
-                <a
-                  href={`mailto:${pm.email}`}
-                  className="text-primary hover:underline inline-flex items-center shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                  title={pm.email}
-                >
-                  <Mail className="size-3" />
-                </a>
-              )}
-            </span>
-          );
-        },
       },
       {
         headerName: "Actions",

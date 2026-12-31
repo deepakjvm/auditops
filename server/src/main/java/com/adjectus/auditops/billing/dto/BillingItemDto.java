@@ -1,6 +1,7 @@
 package com.adjectus.auditops.billing.dto;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public record BillingItemDto(
     Long id,
@@ -8,14 +9,27 @@ public record BillingItemDto(
     String expenseType,
     Integer amount,
     Integer originalAmount,
+    Integer advanceAmount,
+    Boolean billProvided,
+    Boolean sharedWithOthers,
+    List<Long> sharedAuditorIds,
+    List<SharedAuditorSummary> sharedAuditors,
+    String travelFrom,
+    String travelTo,
+    String vehicle,
+    String foodType,
+    String accommodationName,
+    String accommodationAddress,
+    String productService,
     String pmStatus,
     Integer pmAmount,
     String pmNotes,
     String auditorNotes,
-    Boolean isDiscarded,
-    Boolean reAmounted,
     LocalDate billDate,
     String billNumber,
     String description,
     String fileUrl,
-    String fileName) {}
+    String fileName) {
+
+  public record SharedAuditorSummary(Long id, String name, String email) {}
+}

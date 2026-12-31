@@ -9,9 +9,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.persistence.criteria.JoinType;
 import lombok.RequiredArgsConstructor;
@@ -33,11 +36,13 @@ import com.adjectus.auditops.audit.dto.AuditSelfiesResponse;
 import com.adjectus.auditops.audit.dto.AuditorAuditItem;
 import com.adjectus.auditops.audit.dto.AuditorCompleteRequest;
 import com.adjectus.auditops.audit.dto.AuditorCompletedAggregates;
-import com.adjectus.auditops.audit.dto.AuditorDueAggregates;
+import com.adjectus.auditops.audit.dto.AuditorRunningAggregates;
 import com.adjectus.auditops.audit.dto.AuditorProfileResponse;
 import com.adjectus.auditops.audit.dto.AuditorUpcomingAggregates;
+import com.adjectus.auditops.auth.ProjectManager;
 import com.adjectus.auditops.billing.BillingItem;
 import com.adjectus.auditops.billing.BillingRequest;
+import com.adjectus.auditops.billing.BillingRequestApproval;
 import com.adjectus.auditops.billing.BillingRequestRepository;
 import com.adjectus.auditops.billing.dto.BillingItemDto;
 import com.adjectus.auditops.billing.dto.BillingRequestDto;
@@ -150,25 +155,33 @@ public class AuditorService {
     Specification<Audit> completedSpec =
         baseAuditorSpec.and(AuditSpecifications.isCompleted());
 
-    Specification<Audit> dueSpec =
+    Specification<Audit> runningSpec =
         assignedSpec
             .and((root, query, cb) -> cb.isNotNull(root.get("auditDate")))
             .and((root, query, cb) -> cb.lessThanOrEqualTo(root.get("auditDate"), today));
 
     long assignedCount = auditRepository.count(assignedSpec);
     long todayCount = auditRepository.count(todaySpec);
-    long dueCount = auditRepository.count(dueSpec);
+    long runningCount = auditRepository.count(runningSpec);
     long next7DaysCount = auditRepository.count(next7DaysSpec);
 
     List<Audit> completedAudits = auditRepository.findAll(completedSpec);
     List<Long> completedAuditIds = completedAudits.stream().map(Audit::getId).toList();
     java.util.Set<Long> approvedAuditIds = new java.util.HashSet<>();
     if (!completedAuditIds.isEmpty()) {
-      approvedAuditIds =
-          billingRequestRepository.findByAuditIdIn(completedAuditIds).stream()
-              .filter(b -> "APPROVED".equalsIgnoreCase(b.getStatus()) && b.getAudit() != null)
-              .map(b -> b.getAudit().getId())
-              .collect(Collectors.toSet());
+      for (BillingRequest br : billingRequestRepository.findByAnyAuditIdIn(completedAuditIds)) {
+        if ("APPROVED".equalsIgnoreCase(br.getStatus())) {
+          if (br.getAudit() != null && br.getAudit().getId() != null) {
+            approvedAuditIds.add(br.getAudit().getId());
+          }
+          if (br.getAudits() != null) {
+            for (Audit a : br.getAudits()) {
+              if (a.getId() != null) approvedAuditIds.add(a.getId());
+            }
+          }
+        }
+      }
+      approvedAuditIds.retainAll(completedAuditIds);
     }
     long fullyCompletedCount = approvedAuditIds.size();
     long billingCount = completedAudits.size() - fullyCompletedCount;
@@ -200,7 +213,7 @@ public class AuditorService {
             fullyCompletedCount,
             totalStockCounted,
             totalStockValueCounted,
-            dueCount,
+            runningCount,
             billingCount));
   }
 
@@ -441,10 +454,10 @@ public class AuditorService {
     return groupAuditsByClient(matchingAudits, q, pageable);
   }
 
-  // --- DUE AUDITS RESOURCE ---
+  // --- RUNNING AUDITS RESOURCE ---
 
   @Transactional(readOnly = true)
-  public Page<AuditorAuditItem> getDueAudits(
+  public Page<AuditorAuditItem> getRunningAudits(
       String email,
       Long clientId,
       Long cityId,
@@ -505,7 +518,7 @@ public class AuditorService {
 
 
   @Transactional(readOnly = true)
-  public AuditorDueAggregates getDueAggregates(
+  public AuditorRunningAggregates getRunningAggregates(
       String email, Long clientId, Long cityId, Long brandId, String q, DateRange dateRange) {
     AuditorIdentity identity = getAuditorIdentity(email);
 
@@ -575,12 +588,12 @@ public class AuditorService {
             .distinct()
             .count();
 
-    return new AuditorDueAggregates(
+    return new AuditorRunningAggregates(
         clientsCount, auditsCount, todayCount, storesCount, criticalOverdueCount);
   }
 
   @Transactional(readOnly = true)
-  public Page<ClientListItem> getDueGroupedByClient(
+  public Page<ClientListItem> getRunningGroupedByClient(
       String email, String q, Pageable pageable) {
     AuditorIdentity identity = getAuditorIdentity(email);
 
@@ -721,7 +734,7 @@ public class AuditorService {
     long disputedAuditsCount = 0;
     if (!auditIds.isEmpty()) {
       disputedAuditsCount =
-          billingRequestRepository.findByAuditIdIn(auditIds).stream()
+          billingRequestRepository.findByAnyAuditIdIn(auditIds).stream()
               .filter(b -> "DISPUTED".equalsIgnoreCase(b.getStatus()))
               .count();
     }
@@ -941,10 +954,21 @@ public class AuditorService {
             .collect(Collectors.groupingBy(av -> av.getAudit().getId()));
 
     List<Long> auditIds = audits.stream().map(Audit::getId).toList();
-    Map<Long, BillingRequest> billingByAudit =
-        billingRequestRepository.findByAuditIdInWithItems(auditIds).stream()
-            .filter(b -> b.getAudit() != null)
-            .collect(Collectors.toMap(b -> b.getAudit().getId(), b -> b, (b1, b2) -> b1));
+    Map<Long, BillingRequest> billingByAudit = new HashMap<>();
+    if (!auditIds.isEmpty()) {
+      for (BillingRequest b : billingRequestRepository.findByAnyAuditIdInWithItems(auditIds)) {
+        if (b.getAudit() != null && b.getAudit().getId() != null) {
+          billingByAudit.putIfAbsent(b.getAudit().getId(), b);
+        }
+        if (b.getAudits() != null) {
+          for (Audit a : b.getAudits()) {
+            if (a.getId() != null) {
+              billingByAudit.putIfAbsent(a.getId(), b);
+            }
+          }
+        }
+      }
+    }
 
     Map<Long, List<AuditSelfie>> selfiesByAudit =
         auditSelfieRepository.findByAuditIn(audits).stream()
@@ -1014,7 +1038,7 @@ public class AuditorService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not assigned to this audit");
     }
 
-    BillingRequest billing = billingRequestRepository.findByAuditIdWithItems(auditId).orElse(null);
+    BillingRequest billing = billingRequestRepository.findByAnyAuditIdWithItems(auditId).orElse(null);
     List<AuditSelfie> selfies = auditSelfieRepository.findByAuditOrderByCreatedAtAsc(audit);
     return toAuditorAuditItem(audit, identity, emps, vars, billing, selfies);
   }
@@ -1050,8 +1074,602 @@ public class AuditorService {
           HttpStatus.FORBIDDEN, "You are not assigned to this audit");
     }
 
-    BillingRequest billing = billingRequestRepository.findByAuditIdWithItems(auditId).orElse(null);
+    BillingRequest billing = billingRequestRepository.findByAnyAuditIdWithItems(auditId).orElse(null);
     return toBillingRequestDto(billing, audit);
+  }
+
+  private void assertAuditorAuthorizedForAudit(AuditorIdentity identity, Audit audit) {
+    if (SecurityUtils.isCurrentUserPm() || SecurityUtils.isCurrentUserBusinessHead()) {
+      return;
+    }
+    List<AssignedEmployee> emps = assignedEmpRepository.findByAuditIn(List.of(audit));
+    List<AssignedAgent> vars = assignedAgentRepository.findByAuditIn(List.of(audit));
+    boolean isAssigned =
+        "EMPLOYEE".equals(identity.type())
+            ? emps.stream()
+                .anyMatch(
+                    ae -> ae.getEmployee() != null && ae.getEmployee().getId().equals(identity.id()))
+            : vars.stream()
+                .anyMatch(
+                    av -> av.getVariable() != null && av.getVariable().getId().equals(identity.id()));
+    if (!isAssigned) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "You are not authorized to submit billing for this audit");
+    }
+  }
+
+  private void assertAuditorAuthorizedForBilling(AuditorIdentity identity, BillingRequest billing) {
+    if (SecurityUtils.isCurrentUserPm() || SecurityUtils.isCurrentUserBusinessHead()) {
+      return;
+    }
+    boolean ownerMatch =
+        "EMPLOYEE".equals(identity.type())
+            ? billing.getEmployee() != null && billing.getEmployee().getId().equals(identity.id())
+            : billing.getVariable() != null && billing.getVariable().getId().equals(identity.id());
+    if (ownerMatch) {
+      return;
+    }
+    List<Audit> linked = resolveLinkedAudits(billing, billing.getAudit());
+    for (Audit a : linked) {
+      assertAuditorAuthorizedForAudit(identity, a);
+    }
+  }
+
+  private List<Audit> resolveLinkedAudits(BillingRequest billing, Audit primaryAudit) {
+    Map<Long, Audit> byId = new LinkedHashMap<>();
+    if (billing != null && billing.getAudits() != null) {
+      for (Audit a : billing.getAudits()) {
+        if (a != null && a.getId() != null) {
+          byId.putIfAbsent(a.getId(), a);
+        }
+      }
+    }
+    if (primaryAudit != null && primaryAudit.getId() != null) {
+      byId.putIfAbsent(primaryAudit.getId(), primaryAudit);
+    }
+    return new ArrayList<>(byId.values());
+  }
+
+  private void syncPmApprovals(BillingRequest billing) {
+    Map<Long, ProjectManager> distinctPms = new LinkedHashMap<>();
+    for (Audit a : resolveLinkedAudits(billing, billing.getAudit())) {
+      if (a.getProforma() != null && a.getProforma().getProjectManager() != null) {
+        ProjectManager pm = a.getProforma().getProjectManager();
+        if (pm.getId() != null) {
+          distinctPms.putIfAbsent(pm.getId(), pm);
+        }
+      }
+    }
+    if (billing.getApprovals() == null) {
+      billing.setApprovals(new ArrayList<>());
+    }
+    Set<Long> existingPmIds =
+        billing.getApprovals().stream()
+            .filter(ap -> ap.getProjectManager() != null && ap.getProjectManager().getId() != null)
+            .map(ap -> ap.getProjectManager().getId())
+            .collect(Collectors.toSet());
+    for (ProjectManager pm : distinctPms.values()) {
+      if (!existingPmIds.contains(pm.getId())) {
+        BillingRequestApproval approval = new BillingRequestApproval();
+        approval.setProjectManager(pm);
+        approval.setStatus("PENDING");
+        billing.addApproval(approval);
+      }
+    }
+    if (billing.getProjectManager() == null && !distinctPms.isEmpty()) {
+      billing.setProjectManager(distinctPms.values().iterator().next());
+    }
+  }
+
+  private static String normalizeBillingCategory(String category, String expenseType) {
+    String cat =
+        category != null && !category.isBlank() ? category.toUpperCase().trim() : "OTHER";
+    if ("OTHER".equals(cat) && "FOOD".equalsIgnoreCase(expenseType)) {
+      return "FOOD";
+    }
+    if ("EXPENSE".equals(cat)) {
+      return "OTHER";
+    }
+    return switch (cat) {
+      case "TRAVEL", "FOOD", "ACCOMMODATION", "OTHER" -> cat;
+      default -> "OTHER";
+    };
+  }
+
+  private static int billingSectionOrder(String category) {
+    return switch (category == null ? "OTHER" : category.toUpperCase()) {
+      case "TRAVEL" -> 0;
+      case "FOOD" -> 1;
+      case "ACCOMMODATION" -> 2;
+      default -> 3;
+    };
+  }
+
+  private static String trimToNull(String val) {
+    if (val == null) return null;
+    String trimmed = val.trim();
+    return trimmed.isEmpty() ? null : trimmed;
+  }
+
+  private void validateSubmitBillingItems(
+      List<SubmitBillingRequest.SubmitBillingItem> items, List<MultipartFile> files) {
+    if (items == null || items.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Please add at least one bill to submit claim.");
+    }
+    int fileIdx = 0;
+    for (int i = 0; i < items.size(); i++) {
+      SubmitBillingRequest.SubmitBillingItem dto = items.get(i);
+      if (dto == null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid bill item.");
+      }
+      String cat = normalizeBillingCategory(dto.category(), dto.expenseType());
+      String label = cat.charAt(0) + cat.substring(1).toLowerCase() + " bill #" + (i + 1);
+      if (dto.billDate() == null) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Please select a date for " + label + ".");
+      }
+      if (dto.amount() == null || dto.amount() <= 0) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Please enter a valid amount for " + label + ".");
+      }
+      if ("TRAVEL".equals(cat)) {
+        if (trimToNull(dto.travelFrom()) == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Please enter From location for " + label + ".");
+        }
+        if (trimToNull(dto.travelTo()) == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Please enter To location for " + label + ".");
+        }
+        if (trimToNull(dto.vehicle()) == null) {
+          throw new ResponseStatusException(
+              HttpStatus.BAD_REQUEST, "Please select or enter Vehicle for " + label + ".");
+        }
+      }
+      boolean hasUploadedFile = false;
+      if (files != null && fileIdx < files.size()) {
+        MultipartFile file = files.get(fileIdx++);
+        hasUploadedFile = file != null && !file.isEmpty();
+      }
+      boolean billProvided = dto.billProvided() == null || Boolean.TRUE.equals(dto.billProvided());
+      if (billProvided && trimToNull(dto.fileUrl()) == null && !hasUploadedFile) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Please attach the bill document for " + label + " or mark Bill provided as No.");
+      }
+    }
+  }
+
+  private void replaceBillingItems(
+      BillingRequest billing,
+      List<SubmitBillingRequest.SubmitBillingItem> items,
+      List<MultipartFile> files)
+      throws IOException {
+    if (billing.getItems() == null) {
+      billing.setItems(new ArrayList<>());
+    } else {
+      billing.getItems().clear();
+    }
+
+    int travelTotal = 0;
+    int foodTotal = 0;
+    int stayTotal = 0;
+    int otherTotal = 0;
+    int fileIdx = 0;
+
+    if (items != null) {
+      record PreparedItem(
+          SubmitBillingRequest.SubmitBillingItem dto,
+          String category,
+          String fileUrl,
+          String fileName,
+          int originalIndex) {}
+
+      List<PreparedItem> prepared = new ArrayList<>();
+      for (int i = 0; i < items.size(); i++) {
+        SubmitBillingRequest.SubmitBillingItem itemDto = items.get(i);
+        if (itemDto == null) continue;
+        String category = normalizeBillingCategory(itemDto.category(), itemDto.expenseType());
+        String fileUrl = itemDto.fileUrl();
+        String fileName = itemDto.fileName();
+        if (files != null && fileIdx < files.size()) {
+          MultipartFile file = files.get(fileIdx++);
+          if (file != null && !file.isEmpty()) {
+            fileUrl = storageService.upload(file, "billing-bills");
+            fileName = file.getOriginalFilename();
+          }
+        }
+        prepared.add(new PreparedItem(itemDto, category, fileUrl, fileName, i));
+      }
+
+      prepared.sort(
+          Comparator.comparingInt((PreparedItem p) -> billingSectionOrder(p.category()))
+              .thenComparing(
+                  p -> p.dto().billDate(), Comparator.nullsLast(Comparator.naturalOrder()))
+              .thenComparingInt(PreparedItem::originalIndex));
+
+      Set<Long> allSharedIds = new LinkedHashSet<>();
+      for (PreparedItem p : prepared) {
+        if (Boolean.TRUE.equals(p.dto().sharedWithOthers())
+            && p.dto().sharedAuditorIds() != null) {
+          for (Long aid : p.dto().sharedAuditorIds()) {
+            if (aid != null) allSharedIds.add(aid);
+          }
+        }
+      }
+      Map<Long, InternalAuditor> sharedAuditorMap = new HashMap<>();
+      if (!allSharedIds.isEmpty()) {
+        for (InternalAuditor ia : employeeRepository.findAllById(allSharedIds)) {
+          if (ia != null && ia.getId() != null) {
+            sharedAuditorMap.put(ia.getId(), ia);
+          }
+        }
+      }
+
+      for (PreparedItem p : prepared) {
+        SubmitBillingRequest.SubmitBillingItem itemDto = p.dto();
+        BillingItem item = new BillingItem();
+        item.setBillingRequest(billing);
+        item.setCategory(p.category());
+        item.setExpenseType(
+            itemDto.expenseType() != null && !itemDto.expenseType().isBlank()
+                ? itemDto.expenseType().toUpperCase().trim()
+                : p.category());
+        int amt = itemDto.amount() != null ? Math.max(0, itemDto.amount()) : 0;
+        item.setAmount(amt);
+        item.setOriginalAmount(
+            itemDto.originalAmount() != null ? itemDto.originalAmount() : amt);
+        item.setAdvanceAmount(
+            itemDto.advanceAmount() != null ? Math.max(0, itemDto.advanceAmount()) : null);
+        boolean billProvided =
+            itemDto.billProvided() == null || Boolean.TRUE.equals(itemDto.billProvided());
+        item.setBillProvided(billProvided);
+        boolean sharedWithOthers = Boolean.TRUE.equals(itemDto.sharedWithOthers());
+        item.setSharedWithOthers(sharedWithOthers);
+        List<InternalAuditor> sharedList = new ArrayList<>();
+        if (sharedWithOthers && itemDto.sharedAuditorIds() != null) {
+          Set<Long> seen = new LinkedHashSet<>();
+          for (Long aid : itemDto.sharedAuditorIds()) {
+            if (aid != null && seen.add(aid) && sharedAuditorMap.containsKey(aid)) {
+              sharedList.add(sharedAuditorMap.get(aid));
+            }
+          }
+        }
+        item.setSharedAuditors(sharedList);
+        item.setTravelFrom(trimToNull(itemDto.travelFrom()));
+        item.setTravelTo(trimToNull(itemDto.travelTo()));
+        item.setVehicle(trimToNull(itemDto.vehicle()));
+        item.setFoodType(trimToNull(itemDto.foodType()));
+        item.setAccommodationName(trimToNull(itemDto.accommodationName()));
+        item.setAccommodationAddress(trimToNull(itemDto.accommodationAddress()));
+        item.setProductService(trimToNull(itemDto.productService()));
+        item.setPmStatus(itemDto.pmStatus());
+        item.setPmAmount(itemDto.pmAmount());
+        item.setPmNotes(itemDto.pmNotes());
+        item.setAuditorNotes(trimToNull(itemDto.auditorNotes()));
+        item.setBillDate(itemDto.billDate());
+        item.setBillNumber(trimToNull(itemDto.billNumber()));
+        item.setDescription(trimToNull(itemDto.description()));
+        item.setCreatedAt(LocalDateTime.now());
+        item.setUpdatedAt(LocalDateTime.now());
+
+        if (billProvided) {
+          item.setFileUrl(trimToNull(p.fileUrl()));
+          item.setFileName(trimToNull(p.fileName()));
+        } else {
+          item.setFileUrl(null);
+          item.setFileName(null);
+        }
+        billing.addItem(item);
+
+        switch (p.category()) {
+          case "TRAVEL" -> travelTotal += amt;
+          case "FOOD" -> foodTotal += amt;
+          case "ACCOMMODATION" -> stayTotal += amt;
+          default -> otherTotal += amt;
+        }
+      }
+    }
+
+    billing.setTravelAmount(travelTotal);
+    billing.setFoodAmount(foodTotal);
+    billing.setAccommodationAmount(stayTotal);
+    billing.setOtherAmount(otherTotal);
+    billing.setTotalAmount(travelTotal + foodTotal + stayTotal + otherTotal);
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public BillingRequestDto createDraftBillingRequest(
+      String email,
+      List<Long> auditIds,
+      String notes,
+      List<SubmitBillingRequest.SubmitBillingItem> items)
+      throws IOException {
+    if (auditIds == null || auditIds.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one audit");
+    }
+    Set<Long> uniqueIds = new LinkedHashSet<>();
+    for (Long aid : auditIds) {
+      if (aid != null) uniqueIds.add(aid);
+    }
+    if (uniqueIds.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one audit");
+    }
+
+    AuditorIdentity identity = getAuditorIdentity(email);
+    List<Audit> audits = new ArrayList<>();
+    for (Long aid : uniqueIds) {
+      Audit audit =
+          auditRepository
+              .findById(aid)
+              .orElseThrow(
+                  () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Audit not found: " + aid));
+      assertAuditorAuthorizedForAudit(identity, audit);
+      if (audit.getCompleted() == null
+          || !"APPROVED".equalsIgnoreCase(audit.getCompleted().getStatus())) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Billing can only be created for approved completed audits (Audit " + aid + ")");
+      }
+      audits.add(audit);
+    }
+
+    List<BillingRequest> existing = billingRequestRepository.findByAnyAuditIdIn(uniqueIds);
+    if (!existing.isEmpty()) {
+      boolean hasDraft = existing.stream().anyMatch(b -> "DRAFT".equalsIgnoreCase(b.getStatus()));
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          hasDraft
+              ? "An audit has draft billing data"
+              : "One or more selected audits already have a billing request");
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    Audit primary = audits.get(0);
+    BillingRequest billing = new BillingRequest();
+    billing.setAudit(primary);
+    billing.setStatus("DRAFT");
+    billing.setNotes(notes);
+    billing.setCreatedAt(now);
+    billing.setLastInteractionAt(now);
+    if ("EMPLOYEE".equals(identity.type())) {
+      billing.setEmployee(employeeRepository.findById(identity.id()).orElse(null));
+    } else {
+      billing.setVariable(variableRepository.findById(identity.id()).orElse(null));
+    }
+    for (Audit a : audits) {
+      billing.addAudit(a);
+    }
+    syncPmApprovals(billing);
+    replaceBillingItems(billing, items, null);
+
+    billing = billingRequestRepository.save(billing);
+    log.info(
+        "Draft billing request ID {} created for audits {} by '{}'",
+        billing.getId(),
+        uniqueIds,
+        email);
+    return toBillingRequestDto(billing, primary);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<BillingRequestDto> getInReviewBillingRequests(String email, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    List<String> inReviewStatuses = List.of("PENDING_APPROVAL", "DISPUTED", "REJECTED");
+    List<BillingRequest> matching =
+        "EMPLOYEE".equals(identity.type())
+            ? billingRequestRepository.findByEmployeeIdAndStatusIn(identity.id(), inReviewStatuses)
+            : billingRequestRepository.findByVariableIdAndStatusIn(identity.id(), inReviewStatuses);
+
+    matching.sort(
+        Comparator.comparing(
+            (BillingRequest b) ->
+                b.getLastInteractionAt() != null
+                    ? b.getLastInteractionAt()
+                    : (b.getSubmittedAt() != null ? b.getSubmittedAt() : b.getCreatedAt()),
+            Comparator.nullsLast(Comparator.reverseOrder())));
+
+    int total = matching.size();
+    int start = (int) Math.min(pageable.getOffset(), total);
+    int end = Math.min(start + pageable.getPageSize(), total);
+    List<BillingRequestDto> content =
+        matching.subList(start, end).stream()
+            .map(b -> toBillingRequestDto(b, b.getAudit()))
+            .toList();
+    return new PageImpl<>(content, pageable, total);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<BillingRequestDto> getCompletedBillingRequests(String email, Pageable pageable) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    List<String> completedStatuses = List.of("APPROVED");
+    List<BillingRequest> matching =
+        "EMPLOYEE".equals(identity.type())
+            ? billingRequestRepository.findByEmployeeIdAndStatusIn(identity.id(), completedStatuses)
+            : billingRequestRepository.findByVariableIdAndStatusIn(identity.id(), completedStatuses);
+
+    matching.sort(
+        Comparator.comparing(
+            BillingRequest::getApprovedAt,
+            Comparator.nullsLast(Comparator.reverseOrder())));
+
+    int total = matching.size();
+    int start = (int) Math.min(pageable.getOffset(), total);
+    int end = Math.min(start + pageable.getPageSize(), total);
+    List<BillingRequestDto> content =
+        matching.subList(start, end).stream()
+            .map(b -> toBillingRequestDto(b, b.getAudit()))
+            .toList();
+    return new PageImpl<>(content, pageable, total);
+  }
+
+  @Transactional(readOnly = true)
+  public BillingRequestDto getBillingRequestById(String email, Long billingId) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    BillingRequest billing =
+        billingRequestRepository
+            .findByIdWithItems(billingId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Billing request not found"));
+    assertAuditorAuthorizedForBilling(identity, billing);
+    return toBillingRequestDto(billing, billing.getAudit());
+  }
+
+  private boolean hasDraftContent(
+      String notes, List<SubmitBillingRequest.SubmitBillingItem> items) {
+    if (notes != null && !notes.isBlank()) {
+      return true;
+    }
+    if (items != null) {
+      for (SubmitBillingRequest.SubmitBillingItem item : items) {
+        if (item == null) continue;
+        boolean hasAmount = item.amount() != null && item.amount() > 0;
+        boolean hasAdvance = item.advanceAmount() != null && item.advanceAmount() > 0;
+        boolean hasFile = item.fileUrl() != null && !item.fileUrl().isBlank();
+        boolean hasDesc = item.description() != null && !item.description().isBlank();
+        boolean hasBillNum = item.billNumber() != null && !item.billNumber().isBlank();
+        boolean hasBillDate = item.billDate() != null;
+        boolean hasNotes = item.auditorNotes() != null && !item.auditorNotes().isBlank();
+        boolean hasTravel =
+            trimToNull(item.travelFrom()) != null
+                || trimToNull(item.travelTo()) != null
+                || trimToNull(item.vehicle()) != null;
+        boolean hasFood = trimToNull(item.foodType()) != null;
+        boolean hasStay =
+            trimToNull(item.accommodationName()) != null
+                || trimToNull(item.accommodationAddress()) != null;
+        boolean hasOther = trimToNull(item.productService()) != null;
+        boolean hasShared = Boolean.TRUE.equals(item.sharedWithOthers());
+        if (hasAmount
+            || hasAdvance
+            || hasFile
+            || hasDesc
+            || hasBillNum
+            || hasBillDate
+            || hasNotes
+            || hasTravel
+            || hasFood
+            || hasStay
+            || hasOther
+            || hasShared) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public BillingRequestDto saveDraftBillingRequest(
+      String email,
+      Long billingId,
+      String notes,
+      List<SubmitBillingRequest.SubmitBillingItem> items)
+      throws IOException {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    BillingRequest billing =
+        billingRequestRepository
+            .findByIdWithItems(billingId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Billing request not found"));
+    assertAuditorAuthorizedForBilling(identity, billing);
+    if (!"DRAFT".equalsIgnoreCase(billing.getStatus())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Only draft billing requests can be saved as draft");
+    }
+    if (!hasDraftContent(notes, items)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Add at least one bill or remark before saving a draft");
+    }
+    billing.setNotes(notes);
+    billing.setLastInteractionAt(LocalDateTime.now());
+    syncPmApprovals(billing);
+    replaceBillingItems(billing, items, null);
+    billing = billingRequestRepository.save(billing);
+    return toBillingRequestDto(billing, billing.getAudit());
+  }
+
+  @Transactional(rollbackFor = Exception.class)
+  public BillingRequestDto submitBillingRequestById(
+      String email,
+      Long billingId,
+      String notes,
+      List<SubmitBillingRequest.SubmitBillingItem> items)
+      throws IOException {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    BillingRequest billing =
+        billingRequestRepository
+            .findByIdWithItems(billingId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Billing request not found"));
+    assertAuditorAuthorizedForBilling(identity, billing);
+
+    if ("PENDING_APPROVAL".equalsIgnoreCase(billing.getStatus())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot update billing request while it is pending project manager review");
+    }
+    if ("APPROVED".equalsIgnoreCase(billing.getStatus())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot update billing request that has already been approved");
+    }
+    if ("DISPUTED".equalsIgnoreCase(billing.getStatus())
+        && "RESPONDED_BY_AUDITOR".equalsIgnoreCase(billing.getDisputeStatus())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Cannot update billing request while revised response is pending project manager review");
+    }
+
+    validateSubmitBillingItems(items, null);
+
+    billing.setNotes(notes);
+    LocalDateTime now = LocalDateTime.now();
+    if ("DISPUTED".equalsIgnoreCase(billing.getStatus())) {
+      billing.setStatus("DISPUTED");
+      billing.setDisputeStatus("RESPONDED_BY_AUDITOR");
+    } else {
+      billing.setStatus("PENDING_APPROVAL");
+      billing.setDisputeStatus(null);
+      billing.setSubmittedAt(now);
+    }
+    if (billing.getSubmittedAt() == null) {
+      billing.setSubmittedAt(now);
+    }
+    billing.setLastInteractionAt(now);
+    syncPmApprovals(billing);
+    replaceBillingItems(billing, items, null);
+    billing = billingRequestRepository.save(billing);
+    return toBillingRequestDto(billing, billing.getAudit());
+  }
+
+  @Transactional
+  public void discardDraftBillingRequest(String email, Long billingId) {
+    AuditorIdentity identity = getAuditorIdentity(email);
+    BillingRequest billing =
+        billingRequestRepository
+            .findByIdWithItems(billingId)
+            .orElseThrow(
+                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Billing request not found"));
+    assertAuditorAuthorizedForBilling(identity, billing);
+    if (!"DRAFT".equalsIgnoreCase(billing.getStatus())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Only draft billing requests can be discarded");
+    }
+    if (billing.getAudit() != null) {
+      billing.getAudit().setBillingRequest(null);
+    }
+    if (billing.getAudits() != null) {
+      for (Audit a : billing.getAudits()) {
+        if (a != null
+            && a.getBillingRequest() != null
+            && billing.getId().equals(a.getBillingRequest().getId())) {
+          a.setBillingRequest(null);
+        }
+      }
+      billing.getAudits().clear();
+    }
+    billingRequestRepository.delete(billing);
+    billingRequestRepository.flush();
+    log.info("Draft billing request ID {} discarded by '{}'", billingId, email);
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -1100,14 +1718,16 @@ public class AuditorService {
 
     BillingRequest billing =
         billingRequestRepository
-            .findByAuditIdWithItems(auditId)
+            .findByAnyAuditIdWithItems(auditId)
             .orElseGet(
                 () -> {
                   BillingRequest br = new BillingRequest();
                   br.setAudit(audit);
+                  br.addAudit(audit);
                   br.setCreatedAt(LocalDateTime.now());
                   return br;
                 });
+    billing.addAudit(audit);
 
     if (billing.getId() != null) {
       if ("PENDING_APPROVAL".equalsIgnoreCase(billing.getStatus())) {
@@ -1134,6 +1754,9 @@ public class AuditorService {
     if (audit.getProforma() != null && audit.getProforma().getProjectManager() != null) {
       billing.setProjectManager(audit.getProforma().getProjectManager());
     }
+    syncPmApprovals(billing);
+
+    validateSubmitBillingItems(items, files);
 
     billing.setNotes(notes);
     LocalDateTime now = LocalDateTime.now();
@@ -1150,77 +1773,7 @@ public class AuditorService {
     }
     billing.setLastInteractionAt(now);
 
-    if (billing.getItems() == null) {
-      billing.setItems(new ArrayList<>());
-    } else {
-      billing.getItems().clear();
-    }
-
-    int travelTotal = 0;
-    int stayTotal = 0;
-    int otherTotal = 0;
-
-    int fileIdx = 0;
-    if (items != null) {
-      for (SubmitBillingRequest.SubmitBillingItem itemDto : items) {
-        BillingItem item = new BillingItem();
-        item.setBillingRequest(billing);
-        item.setCategory(
-            itemDto.category() != null && !itemDto.category().isBlank()
-                ? itemDto.category().toUpperCase().trim()
-                : "EXPENSE");
-        item.setExpenseType(
-            itemDto.expenseType() != null && !itemDto.expenseType().isBlank()
-                ? itemDto.expenseType().toUpperCase().trim()
-                : "EXPENSE");
-        int amt = itemDto.amount() != null ? Math.max(0, itemDto.amount()) : 0;
-        item.setAmount(amt);
-        item.setOriginalAmount(
-            itemDto.originalAmount() != null ? itemDto.originalAmount() : amt);
-        item.setPmStatus(itemDto.pmStatus());
-        item.setPmAmount(itemDto.pmAmount());
-        item.setPmNotes(itemDto.pmNotes());
-        item.setAuditorNotes(itemDto.auditorNotes());
-        boolean isDiscarded = Boolean.TRUE.equals(itemDto.isDiscarded());
-        item.setIsDiscarded(isDiscarded);
-        item.setReAmounted(Boolean.TRUE.equals(itemDto.reAmounted()));
-        item.setBillDate(itemDto.billDate());
-        item.setBillNumber(itemDto.billNumber());
-        item.setDescription(itemDto.description());
-        item.setCreatedAt(LocalDateTime.now());
-        item.setUpdatedAt(LocalDateTime.now());
-
-        String fileUrl = itemDto.fileUrl();
-        String fileName = itemDto.fileName();
-
-        if (files != null && fileIdx < files.size()) {
-          MultipartFile file = files.get(fileIdx++);
-          if (file != null && !file.isEmpty()) {
-            fileUrl = storageService.upload(file, "billing-bills");
-            fileName = file.getOriginalFilename();
-          }
-        }
-
-        item.setFileUrl(fileUrl);
-        item.setFileName(fileName);
-        billing.addItem(item);
-
-        if (!isDiscarded) {
-          if ("TRAVEL".equalsIgnoreCase(item.getCategory())) {
-            travelTotal += amt;
-          } else if ("ACCOMMODATION".equalsIgnoreCase(item.getCategory())) {
-            stayTotal += amt;
-          } else {
-            otherTotal += amt;
-          }
-        }
-      }
-    }
-
-    billing.setTravelAmount(travelTotal);
-    billing.setAccommodationAmount(stayTotal);
-    billing.setOtherAmount(otherTotal);
-    billing.setTotalAmount(travelTotal + stayTotal + otherTotal);
+    replaceBillingItems(billing, items, files);
 
     billing = billingRequestRepository.save(billing);
     log.info(
@@ -1272,14 +1825,16 @@ public class AuditorService {
 
     BillingRequest billing =
         billingRequestRepository
-            .findByAuditIdWithItems(auditId)
+            .findByAnyAuditIdWithItems(auditId)
             .orElseGet(
                 () -> {
                   BillingRequest br = new BillingRequest();
                   br.setAudit(audit);
+                  br.addAudit(audit);
                   br.setCreatedAt(LocalDateTime.now());
                   return br;
                 });
+    billing.addAudit(audit);
 
     if (billing.getId() != null) {
       if ("PENDING_APPROVAL".equalsIgnoreCase(billing.getStatus())) {
@@ -1306,6 +1861,7 @@ public class AuditorService {
     if (audit.getProforma() != null && audit.getProforma().getProjectManager() != null) {
       billing.setProjectManager(audit.getProforma().getProjectManager());
     }
+    syncPmApprovals(billing);
 
     LocalDateTime now = LocalDateTime.now();
     billing.setStatus("APPROVED");
@@ -1340,26 +1896,90 @@ public class AuditorService {
   }
 
   public BillingRequestDto toBillingRequestDto(BillingRequest billing, Audit audit) {
+    Audit primaryAudit = audit != null ? audit : (billing != null ? billing.getAudit() : null);
+    List<Audit> linkedAudits = resolveLinkedAudits(billing, primaryAudit);
+    List<BillingRequestDto.AuditSummary> auditSummaries =
+        linkedAudits.stream()
+            .map(
+                a -> {
+                  var pm =
+                      a.getProforma() != null ? a.getProforma().getProjectManager() : null;
+                  var city = a.getEffectiveCity();
+                  return new BillingRequestDto.AuditSummary(
+                      a.getId(),
+                      a.getEffectiveLocationName(),
+                      a.getEffectiveLocationCode(),
+                      a.getEffectiveClientName(),
+                      a.getEffectiveBrandName(),
+                      city != null ? city.getName() : null,
+                      city != null ? city.getState() : null,
+                      a.getEffectiveAddressText(),
+                      a.getScheduledDate(),
+                      pm != null ? pm.getName() : null,
+                      pm != null ? pm.getPhoneNum() : null);
+                })
+            .toList();
+
+    List<BillingRequestDto.PmApprovalSummary> pmApprovalSummaries =
+        (billing != null && billing.getApprovals() != null)
+            ? billing.getApprovals().stream()
+                .filter(ap -> ap.getProjectManager() != null)
+                .map(
+                    ap ->
+                        new BillingRequestDto.PmApprovalSummary(
+                            ap.getProjectManager().getId(),
+                            ap.getProjectManager().getName(),
+                            ap.getProjectManager().getPhoneNum(),
+                            ap.getStatus(),
+                            ap.getApprovedAt()))
+                .toList()
+            : Collections.emptyList();
+
     String pmName =
-        (audit.getProforma() != null && audit.getProforma().getProjectManager() != null)
-            ? audit.getProforma().getProjectManager().getName()
+        (primaryAudit != null
+                && primaryAudit.getProforma() != null
+                && primaryAudit.getProforma().getProjectManager() != null)
+            ? primaryAudit.getProforma().getProjectManager().getName()
             : null;
-    String storeName = audit.getEffectiveLocationName();
-    String storeCode = audit.getEffectiveLocationCode();
-    String clientName = audit.getEffectiveClientName();
-    String brandName = audit.getEffectiveBrandName();
-    String cityName = audit.getEffectiveCity() != null ? audit.getEffectiveCity().getName() : null;
+    String storeName = primaryAudit != null ? primaryAudit.getEffectiveLocationName() : null;
+    String storeCode = primaryAudit != null ? primaryAudit.getEffectiveLocationCode() : null;
+    String clientName = primaryAudit != null ? primaryAudit.getEffectiveClientName() : null;
+    String brandName = primaryAudit != null ? primaryAudit.getEffectiveBrandName() : null;
+    String cityName =
+        (primaryAudit != null && primaryAudit.getEffectiveCity() != null)
+            ? primaryAudit.getEffectiveCity().getName()
+            : null;
+    Long primaryAuditId = primaryAudit != null ? primaryAudit.getId() : null;
+
+    Map<Long, BillingRequestDto.AuditorSummary> assignedIaMap = new LinkedHashMap<>();
+    if (!linkedAudits.isEmpty()) {
+      List<AssignedEmployee> assignedEmps = assignedEmpRepository.findByAuditIn(linkedAudits);
+      assignedEmps.stream()
+          .map(AssignedEmployee::getEmployee)
+          .filter(Objects::nonNull)
+          .sorted(Comparator.comparing(ia -> ia.getName() != null ? ia.getName() : "", String.CASE_INSENSITIVE_ORDER))
+          .forEach(
+              ia ->
+                  assignedIaMap.putIfAbsent(
+                      ia.getId(),
+                      new BillingRequestDto.AuditorSummary(
+                          ia.getId(), ia.getName(), ia.getEmail())));
+    }
+    List<BillingRequestDto.AuditorSummary> assignedInternalAuditors =
+        new ArrayList<>(assignedIaMap.values());
 
     if (billing == null) {
       return new BillingRequestDto(
           null,
-          audit.getId(),
+          primaryAuditId,
           "NOT_SUBMITTED",
           null,
           0,
           0,
           0,
           0,
+          0,
+          null,
           null,
           null,
           null,
@@ -1372,31 +1992,70 @@ public class AuditorService {
           storeCode,
           clientName,
           brandName,
-          cityName);
+          cityName,
+          auditSummaries,
+          pmApprovalSummaries,
+          assignedInternalAuditors);
     }
 
     List<BillingItemDto> itemDtos =
         (billing.getItems() != null)
             ? billing.getItems().stream()
+                .sorted(
+                    Comparator.comparingInt(
+                            (BillingItem i) ->
+                                billingSectionOrder(
+                                    normalizeBillingCategory(i.getCategory(), i.getExpenseType())))
+                        .thenComparing(
+                            BillingItem::getBillDate,
+                            Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(
+                            BillingItem::getId, Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(
-                    i ->
-                        new BillingItemDto(
-                            i.getId(),
-                            i.getCategory(),
-                            i.getExpenseType(),
-                            i.getAmount(),
-                            i.getOriginalAmount() != null ? i.getOriginalAmount() : i.getAmount(),
-                            i.getPmStatus(),
-                            i.getPmAmount(),
-                            i.getPmNotes(),
-                            i.getAuditorNotes(),
-                            Boolean.TRUE.equals(i.getIsDiscarded()),
-                            Boolean.TRUE.equals(i.getReAmounted()),
-                            i.getBillDate(),
-                            i.getBillNumber(),
-                            i.getDescription(),
-                            i.getFileUrl(),
-                            i.getFileName()))
+                    i -> {
+                      List<BillingItemDto.SharedAuditorSummary> sharedSummaries =
+                          i.getSharedAuditors() != null
+                              ? i.getSharedAuditors().stream()
+                                  .filter(Objects::nonNull)
+                                  .map(
+                                      ia ->
+                                          new BillingItemDto.SharedAuditorSummary(
+                                              ia.getId(), ia.getName(), ia.getEmail()))
+                                  .toList()
+                              : Collections.emptyList();
+                      List<Long> sharedIds =
+                          sharedSummaries.stream()
+                              .map(BillingItemDto.SharedAuditorSummary::id)
+                              .filter(Objects::nonNull)
+                              .toList();
+                      return new BillingItemDto(
+                          i.getId(),
+                          normalizeBillingCategory(i.getCategory(), i.getExpenseType()),
+                          i.getExpenseType(),
+                          i.getAmount(),
+                          i.getOriginalAmount() != null ? i.getOriginalAmount() : i.getAmount(),
+                          i.getAdvanceAmount(),
+                          i.getBillProvided() == null || Boolean.TRUE.equals(i.getBillProvided()),
+                          Boolean.TRUE.equals(i.getSharedWithOthers()),
+                          sharedIds,
+                          sharedSummaries,
+                          i.getTravelFrom(),
+                          i.getTravelTo(),
+                          i.getVehicle(),
+                          i.getFoodType(),
+                          i.getAccommodationName(),
+                          i.getAccommodationAddress(),
+                          i.getProductService(),
+                          i.getPmStatus(),
+                          i.getPmAmount(),
+                          i.getPmNotes(),
+                          i.getAuditorNotes(),
+                          i.getBillDate(),
+                          i.getBillNumber(),
+                          i.getDescription(),
+                          i.getFileUrl(),
+                          i.getFileName());
+                    })
                 .toList()
             : Collections.emptyList();
 
@@ -1412,11 +2071,12 @@ public class AuditorService {
 
     return new BillingRequestDto(
         billing.getId(),
-        audit.getId(),
+        primaryAuditId,
         billing.getStatus(),
         billing.getDisputeStatus(),
         billing.getTotalAmount(),
         billing.getTravelAmount(),
+        billing.getFoodAmount() != null ? billing.getFoodAmount() : 0,
         billing.getAccommodationAmount(),
         billing.getOtherAmount(),
         billing.getNotes(),
@@ -1432,7 +2092,10 @@ public class AuditorService {
         storeCode,
         clientName,
         brandName,
-        cityName);
+        cityName,
+        auditSummaries,
+        pmApprovalSummaries,
+        assignedInternalAuditors);
   }
 
   @Transactional(rollbackFor = Exception.class)
@@ -1727,7 +2390,8 @@ public class AuditorService {
       proformaNumber = audit.getProforma().getNumber();
       if (audit.getProforma().getProjectManager() != null) {
         var pm = audit.getProforma().getProjectManager();
-        pmSummary = new AuditorAuditItem.PmSummary(pm.getId(), pm.getName(), pm.getEmail());
+        pmSummary =
+            new AuditorAuditItem.PmSummary(pm.getId(), pm.getName(), pm.getEmail(), pm.getPhoneNum());
       }
     }
 
@@ -1796,8 +2460,7 @@ public class AuditorService {
                 billingRequest.getItems().stream()
                     .filter(
                         i ->
-                            !Boolean.TRUE.equals(i.getIsDiscarded())
-                                && i.getPmStatus() != null
+                            i.getPmStatus() != null
                                 && ("INVALID".equalsIgnoreCase(i.getPmStatus())
                                     || "AMOUNT_DISPUTED".equalsIgnoreCase(i.getPmStatus())))
                     .count();
